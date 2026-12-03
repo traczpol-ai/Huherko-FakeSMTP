@@ -33,8 +33,9 @@
 |---|---|
 | 0. Analiza i dokumentacja | ✅ Zakończony (dokumenty w `docs/customization/`) |
 | 1. Baseline testów upstream | ✅ Zakończony 2026-12-03 (`BASELINE.md`) |
-| 2. Testy charakteryzujące luki bezpieczeństwa | ⏳ Następny |
-| 3–16 | ⬜ Nie rozpoczęte (mapa w `GAP-ANALYSIS.md`) |
+| 2. Testy charakteryzujące luki bezpieczeństwa | ✅ Zakończony 2026-12-03 (`Rnwood.Smtp4dev.Tests/SecurityGaps/`) |
+| 3a. Encje `AppUser`/`Role`, migracja, hasher | ⏳ Następny |
+| 3b–16 | ⬜ Nie rozpoczęte (mapa w `GAP-ANALYSIS.md`) |
 
 ## Krytyczne ustalenia bezpieczeństwa (do naprawy w kolejnych etapach)
 
@@ -58,6 +59,22 @@ Szczegóły i polecenia: `BASELINE.md`. Skrót (SDK 10.0.115, Node 22.23.5, kod 
 - `npm run lint`: 3 errors / 34 warnings (stan upstream).
 - Reguła: każdy etap musi zostawić te liczby bez nowych czerwonych testów i bez nowych błędów lint.
 
+## Testy charakteryzujące luki (etap 2)
+
+Katalog `Rnwood.Smtp4dev.Tests/SecurityGaps/`. Każda klasa ma `[Trait("Category", "SecurityGapCharacterization")]`, `[Trait("ExpectedToChangeIn", "...")]` i `[Trait("GapRequirement", "...")]`, a każdy test ma prefiks `SecurityGap_`. Testy **przechodzą dziś celowo**, bo opisują obecne, niebezpieczne zachowanie. Uruchomienie: `dotnet test Rnwood.Smtp4dev.Tests --filter "Category=SecurityGapCharacterization"`.
+
+**Zasada odwracania:** etap, który naprawia lukę, odwraca asercje w danym teście (komentarz `DOCELOWO:` przy każdej asercji mówi jak), zmienia nazwę na opis docelowego zachowania i `Category` na `SecurityGapFixed`. Test, który zaczyna padać bez świadomej naprawy, oznacza zmianę zachowania do wyjaśnienia.
+
+| Klasa | Luka | Odwrócić w |
+|---|---|---|
+| `Pop3PassAcceptsAnyPasswordTests` (3) | POP3 `PASS` przyjmuje złe hasło i nieznanego użytkownika; po złym haśle `RETR` czyta mailbox ofiary | Etap 9 |
+| `ImapFetchIgnoresMailboxTests` (1) | `Session_Fetch` zwraca wiadomość z cudzego mailboxa po samym ID (`GetAllMessages()`); test woła prywatny handler przez refleksję, bo klient IMAP nie poda GUID-a | Etap 8 |
+| `ServerApiExposesSecretsTests` (3) | `GetServer()` zwraca `Users[].Password` i `RelayPassword`, także w zserializowanym JSON | Etap 4 |
+| `SignalRBroadcastsToAllClientsTests` (3) | `NotificationsHub` wysyła `messageschanged`/`folderschanged` (z nazwą mailboxa) i `sessionupdated` do `Clients.All` | Etap 3c/6 |
+| `HtmlIframeWithoutSandboxTests` (2) | `<iframe>` w `messageviewhtml.vue` i `messagepartpreview.vue` bez `sandbox` (test statyczny na plikach `.vue`) | Nieprzypisany w mapie (wym. 30) |
+
+Wynik po etapie 2 (2026-12-03, kod aplikacji bez zmian): nowe testy 12/12 zielone; `Rnwood.Smtp4dev.Tests` bez E2E 186 / 1 / 1 (baseline 174 + 12 nowych, ten sam środowiskowy czerwony `MemoryLeak...QuickCI`); E2E + MemoryLeak z `--disableipv6` 53 / 0 / 1; lint 3 errors / 34 warnings (bez zmian). `Rnwood.SmtpServer.Tests` nieuruchamiane ponownie (projekt i jego zależności bez zmian).
+
 ## Następne zadanie (dokładnie jedno)
 
-**Etap 2: testy charakteryzujące obecne luki.** Dodać testy (tylko w projektach testowych, bez zmian kodu aplikacji) dokumentujące: POP3 `PASS` akceptuje dowolne hasło, IMAP `FETCH` zwraca wiadomość po ID bez sprawdzenia mailboxa, `GET /api/server` zwraca hasła użytkowników i `RelayPassword`. Oznaczyć je jako „oczekiwane do zmiany”. Potem powtórzyć testy z `BASELINE.md` i porównać.
+**Etap 3a: encje `AppUser`/`Role` + migracja EF + `PasswordHasher`.** Dodać model użytkowników i ról w `DbModel/` i `Smtp4devDbContext`, migrację SQLite oraz hashowanie haseł (zgodnie z `ARCHITECTURE-DECISIONS.md`), z testami jednostkowymi i testem migracji. Bez zmian w uwierzytelnianiu (to etap 3b/3c). Testy z `SecurityGaps/` mają nadal przechodzić bez zmian.
