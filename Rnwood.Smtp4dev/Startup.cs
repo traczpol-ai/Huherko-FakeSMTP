@@ -14,6 +14,7 @@ using Microsoft.Extensions.Logging;
 using Rnwood.Smtp4dev.DbModel;
 using Rnwood.Smtp4dev.Hubs;
 using Rnwood.Smtp4dev.Server;
+using Rnwood.Smtp4dev.Server.Identity;
 using VueCliMiddleware;
 using Microsoft.Extensions.Hosting;
 using Microsoft.AspNetCore.SpaServices;
@@ -261,6 +262,20 @@ namespace Rnwood.Smtp4dev
             services.AddSingleton<ScriptingHost>();
             services.AddScoped<MimeProcessingService>();
             services.AddSingleton(Program.ServerLogService);
+
+            // Etap 3b: hasła i bootstrap pierwszego administratora (ADR-004).
+            services.AddSingleton<IAppPasswordHasher, AppPasswordHasher>();
+            services.AddSingleton<IPasswordPolicy, PasswordPolicy>();
+            services.AddSingleton<IBootstrapTokenStore>(_ => new BootstrapTokenStore(
+                Path.Join(Directory.GetCurrentDirectory(), BootstrapTokenStore.DefaultFileName)));
+            services.AddScoped<IAdminBootstrapService, AdminBootstrapService>();
+            services.AddHostedService<BootstrapTokenInitializer>();
+            services.AddAntiforgery(o =>
+            {
+                o.Cookie.Name = "smtp4dev.antiforgery";
+                o.Cookie.HttpOnly = true;
+                o.Cookie.SameSite = SameSiteMode.Strict;
+            });
 
             services.AddSingleton<Func<RelayOptions, SmtpClient>>(relayOptions =>
             {

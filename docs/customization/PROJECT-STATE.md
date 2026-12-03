@@ -35,8 +35,9 @@
 | 1. Baseline testów upstream | ✅ Zakończony 2026-12-03 (`BASELINE.md`) |
 | 2. Testy charakteryzujące luki bezpieczeństwa | ✅ Zakończony 2026-12-03 (`Rnwood.Smtp4dev.Tests/SecurityGaps/`) |
 | 3a. Encje `AppUser`/`Role`, migracja, hasher | ✅ Zakończony 2026-12-03 |
-| 3b. Bootstrap pierwszego administratora | ⏳ Następny |
-| 3c–16 | ⬜ Nie rozpoczęte (mapa w `GAP-ANALYSIS.md`) |
+| 3b. Bootstrap pierwszego administratora | ✅ Zakończony 2026-12-03 |
+| 3c. Logowanie Web (cookie), polityki ról | ⏳ Następny |
+| 4–16 | ⬜ Nie rozpoczęte (mapa w `GAP-ANALYSIS.md`) |
 
 ## Krytyczne ustalenia bezpieczeństwa (do naprawy w kolejnych etapach)
 
@@ -81,13 +82,26 @@ Wynik po etapie 2 (2026-12-03, kod aplikacji bez zmian): nowe testy 12/12 zielon
 - Encje: `DbModel/AppUser.cs`, `DbModel/Role.cs`, `DbModel/ApiToken.cs`; konfiguracja EF w `Data/IdentityModelConfiguration.cs` (w `Smtp4devDbContext` jedna linia wpięcia + `DbSet`: `AppUsers`, `Roles`, `ApiTokens`).
 - Migracja `20261203230243_AddAppUsersAndRoles`: tabele `Roles` (seed `1 Administrator`, `2 User`), `AppUsers` (unikalny `NormalizedUserName`, FK do roli `RESTRICT`), `ApiTokens` (unikalny `TokenHash`, kaskada z użytkownikiem). Upstream nie ma tych tabel, więc brak kolizji schematu.
 - Uprawnienia nadawane przez admina: `AppUser.CanMarkMessagesRead`, `AppUser.CanDeleteMessages` (domyślnie `false`). Egzekwowanie w etapach ACL.
-- Hasher: `Server/Identity/AppPasswordHasher` (`IAppPasswordHasher`), `PasswordHasher<AppUser>` w formacie Identity v3 (PBKDF2). **Nie jest jeszcze zarejestrowany w DI** (zrobi to etap 3b). Uwierzytelnianie bez zmian.
+- Hasher: `Server/Identity/AppPasswordHasher` (`IAppPasswordHasher`), `PasswordHasher<AppUser>` w formacie Identity v3 (PBKDF2). Od etapu 3b zarejestrowany w DI jako singleton. Uwierzytelnianie bez zmian.
 - Login normalizowany przez `AppUser.NormalizeUserName` (trim + upper invariant).
 - Decyzje właściciela z 2026-12-03 wpisane w `ARCHITECTURE-DECISIONS.md` („Rozstrzygnięte pytania właściciela”, ADR-017).
 - Testy: `Rnwood.Smtp4dev.Tests/Identity/` (23: hasher, model na SQLite po migracjach, Down/Up migracji).
 - Wynik po etapie 3a: build 0 błędów; `Rnwood.Smtp4dev.Tests` bez E2E 210 / 0 / 1 (z `SMTP4DEV_E2E_ARGS=--disableipv6`, więc `MemoryLeak...QuickCI` też zielony); E2E + MemoryLeak 53 / 0 / 1; `SecurityGaps/` bez zmian, zielone. SmtpServer i lint nieuruchamiane ponownie (bez zmian w tych projektach). Logi: `/mnt/project-files/smtp4dev-etap3a/`.
 - Uwaga dla `dotnet ef`: przed `migrations add/remove --no-build` zawsze zbuduj projekt, inaczej narzędzie działa na starym assembly.
 
+## Bootstrap administratora (etap 3b)
+
+Szczegóły i uzasadnienia: ADR-018. Pliki: `DbModel/SystemState.cs`, migracja `20261203231800_AddSystemStateBootstrap`, `Server/Identity/{PasswordPolicy,BootstrapTokenStore,AdminBootstrapService,BootstrapTokenInitializer,AdminBootstrapCli}.cs`, `Controllers/SetupController.cs`, wpięcie w `Startup.cs` (DI + antiforgery), `Program.cs` (tryb CLI), `CommandLineParser.cs`/`CommandLineOptions.cs` (`--bootstrap-admin`, `--admin-user`).
+
+- CLI: `smtp4dev --bootstrap-admin --admin-user <login>`, hasło i potwierdzenie ze stdin (interaktywnie bez echa; w skrypcie dwie linie, np. `printf '%s\n%s\n' "$P" "$P" | smtp4dev --bootstrap-admin --admin-user admin`). Hasło w argumencie jest odrzucane. Kody wyjścia 0/1/2/64.
+- Web: `/setup` (pod `BasePath`, jeśli ustawiony). Z tego komputera przez `http://localhost:<port>/setup`; zdalnie trzeba wkleić token z `<katalog danych>/bootstrap-token.txt` (ścieżka jest w logu startowym, sam token nie). Pola: Administrator Login, Password, Confirm Password (+ Bootstrap Token zdalnie).
+- Po utworzeniu administratora: `SystemState.BootstrapCompleted = true`, `/setup` zwraca 404 na stałe, token unieważniony i plik skasowany, kolejne uruchomienie CLI kończy się kodem 2.
+- Brak domyślnego konta i hasła. Polityka haseł: min. 12 znaków, lista trywialnych, bez loginu w haśle.
+- **Granica etapu:** nie ma jeszcze logowania Web UI ani sesji; utworzony administrator nie daje dziś dostępu do niczego, a Web UI/API działają jak upstream (bez logowania przy `WebAuthenticationRequired=false`). Logowanie cookie, `FallbackPolicy` i ochrona SignalR/Swagger to etap 3c. `install-service.ps1` z ADR-004 pkt 1 nie istnieje w repo; instalacja usługi (`--install-service`) bez zmian.
+- Testy: `Rnwood.Smtp4dev.Tests/Identity/` +65 (`PasswordPolicyTests`, `BootstrapTokenStoreTests`, `AdminBootstrapServiceTests`, `AdminBootstrapCliTests`, `SetupControllerTests`): zamknięcie po użyciu i trwałość po usunięciu admina, token jednorazowy, odmowa zdalna bez tokenu i ze złym tokenem, reverse proxy i obcy `Host` traktowane jak zdalne, antiforgery, równoległe próby = jeden admin, hasło nigdy w komunikatach.
+- Smoke test na prawdziwym procesie (2026-12-03): CLI tworzy admina, drugi raz kod 2, hasło w argumencie odrzucone; web: zdalny POST bez tokenu/ze złym tokenem 403, lokalny przez `X-Forwarded-For` 403, lokalny bez antiforgery 400, zdalny z tokenem 200 i plik tokenu skasowany, potem 404 także po restarcie; plik tokenu `0600`; ani hasło, ani token nie występują w logu.
+- Wynik po etapie 3b: build 0 błędów (bez nowych ostrzeżeń w nowych plikach); `Rnwood.Smtp4dev.Tests` bez E2E 275 / 0 / 1 (210 + 65 nowych, z `SMTP4DEV_E2E_ARGS=--disableipv6`); E2E + MemoryLeak 53 / 0 / 1 (bez zmian, bootstrap nie blokuje Web UI); `SecurityGaps/` bez zmian, zielone. SmtpServer i lint nieuruchamiane ponownie (bez zmian w tych projektach i w ClientApp). Logi: `/mnt/project-files/smtp4dev-etap3b/`.
+
 ## Następne zadanie (dokładnie jedno)
 
-**Etap 3b: bootstrap pierwszego administratora** zgodnie z ADR-004: CLI `--bootstrap-admin --admin-user <login>` z hasłem ze stdin, web `/setup` tylko bez admina i z loopback lub jednorazowym tokenem, trwałe zamknięcie bootstrapu (`SystemState.BootstrapCompleted`), polityka haseł (min. 12 znaków, lista trywialnych), rejestracja `IAppPasswordHasher` w DI. Bez logowania cookie i bez zmian w autoryzacji API (to etap 3c).
+**Etap 3c: logowanie Web UI (cookie) i polityki ról** zgodnie z ADR-003 i mapą w `GAP-ANALYSIS.md`: schemat cookie (`HttpOnly`, `SameSite=Strict`, `Secure` przy HTTPS) oparty o `AppUser` i `IAppPasswordHasher`, `/api/account/login|logout|me`, unieważnianie sesji przez `SecurityStamp`, blokada po nieudanych próbach, polityki `AdminOnly`/`AuthenticatedUser`, `FallbackPolicy` zawsze aktywna w trybie multi-user (z wyjątkiem `/setup` i strony logowania), ochrona hubu SignalR i Swaggera, widok logowania i guard routera w SPA, helper logowania dla E2E. Bez ACL wiadomości (etap 5+).

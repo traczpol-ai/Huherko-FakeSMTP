@@ -86,6 +86,8 @@ namespace Rnwood.Smtp4dev
             {
                 options.Add("service", "Required when running as a Windows service (started by the Service Control Manager). To install the service use --install-service.", _ => { });
                 options.Add("install-service", "Installs smtp4dev as a Windows service and exits. Requires administrator privileges. Windows only.", _ => { });
+                options.Add("bootstrap-admin", "Creates the first administrator and exits. Requires --admin-user. The password and its confirmation are read from stdin (hidden when interactive, otherwise two lines). Never pass the password as an argument.", data => map.Add((data != null).ToString(), x => x.BootstrapAdmin));
+                options.Add("admin-user=", "Login of the first administrator created by --bootstrap-admin.", data => map.Add(data, x => x.AdminUser));
                 options.Add("uninstall-service", "Uninstalls the smtp4dev Windows service and exits. Requires administrator privileges. Windows only.", _ => { });
 
                 options.Add(

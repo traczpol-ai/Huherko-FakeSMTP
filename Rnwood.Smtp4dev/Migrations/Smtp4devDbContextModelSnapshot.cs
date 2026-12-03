@@ -367,6 +367,33 @@ namespace Rnwood.Smtp4dev.Migrations
                     b.ToTable("Sessions");
                 });
 
+            modelBuilder.Entity("Rnwood.Smtp4dev.DbModel.SystemState", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("BootstrapCompleted")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime?>("BootstrapCompletedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("BootstrapCompletedVia")
+                        .HasMaxLength(16)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("SystemState");
+
+                    b.HasData(
+                        new
+                        {
+                            Id = 1,
+                            BootstrapCompleted = false
+                        });
+                });
+
             modelBuilder.Entity("Rnwood.Smtp4dev.DbModel.ApiToken", b =>
                 {
                     b.HasOne("Rnwood.Smtp4dev.DbModel.AppUser", "User")

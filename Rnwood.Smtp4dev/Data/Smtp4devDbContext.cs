@@ -71,5 +71,6 @@ namespace Rnwood.Smtp4dev.Data
         public DbSet<AppUser> AppUsers { get; set; }
         public DbSet<Role> Roles { get; set; }
         public DbSet<ApiToken> ApiTokens { get; set; }
+        public DbSet<SystemState> SystemState { get; set; }
     }
 }

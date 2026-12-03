@@ -4,7 +4,7 @@ using Rnwood.Smtp4dev.DbModel;
 namespace Rnwood.Smtp4dev.Data
 {
     /// <summary>
-    /// Konfiguracja EF dla użytkowników, ról i tokenów API (etap 3a). Osobny plik,
+    /// Konfiguracja EF dla użytkowników, ról i tokenów API (etap 3a) oraz stanu bootstrapu (etap 3b). Osobny plik,
     /// aby punkt wpięcia w <see cref="Smtp4devDbContext"/> był jedną linią (ADR-001).
     /// </summary>
     internal static class IdentityModelConfiguration
@@ -43,6 +43,12 @@ namespace Rnwood.Smtp4dev.Data
                     .HasForeignKey(u => u.RoleId)
                     .OnDelete(DeleteBehavior.Restrict)
                     .IsRequired();
+            });
+
+            modelBuilder.Entity<SystemState>(b =>
+            {
+                b.Property(s => s.Id).ValueGeneratedNever();
+                b.HasData(new SystemState { Id = SystemState.SingletonId, BootstrapCompleted = false });
             });
 
             modelBuilder.Entity<ApiToken>(b =>

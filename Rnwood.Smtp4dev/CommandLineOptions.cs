@@ -18,5 +18,10 @@ namespace Rnwood.Smtp4dev
         public string ApplicationName { get; set; }
         public bool IsDesktopApp { get; set; }
         public bool UseTui { get; set; }
+
+        /// <summary>Etap 3b: tryb jednorazowego utworzenia pierwszego administratora (hasło tylko ze stdin).</summary>
+        public bool BootstrapAdmin { get; set; }
+
+        public string AdminUser { get; set; }
     }
 }

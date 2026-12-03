@@ -23,10 +23,12 @@ using Microsoft.Extensions.Configuration.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Hosting.WindowsServices;
+using Microsoft.Extensions.Options;
 using Mono.Options;
 using Rnwood.Smtp4dev.Controllers;
 using Rnwood.Smtp4dev.DbModel;
 using Rnwood.Smtp4dev.Server;
+using Rnwood.Smtp4dev.Server.Identity;
 using Rnwood.Smtp4dev.Server.Settings;
 using Rnwood.Smtp4dev.Service;
 using Serilog;
@@ -123,12 +125,21 @@ namespace Rnwood.Smtp4dev
                 return;
             }
 
+            if (!isHelpRequest && args.Contains(AdminBootstrapCli.BootstrapAdminArg))
+            {
+                try
+                {
+                    Environment.ExitCode = await RunBootstrapAdminAsync(args);
+                }
+                finally
+                {
+                    Log.CloseAndFlush();
+                }
+                return;
+            }
+
             try
             {
-
-
-
-
                 var host = await StartApp(args, false, null);
 
                 if (host == null)
@@ -260,6 +271,62 @@ namespace Rnwood.Smtp4dev
 
         }
 
+
+        /// <summary>
+        /// Etap 3b: <c>--bootstrap-admin --admin-user &lt;login&gt;</c>. Buduje host (ta sama baza i katalog danych
+        /// co usługa), ale go nie uruchamia. Hasło wyłącznie ze stdin; komunikaty na stderr, nie do logów.
+        /// </summary>
+        private static async Task<int> RunBootstrapAdminAsync(string[] args)
+        {
+            SetupStaticLogger(args);
+            _log = Log.ForContext<Program>();
+
+            if (args.Any(a => a.StartsWith("--admin-pass", StringComparison.OrdinalIgnoreCase)
+                              || a.StartsWith("--password", StringComparison.OrdinalIgnoreCase)))
+            {
+                Console.Error.WriteLine("Hasło nie może być podawane w argumentach (trafiłoby do historii poleceń). Podaj je na stdin.");
+                return AdminBootstrapCli.ExitUsage;
+            }
+
+            try
+            {
+                MapOptions<CommandLineOptions> commandLineOptions = CommandLineParser.TryParseCommandLine(args, false);
+                var cmdLineOptions = new CommandLineOptions();
+                new ConfigurationBuilder().AddCommandLineOptions(commandLineOptions).Build().Bind(cmdLineOptions);
+
+                if (!string.IsNullOrEmpty(cmdLineOptions.InstallPath))
+                {
+                    Directory.SetCurrentDirectory(cmdLineOptions.InstallPath);
+                }
+
+                using var host = BuildWebHost(Array.Empty<string>(), cmdLineOptions, commandLineOptions);
+
+                var serverOptions = host.Services.GetRequiredService<IOptions<ServerOptions>>().Value;
+                if (string.IsNullOrEmpty(serverOptions.Database))
+                {
+                    Console.Error.WriteLine("Bootstrap z CLI wymaga trwałej bazy (ServerOptions:Database); baza w pamięci zniknęłaby po wyjściu.");
+                    return AdminBootstrapCli.ExitUsage;
+                }
+
+                using var scope = host.Services.CreateScope();
+                var bootstrap = scope.ServiceProvider.GetRequiredService<IAdminBootstrapService>();
+                int exitCode = await AdminBootstrapCli.RunAsync(bootstrap, cmdLineOptions.AdminUser, Console.In, Console.Error,
+                    Console.IsInputRedirected ? null : AdminBootstrapCli.ReadHiddenLineFromConsole);
+
+                if (exitCode == AdminBootstrapCli.ExitOk)
+                {
+                    host.Services.GetRequiredService<IBootstrapTokenStore>().Invalidate();
+                    _log.Information("Utworzono pierwszego administratora przez CLI; bootstrap zamknięty");
+                }
+
+                return exitCode;
+            }
+            catch (CommandLineOptionsException ex)
+            {
+                Console.Error.WriteLine(ex.Message);
+                return AdminBootstrapCli.ExitUsage;
+            }
+        }
 
         private static string GetContentRoot()
         {
