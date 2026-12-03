@@ -32,8 +32,9 @@
 | Etap | Status |
 |---|---|
 | 0. Analiza i dokumentacja | ✅ Zakończony (dokumenty w `docs/customization/`) |
-| 1. Baseline testów upstream | ⏳ Następny |
-| 2–16 | ⬜ Nie rozpoczęte (mapa w `GAP-ANALYSIS.md`) |
+| 1. Baseline testów upstream | ✅ Zakończony 2026-12-03 (`BASELINE.md`) |
+| 2. Testy charakteryzujące luki bezpieczeństwa | ⏳ Następny |
+| 3–16 | ⬜ Nie rozpoczęte (mapa w `GAP-ANALYSIS.md`) |
 
 ## Krytyczne ustalenia bezpieczeństwa (do naprawy w kolejnych etapach)
 
@@ -47,9 +48,16 @@
 
 ## Środowisko / baseline
 
-- Etap 0 wykonano bez .NET SDK (analiza statyczna). Build i testy **nie były uruchamiane**.
-- Wymagania budowania wg `AGENTS.md`: .NET 10 SDK, Node 20+, npm 10+; Desktop tylko Windows.
+Szczegóły i polecenia: `BASELINE.md`. Skrót (SDK 10.0.115, Node 22.23.5, kod = upstream `efbf4b29`):
+
+- Build: OK, 0 błędów, 28 ostrzeżeń.
+- `Rnwood.SmtpServer.Tests`: 231 passed / 6 failed / 1 skipped. 6 czerwonych to testy IPv6 i połączeń zdalnych (`ServerTests.Start_CanConnect`, `Start_CanNotConnect`), środowiskowe.
+- `Rnwood.Smtp4dev.Tests` bez E2E: 174 / 1 / 1. Czerwony `MemoryLeakStressTests...QuickCI` tylko bez `--disableipv6`.
+- `Rnwood.Smtp4dev.Tests` E2E + MemoryLeak (z `SMTP4DEV_E2E_ARGS=--disableipv6`): 53 / 0 / 1.
+- LumiSoft (`netcoreapp3.1`) i Desktop (Windows): nieuruchamiane.
+- `npm run lint`: 3 errors / 34 warnings (stan upstream).
+- Reguła: każdy etap musi zostawić te liczby bez nowych czerwonych testów i bez nowych błędów lint.
 
 ## Następne zadanie (dokładnie jedno)
 
-**Etap 1: baseline.** Na maszynie z .NET 10 SDK i Node 20: `dotnet restore`, `dotnet build Rnwood.Smtp4dev/Rnwood.Smtp4dev.csproj`, `dotnet test smtpserver/Rnwood.SmtpServer.Tests -c Release`, `dotnet test Rnwood.Smtp4dev.Tests -c Release --filter "FullyQualifiedName!~E2E"`, `dotnet test imapserver/New.LumiSoft.Net.Tests`, `npm run lint` w `ClientApp`. Zapisać tutaj liczby passed/failed/skipped, czasy i listę znanych niestabilnych testów (IPv6, E2E). Bez zmian w kodzie.
+**Etap 2: testy charakteryzujące obecne luki.** Dodać testy (tylko w projektach testowych, bez zmian kodu aplikacji) dokumentujące: POP3 `PASS` akceptuje dowolne hasło, IMAP `FETCH` zwraca wiadomość po ID bez sprawdzenia mailboxa, `GET /api/server` zwraca hasła użytkowników i `RelayPassword`. Oznaczyć je jako „oczekiwane do zmiany”. Potem powtórzyć testy z `BASELINE.md` i porównać.
