@@ -15,7 +15,8 @@ namespace Rnwood.Smtp4dev.Tests.E2E.WebUI
         [SkipInDockerFact]
         public void CheckUrlEnvVarIsRespected()
         {
-            UITestOptions options = new UITestOptions();
+            // Etap 3c: test nie używa UI, a serwer słucha na 127.0.0.2, więc bez logowania.
+            UITestOptions options = new UITestOptions { SkipLogin = true };
             options.EnvironmentVariables["SERVEROPTIONS__URLS"] = "http://127.0.0.2:2345;";
 
             RunUITestAsync($"{nameof(CheckUrlEnvVarIsRespected)}", (page, baseUrl, smtpPortNumber) =>

@@ -98,7 +98,8 @@ namespace Rnwood.Smtp4dev.Tests
             // Record initial memory
             RecordMemory(memoryReadings, messagesProcessed, searchOperations);
 
-            var httpClient = new HttpClient { BaseAddress = context.BaseUrl };
+            // Etap 3c: API i SignalR wymagają zalogowania.
+            var (httpClient, authCookies) = await Rnwood.Smtp4dev.Tests.E2E.E2EAuthHelper.CreateAuthenticatedHttpClientAsync(context.BaseUrl);
 
             // Setup SignalR connection for real-time notifications
             HubConnection signalRConnection = null;
@@ -107,7 +108,7 @@ namespace Rnwood.Smtp4dev.Tests
             try
             {
                 signalRConnection = new HubConnectionBuilder()
-                    .WithUrl($"{context.BaseUrl}hubs/notifications")
+                    .WithUrl($"{context.BaseUrl}hubs/notifications", o => o.Cookies = authCookies)
                     .Build();
 
                 signalRConnection.On<string>("messageschanged", (mailbox) =>

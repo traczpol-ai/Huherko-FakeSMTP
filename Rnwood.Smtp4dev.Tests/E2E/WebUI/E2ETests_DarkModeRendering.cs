@@ -521,6 +521,8 @@ namespace Rnwood.Smtp4dev.Tests.E2E.WebUI
             
             try
             {
+                // Etap 3c: Web UI wymaga logowania.
+                await E2EAuthHelper.SetupAdminAndLoginAsync(page, context.BaseUrl);
                 await uitest(page, context.BaseUrl, context.SmtpPortNumber);
                 
                 await browserContext.Tracing.StopAsync(new TracingStopOptions

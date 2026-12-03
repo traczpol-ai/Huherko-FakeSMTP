@@ -6,6 +6,11 @@ import App from '@/components/app/app.vue';
 import useIcons from './icons';
 import ClientSettingsManager from "@/ApiClient/ClientSettingsManager";
 import { router, setGlobalRouter } from './router';
+import { getCachedAccount, setAccount } from './AccountState';
+
+// Etap 3c: token antiforgery z cookie XSRF-TOKEN trafia do nagłówka X-XSRF-TOKEN (tylko to samo pochodzenie).
+axios.defaults.xsrfCookieName = 'XSRF-TOKEN';
+axios.defaults.xsrfHeaderName = 'X-XSRF-TOKEN';
 
 // Manage initial theme based on client settings (stored value first for no-flash),
 // then merge with server defaults when available. Also listen for changes to
@@ -95,6 +100,19 @@ if (!supportedBrowser) {
 
         fixDates(response.data);
         return response;
+    }, error => {
+        // Sesja wygasła lub została unieważniona: wracamy do logowania z czystym stanem aplikacji.
+        const url: string = error?.config?.url ?? '';
+        // Tylko gdy byliśmy zalogowani: żądania wysłane przed zalogowaniem nie mogą wywołać pętli przeładowań.
+        if (error?.response?.status === 401 && !url.startsWith('api/account/') && getCachedAccount()?.isAuthenticated) {
+            setAccount(null);
+            const current = router.currentRoute.value;
+            if (current.path !== '/login') {
+                window.location.hash = '#/login?redirect=' + encodeURIComponent(current.fullPath);
+                window.location.reload();
+            }
+        }
+        return Promise.reject(error);
     });
 }
 

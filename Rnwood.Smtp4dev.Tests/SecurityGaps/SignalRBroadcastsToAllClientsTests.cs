@@ -13,6 +13,9 @@ namespace Rnwood.Smtp4dev.Tests.SecurityGaps
     /// więc każdy podłączony klient dowiaduje się o ruchu w cudzych mailboxach.
     /// Docelowo (etap 3c ochrona huba, etap 6 SignalR w grupach per użytkownik/mailbox): Clients.All nie jest używane
     /// dla zdarzeń mailboxów.
+    /// Stan po etapie 3c: luka ZAWĘŻONA, nie zamknięta. Hub wymaga zalogowania (anonimowe połączenie = 401,
+    /// test E2ETests_WebAuth), ale każdy zalogowany nadal dostaje zdarzenia wszystkich mailboxów, więc test
+    /// pozostaje charakteryzujący do etapu 6.
     /// </summary>
     [Trait(SecurityGapTraits.Category, SecurityGapTraits.CharacterizationCategory)]
     [Trait(SecurityGapTraits.ExpectedToChangeIn, "Etap 6")]

@@ -22,6 +22,7 @@ namespace Rnwood.Smtp4dev.Controllers
     /// Celowo strona serwerowa, nie SPA: nie zależy od logowania Web UI (etap 3c).
     /// </summary>
     [AllowAnonymous]
+    [IgnoreAntiforgeryToken] // antiforgery sprawdzane w akcji (formularz)
     [ApiExplorerSettings(IgnoreApi = true)]
     [Route("setup")]
     public class SetupController : ControllerBase
@@ -80,7 +81,8 @@ namespace Rnwood.Smtp4dev.Controllers
                 case BootstrapOutcome.Created:
                     return Html(StatusCodes.Status200OK,
                         "<h1>Administrator utworzony</h1>" +
-                        $"<p>Konto <strong>{Encode(login.Trim())}</strong> ma rolę Administrator. Bootstrap został trwale zamknięty, ta strona nie będzie już dostępna.</p>");
+                        $"<p>Konto <strong>{Encode(login.Trim())}</strong> ma rolę Administrator. Bootstrap został trwale zamknięty, ta strona nie będzie już dostępna.</p>" +
+                        "<p><a href=\"./\">Przejdź do logowania</a></p>");
                 case BootstrapOutcome.Closed:
                     return NotFound();
                 default:

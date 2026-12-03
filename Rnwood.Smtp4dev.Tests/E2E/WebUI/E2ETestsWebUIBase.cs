@@ -17,6 +17,8 @@ namespace Rnwood.Smtp4dev.Tests.E2E.WebUI
 
         protected class UITestOptions : E2ETestOptions
         {
+            /// <summary>Etap 3c: domyślnie test startuje zalogowany jako administrator E2E. True = bez logowania.</summary>
+            public bool SkipLogin { get; set; }
         }
 
         protected void RunUITestAsync(string testName, Func<IPage, Uri, int, Task> uitest, UITestOptions options = null)
@@ -25,11 +27,12 @@ namespace Rnwood.Smtp4dev.Tests.E2E.WebUI
 
             RunE2ETest(context =>
             {
-                RunPlaywrightTestAsync(testName, uitest, context).GetAwaiter().GetResult();
+                RunPlaywrightTestAsync(testName, uitest, context, !options.SkipLogin).GetAwaiter().GetResult();
             }, options);
         }
 
-        protected async Task RunPlaywrightTestAsync(string testName, Func<IPage, Uri, int, Task> uitest, E2ETestContext context)
+        protected async Task RunPlaywrightTestAsync(string testName, Func<IPage, Uri, int, Task> uitest, E2ETestContext context,
+            bool login = true)
         {
             using var playwright = await Playwright.CreateAsync();
             await using var browser = await playwright.Chromium.LaunchAsync(new BrowserTypeLaunchOptions
@@ -62,6 +65,11 @@ namespace Rnwood.Smtp4dev.Tests.E2E.WebUI
             
             try
             {
+                if (login)
+                {
+                    await E2EAuthHelper.SetupAdminAndLoginAsync(page, context.BaseUrl);
+                }
+
                 await uitest(page, context.BaseUrl, context.SmtpPortNumber);
                 
                 // Stop tracing with successful completion

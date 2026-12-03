@@ -36,16 +36,18 @@
 | 2. Testy charakteryzujące luki bezpieczeństwa | ✅ Zakończony 2026-12-03 (`Rnwood.Smtp4dev.Tests/SecurityGaps/`) |
 | 3a. Encje `AppUser`/`Role`, migracja, hasher | ✅ Zakończony 2026-12-03 |
 | 3b. Bootstrap pierwszego administratora | ✅ Zakończony 2026-12-03 |
-| 3c. Logowanie Web (cookie), polityki ról | ⏳ Następny |
-| 4–16 | ⬜ Nie rozpoczęte (mapa w `GAP-ANALYSIS.md`) |
+| 3c. Logowanie Web (cookie), polityki ról | ✅ Zakończony 2026-12-03 |
+| 4. Użytkownicy i role: API + UI admina, `AdminOnly`, sekrety z `/api/server` | ⏳ Następny |
+| 5–16 | ⬜ Nie rozpoczęte (mapa w `GAP-ANALYSIS.md`) |
 
 ## Krytyczne ustalenia bezpieczeństwa (do naprawy w kolejnych etapach)
 
 - POP3 `PASS` akceptuje dowolne hasło (`Server/Pop3/CommandHandlers/PassCommand.cs`).
 - `GET /api/server` zwraca hasła użytkowników i `RelayPassword`.
 - IMAP `FETCH` pobiera wiadomość po ID bez sprawdzenia mailboxa.
-- Web UI/API domyślnie bez logowania (`WebAuthenticationRequired=false`).
-- SignalR wysyła zdarzenia do `Clients.All`.
+- ~~Web UI/API domyślnie bez logowania~~ — naprawione w etapie 3c (logowanie zawsze wymagane, ADR-019).
+- SignalR wysyła zdarzenia do `Clients.All` (od etapu 3c tylko zalogowanym; podział per użytkownik w etapie 6).
+- Każdy zalogowany ma dziś pełny dostęp do API (jedynym kontem jest administrator); `AdminOnly` na endpointach administracyjnych w etapie 4.
 - `NumberOfMessagesToKeep=100` domyślnie kasuje starsze wiadomości.
 - `iframe` HTML bez `sandbox`; CSS `url()` może ładować zdalne zasoby.
 
@@ -102,6 +104,23 @@ Szczegóły i uzasadnienia: ADR-018. Pliki: `DbModel/SystemState.cs`, migracja `
 - Smoke test na prawdziwym procesie (2026-12-03): CLI tworzy admina, drugi raz kod 2, hasło w argumencie odrzucone; web: zdalny POST bez tokenu/ze złym tokenem 403, lokalny przez `X-Forwarded-For` 403, lokalny bez antiforgery 400, zdalny z tokenem 200 i plik tokenu skasowany, potem 404 także po restarcie; plik tokenu `0600`; ani hasło, ani token nie występują w logu.
 - Wynik po etapie 3b: build 0 błędów (bez nowych ostrzeżeń w nowych plikach); `Rnwood.Smtp4dev.Tests` bez E2E 275 / 0 / 1 (210 + 65 nowych, z `SMTP4DEV_E2E_ARGS=--disableipv6`); E2E + MemoryLeak 53 / 0 / 1 (bez zmian, bootstrap nie blokuje Web UI); `SecurityGaps/` bez zmian, zielone. SmtpServer i lint nieuruchamiane ponownie (bez zmian w tych projektach i w ClientApp). Logi: `/mnt/project-files/smtp4dev-etap3b/`.
 
+## Logowanie Web (etap 3c)
+
+Szczegóły i uzasadnienia: ADR-019. Pliki: `Server/Identity/{AccountService,AppAuthentication,CookieAntiforgeryFilter}.cs`, `Controllers/AccountController.cs`, wpięcie w `Startup.cs` (cookie, polityki, filtr CSRF, kolejność middleware), `SetupController` (`[IgnoreAntiforgeryToken]`, link do logowania po utworzeniu konta), SPA: `ClientApp/src/{AccountState.ts,ApiClient/AccountController.ts,components/login.vue}`, `router.ts` (guard), `main.ts` (XSRF + 401), `home.vue` (menu „Change password”, „Sign out”).
+
+- Logowanie zawsze wymagane, `WebAuthenticationRequired` ignorowane. Upstreamowy Basic Auth (`ServerOptions.Users`, plaintext) wyłączony dla Web/API.
+- Anonimowo tylko: pliki SPA (strona logowania), `GET /api/account/me`, `POST /api/account/login|logout`, `/setup`. API, Swagger (`/api`, `/api/v1/swagger.json`) i hub SignalR bez sesji = 401.
+- Cookie `smtp4dev.auth` (`HttpOnly`, `SameSite=Strict`, `Secure` przy HTTPS, 8 h przesuwne); sesja sprawdzana w bazie przy każdym żądaniu (`SecurityStamp`, `IsEnabled`).
+- CSRF: nagłówek `X-XSRF-TOKEN` z cookie `XSRF-TOKEN` dla wszystkich POST/PUT/PATCH/DELETE z sesją cookie i dla logowania.
+- Blokada: 5 nieudanych prób = 15 min; jeden ogólny komunikat błędu.
+- Zmiana własnego hasła (`POST /api/account/change-password`, widok `#/change-password`) i wymuszona zmiana przy `MustChangePassword` (inne API = 403) — zrobione, bo koszt był mały. Ustawianie flagi przez admina w etapie 4.
+- Tokeny API: **odłożone** (wymagają też wydawania/unieważniania i UI); kandydat na osobne zadanie po etapie 4.
+- E2E: `E2E/E2EAuthHelper.cs` zakłada administratora przez `/setup` (localhost) i loguje Playwright/HttpClient; `E2ETestsWebUIBase` loguje domyślnie (`UITestOptions.SkipLogin` wyłącza), `DarkModeRendering` i `MemoryLeakStressTests` też. Nowe: `E2ETests_WebAuth` (3) i `E2ETests_WebUI_Login` (1).
+- `SecurityGaps/`: żaden test nie odwrócony (żadna luka nie jest zamknięta w całości). `SignalRBroadcastsToAllClientsTests` ma dopisek, że luka jest zawężona do zalogowanych i zostaje do etapu 6.
+- Testy jednostkowe: `Identity/AccountServiceTests` (logowanie, blokada z zegarem testowym, zmiana hasła), `Identity/WebAuthorizationTests` (polityki, claimy, filtr CSRF, test architektoniczny listy `[AllowAnonymous]`).
+- Wynik po etapie 3c: build 0 błędów; `Rnwood.Smtp4dev.Tests` bez E2E 308 / 0 / 1 (275 + 33 nowe); E2E + MemoryLeak 57 / 0 / 1 (53 + 4 nowe); lint 3 errors / 34 warnings (bez zmian); `SecurityGaps/` zielone. SmtpServer nieuruchamiany ponownie (bez zmian). Smoke test na procesie: anonimowo 401 na API/Swagger/negocjacji huba, logowanie bez tokenu 400, złe hasło 401, po zalogowaniu 200, DELETE bez nagłówka 400 i z nagłówkiem 200, po wylogowaniu 401. Logi: `/mnt/project-files/smtp4dev-etap3c/`.
+- Uwaga dla wdrożeń: po aktualizacji Web UI i API wymagają konta; bez administratora najpierw `/setup` albo `--bootstrap-admin`. Aplikacja Desktop (WebView) też pokaże stronę logowania.
+
 ## Następne zadanie (dokładnie jedno)
 
-**Etap 3c: logowanie Web UI (cookie) i polityki ról** zgodnie z ADR-003 i mapą w `GAP-ANALYSIS.md`: schemat cookie (`HttpOnly`, `SameSite=Strict`, `Secure` przy HTTPS) oparty o `AppUser` i `IAppPasswordHasher`, `/api/account/login|logout|me`, unieważnianie sesji przez `SecurityStamp`, blokada po nieudanych próbach, polityki `AdminOnly`/`AuthenticatedUser`, `FallbackPolicy` zawsze aktywna w trybie multi-user (z wyjątkiem `/setup` i strony logowania), ochrona hubu SignalR i Swaggera, widok logowania i guard routera w SPA, helper logowania dla E2E. Bez ACL wiadomości (etap 5+).
+**Etap 4: zarządzanie użytkownikami i rolami (API + UI administratora)** zgodnie z mapą w `GAP-ANALYSIS.md` i ADR-019: `api/admin/users` (lista, tworzenie z hasłem tymczasowym i `MustChangePassword=true`, edycja roli, `IsEnabled`, `CanMarkMessagesRead`, `CanDeleteMessages`, reset hasła, odblokowanie; każda zmiana uprawnień zmienia `SecurityStamp`), ochrona przed usunięciem/degradacją ostatniego administratora, `[Authorize(Policy = AdminOnly)]` na endpointach administracyjnych istniejących kontrolerów (ustawienia serwera, relay, import, usuwanie wszystkiego), usunięcie haseł użytkowników i `RelayPassword` z `GET /api/server` (odwrócenie `ServerApiExposesSecretsTests`), widok administracji użytkownikami w SPA i E2E dla dwóch ról. Bez ACL wiadomości (etap 5+).

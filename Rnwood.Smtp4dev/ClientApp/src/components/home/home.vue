@@ -27,6 +27,8 @@
                         <el-dropdown-item icon="Connection" command="api">API</el-dropdown-item>
                         <el-dropdown-item icon="QuestionFilled" command="help">Help</el-dropdown-item>
                         <el-dropdown-item icon="Service" command="issues">Issues</el-dropdown-item>
+                        <el-dropdown-item v-if="accountName" icon="Lock" command="changepassword" divided>Change password</el-dropdown-item>
+                        <el-dropdown-item v-if="accountName" icon="SwitchButton" command="logout" id="logout-menuitem">Sign out ({{ accountName }})</el-dropdown-item>
                     </el-dropdown-menu>
                 </template>
             </el-dropdown>
@@ -103,6 +105,8 @@
     import ServerLog from "@/components/serverlog.vue";
     import VersionInfo from "@/components/versionInfo.vue";
     import HubConnectionManager from "@/HubConnectionManager";
+    import AccountController from "@/ApiClient/AccountController";
+    import { getCachedAccount, setAccount } from "@/AccountState";
     import ServerStatus from "@/components/serverstatus.vue";
     import SettingsDialog from "@/components/settingsdialog.vue";
     import HubConnectionStatus from "@/components/hubconnectionstatus.vue";
@@ -143,6 +147,12 @@
 
         handleMenuCommand(command: string) {
             switch (command) {
+                case "changepassword":
+                    this.$router.push({ path: "/change-password", query: { redirect: this.$route.fullPath } });
+                    break;
+                case "logout":
+                    this.logout();
+                    break;
                 case "api":
                     window.open("/api");
                     break;
@@ -257,6 +267,20 @@
 
         set sessionListPaneSize(value: number) {
             window.localStorage.setItem("sessionlist-panelsize", value.toString());
+        }
+
+        get accountName(): string | null {
+            return getCachedAccount()?.userName ?? null;
+        }
+
+        async logout() {
+            try {
+                await new AccountController().logout();
+            } finally {
+                setAccount(null);
+                window.location.hash = "#/login";
+                window.location.reload();
+            }
         }
 
         async mounted() {

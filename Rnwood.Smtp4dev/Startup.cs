@@ -31,7 +31,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.ResponseCompression;
 using Rnwood.Smtp4dev.Server.Settings;
 using Microsoft.AspNetCore.Authorization;
-using AspNetCore.Authentication.Basic;
+using Microsoft.AspNetCore.Authentication.Cookies;
 using System.Reflection;
 
 namespace Rnwood.Smtp4dev
@@ -275,7 +275,15 @@ namespace Rnwood.Smtp4dev
                 o.Cookie.Name = "smtp4dev.antiforgery";
                 o.Cookie.HttpOnly = true;
                 o.Cookie.SameSite = SameSiteMode.Strict;
+                // Etap 3c: SPA odsyła token w nagłówku (formularz /setup nadal polem formularza).
+                o.HeaderName = AppAuth.AntiforgeryHeaderName;
             });
+
+            // Etap 3c: logowanie Web UI cookie i polityki ról (ADR-003, ADR-019).
+            services.AddSingleton(new LoginLockoutOptions());
+            services.AddSingleton(TimeProvider.System);
+            services.AddScoped<IAccountService, AccountService>();
+            services.AddScoped<AppCookieEvents>();
 
             services.AddSingleton<Func<RelayOptions, SmtpClient>>(relayOptions =>
             {
@@ -323,21 +331,29 @@ namespace Rnwood.Smtp4dev
             services.AddControllers(o =>
             {
                 o.InputFormatters.Add(new HtmlBodyInputFormatter());
+                o.Filters.Add<CookieAntiforgeryFilter>();
             });
             services.AddRequestLocalization(options => { options.SupportedCultures = CultureInfo.GetCultures(CultureTypes.AllCultures); });
 
             services.AddSpaStaticFiles(o => o.RootPath = "ClientApp");
 
-            services.AddAuthentication(BasicDefaults.AuthenticationScheme)
-            .AddBasic<UserValidationService>(options => { options.Realm = "smtp4dev"; });
+            // Etap 3c: jedyny schemat Web to cookie oparte o AppUser (ADR-003, ADR-019). Upstreamowy Basic Auth
+            // z hasłami plaintext z ServerOptions.Users i handler omijający autoryzację przy
+            // WebAuthenticationRequired=false (UserValidationService) nie są już rejestrowane.
+            services.AddAuthentication(AppAuth.Scheme)
+                .AddCookie(AppAuth.Scheme, o =>
+                {
+                    o.Cookie.Name = AppAuth.CookieName;
+                    o.Cookie.HttpOnly = true;
+                    o.Cookie.SameSite = SameSiteMode.Strict;
+                    o.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
+                    o.Cookie.IsEssential = true;
+                    o.ExpireTimeSpan = TimeSpan.FromHours(8);
+                    o.SlidingExpiration = true;
+                    o.EventsType = typeof(AppCookieEvents);
+                });
 
-
-            services.AddAuthorization(options =>
-            {
-                options.FallbackPolicy = new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build();
-            });
-
-            services.AddScoped<IAuthorizationHandler, UserValidationService>();
+            services.AddAuthorization(AppAuth.AddPolicies);
         }
 
 
@@ -358,6 +374,14 @@ namespace Rnwood.Smtp4dev
 
             Action<IApplicationBuilder> configure = subdir =>
             {
+                // Etap 3c: statyczne pliki SPA (w tym strona logowania) są publiczne i obsługiwane przed
+                // uwierzytelnianiem. Wszystko dalej (API, SignalR, Swagger) wymaga zalogowania przez FallbackPolicy.
+                subdir.UseDefaultFiles();
+                subdir.UseStaticFiles();
+                subdir.UseSpaStaticFiles();
+                subdir.UseRouting();
+                subdir.UseAuthentication();
+                subdir.UseAuthorization();
                 subdir.UseOpenApi(c =>
                 {
                     c.Path = "/api/{documentName}/swagger.json";
@@ -368,13 +392,7 @@ namespace Rnwood.Smtp4dev
                     c.DocumentPath = "/api/{documentName}/swagger.json";
                     c.DocumentTitle = "smtp4dev API";
                 });
-                subdir.UseRouting();
-                subdir.UseAuthentication();
-                subdir.UseAuthorization();
                 subdir.UseDeveloperExceptionPage();
-                subdir.UseDefaultFiles();
-                subdir.UseStaticFiles();
-                subdir.UseSpaStaticFiles();
                 subdir.UseRequestLocalization();
 
                 subdir.UseWebSockets();
