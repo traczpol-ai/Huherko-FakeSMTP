@@ -54,6 +54,8 @@ namespace Rnwood.Smtp4dev.Data
                .WithMany()
                 .OnDelete(DeleteBehavior.SetNull);
 
+            IdentityModelConfiguration.Apply(modelBuilder);
+
             base.OnModelCreating(modelBuilder);
         }
 
@@ -65,5 +67,9 @@ namespace Rnwood.Smtp4dev.Data
 
         public DbSet<Mailbox> Mailboxes { get; set; }
         public DbSet<MailboxFolder> MailboxFolders { get; set; }
+
+        public DbSet<AppUser> AppUsers { get; set; }
+        public DbSet<Role> Roles { get; set; }
+        public DbSet<ApiToken> ApiTokens { get; set; }
     }
 }

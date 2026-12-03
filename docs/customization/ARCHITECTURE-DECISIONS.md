@@ -13,8 +13,9 @@ Rejestr decyzji architektonicznych (ADR). Status: **Proponowana** do czasu akcep
 
 ## ADR-002: Użytkownicy i hasła w bazie danych, hashowanie `PasswordHasher<T>`
 
+**Status:** Zaakceptowana, zrealizowana w etapie 3a (szczegóły w ADR-017).
 **Kontekst:** Dziś `ServerOptions.Users` (appsettings) przechowuje hasła plaintext; porównanie `==`; API ujawnia hasła.
-**Decyzja:** Encja `AppUser` (Id, UserName, NormalizedUserName, PasswordHash, Role, IsEnabled, MustChangePassword, SecurityStamp, CreatedAt, LastLoginAt, FailedLoginCount, LockoutEnd) w istniejącym `Smtp4devDbContext`. Hashowanie przez `Microsoft.AspNetCore.Identity.PasswordHasher<AppUser>` (PBKDF2, format v3, część shared framework ASP.NET Core) — **bez** pełnego ASP.NET Core Identity (`IdentityDbContext`), aby nie przebudowywać kontekstu i migracji upstream.
+**Decyzja:** Encja `AppUser` (Id, UserName, NormalizedUserName, PasswordHash, RoleId → `Role`, IsEnabled, CanMarkMessagesRead, CanDeleteMessages, MustChangePassword, SecurityStamp, CreatedAt, LastLoginAt, FailedLoginCount, LockoutEnd) w istniejącym `Smtp4devDbContext`. Hashowanie przez `Microsoft.AspNetCore.Identity.PasswordHasher<AppUser>` (PBKDF2, format v3, część shared framework ASP.NET Core) — **bez** pełnego ASP.NET Core Identity (`IdentityDbContext`), aby nie przebudowywać kontekstu i migracji upstream.
 **Alternatywa odrzucona:** pełne Identity + `IdentityDbContext` — duża zmiana bazowego DbContext, kolizje przy merge z upstream.
 **Konsekwencje:** `ServerOptions.Users` pozostaje jako tryb zgodności (legacy), domyślnie ignorowany gdy istnieje co najmniej jeden użytkownik DB; opcjonalny jednorazowy import z hashowaniem.
 
@@ -50,7 +51,7 @@ public interface IMessageAccessService {
 ## ADR-006: Model reguł dostępu
 
 **Decyzja:** Tabele `AccessRuleGroup` (Id, UserId, Operator = OR|AND, ParentGroupId nullable) i `AccessRule` (Id, GroupId, Type, Value, IsEnabled). Typy: `RECIPIENT_EMAIL`, `ENVELOPE_SENDER`, `HEADER_FROM`, `SENDER_DOMAIN`, `SOURCE_IP`, `SOURCE_IP_SUBNET`, `SMTP_LISTENER`. W v1 każdy użytkownik ma jedną grupę główną z operatorem OR; UI nie pokazuje AND.
-**Wzorce wartości:** v1 = dopasowanie dokładne, case-insensitive dla adresów/domen (znormalizowane do lower-case przy zapisie); `SENDER_DOMAIN` dopasowuje domenę envelope **lub** nagłówka From (do potwierdzenia). Wildcardy/regex — świadomie pominięte w v1 (nie tłumaczą się dobrze na SQL i grożą ReDoS).
+**Wzorce wartości:** v1 = dopasowanie dokładne, case-insensitive dla adresów/domen (znormalizowane do lower-case przy zapisie); `SENDER_DOMAIN` dopasowuje domenę envelope **lub** nagłówka From (potwierdzone przez właściciela 2026-12-03). Wildcardy/regex — świadomie pominięte w v1 (nie tłumaczą się dobrze na SQL i grożą ReDoS).
 **Konsekwencje:** Reguły są niezależne od upstreamowych „Mailboxes” (routing). Mailboxy zostają jako mechanizm organizacji dla Admina i dla zgodności.
 
 ## ADR-007: Denormalizacja danych envelope/sesji na wiadomości
@@ -66,7 +67,7 @@ public interface IMessageAccessService {
 
 ## ADR-009: IMAP i POP3 — wirtualna skrzynka na bazie ACL
 
-**Decyzja:** Login IMAP/POP3 weryfikowany przez `IUserCredentialService` (DB + hash, lockout). Dla User: folder INBOX = `ApplyScope(all messages)`; UID nadal globalne `Message.ImapUid` (rosnące — spełnia wymóg monotoniczności IMAP; dziury w numeracji są dozwolone). Operacje modyfikujące (APPEND, CREATE/RENAME/DELETE folderów, STORE \Deleted + EXPUNGE, COPY/MOVE) — dla User wyłączone w v1 (`NO [NOACCESS]`). Admin zachowuje dotychczasowe zachowanie mailboxów.
+**Decyzja:** Login IMAP/POP3 weryfikowany przez `IUserCredentialService` (DB + hash, lockout). Dla User: folder INBOX = `ApplyScope(all messages)`; UID nadal globalne `Message.ImapUid` (rosnące — spełnia wymóg monotoniczności IMAP; dziury w numeracji są dozwolone). Operacje modyfikujące (APPEND, CREATE/RENAME/DELETE folderów, COPY/MOVE) — dla User wyłączone w v1 (`NO [NOACCESS]`). `STORE \Seen` tylko z `CanMarkMessagesRead`, `STORE \Deleted` + `EXPUNGE` (i POP3 `DELE`) tylko z `CanDeleteMessages` (decyzja właściciela 2026-12-03, patrz „Rozstrzygnięte pytania”). Admin zachowuje dotychczasowe zachowanie mailboxów.
 FETCH/SEARCH: zawsze przez scope (naprawia obecne pobieranie po ID z `GetAllMessages()`).
 POP3: realna weryfikacja hasła w `PassCommand`; `Pop3DeleteEnabled=false` → DELE zwraca `+OK` ale nie kasuje (lub `-ERR`, do decyzji; rekomendacja: `-ERR deletion disabled`, by klient nie myślał, że usunął).
 Anonymous IMAP/POP3: OFF; opcja włączenia tylko dla Admina i tylko gdy jawnie skonfigurowane.
@@ -102,10 +103,16 @@ Zmiana: `validate → start nowego (bind test) → stop starego → persist`; pr
 
 **Decyzja:** xUnit (jak upstream) w istniejącym `Rnwood.Smtp4dev.Tests`, nowe katalogi `Access/`, `Identity/`, `Listeners/`. Macierz ACL testowana na SQLite in-memory (prawdziwe tłumaczenie SQL, nie EF InMemory). E2E (Playwright) rozszerzone o login. Pełna regresja na końcu milestone.
 
-## Otwarte pytania do właściciela
+## Rozstrzygnięte pytania właściciela (2026-12-03)
 
-1. Czy User może usuwać/oznaczać jako przeczytane wiadomości w swoim zakresie (Web/IMAP)? Rekomendacja v1: oznaczanie TAK (stan per wiadomość, nie per użytkownik — upstream ma jedno `IsUnread`), usuwanie NIE.
-2. `IsUnread` jest globalne dla wiadomości — czy potrzebny stan przeczytania per użytkownik? (dodatkowa tabela; rekomendacja: etap późniejszy).
-3. `SENDER_DOMAIN` — envelope, nagłówek, czy oba? Rekomendacja: oba (OR).
-4. Czy wymagany jest dostęp do API przez Basic Auth/token dla automatyzacji testów?
-5. Docelowy sposób dystrybucji: self-contained `win-x64` z CI upstream czy własny build.
+1. **Oznaczanie jako przeczytane i usuwanie przez User:** dozwolone wyłącznie w zakresie użytkownika (ACL) i tylko, gdy administrator nada mu to uprawnienie. Model: flagi `AppUser.CanMarkMessagesRead` i `AppUser.CanDeleteMessages`, domyślnie `false` (etap 3a). Egzekwowanie w Web/API/IMAP/POP3 w etapach ACL; bez flagi operacja zwraca 403 (Web/API), `NO [NOPERM]` (IMAP), `-ERR` (POP3). Zastępuje rekomendację „oznaczanie TAK, usuwanie NIE” z ADR-009.
+2. **`IsUnread`:** zostaje globalne dla wiadomości (jak upstream). Brak tabeli stanu per użytkownik.
+3. **`SENDER_DOMAIN`:** dopasowanie do domeny z koperty (`EnvelopeFromDomain`) **lub** z nagłówka From (`HeaderFromDomain`), OR. Potwierdza ADR-006.
+4. **API dla automatyzacji:** przez token API. Model w etapie 3a: encja `ApiToken` (UserId, Name, TokenPrefix, TokenHash = SHA-256, CreatedAt, ExpiresAt, LastUsedAt, RevokedAt); token działa w imieniu użytkownika, z jego rolą, uprawnieniami i zakresem ACL; sam token nigdy nie jest zapisywany. Wydawanie, unieważnianie i schemat uwierzytelniania `Authorization: Bearer` w późniejszym etapie. Basic Auth z ADR-003 nie jest wymagany.
+5. **Dystrybucja:** self-contained `win-x64` budowany przez CI w oparciu o pipeline upstream (pojedynczy katalog z plikiem wykonywalnym, bez wymogu zainstalowanego .NET).
+
+## ADR-017: Role jako tabela ze stałymi identyfikatorami (etap 3a)
+
+**Decyzja:** Tabela `Roles` (Id, Name, NormalizedName, Description, IsSystem) seedowana migracją: `1 = Administrator`, `2 = User` (`ValueGeneratedNever`, stałe `Role.AdministratorId`/`Role.UserId`). `AppUser.RoleId` → FK `RESTRICT` (nie da się usunąć roli w użyciu), jedna rola na użytkownika. Uprawnienia szczegółowe nadawane przez administratora są flagami na `AppUser`, nie osobnymi rolami, bo dotyczą pojedynczych użytkowników.
+**Hasher:** `Server/Identity/AppPasswordHasher` opakowuje `PasswordHasher<AppUser>` (format Identity v3, PBKDF2-HMAC-SHA512, sól 128 bit). Puste hasło jest odrzucane, każda zmiana hasła zmienia `SecurityStamp`, hash starszego formatu jest przeliczany przy udanej weryfikacji (`SuccessRehashed`), uszkodzony hash = błędne hasło (bez wyjątku). Polityka haseł (min. 12 znaków) należy do etapu 3b.
+**Konfiguracja EF:** osobny plik `Data/IdentityModelConfiguration.cs`, w `Smtp4devDbContext` jedna linia wpięcia i trzy `DbSet` (ADR-001).
