@@ -1,0 +1,111 @@
+# ARCHITECTURE-DECISIONS — dostosowanie smtp4dev
+
+Rejestr decyzji architektonicznych (ADR). Status: **Proponowana** do czasu akceptacji przez właściciela projektu. Każda decyzja ma minimalizować rozjazd z upstream.
+
+---
+
+## ADR-001: Fork inkrementalny zamiast przepisywania
+
+**Status:** Zaakceptowana (wymóg właściciela)
+**Kontekst:** smtp4dev ma działające SMTP, IMAP, POP3, Web UI, MIME, TLS, API, EF Core i testy.
+**Decyzja:** Rozwijamy na gałęzi `feature/multi-user-access-control` w forku; remote `upstream` → `https://github.com/rnwood/smtp4dev`. Nie zmieniamy nazw solution/namespace/projektów (`Rnwood.Smtp4dev.*`) aż do etapu brandingu.
+**Konsekwencje:** Nowy kod w nowych plikach/katalogach (`Server/Access/`, `Server/Identity/`, `Server/Listeners/`, `Server/Audit/`, `deploy/windows/`), w istniejących plikach jak najmniejsze punkty wpięcia.
+
+## ADR-002: Użytkownicy i hasła w bazie danych, hashowanie `PasswordHasher<T>`
+
+**Kontekst:** Dziś `ServerOptions.Users` (appsettings) przechowuje hasła plaintext; porównanie `==`; API ujawnia hasła.
+**Decyzja:** Encja `AppUser` (Id, UserName, NormalizedUserName, PasswordHash, Role, IsEnabled, MustChangePassword, SecurityStamp, CreatedAt, LastLoginAt, FailedLoginCount, LockoutEnd) w istniejącym `Smtp4devDbContext`. Hashowanie przez `Microsoft.AspNetCore.Identity.PasswordHasher<AppUser>` (PBKDF2, format v3, część shared framework ASP.NET Core) — **bez** pełnego ASP.NET Core Identity (`IdentityDbContext`), aby nie przebudowywać kontekstu i migracji upstream.
+**Alternatywa odrzucona:** pełne Identity + `IdentityDbContext` — duża zmiana bazowego DbContext, kolizje przy merge z upstream.
+**Konsekwencje:** `ServerOptions.Users` pozostaje jako tryb zgodności (legacy), domyślnie ignorowany gdy istnieje co najmniej jeden użytkownik DB; opcjonalny jednorazowy import z hashowaniem.
+
+## ADR-003: Uwierzytelnianie Web — cookie + polityki ról
+
+**Decyzja:** Schemat domyślny Cookie (`HttpOnly`, `SameSite=Strict`, `Secure` gdy HTTPS), strona logowania w SPA, endpointy `/api/account/login|logout|me|change-password`. Basic Auth zachowany jako opcjonalny drugi schemat tylko dla API/automatyzacji (walidowany przez DB + hash). `FallbackPolicy = RequireAuthenticatedUser` zawsze (usunięcie zależności od `WebAuthenticationRequired`, flaga zostaje dla kompatybilności, ale ignorowana w trybie multi-user). Polityki: `AdminOnly`, `AuthenticatedUser`. Antiforgery dla żądań zmieniających stan (nagłówek z tokenem). SignalR hub objęty autoryzacją.
+**Konsekwencje:** E2E Web UI upstream wymagają logowania testowego użytkownika — helper w `Rnwood.Smtp4dev.Tests/E2E`.
+
+## ADR-004: Bootstrap pierwszego administratora
+
+**Decyzja:**
+1. CLI: `Rnwood.Smtp4dev --bootstrap-admin --admin-user <login>`; hasło czytane ze **stdin** (bez echa, gdy terminal), nigdy z argumentu ani zmiennej środowiskowej. Skrypt `install-service.ps1` przekazuje hasło z `Read-Host -AsSecureString` przez stdin procesu potomnego.
+2. Web: `/setup` dostępny tylko gdy w DB nie ma administratora **i** (żądanie z loopback **lub** poprawny jednorazowy token). Token generowany przy starcie bez admina, zapisywany do pliku z ACL tylko dla konta usługi/Administrators, ważny do pierwszego użycia.
+3. Po utworzeniu admina zapis `SystemState.BootstrapCompleted = true` (DB) → endpoint `/setup` zwraca 404 na stałe; token kasowany.
+4. Polityka haseł: min. długość 12, odrzucenie haseł z listy trywialnych; brak domyślnego hasła.
+**Ryzyko:** reverse proxy może sprawić, że żądanie zdalne wygląda na loopback — sprawdzamy `Connection.RemoteIpAddress` bez `ForwardedHeaders` dla `/setup`.
+
+## ADR-005: Centralny `MessageAccessService` jako filtr `IQueryable`
+
+**Decyzja:** Interfejs:
+```csharp
+public interface IMessageAccessService {
+    Expression<Func<Message,bool>> GetScopePredicate(AccessPrincipal principal);
+    IQueryable<Message> ApplyScope(IQueryable<Message> query, AccessPrincipal principal);
+    Task<Message> GetAuthorizedMessageAsync(Guid id, AccessPrincipal principal, bool tracked = false);
+}
+```
+`AccessPrincipal` = (UserId, Role, ładowane reguły) — budowany z `ClaimsPrincipal` (Web) lub z sesji IMAP/POP3. Predykat tłumaczony przez EF na SQL (LinqKit `PredicateBuilder` — pakiet już obecny w projekcie). Administrator → predykat `true`. Brak reguł → `false` (deny by default).
+**Punkt wpięcia:** `IMessagesRepository` dostaje przeciążenia przyjmujące `AccessPrincipal`; stare metody bez principal pozostają dla wewnętrznych procesów (odbiór SMTP, retencja), ale kontrolery/IMAP/POP3 nie mogą ich używać — wymuszone testem architektonicznym (refleksja/grep w teście) lub analizatorem.
+**Brak dostępu do wiadomości po ID → 404** (nie ujawniamy istnienia).
+**Kolejność zapytań:** `scope → mailbox/folder (dla Admin) → search → sort → paging`. Liczniki (`RowCount`, unread) liczone po scope.
+
+## ADR-006: Model reguł dostępu
+
+**Decyzja:** Tabele `AccessRuleGroup` (Id, UserId, Operator = OR|AND, ParentGroupId nullable) i `AccessRule` (Id, GroupId, Type, Value, IsEnabled). Typy: `RECIPIENT_EMAIL`, `ENVELOPE_SENDER`, `HEADER_FROM`, `SENDER_DOMAIN`, `SOURCE_IP`, `SOURCE_IP_SUBNET`, `SMTP_LISTENER`. W v1 każdy użytkownik ma jedną grupę główną z operatorem OR; UI nie pokazuje AND.
+**Wzorce wartości:** v1 = dopasowanie dokładne, case-insensitive dla adresów/domen (znormalizowane do lower-case przy zapisie); `SENDER_DOMAIN` dopasowuje domenę envelope **lub** nagłówka From (do potwierdzenia). Wildcardy/regex — świadomie pominięte w v1 (nie tłumaczą się dobrze na SQL i grożą ReDoS).
+**Konsekwencje:** Reguły są niezależne od upstreamowych „Mailboxes” (routing). Mailboxy zostają jako mechanizm organizacji dla Admina i dla zgodności.
+
+## ADR-007: Denormalizacja danych envelope/sesji na wiadomości
+
+**Kontekst:** `Message.To` to string „a, b”; IP klienta tylko w `Session` (która jest przycinana i ma `OnDelete(SetNull)`); brak listenera.
+**Decyzja:** Nowe kolumny `Message`: `EnvelopeFrom` (norm.), `EnvelopeFromDomain`, `HeaderFrom`, `HeaderFromDomain`, `MessageIdHeader`, `ClientAddress` (tekst znormalizowany), `ClientAddressBytes` (BLOB 16 B, IPv4 jako IPv4-mapped) , `ListenerId`/`LocalPort`, `AuthenticatedUser`. Tabela `MessageRecipient` (MessageId, Address, Domain, IsDelivered, Kind = EnvelopeRcpt|HeaderTo|HeaderCc). Indeksy pod reguły ACL. Migracja z backfillem: z `To`/`DeliveredTo`/`From`/`Data` i z istniejącej `Session` (jeśli jeszcze jest).
+**SOURCE_IP_SUBNET w SQLite:** porównanie zakresu na `ClientAddressBytes` (`BETWEEN start AND end` na 16-bajtowym BLOB — SQLite porównuje BLOB leksykograficznie `memcmp`, więc zakres CIDR działa w SQL).
+
+## ADR-008: Kopie wiadomości per mailbox vs ACL
+
+**Kontekst:** Upstream tworzy osobny wiersz `Message` dla każdego dopasowanego mailboxa (z różnym `DeliveredTo`).
+**Decyzja:** Nie zmieniamy tego zachowania. ACL działa na wszystkich wierszach; User może zobaczyć „duplikaty” tylko jeśli Admin skonfigurował wiele mailboxów. Zalecana konfiguracja wdrożenia: jeden mailbox `Default` łapiący wszystko (`Recipients="*"`), a izolacja przez ACL. Widok User nie pokazuje wyboru mailboxa (zawsze widok „wszystko w moim zakresie”, folder INBOX).
+
+## ADR-009: IMAP i POP3 — wirtualna skrzynka na bazie ACL
+
+**Decyzja:** Login IMAP/POP3 weryfikowany przez `IUserCredentialService` (DB + hash, lockout). Dla User: folder INBOX = `ApplyScope(all messages)`; UID nadal globalne `Message.ImapUid` (rosnące — spełnia wymóg monotoniczności IMAP; dziury w numeracji są dozwolone). Operacje modyfikujące (APPEND, CREATE/RENAME/DELETE folderów, STORE \Deleted + EXPUNGE, COPY/MOVE) — dla User wyłączone w v1 (`NO [NOACCESS]`). Admin zachowuje dotychczasowe zachowanie mailboxów.
+FETCH/SEARCH: zawsze przez scope (naprawia obecne pobieranie po ID z `GetAllMessages()`).
+POP3: realna weryfikacja hasła w `PassCommand`; `Pop3DeleteEnabled=false` → DELE zwraca `+OK` ale nie kasuje (lub `-ERR`, do decyzji; rekomendacja: `-ERR deletion disabled`, by klient nie myślał, że usunął).
+Anonymous IMAP/POP3: OFF; opcja włączenia tylko dla Admina i tylko gdy jawnie skonfigurowane.
+
+## ADR-010: Listenery jako encje + `ListenerManager`
+
+**Decyzja:** Encja `Listener` (Id, Name, Protocol SMTP|IMAP|POP3, BindAddress, Port, Enabled, TlsMode, CertificateThumbprint?, CreatedAt, UpdatedAt). Przy pierwszym starcie seed z `ServerOptions.Port/ImapPort/Pop3Port/BindAddress/TlsMode` (zachowanie upstream bez zmian, gdy tabela pusta). `ListenerManager` (singleton) trzyma słownik instancji per listener; dla SMTP tworzy wiele `Rnwood.SmtpServer.SmtpServer`, dla IMAP rozszerza listę `IPBindInfo` (LumiSoft obsługuje wiele bindingów), dla POP3 wiele `TcpListener`.
+Zmiana: `validate → start nowego (bind test) → stop starego → persist`; przy zmianie samego adresu na tym samym porcie, gdy bind koliduje: `stop starego → start nowego → (błąd) restart starego`. Status: Running/Stopped/Failed + ostatni błąd.
+**Ryzyko:** Najbardziej inwazyjna zmiana w `Smtp4devServer`, `ImapServer`, `Pop3Server` — dlatego etap 11, po stabilizacji ACL.
+
+## ADR-011: Bezpieczne renderowanie HTML
+
+**Decyzja:** (1) `<iframe sandbox="">` (bez `allow-scripts`, bez `allow-same-origin`); (2) nagłówek CSP na odpowiedziach `/api/messages/{id}/html` i `/part/*/content` dla `text/html`: `default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; frame-src 'none'; form-action 'none'`; (3) sanitizacja po stronie serwera (HtmlAgilityPack już w projekcie) jako druga warstwa — usuwanie `script`, `iframe`, `object`, `embed`, `form`, atrybutów `on*`, `url()` z zewnętrznymi schematami w CSS; (4) przełącznik „Disable sanitization” i `DisableMessageSanitisation` tylko dla Admin; (5) `Content-Disposition: attachment` + `X-Content-Type-Options: nosniff` dla pobierania załączników.
+
+## ADR-012: Relay/compose/forward — ograniczone, nie usunięte
+
+**Decyzja:** Nowe `RelayOptions.Enabled` (domyślnie `false`) sprawdzane w `Smtp4devServer.TryRelayMessage`, w fabryce `Func<RelayOptions, SmtpClient>` i w `Send/Reply/Relay`. Endpointy z `[Authorize(Policy="AdminOnly")]`. UI ukrywa przyciski dla User. Auto-relay ignorowany przy `Enabled=false`. Kod upstream pozostaje — łatwy merge.
+
+## ADR-013: Audit Log w DB
+
+**Decyzja:** Encja `AuditEvent` (Id, Timestamp UTC, ActorUserId, ActorName, SourceIp, Action, TargetType, TargetId, Outcome, DetailsJson). `IAuditService.Record(...)` z białą listą pól szczegółów — brak możliwości zapisania hasła (typy DTO bez pól hasła). Retencja audytu osobna od wiadomości.
+
+## ADR-014: Retencja
+
+**Decyzja:** `RetentionPolicy` (Mode: KeepForever|Days, Days, MaxStorageBytes?, OverflowAction: WarnOnly|DeleteOldest). `NumberOfMessagesToKeep` z upstream: w naszej dystrybucji domyślnie `0` = bez limitu (wymaga małej zmiany w `TrimMessages`, by 0 oznaczało „wyłączone”) — dziś domyślne 100 kasuje dane. Zadanie retencji w tle (`IHostedService`) + audyt każdego przebiegu.
+
+## ADR-015: Konfiguracja — źródła i priorytety
+
+**Kontekst:** Upstream: `appsettings.json` (domyślne) + edytowalny plik użytkownika (`HostingEnvironmentHelper.GetEditableSettingsFilePath`) + env + CLI; `IOptionsMonitor` przeładowuje na żywo; `LockSettings`.
+**Decyzja:** Ustawienia „operacyjne” (porty seed, ścieżka DB, Urls) zostają w mechanizmie upstream. Dane bezpieczeństwa (użytkownicy, reguły, listenery, polityki relay/retencji) — w DB, zarządzane przez Admin API, audytowane. Domyślne bezpieczne wartości ustawiamy w osobnym pliku `appsettings.Secure.json`/profilu dystrybucji, a nie przez zmianę domyślnych upstream (minimalizacja konfliktów).
+
+## ADR-016: Testy
+
+**Decyzja:** xUnit (jak upstream) w istniejącym `Rnwood.Smtp4dev.Tests`, nowe katalogi `Access/`, `Identity/`, `Listeners/`. Macierz ACL testowana na SQLite in-memory (prawdziwe tłumaczenie SQL, nie EF InMemory). E2E (Playwright) rozszerzone o login. Pełna regresja na końcu milestone.
+
+## Otwarte pytania do właściciela
+
+1. Czy User może usuwać/oznaczać jako przeczytane wiadomości w swoim zakresie (Web/IMAP)? Rekomendacja v1: oznaczanie TAK (stan per wiadomość, nie per użytkownik — upstream ma jedno `IsUnread`), usuwanie NIE.
+2. `IsUnread` jest globalne dla wiadomości — czy potrzebny stan przeczytania per użytkownik? (dodatkowa tabela; rekomendacja: etap późniejszy).
+3. `SENDER_DOMAIN` — envelope, nagłówek, czy oba? Rekomendacja: oba (OR).
+4. Czy wymagany jest dostęp do API przez Basic Auth/token dla automatyzacji testów?
+5. Docelowy sposób dystrybucji: self-contained `win-x64` z CI upstream czy własny build.
