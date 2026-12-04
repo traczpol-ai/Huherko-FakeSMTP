@@ -21,7 +21,8 @@
 | IMAP | `Server/ImapServer.cs`, `Server/Imap/SessionHandler.cs`, `Server/Imap/ImapSearchTranslator.cs`, `imapserver/New.LumiSoft.Net/` |
 | POP3 | `Server/Pop3/Pop3Server.cs`, `Server/Pop3/Pop3Access.cs` (maildrop, widok per polecenie), `Server/Pop3/Pop3Security.cs`, `Server/Pop3/CommandHandlers/*.cs` |
 | Dane | `Data/Smtp4devDbContext.cs`, `Data/MessagesRepository.cs`, `DbModel/*.cs`, `Migrations/` |
-| API | `Controllers/MessagesController.cs`, `SessionsController.cs`, `MailboxesController.cs`, `ServerLogController.cs` |
+| API | `Controllers/MessagesController.cs`, `SessionsController.cs`, `MailboxesController.cs`, `ServerLogController.cs`, `AdminUsersController.cs`, `AdminAccessRulesController.cs` |
+| ACL | `Server/Acl/MessageAccessService.cs` (zakres), `AccessRuleValueNormalizer.cs`, `AccessRuleAdministrationService.cs` (API reguł, podgląd), `AclAddressNormalizer.cs` |
 | Realtime | `Hubs/NotificationsHub.cs` (endpoint), `Hubs/NotificationsSender.cs` (wysyłka per użytkownik), `Hubs/ConnectedUsersRegistry.cs` |
 | Wyszukiwanie | `Server/Search/MessageSearchQuery.cs` (kryteria → predykat SQL), `Server/Search/InvalidSearchQueryException.cs` (400) |
 | UI | `Rnwood.Smtp4dev/ClientApp/src/components/*.vue`, `router.ts`, `ApiClient/` |
@@ -47,8 +48,9 @@
 | 7. Wyszukiwanie z ACL (basic/advanced), liczniki | ✅ Zakończony 2026-12-04 |
 | 8. IMAP: login z bazy, widok wg ACL, FETCH/SEARCH przez zakres | ✅ Zakończony 2026-12-04 |
 | 9. POP3: realny PASS, ACL, usuwanie | ✅ Zakończony 2026-12-04 |
-| 10a. API i UI reguł dostępu (ACL) | ⏳ Następny |
-| 10b–16 | ⬜ Nie rozpoczęte (mapa w `GAP-ANALYSIS.md`) |
+| 10a. API i UI reguł dostępu (ACL) | ✅ Zakończony 2026-12-04 |
+| 10b. Panel ustawień serwera, ograniczenie relay/compose | ⏳ Następny |
+| 11–16 | ⬜ Nie rozpoczęte (mapa w `GAP-ANALYSIS.md`) |
 
 ## Krytyczne ustalenia bezpieczeństwa (do naprawy w kolejnych etapach)
 
@@ -233,6 +235,20 @@ Szczegóły i uzasadnienia: ADR-026. Pliki: `Server/MailAccess/MailAccess.cs` (d
 - Wynik po etapie 9 (Release): build 0 błędów; `Rnwood.Smtp4dev.Tests` bez E2E 638 / 0 / 1 (594 + 44: 36 nowych w `Acl/Pop3AclTests.cs`, test luki POP3 3 → 4, handlery POP3 +7: DELE wyłączone, TOP, 5 przypadków cięcia TOP); E2E + MemoryLeak (z `SMTP4DEV_E2E_ARGS=--disableipv6`) 65 / 0 / 1 (64 + 1 nowy `E2ETests_Pop3Acl`, 3 upstreamowe POP3 zielone na koncie administratora). `SecurityGaps/` zielone. SmtpServer i lint nieuruchamiane (bez zmian w bibliotece SMTP i w ClientApp).
 - Logi: `/mnt/project-files/smtp4dev-etap9/`.
 
+## API i UI reguł dostępu (etap 10a)
+
+Szczegóły i uzasadnienia: ADR-027. Pliki: `Server/Acl/AccessRuleAdministrationService.cs` (odczyt, zamiana drzewa, walidacja z nazwą pola, wersja, podgląd), `Controllers/AdminAccessRulesController.cs`, `Hubs/NotificationsSender.cs` (`OnUserScopeChanged`), `Server/Identity/UserAdministrationService.cs` (`AccessRuleCount`), `Startup.cs` (rejestracja DI), `ClientApp/src/ApiClient/AccessRulesController.ts`, `ClientApp/src/components/useraccessrules.vue`, `useradmin.vue`.
+
+- API tylko dla Administratora: `GET/PUT api/admin/users/{id}/access-rules`, `GET/POST .../preview`, `GET api/admin/access-rule-types`. PUT zastępuje całe drzewo; body `{"rules":[...]}` (jedna grupa OR, model v1) albo `{"groups":[...]}` (pełny model z AND i zagnieżdżeniem), opcjonalnie `expectedVersion` (409 przy cudzej zmianie).
+- Wartości normalizowane `AccessRuleValueNormalizer` przy zapisie; błędy `400 ValidationProblemDetails` z nazwą pola (`rules[0].value`, `groups[0].operator`, ...), wszystkie naraz, bez częściowego zapisu. Limity 200 reguł / 50 grup / 4 poziomy / 1000 znaków.
+- Zmiana działa od następnego żądania Web, polecenia IMAP i polecenia POP3 (nic nie jest cache'owane), bez restartu i bez wylogowania; otwarte SPA użytkownika dostaje `mailboxeschanged` + `messageschanged("*")` i odświeża listy.
+- Podgląd „co widzi użytkownik”: liczba, nieprzeczytane, mailboxy i 10 najnowszych wiadomości, dla zapisanych reguł albo dla niezapisanych z formularza; to samo `ApplyScope` co egzekwowanie.
+- UI: zakładka Users ma kolumnę „Access” (liczba reguł / „No rules” / „All messages”) i przycisk „Access rules” z edytorem jednej grupy OR, podglądem i zapisem; drzewo spoza v1 tylko do odczytu. Zrzut: `/mnt/project-files/smtp4dev-etap10a/access-rules-dialog.png`.
+- E2E etapów 6–9 ustawiają reguły przez API (`E2EAuthHelper.SetRecipientRulesAsync`) zamiast zapisu do pliku bazy (`E2ETestContext.DbPath` zostaje, nieużywany przez te testy).
+- Testy: `Acl/AccessRuleAdministrationTests.cs` (27), `Identity/WebAuthorizationTests` (mapa polityk + nowy kontroler), E2E `E2ETests_AccessRules` (API, 403 dla User, 400, 409, Web + otwarta sesja IMAP + POP3 od razu po zmianie, SignalR) i `WebUI/E2ETests_WebUI_AccessRules` (administrator ustawia regułę w UI, użytkownik bez przeładowania widzi tylko swoje).
+- Wynik po etapie 10a (Release): build 0 błędów; `Rnwood.Smtp4dev.Tests` z filtrem `FullyQualifiedName!~E2E` (z `MemoryLeakStressTests`) 666 / 0 / 1 (+27 w `AccessRuleAdministrationTests`), E2E (`FullyQualifiedName~E2E`, `SMTP4DEV_E2E_ARGS=--disableipv6`) 66 / 0 / 0 (+2 nowe; E2E etapów 6–9 zielone na API reguł). `npm run lint` 3 errors / 34 warnings (bez zmian), `jest` nie startuje jak w baseline (`jest.config.js` jako ES module). SmtpServer nieuruchamiany (bez zmian w bibliotece).
+- Logi: `/mnt/project-files/smtp4dev-etap10a/`.
+
 ## Następne zadanie (dokładnie jedno)
 
-**Etap 10a: API i UI reguł dostępu (ACL)** (GAP wym. 7–9 i 33, ADR-006, ADR-022, mapa etapu 10): endpointy tylko dla Administratora do odczytu i edycji grup i reguł użytkownika (`AccessRuleGroup`/`AccessRule`: typy reguł, AND/OR, włączanie/wyłączanie, walidacja i normalizacja przez `AccessRuleValueNormalizer`, 400 z nazwą pola przy błędnej wartości), zmiana reguł działa od następnego żądania Web/IMAP/POP3 bez restartu (bez cache), widok reguł i podgląd „co widzi użytkownik” (liczba wiadomości w zakresie) w panelu administracji użytkowników w SPA, testy API (w tym brak dostępu dla User i walidacja), E2E: administrator ustawia regułę w UI, a użytkownik od razu widzi tylko swoje wiadomości w Web i IMAP/POP3. E2E z etapów 8 i 9 przechodzą na API reguł zamiast zapisu do pliku bazy. Bez ustawień serwera i ograniczeń relay/compose (etap 10b).
+**Etap 10b: panel ustawień serwera i ograniczenie relay/compose** (GAP wym. 2, 3, 42, ADR-012, mapa etapu 10): `RelayOptions.Enabled` / flaga zewnętrznego relay (domyślnie wyłączona) sprawdzana w `Smtp4devServer.TryRelayMessage`, w auto-relay (`AutomaticEmails`, `AutomaticRelayExpression`) i w `send`/`reply`/`relay` (już `AdminOnly`), tak by bez jawnego włączenia przez administratora żadna wiadomość nie wyszła na zewnątrz; ustawienia serwera w SPA tylko dla Administratora z czytelnym stanem relay; testy unit i E2E (User nie może włączyć relay ani wysłać, Administrator przy wyłączonej fladze dostaje jasny błąd, auto-relay nie działa przy wyłączonej fladze). Bez listenerów (etap 11).

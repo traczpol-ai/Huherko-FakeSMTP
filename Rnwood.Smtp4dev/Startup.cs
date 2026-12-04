@@ -289,6 +289,7 @@ namespace Rnwood.Smtp4dev
             // Etap 4: zarządzanie użytkownikami przez administratora (ADR-020).
             services.AddScoped<IUserAdministrationService, UserAdministrationService>();
             services.AddScoped<Rnwood.Smtp4dev.Server.Acl.IMessageAccessService, Rnwood.Smtp4dev.Server.Acl.MessageAccessService>();
+            services.AddScoped<Rnwood.Smtp4dev.Server.Acl.IAccessRuleAdministrationService, Rnwood.Smtp4dev.Server.Acl.AccessRuleAdministrationService>();
             services.AddScoped<AppCookieEvents>();
 
             services.AddSingleton<Func<RelayOptions, SmtpClient>>(relayOptions =>

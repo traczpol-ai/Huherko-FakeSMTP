@@ -29,18 +29,28 @@
                     </template>
                 </template>
             </el-table-column>
+            <el-table-column label="Access" min-width="150">
+                <template #default="scope">
+                    <span v-if="scope.row.role === 'Administrator'">All messages</span>
+                    <el-tag v-else-if="scope.row.accessRuleCount === 0" type="info" size="small" class="useradmin-norules">No rules</el-tag>
+                    <span v-else class="useradmin-rulecount">{{ scope.row.accessRuleCount }} {{ scope.row.accessRuleCount === 1 ? "rule" : "rules" }}</span>
+                </template>
+            </el-table-column>
             <el-table-column label="Last login" width="170">
                 <template #default="scope">{{ formatDate(scope.row.lastLoginAt) }}</template>
             </el-table-column>
-            <el-table-column label="" width="330">
+            <el-table-column label="" width="420">
                 <template #default="scope">
                     <el-button size="small" @click="openEdit(scope.row)" class="useradmin-edit">Edit</el-button>
+                    <el-button size="small" @click="openRules(scope.row)" class="useradmin-rules">Access rules</el-button>
                     <el-button size="small" @click="openReset(scope.row)" :disabled="isSelf(scope.row)" class="useradmin-reset">Reset password</el-button>
                     <el-button size="small" v-if="scope.row.isLockedOut" @click="unlock(scope.row)">Unlock</el-button>
                     <el-button size="small" type="danger" @click="remove(scope.row)" :disabled="isSelf(scope.row)">Delete</el-button>
                 </template>
             </el-table-column>
         </el-table>
+
+        <user-access-rules v-model="rulesVisible" :user="rulesUser" @saved="refresh" />
 
         <el-dialog v-model="dialogVisible" :title="dialogTitle" width="480px" append-to-body destroy-on-close>
             <el-alert v-for="(e, i) in dialogErrors" :key="i" type="error" :closable="false" show-icon class="useradmin-error useradmin-dialog-error" :title="e" />
@@ -93,6 +103,7 @@
     import AdminUsersController, { AdminUser } from "@/ApiClient/AdminUsersController";
     import { getErrorMessages } from "@/ApiClient/AccountController";
     import { getCachedAccount } from "@/AccountState";
+    import UserAccessRules from "@/components/useraccessrules.vue";
 
     type Mode = "create" | "edit" | "reset";
 
@@ -110,9 +121,10 @@
         };
     }
 
-    /** Panel administratora: użytkownicy, role i uprawnienia (etap 4). Widoczny tylko dla roli Administrator. */
+    /** Panel administratora: użytkownicy, role i uprawnienia (etap 4), reguły dostępu (etap 10a). Widoczny tylko dla roli Administrator. */
     export default defineComponent({
         name: "UserAdmin",
+        components: { UserAccessRules },
         data() {
             return {
                 users: [] as AdminUser[],
@@ -124,6 +136,8 @@
                 mode: "create" as Mode,
                 editing: null as AdminUser | null,
                 form: emptyForm(),
+                rulesVisible: false,
+                rulesUser: null as AdminUser | null,
             };
         },
         computed: {
@@ -177,6 +191,10 @@
             openCreate() { this.open("create", null); },
             openEdit(user: AdminUser) { this.open("edit", user); },
             openReset(user: AdminUser) { this.open("reset", user); },
+            openRules(user: AdminUser) {
+                this.rulesUser = user;
+                this.rulesVisible = true;
+            },
             async submitDialog() {
                 this.busy = true;
                 this.dialogErrors = [];

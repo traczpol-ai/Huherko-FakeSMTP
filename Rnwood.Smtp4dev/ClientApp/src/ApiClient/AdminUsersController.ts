@@ -14,6 +14,8 @@ export interface AdminUser {
     createdAt: string;
     updatedAt: string | null;
     lastLoginAt: string | null;
+    /** Liczba włączonych reguł ACL (etap 10a). */
+    accessRuleCount: number;
 }
 
 export interface CreateUserRequest {

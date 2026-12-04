@@ -187,6 +187,20 @@ namespace Rnwood.Smtp4dev.Tests.E2E
             client.DefaultRequestHeaders.Add("X-XSRF-TOKEN", GetXsrf(cookies, baseUrl));
         }
 
+        /// <summary>
+        /// Etap 10a: ustawia reguły RECIPIENT_EMAIL użytkownika przez API administratora (zastępuje wszystkie jego
+        /// reguły). Wcześniej E2E zapisywały reguły wprost do pliku bazy procesu.
+        /// </summary>
+        public static async Task SetRecipientRulesAsync(HttpClient admin, Guid userId, params string[] addresses)
+        {
+            HttpResponseMessage response = await admin.PutAsJsonAsync($"api/admin/users/{userId}/access-rules",
+                new { rules = addresses.Select(a => new { type = "RECIPIENT_EMAIL", value = a }).ToArray() });
+            if (response.StatusCode != HttpStatusCode.OK)
+            {
+                throw new InvalidOperationException($"E2E: zapis reguł zwrócił {(int)response.StatusCode}: {await response.Content.ReadAsStringAsync()}");
+            }
+        }
+
         public static string GetXsrf(CookieContainer cookies, Uri baseUrl) =>
             cookies.GetCookies(baseUrl).Cast<System.Net.Cookie>().FirstOrDefault(c => c.Name == "XSRF-TOKEN")?.Value
             ?? cookies.GetAllCookies().Cast<System.Net.Cookie>().First(c => c.Name == "XSRF-TOKEN").Value;

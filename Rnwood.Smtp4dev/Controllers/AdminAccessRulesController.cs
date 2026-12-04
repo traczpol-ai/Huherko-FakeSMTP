@@ -1,0 +1,109 @@
+using System;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Rnwood.Smtp4dev.Hubs;
+using Rnwood.Smtp4dev.Server.Acl;
+using Rnwood.Smtp4dev.Server.Identity;
+
+namespace Rnwood.Smtp4dev.Controllers
+{
+    /// <summary>
+    /// Reguły dostępu użytkownika do wiadomości (etap 10a, ADR-027). Wyłącznie dla roli Administrator; zmiany wymagają
+    /// nagłówka antiforgery (globalny <see cref="CookieAntiforgeryFilter"/>). Błędy walidacji = <c>400
+    /// ValidationProblemDetails</c> z nazwą pola (np. <c>rules[0].value</c>). Zmiana działa od następnego żądania
+    /// Web/IMAP/POP3 (zakres nie jest cache'owany).
+    /// </summary>
+    [Route("api/admin/users/{id:guid}/access-rules")]
+    [ApiController]
+    [Authorize(Policy = AppAuth.AdminOnlyPolicy)]
+    public class AdminAccessRulesController : ControllerBase
+    {
+        private readonly IAccessRuleAdministrationService rules;
+        private readonly INotificationsSender notifications;
+
+        public AdminAccessRulesController(IAccessRuleAdministrationService rules, INotificationsSender notifications)
+        {
+            this.rules = rules;
+            this.notifications = notifications;
+        }
+
+        /// <summary>Typy reguł z ADR-006 (do formularzy i automatyzacji).</summary>
+        [HttpGet("/api/admin/access-rule-types")]
+        public IReadOnlyList<string> Types() => AccessRuleAdministrationService.RuleTypeNames;
+
+        [HttpGet]
+        public async Task<ActionResult<AccessRulesView>> Get(Guid id)
+        {
+            NoStore();
+            AccessRulesView view = await rules.GetAsync(id, HttpContext.RequestAborted);
+            return view == null ? NotFoundUser() : view;
+        }
+
+        /// <summary>
+        /// Zastępuje wszystkie grupy i reguły użytkownika. Body: <c>{ "rules": [...] }</c> (jedna grupa OR, model v1)
+        /// albo <c>{ "groups": [...] }</c>; opcjonalnie <c>expectedVersion</c> z odczytu (409 przy cudzej zmianie).
+        /// </summary>
+        [HttpPut]
+        public async Task<IActionResult> Replace(Guid id, [FromBody] AccessRulesInput input)
+        {
+            NoStore();
+            AccessRulesResult result = await rules.ReplaceAsync(AppAuth.GetUserId(User) ?? Guid.Empty, id, input, HttpContext.RequestAborted);
+            if (!result.Succeeded)
+            {
+                return ToError(result);
+            }
+
+            await notifications.OnUserScopeChanged(id);
+            return Ok(result.Rules);
+        }
+
+        /// <summary>„Co widzi użytkownik” z zapisanymi regułami.</summary>
+        [HttpGet("preview")]
+        public async Task<IActionResult> Preview(Guid id)
+        {
+            NoStore();
+            AccessRulesResult result = await rules.PreviewAsync(id, null, HttpContext.RequestAborted);
+            return result.Succeeded ? Ok(result.Preview) : ToError(result);
+        }
+
+        /// <summary>„Co widziałby użytkownik” z podanymi regułami (bez zapisu).</summary>
+        [HttpPost("preview")]
+        public async Task<IActionResult> PreviewProposed(Guid id, [FromBody] AccessRulesInput input)
+        {
+            NoStore();
+            AccessRulesResult result = await rules.PreviewAsync(id, input ?? new AccessRulesInput(), HttpContext.RequestAborted);
+            return result.Succeeded ? Ok(result.Preview) : ToError(result);
+        }
+
+        private IActionResult ToError(AccessRulesResult result)
+        {
+            switch (result.Outcome)
+            {
+                case AccessRulesOutcome.NotFound:
+                    return NotFoundUser();
+                case AccessRulesOutcome.Conflict:
+                    return Conflict(new ValidationProblemDetails(result.Errors)
+                    {
+                        Title = "Reguły zmieniły się od odczytu.",
+                        Status = 409,
+                    });
+                default:
+                    return BadRequest(new ValidationProblemDetails(result.Errors)
+                    {
+                        Title = "Niepoprawne reguły dostępu.",
+                        Status = 400,
+                    });
+            }
+        }
+
+        private NotFoundObjectResult NotFoundUser() =>
+            NotFound(new AccountController.ErrorResponse { Errors = new[] { "Użytkownik nie istnieje." } });
+
+        private void NoStore()
+        {
+            Response.Headers.CacheControl = "no-store";
+        }
+    }
+}

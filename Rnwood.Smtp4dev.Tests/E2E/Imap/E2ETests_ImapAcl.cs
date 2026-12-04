@@ -25,7 +25,7 @@ namespace Rnwood.Smtp4dev.Tests.E2E.Imap
 {
     /// <summary>
     /// Etap 8 (ADR-025) na prawdziwym procesie i prawdziwym kliencie IMAP (MailKit): konta z bazy, dwóch użytkowników
-    /// z różnymi regułami (reguły zapisane w bazie procesu, API reguł to etap 10) i różnymi uprawnieniami, anonimowy
+    /// z różnymi regułami (reguły ustawiane przez API administratora z etapu 10a) i różnymi uprawnieniami, anonimowy
     /// IMAP wyłączony, powiadomienie SignalR po usunięciu przez IMAP.
     /// </summary>
     [Collection("E2ETests")]
@@ -62,15 +62,6 @@ namespace Rnwood.Smtp4dev.Tests.E2E.Imap
             return (client, cookies);
         }
 
-        private static void AddRecipientRule(string dbPath, Guid userId, string address)
-        {
-            var options = new DbContextOptionsBuilder<Smtp4devDbContext>().UseSqlite($"Data Source={dbPath}").Options;
-            using var db = new Smtp4devDbContext(options);
-            var group = new AccessRuleGroup { UserId = userId, Operator = AccessRuleGroupOperator.Or };
-            group.Rules.Add(new AccessRule { Type = AccessRuleType.RECIPIENT_EMAIL, Value = address });
-            db.AccessRuleGroups.Add(group);
-            db.SaveChanges();
-        }
 
         private void Send(E2ETestContext context, string subject, params string[] to)
         {
@@ -110,12 +101,11 @@ namespace Rnwood.Smtp4dev.Tests.E2E.Imap
             {
                 Task.Run(async () =>
                 {
-                    context.DbPath.Should().NotBeNull("test zakłada reguły bezpośrednio w pliku bazy procesu");
                     var (admin, _) = await E2EAuthHelper.CreateAuthenticatedHttpClientAsync(context.BaseUrl);
                     Guid aliceId = await CreateUser(admin, "alice", canMarkRead: true, canDelete: true);
                     Guid bobId = await CreateUser(admin, "bob", canMarkRead: false, canDelete: false);
-                    AddRecipientRule(context.DbPath, aliceId, "alice@example.com");
-                    AddRecipientRule(context.DbPath, bobId, "bob@example.com");
+                    await E2EAuthHelper.SetRecipientRulesAsync(admin, aliceId, "alice@example.com");
+                    await E2EAuthHelper.SetRecipientRulesAsync(admin, bobId, "bob@example.com");
 
                     Send(context, "for-alice", "alice@example.com");
                     Send(context, "for-bob", "bob@example.com");

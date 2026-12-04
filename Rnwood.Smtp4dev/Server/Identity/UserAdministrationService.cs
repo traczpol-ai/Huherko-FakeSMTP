@@ -56,6 +56,9 @@ namespace Rnwood.Smtp4dev.Server.Identity
         public DateTime CreatedAt { get; init; }
         public DateTime? UpdatedAt { get; init; }
         public DateTime? LastLoginAt { get; init; }
+
+        /// <summary>Liczba włączonych reguł ACL we włączonych grupach (etap 10a); dla Administratora bez znaczenia.</summary>
+        public int AccessRuleCount { get; init; }
     }
 
     public sealed class CreateUserCommand
@@ -147,14 +150,26 @@ namespace Rnwood.Smtp4dev.Server.Identity
             List<AppUser> users = await dbContext.AppUsers.AsNoTracking().Include(u => u.Role)
                 .OrderBy(u => u.NormalizedUserName).ToListAsync(cancellationToken);
             DateTime now = UtcNow;
-            return users.Select(u => ToView(u, now)).ToList();
+            Dictionary<Guid, int> ruleCounts = await dbContext.AccessRules.AsNoTracking()
+                .Where(r => r.IsEnabled && r.Group.IsEnabled)
+                .GroupBy(r => r.Group.UserId)
+                .Select(g => new { UserId = g.Key, Count = g.Count() })
+                .ToDictionaryAsync(x => x.UserId, x => x.Count, cancellationToken);
+            return users.Select(u => ToView(u, now, ruleCounts.GetValueOrDefault(u.Id))).ToList();
         }
 
         public async Task<AdminUserView> GetAsync(Guid id, CancellationToken cancellationToken = default)
         {
             AppUser user = await dbContext.AppUsers.AsNoTracking().Include(u => u.Role)
                 .SingleOrDefaultAsync(u => u.Id == id, cancellationToken);
-            return user == null ? null : ToView(user, UtcNow);
+            if (user == null)
+            {
+                return null;
+            }
+
+            int ruleCount = await dbContext.AccessRules.AsNoTracking()
+                .CountAsync(r => r.IsEnabled && r.Group.IsEnabled && r.Group.UserId == id, cancellationToken);
+            return ToView(user, UtcNow, ruleCount);
         }
 
         public async Task<UserAdminResult> CreateAsync(Guid actorId, CreateUserCommand command,
@@ -484,7 +499,7 @@ namespace Rnwood.Smtp4dev.Server.Identity
         private static string RoleName(int roleId) =>
             roleId == Role.AdministratorId ? Role.AdministratorName : Role.UserName;
 
-        private static AdminUserView ToView(AppUser user, DateTime now) => new()
+        private static AdminUserView ToView(AppUser user, DateTime now, int accessRuleCount = 0) => new()
         {
             Id = user.Id,
             UserName = user.UserName,
@@ -499,6 +514,7 @@ namespace Rnwood.Smtp4dev.Server.Identity
             CreatedAt = user.CreatedAt,
             UpdatedAt = user.UpdatedAt,
             LastLoginAt = user.LastLoginAt,
+            AccessRuleCount = accessRuleCount,
         };
 
         private static UserAdminResult Success(AdminUserView user, bool sessionsRevoked = false) =>

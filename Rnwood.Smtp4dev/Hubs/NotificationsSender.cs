@@ -50,6 +50,12 @@ namespace Rnwood.Smtp4dev.Hubs
         /// <summary>Bez danych: klient pobiera listę mailboxów przez API (filtrowaną zakresem).</summary>
         Task OnMailboxesChanged();
 
+        /// <summary>
+        /// Zakres użytkownika zmienił się (reguły ACL, etap 10a): <c>mailboxeschanged</c> i <c>messageschanged("*")</c>
+        /// tylko do jego połączeń, więc otwarte SPA od razu pobiera listy przez API (już w nowym zakresie).
+        /// </summary>
+        Task OnUserScopeChanged(Guid userId);
+
         Task OnSessionsChanged();
 
         Task OnSessionUpdated(Guid sessionId);
@@ -151,6 +157,13 @@ namespace Rnwood.Smtp4dev.Hubs
         public Task OnServerChanged() => hubContext.Clients.All.SendAsync("serverchanged");
 
         public Task OnMailboxesChanged() => hubContext.Clients.All.SendAsync("mailboxeschanged");
+
+        public async Task OnUserScopeChanged(Guid userId)
+        {
+            IClientProxy client = hubContext.Clients.User(userId.ToString());
+            await client.SendAsync("mailboxeschanged");
+            await client.SendAsync("messageschanged", "*");
+        }
 
         public Task OnSessionsChanged() =>
             hubContext.Clients.Group(NotificationsHub.AdministratorsGroup).SendAsync("sessionschanged");

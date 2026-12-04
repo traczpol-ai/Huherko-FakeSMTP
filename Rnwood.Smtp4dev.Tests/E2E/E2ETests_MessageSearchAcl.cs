@@ -19,7 +19,7 @@ namespace Rnwood.Smtp4dev.Tests.E2E
 {
     /// <summary>
     /// Etap 7 (ADR-024) na prawdziwym procesie: wyszukiwanie strukturalne i liczniki dla dwóch użytkowników
-    /// z różnymi regułami (reguły zapisane w bazie procesu). Kryterium pasujące do cudzej wiadomości daje
+    /// z różnymi regułami (reguły ustawiane przez API administratora z etapu 10a). Kryterium pasujące do cudzej wiadomości daje
     /// <c>rowCount = 0</c>, liczniki obejmują tylko zakres, a błędne parametry dają 400 bez danych.
     /// </summary>
     [Collection("E2ETests")]
@@ -43,20 +43,13 @@ namespace Rnwood.Smtp4dev.Tests.E2E
             return client;
         }
 
-        private static async Task<HttpClient> CreateAndLogin(HttpClient admin, Uri baseUrl, string dbPath, string name, string recipient)
+        private static async Task<HttpClient> CreateAndLogin(HttpClient admin, Uri baseUrl, string name, string recipient)
         {
             var created = await admin.PostAsJsonAsync("api/admin/users", new { userName = name, role = "User", password = Temp, confirmPassword = Temp });
             created.StatusCode.Should().Be(HttpStatusCode.Created);
             Guid id = JsonDocument.Parse(await created.Content.ReadAsStringAsync()).RootElement.GetProperty("id").GetGuid();
 
-            var options = new DbContextOptionsBuilder<Smtp4devDbContext>().UseSqlite($"Data Source={dbPath}").Options;
-            using (var db = new Smtp4devDbContext(options))
-            {
-                var group = new AccessRuleGroup { UserId = id, Operator = AccessRuleGroupOperator.Or };
-                group.Rules.Add(new AccessRule { Type = AccessRuleType.RECIPIENT_EMAIL, Value = recipient });
-                db.AccessRuleGroups.Add(group);
-                db.SaveChanges();
-            }
+            await E2EAuthHelper.SetRecipientRulesAsync(admin, id, recipient);
 
             var first = await Login(baseUrl, name, Temp);
             (await first.PostAsJsonAsync("api/account/change-password", new { currentPassword = Temp, newPassword = Own, confirmPassword = Own }))
@@ -101,10 +94,9 @@ namespace Rnwood.Smtp4dev.Tests.E2E
             {
                 Task.Run(async () =>
                 {
-                    context.DbPath.Should().NotBeNull("test zakłada reguły bezpośrednio w pliku bazy procesu");
                     var (admin, _) = await E2EAuthHelper.CreateAuthenticatedHttpClientAsync(context.BaseUrl);
-                    var alice = await CreateAndLogin(admin, context.BaseUrl, context.DbPath, "alice", "alice@example.com");
-                    var bob = await CreateAndLogin(admin, context.BaseUrl, context.DbPath, "bob", "bob@example.com");
+                    var alice = await CreateAndLogin(admin, context.BaseUrl, "alice", "alice@example.com");
+                    var bob = await CreateAndLogin(admin, context.BaseUrl, "bob", "bob@example.com");
 
                     Send(context, "alice@example.com", "carol@cc.example", "for-alice", "alice-1@e2e.example");
                     Send(context, "bob@example.com", "dave@cc.example", "for-bob", "bob-1@e2e.example");
