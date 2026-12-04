@@ -1,12 +1,13 @@
 namespace Rnwood.Smtp4dev.Server.Pop3
 {
+	using System.Collections.Generic;
 	using System.IO;
 	using System.Text;
 	using System.Threading;
 	using System.Threading.Tasks;
 	using Microsoft.Extensions.Logging;
 	using Microsoft.Extensions.DependencyInjection;
-	using Rnwood.Smtp4dev.Data;
+	using Rnwood.Smtp4dev.Server.MailAccess;
 	using Rnwood.Smtp4dev.Server.Settings;
 
 	internal class Pop3SessionContext
@@ -14,9 +15,20 @@ namespace Rnwood.Smtp4dev.Server.Pop3
 		public Stream Stream { get; set; }
 		public StreamWriter Writer { get; set; }
 		public StreamReader Reader { get; set; }
+		/// <summary>Login z USER (stan AUTHORIZATION). Hasło nigdy nie jest trzymane w sesji.</summary>
 		public string Username { get; set; }
-		public bool Authenticated { get; set; }
-		public IMessagesRepository MessagesRepository { get; set; }
+
+		/// <summary>Tożsamość z udanego PASS (etap 9, ADR-026). Null = stan AUTHORIZATION.</summary>
+		public MailIdentity Identity { get; set; }
+
+		/// <summary>Stan TRANSACTION: udany PASS kontem z bazy (albo anonimowo przy jawnym Pop3AllowAnonymous).</summary>
+		public bool Authenticated => Identity != null;
+
+		/// <summary>Maildrop z chwili logowania; numer wiadomości = indeks + 1 przez całą sesję (RFC 1939).</summary>
+		public List<Pop3MaildropEntry> Maildrop { get; set; } = new List<Pop3MaildropEntry>();
+
+		/// <summary>Numery oznaczone przez DELE; usuwane dopiero przy QUIT (stan UPDATE), RSET je zdejmuje.</summary>
+		public HashSet<int> MarkedForDeletion { get; } = new HashSet<int>();
 		public ILogger Logger { get; set; }
 		public ServerOptions Options { get; set; }
 		public CancellationToken CancellationToken { get; set; }
@@ -61,7 +73,6 @@ namespace Rnwood.Smtp4dev.Server.Pop3
 		{
 			// defaults
 			Username = string.Empty;
-			Authenticated = false;
 			IsSecure = false;
 		}
 	}

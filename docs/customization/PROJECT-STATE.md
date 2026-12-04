@@ -17,8 +17,9 @@
 | Start, DI, auth, pipeline | `Rnwood.Smtp4dev/Startup.cs`, `Program.cs`, `UserValidationService.cs` |
 | Ustawienia | `Server/Settings/ServerOptions.cs`, `RelayOptions.cs`, `UserOptions.cs`, `MailboxOptions.cs`, `appsettings.json`, `Controllers/ServerController.cs` |
 | SMTP | `Server/Smtp4devServer.cs`, `Server/MessageConverter.cs`, `Server/MailboxRouter.cs`, `smtpserver/Rnwood.SmtpServer/` |
-| IMAP | `Server/ImapServer.cs`, `Server/Imap/SessionHandler.cs`, `Server/Imap/ImapAccess.cs` (logowanie, widok ACL sesji), `Server/Imap/ImapSearchTranslator.cs`, `imapserver/New.LumiSoft.Net/` |
-| POP3 | `Server/Pop3/Pop3Server.cs`, `Server/Pop3/CommandHandlers/*.cs` |
+| IMAP/POP3 wspólne | `Server/MailAccess/MailAccess.cs` (logowanie kontem z bazy, widok ACL sesji: `MailIdentity`, `MailView`, `MailAccessResolver`, `MailAuthenticator`) |
+| IMAP | `Server/ImapServer.cs`, `Server/Imap/SessionHandler.cs`, `Server/Imap/ImapSearchTranslator.cs`, `imapserver/New.LumiSoft.Net/` |
+| POP3 | `Server/Pop3/Pop3Server.cs`, `Server/Pop3/Pop3Access.cs` (maildrop, widok per polecenie), `Server/Pop3/Pop3Security.cs`, `Server/Pop3/CommandHandlers/*.cs` |
 | Dane | `Data/Smtp4devDbContext.cs`, `Data/MessagesRepository.cs`, `DbModel/*.cs`, `Migrations/` |
 | API | `Controllers/MessagesController.cs`, `SessionsController.cs`, `MailboxesController.cs`, `ServerLogController.cs` |
 | Realtime | `Hubs/NotificationsHub.cs` (endpoint), `Hubs/NotificationsSender.cs` (wysyłka per użytkownik), `Hubs/ConnectedUsersRegistry.cs` |
@@ -45,18 +46,20 @@
 | 6. Wpięcie ACL w kontrolery wiadomości/mailboxów/sesji i SignalR | ✅ Zakończony 2026-12-04 |
 | 7. Wyszukiwanie z ACL (basic/advanced), liczniki | ✅ Zakończony 2026-12-04 |
 | 8. IMAP: login z bazy, widok wg ACL, FETCH/SEARCH przez zakres | ✅ Zakończony 2026-12-04 |
-| 9. POP3: realny PASS, ACL, usuwanie | ⏳ Następny |
-| 10–16 | ⬜ Nie rozpoczęte (mapa w `GAP-ANALYSIS.md`) |
+| 9. POP3: realny PASS, ACL, usuwanie | ✅ Zakończony 2026-12-04 |
+| 10a. API i UI reguł dostępu (ACL) | ⏳ Następny |
+| 10b–16 | ⬜ Nie rozpoczęte (mapa w `GAP-ANALYSIS.md`) |
 
 ## Krytyczne ustalenia bezpieczeństwa (do naprawy w kolejnych etapach)
 
-- POP3 `PASS` akceptuje dowolne hasło (`Server/Pop3/CommandHandlers/PassCommand.cs`).
+- ~~POP3 `PASS` akceptuje dowolne hasło~~ — naprawione w etapie 9 (ADR-026): POP3 loguje kontami z bazy, User widzi tylko zakres ACL, DELE domyślnie wyłączone.
+- POP3 bez `Pop3TlsMode` i IMAP (bez TLS do etapu 11) przesyłają hasło konta otwartym tekstem; dla POP3 zalecane TLS + `Pop3SecureConnectionRequired=true` (od etapu 9 działa).
 - ~~`GET /api/server` zwraca hasła użytkowników i `RelayPassword`~~ — naprawione w etapie 4 (ADR-020).
 - ~~IMAP `FETCH` pobiera wiadomość po ID bez sprawdzenia mailboxa~~ — naprawione w etapie 8 (ADR-025): IMAP loguje kontami z bazy, User widzi tylko zakres ACL, FETCH sprawdza każde ID w widoku sesji.
 - IMAP nie ma TLS, więc `LOGIN` z hasłem konta idzie otwartym tekstem (ADR-025); do etapu 11 (listenery z TLS) tylko w zaufanej sieci.
 - ~~Web UI/API domyślnie bez logowania~~ — naprawione w etapie 3c (logowanie zawsze wymagane, ADR-019).
 - ~~SignalR wysyła zdarzenia mailboxów do `Clients.All`~~ — naprawione w etapie 6 (ADR-023): zdarzenia wiadomości tylko do użytkowników z wiadomością w zakresie, hub bez metod wywoływalnych przez klienta.
-- ~~Brak ACL wiadomości w Web/API~~ — naprawione w etapie 6 (ADR-023): lista, `{id}`, RAW/EML, części, mailboxy, foldery, oznaczanie i usuwanie tylko w zakresie; cudza wiadomość = 404. IMAP z ACL od etapu 8; **POP3 nadal bez ACL** (etap 9).
+- ~~Brak ACL wiadomości w Web/API~~ — naprawione w etapie 6 (ADR-023): lista, `{id}`, RAW/EML, części, mailboxy, foldery, oznaczanie i usuwanie tylko w zakresie; cudza wiadomość = 404. IMAP z ACL od etapu 8, POP3 od etapu 9.
 - Kolumna To listy i widok wiadomości pokazują wszystkich odbiorców z koperty (także dostarczonych do innych mailboxów, np. BCC); User z regułą `RECIPIENT_EMAIL` widzi innych adresatów tej samej transakcji SMTP (znalezione w etapie 7, ADR-024; do ograniczenia przy widoku wiadomości, wym. 29).
 - `NumberOfMessagesToKeep=100` domyślnie kasuje starsze wiadomości.
 - `iframe` HTML bez `sandbox`; CSS `url()` może ładować zdalne zasoby.
@@ -81,7 +84,7 @@ Katalog `Rnwood.Smtp4dev.Tests/SecurityGaps/`. Każda klasa ma `[Trait("Category
 
 | Klasa | Luka | Odwrócić w |
 |---|---|---|
-| `Pop3PassAcceptsAnyPasswordTests` (3) | POP3 `PASS` przyjmuje złe hasło i nieznanego użytkownika; po złym haśle `RETR` czyta mailbox ofiary | Etap 9 |
+| `Pop3PassAcceptsAnyPasswordTests` (3 → 4, `SecurityGapFixed`) | POP3 `PASS` przyjmował złe hasło i nieznanego użytkownika; po złym haśle `RETR` czytał mailbox ofiary; teraz test na prawdziwym serwerze POP3 w procesie (także hasło z `ServerOptions.Users` odrzucone) | ✅ Odwrócony w etapie 9 |
 | `ImapFetchIgnoresMailboxTests` (1 → 3, `SecurityGapFixed`) | `Session_Fetch` zwracał wiadomość z cudzego mailboxa po samym ID (`GetAllMessages()`), także sesji bez logowania; test woła prywatny handler przez refleksję, bo klient IMAP nie poda GUID-a | ✅ Odwrócony w etapie 8 |
 | ~~`ServerApiExposesSecretsTests` (3)~~ → `ServerApiHidesSecretsTests` (12, `SecurityGapFixed`) | `GetServer()` zwracał `Users[].Password` i `RelayPassword` | ✅ Odwrócony w etapie 4 |
 | ~~`SignalRBroadcastsToAllClientsTests` (2)~~ → `SignalRPerUserMessageEventsTests` (7, `SecurityGapFixed`); sesje/log w `SignalRAdministrativeEventsTests` (etap 4) | `NotificationsHub` wysyłał `messageschanged`/`folderschanged` (z nazwą mailboxa) do `Clients.All`, a jego publiczne metody wysyłające mógł wywołać każdy klient | ✅ Odwrócony w etapie 6 |
@@ -197,7 +200,7 @@ Szczegóły i uzasadnienia: ADR-024. Pliki: `Server/Search/{MessageSearchQuery,I
 - `rcptTo` dopasowuje tylko odbiorców dostarczonych do tej kopii; `mailFrom` pomija kopertę oznaczoną jako brak danych (import).
 - Testy: `Acl/MessageSearchAclTests.cs` (49: każde kryterium dla alice/bob/admin, zakres dat, AND z `searchTerms`, inne mailboxy/foldery, ukryci odbiorcy, braki danych, znaki specjalne, cały filtr w SQL, stronicowanie i sortowanie po 7 kolumnach/kierunkach, walidacja 400, liczniki zgodne z widocznymi mailboxami/folderami, liczniki po oznaczeniu wspólnej wiadomości, `HeaderCc` z IDN), `Acl/MessageHeaderCcMigrationTests.cs` (1: backfill z `MimeMetadata`, w dół i w górę), E2E `E2ETests_MessageSearchAcl` (prawdziwy proces, dwóch użytkowników, kryteria, liczniki, 400, 401) i `E2ETests_WebUI_SearchMessages.FiltersPanelSearchesBySubject`. `AclWorld.AddMessage(TestMessageSpec)` pozwala ustawić kopertę, Cc, Message-ID, IP, listener i datę. Testy migracji etapu 5a migrują teraz do najnowszej migracji (model EF ma kolumny z kolejnych etapów). Kontrola: liczniki liczone bez zakresu dają czerwone testy.
 - Wynik po etapie 7 (Release, `SMTP4DEV_E2E_ARGS=--disableipv6`): build 0 błędów; `Rnwood.Smtp4dev.Tests` bez E2E 560 / 0 / 1 (510 + 50 nowych); E2E + MemoryLeak 63 / 0 / 1 (61 + 2 nowe); lint 3 errors / 34 warnings (bez zmian); `SecurityGaps/` zielone. SmtpServer nieuruchamiany (bez zmian w bibliotece).
-- Logi: `/mnt/project-files/smtp4dev-etap7/`.
+- Logi: `/mnt/project-files/smtp4dev-etap9/` (wcześniejsze w `smtp4dev-etapN/`).
 
 ## IMAP z kontami z bazy i ACL (etap 8)
 
@@ -210,11 +213,26 @@ Szczegóły i uzasadnienia: ADR-025. Pliki: `Server/Imap/ImapAccess.cs` (`ImapId
 - UIDVALIDITY wirtualnego INBOX zależy od reguł użytkownika (zmiana reguł = klient czyści cache).
 - Powiadomienia SignalR po IMAP: po ID (oznaczenie, usunięcie, COPY, APPEND); usunięcie folderu liczy odbiorców przed usunięciem. Ograniczenie z etapu 6 zamknięte.
 - IMAP startuje bez IPv6 w systemie (tylko IPv4, ostrzeżenie w logu); `--disableipv6` nie jest już potrzebne dla IMAP. Kandydat na osobny PR upstream razem z poprawką APPEND w LumiSoft.
-- Upstreamowe E2E IMAP logują się teraz jako administrator E2E (`AuthenticateImapAsAdmin`, `ImapAdminLoginCommand` w `E2ETests`), bo anonimowy IMAP jest wyłączony. POP3 E2E bez zmian (etap 9).
+- Upstreamowe E2E IMAP logują się teraz jako administrator E2E (`AuthenticateImapAsAdmin`, `ImapAdminLoginCommand` w `E2ETests`), bo anonimowy IMAP jest wyłączony. POP3 E2E od etapu 9 też na koncie administratora (`AuthenticatePop3AsAdmin`).
 - Testy: `Acl/ImapAclTests.cs` (32 z klientem MailKit i surową sesją IMAP przeciw serwerowi IMAP w procesie testu: logowanie, blokada, konto wyłączone, wymuszona zmiana hasła, hasła z konfiguracji odrzucone, dwóch użytkowników, LIST/SELECT/SEARCH/STATUS/FETCH po UID cudzej wiadomości, uprawnienia `\Seen`/`\Deleted`, niejawne `\Seen`, operacje modyfikujące, administrator, zmiany konta i reguł w trakcie sesji, UIDVALIDITY, powiadomienia, APPEND nie zawiesza sesji, anonimowy po włączeniu), `TestHelpers/ImapAclHarness.cs` (serwer IMAP w procesie + `RawImapSession`), `SecurityGaps/ImapFetchIgnoresMailboxTests` odwrócony (3, `SecurityGapFixed`), E2E `E2ETests_ImapAcl` (prawdziwy proces: anonimowy i hasło tymczasowe odrzucone, alice/bob z różnymi regułami i uprawnieniami, FETCH cudzej, odmowa STORE/APPEND, usunięcie przez IMAP wysyła `messageschanged` do boba). `AclWorld` zapisuje wiadomości z CRLF (parser LumiSoft wymaga CRLF) i ma `UpdateUser`/`SetPassword`. Kontrola: FETCH z całej bazy i widok User bez zakresu dają 11 czerwonych testów.
 - Wynik po etapie 8 (Release): build 0 błędów; `Rnwood.Smtp4dev.Tests` bez E2E 594 / 0 / 1 (560 + 34: 32 nowe w `Acl/ImapAclTests.cs`, test luki FETCH 1 → 3); E2E + MemoryLeak (z `SMTP4DEV_E2E_ARGS=--disableipv6`) 64 / 0 / 1 (63 + 1 nowy); bez `--disableipv6` `MemoryLeak...QuickCI` i `E2ETests_ImapAcl` też zielone (dawny czerwony z baseline wynikał z IMAP bez IPv4). `SecurityGaps/` zielone. SmtpServer i lint nieuruchamiane (bez zmian w bibliotece SMTP i w ClientApp). Smoke test na procesie bez `--disableipv6`: IMAP nasłuchuje na `0.0.0.0` z ostrzeżeniem o braku IPv6, `LOGIN user password` = NO, administrator z bazy loguje się i widzi `INBOX`/`Sent`, hasło nie trafia do logu.
 - Logi: `/mnt/project-files/smtp4dev-etap8/`.
 
+## POP3 z kontami z bazy i ACL (etap 9)
+
+Szczegóły i uzasadnienia: ADR-026. Pliki: `Server/MailAccess/MailAccess.cs` (dawny `Server/Imap/ImapAccess.cs`, wspólny dla IMAP i POP3, typy `Mail*`, `MailProtocol`), `Server/Pop3/Pop3Access.cs` (`Pop3MaildropEntry`, `Pop3Command`, `Pop3Transaction`), `Server/Pop3/Pop3Security.cs`, `Server/Pop3/Pop3SessionContext.cs` (`Identity`, `Maildrop`, `MarkedForDeletion`), `Server/Pop3/CommandHandlers/*` (wszystkie przez widok, nowy `TopCommand`), `Server/Pop3/Pop3Server.cs` (bez repozytorium na całą sesję, rejestracja TOP), `Server/Settings/{ServerOptions,ServerOptionsSource}.cs` + `CommandLineParser.cs` + `appsettings.json` (`Pop3AllowAnonymous`, `Pop3DeleteEnabled`, `--pop3allowanonymous`, `--pop3deleteenabled`).
+
+- `USER`/`PASS` = konto z bazy (hasher, normalizacja, wspólna blokada z Web i IMAP); konto wyłączone, bez hasła albo z wymuszoną zmianą hasła nie loguje się; hasła z `ServerOptions.Users` nie działają. Błąd zawsze `-ERR [AUTH] Authentication failed`, USER nie zdradza, czy konto istnieje. Anonimowy POP3 domyślnie wyłączony; `Pop3AllowAnonymous=true` = mailbox upstream tylko do odczytu, tylko dla loginów spoza kont.
+- User: maildrop = zakres ACL ze wszystkich mailboxów i folderów (jak wirtualny INBOX IMAP). Administrator: INBOX mailboxa upstream (`DefaultMailbox` z `Users` albo `Default`).
+- Maildrop ustalany przy PASS, numery stałe przez sesję (RFC 1939). Widok liczony przy każdym poleceniu: STAT/LIST/UIDL/RETR/TOP tylko w widoku; wiadomość, która wypadła z zakresu lub została usunięta, znika, pozostałe zachowują numery. Konto wyłączone albo ze zmienionym `SecurityStamp` = `-ERR [AUTH]` i zamknięcie sesji przy następnym poleceniu.
+- `DELE` domyślnie wyłączone (`Pop3DeleteEnabled=false`, `-ERR`, także dla Administratora). Po włączeniu: Administrator albo User z `CanDeleteMessages`, tylko w widoku. DELE oznacza, RSET cofa, usuwa QUIT (ponownie sprawdza ustawienie, uprawnienie i widok); zerwane połączenie nic nie usuwa. Zmiana względem upstream: tam DELE usuwał od razu.
+- Powiadomienia SignalR po usunięciu: `DeleteMessageInScope`, po ID, odbiorcy liczeni przed usunięciem.
+- Przy okazji: `TOP` (ogłaszany w CAPA, a nieobsługiwany) działa; `Pop3SecureConnectionRequired` wreszcie działa (bez TLS USER/PASS odrzucone, CAPA bez USER); STLS tylko przed logowaniem i raz; usunięte diagnostyczne liczenie całej bazy w STAT/LIST/RETR.
+- Upstreamowe E2E `E2ETests_Pop3_RetrieveAnd_Delete` (3 tryby TLS) loguje się jako administrator E2E (`AuthenticatePop3AsAdmin`) i włącza `--pop3deleteenabled`. Testy jednostkowe handlerów (`Server/Pop3/CommandHandlersTests`) i integracyjny RETR działają na prawdziwych usługach (`AclWorld`) i koncie z bazy.
+- Testy: `Acl/Pop3AclTests.cs` (36 z MailKit i surową sesją POP3 przeciw serwerowi POP3 w procesie: logowanie, jednakowa odpowiedź dla nieznanego konta, blokada, konto wyłączone, wymuszona zmiana hasła, hasła z konfiguracji, USER/PASS poza stanem AUTHORIZATION, polecenia przed logowaniem, CAPA, dwóch użytkowników, brak reguł, administrator, STAT/LIST/UIDL/RETR/TOP poza zakresem, stabilne UIDL, TOP, DELE wyłączone, brak uprawnienia, usunięcie przy QUIT z powiadomieniami, RSET, zerwane połączenie, utrata uprawnienia lub zakresu przed QUIT, administrator usuwa, zmiany konta/reguł/wiadomości w trakcie sesji, anonimowy po włączeniu, `Pop3SecureConnectionRequired`), `TestHelpers/Pop3AclHarness.cs` (serwer POP3 w procesie + `RawPop3Session`), `TestHelpers/AclServerServices.cs` (usługi wspólne z `ImapAclHarness`), `SecurityGaps/Pop3PassAcceptsAnyPasswordTests` odwrócony (4, `SecurityGapFixed`), E2E `E2ETests_Pop3Acl` (prawdziwy proces: anonimowy i hasło tymczasowe odrzucone, alice/bob z różnymi regułami, bob bez uprawnienia dostaje odmowę DELE, alice usuwa wspólną wiadomość przy QUIT i bob dostaje `messageschanged`). Kontrola: POP3 bez zawężenia (widok = cała baza) daje 8 czerwonych testów.
+- Wynik po etapie 9 (Release): build 0 błędów; `Rnwood.Smtp4dev.Tests` bez E2E 638 / 0 / 1 (594 + 44: 36 nowych w `Acl/Pop3AclTests.cs`, test luki POP3 3 → 4, handlery POP3 +7: DELE wyłączone, TOP, 5 przypadków cięcia TOP); E2E + MemoryLeak (z `SMTP4DEV_E2E_ARGS=--disableipv6`) 65 / 0 / 1 (64 + 1 nowy `E2ETests_Pop3Acl`, 3 upstreamowe POP3 zielone na koncie administratora). `SecurityGaps/` zielone. SmtpServer i lint nieuruchamiane (bez zmian w bibliotece SMTP i w ClientApp).
+- Logi: `/mnt/project-files/smtp4dev-etap9/`.
+
 ## Następne zadanie (dokładnie jedno)
 
-**Etap 9: POP3 z kontami z bazy i ACL** (GAP wym. 15/43, ADR-009, test luki `Pop3PassAcceptsAnyPasswordTests`): realny `USER`/`PASS` przez `IAccountService.CheckPasswordSignInAsync(..., "POP3")` (hasher, wspólna blokada, konto wyłączone i z wymuszoną zmianą hasła nie loguje), anonimowy POP3 domyślnie wyłączony (`Pop3AllowAnonymous` analogicznie do `ImapAllowAnonymous`), widok skrzynki jak w IMAP (wzorzec `Server/Imap/ImapAccess.cs`, najlepiej wspólny dla obu protokołów): User = zakres ACL, Administrator = mailbox jak w upstream; `STAT`/`LIST`/`UIDL`/`RETR`/`TOP` tylko w zakresie, `DELE` tylko z `CanDeleteMessages` (bez uprawnienia `-ERR`, rekomendacja ADR-009), powiadomienia po ID; odwrócenie testu luki POP3, upstreamowe E2E POP3 na koncie administratora, testy z prawdziwym klientem POP3 na dwóch użytkownikach. Bez UI reguł (etap 10).
+**Etap 10a: API i UI reguł dostępu (ACL)** (GAP wym. 7–9 i 33, ADR-006, ADR-022, mapa etapu 10): endpointy tylko dla Administratora do odczytu i edycji grup i reguł użytkownika (`AccessRuleGroup`/`AccessRule`: typy reguł, AND/OR, włączanie/wyłączanie, walidacja i normalizacja przez `AccessRuleValueNormalizer`, 400 z nazwą pola przy błędnej wartości), zmiana reguł działa od następnego żądania Web/IMAP/POP3 bez restartu (bez cache), widok reguł i podgląd „co widzi użytkownik” (liczba wiadomości w zakresie) w panelu administracji użytkowników w SPA, testy API (w tym brak dostępu dla User i walidacja), E2E: administrator ustawia regułę w UI, a użytkownik od razu widzi tylko swoje wiadomości w Web i IMAP/POP3. E2E z etapów 8 i 9 przechodzą na API reguł zamiast zapisu do pliku bazy. Bez ustawień serwera i ograniczeń relay/compose (etap 10b).

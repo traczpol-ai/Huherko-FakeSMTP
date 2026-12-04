@@ -117,14 +117,21 @@ namespace Rnwood.Smtp4dev.Tests.Server.Pop3
                 var so = new ServerOptions { Pop3Port = 0, Pop3TlsMode = TlsMode.None };
                 var optionsMonitor = new TestOptionsMonitor<ServerOptions>(so);
 
-                var repo = new TestMessagesRepository();
-                var message = new Rnwood.Smtp4dev.DbModel.Message { Id = Guid.NewGuid(), Data = Encoding.ASCII.GetBytes("Hello\r\n." + "startsDot\r\nBinary\0\r\n") };
-                await repo.AddMessage(message);
+                // Etap 9: POP3 loguje tylko kontami z bazy, więc test używa prawdziwych usług (AclWorld) i konta administratora.
+                using var world = new AclWorld();
+                var admin = world.CreateUser("admin", Rnwood.Smtp4dev.DbModel.Role.AdministratorId);
+                world.SetPassword(admin.Id, "Pop3-Integracja-Haslo-2026");
+                var message = new Rnwood.Smtp4dev.DbModel.Message { Data = Encoding.ASCII.GetBytes("Hello\r\n." + "startsDot\r\nBinary\0\r\n") };
+                var messageId = await world.AddMessage("raw", new[] { "to@example.com" });
+                using (var db = world.NewContext())
+                {
+                    db.Messages.Single(m => m.Id == messageId).Data = message.Data;
+                    db.SaveChanges();
+                }
 
-                var services = new ServiceCollection();
-                services.AddScoped<IMessagesRepository>(_ => repo);
+                using var sp = AclServerServices.Build(world, new System.Collections.Concurrent.ConcurrentQueue<(string, string[], object[])>(),
+                    new Rnwood.Smtp4dev.Hubs.ConnectedUsersRegistry(), null, out _);
                 using var loggerFactory = LoggerFactory.Create(b => { });
-                var sp = services.BuildServiceProvider();
 
                 var pop3 = new Rnwood.Smtp4dev.Server.Pop3.Pop3Server(optionsMonitor, loggerFactory.CreateLogger<Rnwood.Smtp4dev.Server.Pop3.Pop3Server>(), sp.GetRequiredService<IServiceScopeFactory>(), sp);
                 pop3.TryStart();
@@ -142,11 +149,11 @@ namespace Rnwood.Smtp4dev.Tests.Server.Pop3
                     var greeting = await reader.ReadLineAsync();
                     Assert.StartsWith("+OK", greeting);
 
-                    await writer.WriteLineAsync("USER user");
+                    await writer.WriteLineAsync("USER admin");
                     var uok = await reader.ReadLineAsync();
                     Assert.StartsWith("+OK", uok);
 
-                    await writer.WriteLineAsync("PASS pass");
+                    await writer.WriteLineAsync("PASS Pop3-Integracja-Haslo-2026");
                     var pok = await reader.ReadLineAsync();
                     Assert.StartsWith("+OK", pok);
 

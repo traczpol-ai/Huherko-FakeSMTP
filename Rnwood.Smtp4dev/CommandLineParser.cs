@@ -58,6 +58,8 @@ namespace Rnwood.Smtp4dev
                 { "disablemessagesanitisation", "Disables message HTML sanitisation.", data => map.Add((data != null).ToString(), x => x.ServerOptions.DisableMessageSanitisation) },
                 { "applicationName=","",  data => map.Add(data, x => x.ApplicationName), true},
                 { "imapallowanonymous", "Allows anonymous IMAP logins (any login that is not a smtp4dev account) with read-only access to the default mailbox. Off by default.", data => map.Add((data != null).ToString(), x => x.ServerOptions.ImapAllowAnonymous) },
+                { "pop3allowanonymous", "Allows anonymous POP3 logins (any login that is not a smtp4dev account) with read-only access to the default mailbox. Off by default.", data => map.Add((data != null).ToString(), x => x.ServerOptions.Pop3AllowAnonymous) },
+                { "pop3deleteenabled", "Allows POP3 DELE. Administrators and users with the delete permission can then delete messages in their scope. Off by default.", data => map.Add((data != null).ToString(), x => x.ServerOptions.Pop3DeleteEnabled) },
                 { "authenticationrequired", "Requires that SMTP clients authenticate (IMAP always requires a smtp4dev account)", data => map.Add((data != null).ToString(), x => x.ServerOptions.AuthenticationRequired) },
                 { "secureconnectionrequired", "Requires that SMTP clients use SSL/TLS", data => map.Add((data != null).ToString(), x => x.ServerOptions.SecureConnectionRequired) },
                 { "smtpallowanycredentials", "True if the SMTP server will allow any credentials to be used without checking them again the 'Users'", data => map.Add((data != null).ToString(), x => x.ServerOptions.SmtpAllowAnyCredentials) },

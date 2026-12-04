@@ -13,11 +13,18 @@ namespace Rnwood.Smtp4dev.Server.Pop3.CommandHandlers
 		{
 			// Advertise basic capabilities. STLS and UIDL advertised depending on options.
 			context.Writer.Write("+OK Capability list follows\r\n");
-			context.Writer.Write("USER\r\n");
+			// RFC 2595 §4: bez TLS przy wymaganym bezpiecznym połączeniu USER nie jest ogłaszane (etap 9).
+			if (!Pop3Security.RequiresTls(context))
+			{
+				context.Writer.Write("USER\r\n");
+			}
+
 			context.Writer.Write("TOP\r\n");
 			context.Writer.Write("UIDL\r\n");
+			context.Writer.Write("RESP-CODES\r\n");
+			context.Writer.Write("AUTH-RESP-CODE\r\n");
 			// Only advertise STLS for STARTTLS when Pop3TlsMode is explicitly configured for POP3; implicit TLS doesn't use the STLS command
-			if (context.Options.Pop3TlsMode == TlsMode.StartTls)
+			if (context.Options.Pop3TlsMode == TlsMode.StartTls && !context.IsSecure && !context.Authenticated)
 			{
 				context.Writer.Write("STLS\r\n");
 			}

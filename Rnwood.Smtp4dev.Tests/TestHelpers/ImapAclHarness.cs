@@ -41,37 +41,8 @@ namespace Rnwood.Smtp4dev.Tests.TestHelpers
             };
             configure?.Invoke(Options);
 
-            var hubClients = Substitute.For<IHubClients>();
-            hubClients.All.Returns(Substitute.For<IClientProxy>());
-            hubClients.Users(Arg.Any<IReadOnlyList<string>>()).Returns(ci =>
-            {
-                var users = ci.Arg<IReadOnlyList<string>>().ToArray();
-                var proxy = Substitute.For<IClientProxy>();
-                proxy.SendCoreAsync(Arg.Any<string>(), Arg.Any<object[]>(), Arg.Any<CancellationToken>())
-                    .Returns(c =>
-                    {
-                        Sent.Enqueue((c.ArgAt<string>(0), users, c.ArgAt<object[]>(1)));
-                        return Task.CompletedTask;
-                    });
-                return proxy;
-            });
-            var hubContext = Substitute.For<IHubContext<NotificationsHub>>();
-            hubContext.Clients.Returns(hubClients);
-            Sender = new NotificationsSender(hubContext, Connected);
-            World.Sender = Sender;
-
-            var collection = new ServiceCollection();
-            collection.AddScoped(_ => new Smtp4devDbContext(World.ContextOptions));
-            collection.AddScoped<IMessageAccessService>(sp => new MessageAccessService(sp.GetRequiredService<Smtp4devDbContext>()));
-            collection.AddScoped<IMessagesRepository>(sp => new MessagesRepository(new ImmediateTaskQueue(), Sender,
-                sp.GetRequiredService<Smtp4devDbContext>(), sp.GetRequiredService<IMessageAccessService>()));
-            collection.AddSingleton<INotificationsSender>(Sender);
-            collection.AddSingleton<IAppPasswordHasher, AppPasswordHasher>();
-            collection.AddSingleton<IPasswordPolicy, PasswordPolicy>();
-            collection.AddScoped<IAccountService>(sp => new AccountService(sp.GetRequiredService<Smtp4devDbContext>(),
-                sp.GetRequiredService<IAppPasswordHasher>(), sp.GetRequiredService<IPasswordPolicy>(), new LoginLockoutOptions(),
-                timeProvider ?? TimeProvider.System));
-            services = collection.BuildServiceProvider();
+            services = AclServerServices.Build(World, Sent, Connected, timeProvider, out var sender);
+            Sender = sender;
 
             server = new ImapServer(new TestOptionsMonitor<ServerOptions>(Options), null, services.GetRequiredService<IServiceScopeFactory>());
             server.TryStart();

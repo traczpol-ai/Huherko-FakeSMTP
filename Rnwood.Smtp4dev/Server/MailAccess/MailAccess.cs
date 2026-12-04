@@ -12,15 +12,22 @@ using Rnwood.Smtp4dev.Server.Identity;
 using Rnwood.Smtp4dev.Server.Settings;
 using Serilog;
 
-namespace Rnwood.Smtp4dev.Server.Imap
+namespace Rnwood.Smtp4dev.Server.MailAccess
 {
-    /// <summary>
-    /// Tożsamość sesji IMAP ustalona przy LOGIN (etap 8, ADR-025). Uprawnienia i zakres nie są tu trzymane:
-    /// <see cref="ImapAccessResolver"/> wylicza je z bazy przy każdym poleceniu.
-    /// </summary>
-    public sealed class ImapIdentity
+    /// <summary>Protokół pocztowy klienta: wybiera kanał logowania (log, blokada) i przełącznik trybu anonimowego.</summary>
+    public enum MailProtocol
     {
-        private ImapIdentity(Guid? userId, string userName, string securityStamp, bool isAnonymous)
+        Imap,
+        Pop3,
+    }
+
+    /// <summary>
+    /// Tożsamość sesji IMAP/POP3 ustalona przy logowaniu (etap 8, ADR-025; POP3 od etapu 9, ADR-026). Uprawnienia i zakres nie są tu trzymane:
+    /// <see cref="MailAccessResolver"/> wylicza je z bazy przy każdym poleceniu.
+    /// </summary>
+    public sealed class MailIdentity
+    {
+        private MailIdentity(Guid? userId, string userName, string securityStamp, bool isAnonymous)
         {
             UserId = userId;
             UserName = userName;
@@ -37,14 +44,14 @@ namespace Rnwood.Smtp4dev.Server.Imap
 
         public bool IsAnonymous { get; }
 
-        public static ImapIdentity ForUser(AppUser user) =>
-            new ImapIdentity(user.Id, user.UserName, user.SecurityStamp, false);
+        public static MailIdentity ForUser(AppUser user) =>
+            new MailIdentity(user.Id, user.UserName, user.SecurityStamp, false);
 
-        public static ImapIdentity Anonymous(string userName) =>
-            new ImapIdentity(null, userName, null, true);
+        public static MailIdentity Anonymous(string userName) =>
+            new MailIdentity(null, userName, null, true);
     }
 
-    public enum ImapViewKind
+    public enum MailViewKind
     {
         /// <summary>Brak dostępu: sesja bez logowania albo konto wyłączone/zmienione w trakcie sesji.</summary>
         None,
@@ -55,22 +62,22 @@ namespace Rnwood.Smtp4dev.Server.Imap
         /// <summary>User: jeden wirtualny folder INBOX = wiadomości w zakresie ACL ze wszystkich mailboxów (ADR-008, ADR-009).</summary>
         User,
 
-        /// <summary>Anonimowy IMAP (tylko przy jawnym <see cref="ServerOptions.ImapAllowAnonymous"/>): mailbox jak w upstream, tylko odczyt.</summary>
+        /// <summary>Anonimowy IMAP/POP3 (tylko przy jawnym <see cref="ServerOptions.ImapAllowAnonymous"/> albo <see cref="ServerOptions.Pop3AllowAnonymous"/>): mailbox jak w upstream, tylko odczyt.</summary>
         Anonymous,
     }
 
     /// <summary>
-    /// Widok wiadomości i uprawnienia sesji IMAP w chwili polecenia. Wszystkie zapytania o wiadomości w IMAP
+    /// Widok wiadomości i uprawnienia sesji IMAP albo POP3 w chwili polecenia (wspólny dla obu protokołów od etapu 9). Wszystkie zapytania o wiadomości w IMAP
     /// (SELECT/STATUS/FETCH/SEARCH/STORE) idą przez <see cref="GetMessages"/>; dla User jest to
     /// <see cref="IMessageAccessService.ApplyScope"/>.
     /// </summary>
-    public sealed class ImapView
+    public sealed class MailView
     {
         public static readonly IReadOnlyList<string> UserFolders = new[] { MailboxFolder.INBOX };
 
         private readonly IMessageAccessService accessService;
 
-        public ImapView(ImapViewKind kind, AccessPrincipal principal, string mailboxName, bool canMarkRead, bool canDelete,
+        public MailView(MailViewKind kind, AccessPrincipal principal, string mailboxName, bool canMarkRead, bool canDelete,
             IMessageAccessService accessService)
         {
             Kind = kind;
@@ -81,9 +88,9 @@ namespace Rnwood.Smtp4dev.Server.Imap
             this.accessService = accessService;
         }
 
-        public static ImapView None { get; } = new ImapView(ImapViewKind.None, AccessPrincipal.None, null, false, false, null);
+        public static MailView None { get; } = new MailView(MailViewKind.None, AccessPrincipal.None, null, false, false, null);
 
-        public ImapViewKind Kind { get; }
+        public MailViewKind Kind { get; }
 
         public AccessPrincipal Principal { get; }
 
@@ -95,7 +102,7 @@ namespace Rnwood.Smtp4dev.Server.Imap
         public bool CanDelete { get; }
 
         /// <summary>APPEND, COPY/MOVE oraz CREATE/DELETE/RENAME folderów: tylko Administrator (ADR-009).</summary>
-        public bool CanModifyMailbox => Kind == ImapViewKind.Administrator;
+        public bool CanModifyMailbox => Kind == MailViewKind.Administrator;
 
         public bool IsReadOnly => !CanMarkRead && !CanDelete;
 
@@ -104,10 +111,10 @@ namespace Rnwood.Smtp4dev.Server.Imap
         {
             switch (Kind)
             {
-                case ImapViewKind.User:
+                case MailViewKind.User:
                     return UserFolders;
-                case ImapViewKind.Administrator:
-                case ImapViewKind.Anonymous:
+                case MailViewKind.Administrator:
+                case MailViewKind.Anonymous:
                     string mailboxName = MailboxName;
                     return dbContext.MailboxFolders.AsNoTracking()
                         .Where(f => f.Mailbox.Name == mailboxName)
@@ -122,10 +129,10 @@ namespace Rnwood.Smtp4dev.Server.Imap
         {
             switch (Kind)
             {
-                case ImapViewKind.User:
+                case MailViewKind.User:
                     return folderName == MailboxFolder.INBOX;
-                case ImapViewKind.Administrator:
-                case ImapViewKind.Anonymous:
+                case MailViewKind.Administrator:
+                case MailViewKind.Anonymous:
                     string mailboxName = MailboxName;
                     return dbContext.MailboxFolders.Any(f => f.Mailbox.Name == mailboxName && f.Name == folderName);
                 default:
@@ -142,13 +149,13 @@ namespace Rnwood.Smtp4dev.Server.Imap
             IQueryable<Message> messages = dbContext.Messages.AsNoTracking();
             switch (Kind)
             {
-                case ImapViewKind.User:
+                case MailViewKind.User:
                     // Wirtualny INBOX: zakres ACL ze wszystkich mailboxów i folderów; inne foldery nie istnieją.
                     return folderName == MailboxFolder.INBOX
                         ? accessService.ApplyScope(messages, Principal)
                         : messages.Where(m => false);
-                case ImapViewKind.Administrator:
-                case ImapViewKind.Anonymous:
+                case MailViewKind.Administrator:
+                case MailViewKind.Anonymous:
                     string mailboxName = MailboxName;
                     return messages.Where(m => m.Mailbox != null && m.Mailbox.Name == mailboxName && m.MailboxFolder.Name == folderName);
                 default:
@@ -163,7 +170,7 @@ namespace Rnwood.Smtp4dev.Server.Imap
         /// </summary>
         public int GetUidValidity(string folderName)
         {
-            if (Kind != ImapViewKind.User)
+            if (Kind != MailViewKind.User)
             {
                 return folderName == MailboxFolder.INBOX ? 1234 : 5678;
             }
@@ -205,8 +212,8 @@ namespace Rnwood.Smtp4dev.Server.Imap
         }
     }
 
-    /// <summary>Wylicza <see cref="ImapView"/> z bazy przy każdym poleceniu IMAP (jak Web, ADR-023: bez cache).</summary>
-    public static class ImapAccessResolver
+    /// <summary>Wylicza <see cref="MailView"/> z bazy przy każdym poleceniu IMAP/POP3 (jak Web, ADR-023: bez cache).</summary>
+    public static class MailAccessResolver
     {
         /// <summary>Mailbox upstream dla loginu: <c>ServerOptions.Users[].DefaultMailbox</c> albo „Default”.</summary>
         public static string GetLegacyMailboxName(string userName, ServerOptions options)
@@ -215,19 +222,26 @@ namespace Rnwood.Smtp4dev.Server.Imap
             return configUser?.DefaultMailbox ?? "Default";
         }
 
-        public static async Task<ImapView> ResolveAsync(Smtp4devDbContext dbContext, IMessageAccessService accessService,
-            ImapIdentity identity, ServerOptions options, CancellationToken cancellationToken = default)
+        public static Task<MailView> ResolveAsync(Smtp4devDbContext dbContext, IMessageAccessService accessService,
+            MailIdentity identity, ServerOptions options, CancellationToken cancellationToken = default) =>
+            ResolveAsync(dbContext, accessService, identity, options, MailProtocol.Imap, cancellationToken);
+
+        public static bool AllowsAnonymous(ServerOptions options, MailProtocol protocol) =>
+            protocol == MailProtocol.Pop3 ? options.Pop3AllowAnonymous : options.ImapAllowAnonymous;
+
+        public static async Task<MailView> ResolveAsync(Smtp4devDbContext dbContext, IMessageAccessService accessService,
+            MailIdentity identity, ServerOptions options, MailProtocol protocol, CancellationToken cancellationToken = default)
         {
             if (identity == null)
             {
-                return ImapView.None;
+                return MailView.None;
             }
 
             if (identity.IsAnonymous)
             {
-                return options.ImapAllowAnonymous
-                    ? new ImapView(ImapViewKind.Anonymous, AccessPrincipal.None, GetLegacyMailboxName(identity.UserName, options), false, false, accessService)
-                    : ImapView.None;
+                return AllowsAnonymous(options, protocol)
+                    ? new MailView(MailViewKind.Anonymous, AccessPrincipal.None, GetLegacyMailboxName(identity.UserName, options), false, false, accessService)
+                    : MailView.None;
             }
 
             Guid userId = identity.UserId.Value;
@@ -239,25 +253,25 @@ namespace Rnwood.Smtp4dev.Server.Imap
             if (user == null || !user.IsEnabled || string.IsNullOrEmpty(user.PasswordHash) || user.MustChangePassword
                 || !string.Equals(user.SecurityStamp, identity.SecurityStamp, StringComparison.Ordinal))
             {
-                return ImapView.None;
+                return MailView.None;
             }
 
             AccessPrincipal principal = await accessService.GetPrincipalAsync(userId, cancellationToken);
             if (principal.UserId == null)
             {
-                return ImapView.None;
+                return MailView.None;
             }
 
             if (principal.IsAdministrator)
             {
-                return new ImapView(ImapViewKind.Administrator, principal, GetLegacyMailboxName(user.UserName, options), true, true, accessService);
+                return new MailView(MailViewKind.Administrator, principal, GetLegacyMailboxName(user.UserName, options), true, true, accessService);
             }
 
-            return new ImapView(ImapViewKind.User, principal, null, user.CanMarkMessagesRead, user.CanDeleteMessages, accessService);
+            return new MailView(MailViewKind.User, principal, null, user.CanMarkMessagesRead, user.CanDeleteMessages, accessService);
         }
     }
 
-    public enum ImapLoginOutcome
+    public enum MailLoginOutcome
     {
         Succeeded,
         Anonymous,
@@ -265,30 +279,36 @@ namespace Rnwood.Smtp4dev.Server.Imap
     }
 
     /// <summary>
-    /// LOGIN IMAP kontami z bazy (etap 8, ADR-025): ten sam hasher i ta sama blokada co logowanie Web
+    /// Logowanie IMAP (LOGIN, etap 8, ADR-025) i POP3 (USER/PASS, etap 9, ADR-026) kontami z bazy: ten sam hasher i ta sama blokada co logowanie Web
     /// (<see cref="IAccountService"/>). Konto wyłączone albo z wymuszoną zmianą hasła nie loguje się.
-    /// Hasła z <c>ServerOptions.Users</c> nie są dla IMAP sprawdzane.
+    /// Hasła z <c>ServerOptions.Users</c> nie są dla IMAP ani POP3 sprawdzane.
     /// </summary>
-    public static class ImapAuthenticator
+    public static class MailAuthenticator
     {
-        private static readonly ILogger log = Log.ForContext(typeof(ImapAuthenticator));
+        private static readonly ILogger log = Log.ForContext(typeof(MailAuthenticator));
 
-        public static async Task<(ImapLoginOutcome Outcome, ImapIdentity Identity)> LoginAsync(IAccountService accountService,
-            Smtp4devDbContext dbContext, string userName, string password, ServerOptions options, CancellationToken cancellationToken = default)
+        public static async Task<(MailLoginOutcome Outcome, MailIdentity Identity)> LoginAsync(IAccountService accountService,
+            Smtp4devDbContext dbContext, string userName, string password, ServerOptions options, CancellationToken cancellationToken = default) =>
+            await LoginAsync(accountService, dbContext, userName, password, options, MailProtocol.Imap, cancellationToken);
+
+        public static async Task<(MailLoginOutcome Outcome, MailIdentity Identity)> LoginAsync(IAccountService accountService,
+            Smtp4devDbContext dbContext, string userName, string password, ServerOptions options, MailProtocol protocol,
+            CancellationToken cancellationToken = default)
         {
-            LoginResult result = await accountService.CheckPasswordSignInAsync(userName, password, "IMAP", cancellationToken);
+            string channel = protocol == MailProtocol.Pop3 ? "POP3" : "IMAP";
+            LoginResult result = await accountService.CheckPasswordSignInAsync(userName, password, channel, cancellationToken);
             if (result.Succeeded)
             {
                 if (result.User.MustChangePassword)
                 {
-                    log.Warning("IMAP login refused for account {UserId}: password change required (sign in to the web UI first)", result.User.Id);
-                    return (ImapLoginOutcome.Failed, null);
+                    log.Warning("{Channel} login refused for account {UserId}: password change required (sign in to the web UI first)", channel, result.User.Id);
+                    return (MailLoginOutcome.Failed, null);
                 }
 
-                return (ImapLoginOutcome.Succeeded, ImapIdentity.ForUser(result.User));
+                return (MailLoginOutcome.Succeeded, MailIdentity.ForUser(result.User));
             }
 
-            if (options.ImapAllowAnonymous && result.Outcome == LoginOutcome.InvalidCredentials)
+            if (MailAccessResolver.AllowsAnonymous(options, protocol) && result.Outcome == LoginOutcome.InvalidCredentials)
             {
                 // Tylko login, który nie jest kontem z bazy: złe hasło do istniejącego konta nie daje widoku anonimowego.
                 string normalized = AppUser.NormalizeUserName(userName);
@@ -296,12 +316,13 @@ namespace Rnwood.Smtp4dev.Server.Imap
                     && await dbContext.AppUsers.AnyAsync(u => u.NormalizedUserName == normalized, cancellationToken);
                 if (!isAccount)
                 {
-                    log.Information("IMAP anonymous login accepted (ImapAllowAnonymous is enabled)");
-                    return (ImapLoginOutcome.Anonymous, ImapIdentity.Anonymous(userName));
+                    log.Information("{Channel} anonymous login accepted ({Setting} is enabled)", channel,
+                        protocol == MailProtocol.Pop3 ? nameof(ServerOptions.Pop3AllowAnonymous) : nameof(ServerOptions.ImapAllowAnonymous));
+                    return (MailLoginOutcome.Anonymous, MailIdentity.Anonymous(userName));
                 }
             }
 
-            return (ImapLoginOutcome.Failed, null);
+            return (MailLoginOutcome.Failed, null);
         }
     }
 }

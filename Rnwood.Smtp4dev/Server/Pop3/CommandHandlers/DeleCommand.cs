@@ -1,61 +1,41 @@
 namespace Rnwood.Smtp4dev.Server.Pop3.CommandHandlers
 {
-	using System.Linq;
 	using System.Threading;
 	using System.Threading.Tasks;
 	using Rnwood.Smtp4dev.Server.Pop3;
-	using System;
-	using Microsoft.Extensions.DependencyInjection;
 
+	/// <summary>
+	/// DELE n (etap 9, ADR-009, ADR-026): domyślnie wyłączone (<c>Pop3DeleteEnabled</c>). Po włączeniu tylko z uprawnieniem
+	/// usuwania (Administrator albo User z <c>CanDeleteMessages</c>) i tylko w zakresie sesji. Zgodnie z RFC 1939 DELE
+	/// tylko oznacza wiadomość, usunięcie następuje przy QUIT (RSET cofa oznaczenia).
+	/// </summary>
 	internal class DeleCommand : ICommandHandler
 	{
+		public const string DisabledResponse = "-ERR Deleting messages over POP3 is disabled on this server";
+		public const string DeniedResponse = "-ERR Permission denied: deleting messages is not allowed for this account";
+
 		public async Task ExecuteAsync(Pop3SessionContext context, string argument, CancellationToken cancellationToken)
 		{
-			if (!context.Authenticated)
+			using var command = await Pop3Transaction.BeginAsync(context, cancellationToken);
+			if (command == null) return;
+
+			if (!context.Options.Pop3DeleteEnabled)
 			{
-				await context.WriteLineAsync("-ERR Not authenticated");
+				await context.WriteLineAsync(DisabledResponse);
 				return;
 			}
 
-			if (!int.TryParse(argument?.Trim(), out int id))
+			if (!command.View.CanDelete)
 			{
-				await context.WriteLineAsync("-ERR Invalid message id");
+				await context.WriteLineAsync(DeniedResponse);
 				return;
 			}
 
-			string mailbox;
-			if (!context.Options.AuthenticationRequired)
-			{
-				mailbox = Rnwood.Smtp4dev.Server.Settings.MailboxOptions.DEFAULTNAME;
-			}
-			else
-			{
-				var user = context.Options.Users?.FirstOrDefault(u => string.Equals(u.Username, context.Username ?? string.Empty, StringComparison.OrdinalIgnoreCase));
-				mailbox = user?.DefaultMailbox ?? Rnwood.Smtp4dev.Server.Settings.MailboxOptions.DEFAULTNAME;
-			}
+			var entry = await Pop3Transaction.FindAsync(context, command, argument);
+			if (entry == null) return;
 
-			var messages = context.MessagesRepository.GetMessages(mailbox, "INBOX").ToList();
-			if (id < 1 || id > messages.Count)
-			{
-				await context.WriteLineAsync("-ERR No such message");
-				return;
-			}
-
-			var message = messages[id - 1];
-			// Use a short-lived repository instance from a new DI scope so delete runs with a fresh DbContext
-			if (context.ScopeFactory == null)
-			{
-				// Fallback to session repository if no scope factory available (should not happen in DI-enabled server)
-				await context.MessagesRepository.DeleteMessage(message.Id);
-			}
-			else
-			{
-				using var scope = context.ScopeFactory.CreateScope();
-				var repo = scope.ServiceProvider.GetRequiredService<Rnwood.Smtp4dev.Data.IMessagesRepository>();
-				await repo.DeleteMessage(message.Id);
-			}
-			await context.WriteLineAsync($"+OK message {id} deleted");
-			return;
+			context.MarkedForDeletion.Add(entry.Number);
+			await context.WriteLineAsync($"+OK message {entry.Number} deleted");
 		}
 	}
 }

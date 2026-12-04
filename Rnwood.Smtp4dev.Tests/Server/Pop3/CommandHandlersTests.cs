@@ -17,14 +17,36 @@ using Rnwood.Smtp4dev.DbModel;
 
 namespace Rnwood.Smtp4dev.Tests.Server.Pop3
 {
-    public class CommandHandlersTests
+    /// <summary>
+    /// Testy handlerów POP3 bez sieci. Od etapu 9 (ADR-026) handlery w stanie TRANSACTION liczą widok z bazy, więc kontekst
+    /// ma prawdziwe usługi (<see cref="AclServerServices"/>) i sesję zalogowaną kontem administratora z bazy.
+    /// </summary>
+    public class CommandHandlersTests : IDisposable
     {
-        private (Pop3SessionContext ctx, MemoryStream ms) CreateContext(TestMessagesRepository repo = null, ServerOptions options = null)
+        private const string AdminPassword = "Pop3-Handlery-Haslo-2026";
+
+        private readonly AclWorld world = new AclWorld();
+        private readonly ServiceProvider services;
+
+        public CommandHandlersTests()
+        {
+            services = AclServerServices.Build(world, new System.Collections.Concurrent.ConcurrentQueue<(string, string[], object[])>(),
+                new Rnwood.Smtp4dev.Hubs.ConnectedUsersRegistry(), null, out _);
+            var admin = world.CreateUser("admin", Role.AdministratorId);
+            world.SetPassword(admin.Id, AdminPassword);
+        }
+
+        public void Dispose()
+        {
+            services.Dispose();
+            world.Dispose();
+        }
+
+        private (Pop3SessionContext ctx, MemoryStream ms) CreateContext(ServerOptions options = null)
         {
             var ms = new MemoryStream();
             var writer = new StreamWriter(ms, Encoding.ASCII) { NewLine = "\r\n", AutoFlush = true };
             var reader = new StreamReader(ms, Encoding.ASCII);
-            repo ??= new TestMessagesRepository();
             options ??= new ServerOptions();
             var loggerFactory = LoggerFactory.Create(b => { });
 
@@ -33,13 +55,34 @@ namespace Rnwood.Smtp4dev.Tests.Server.Pop3
                 Stream = ms,
                 Writer = writer,
                 Reader = reader,
-                MessagesRepository = repo,
                 Logger = loggerFactory.CreateLogger<Pop3SessionContext>(),
                 Options = options,
-                CancellationToken = CancellationToken.None
+                CancellationToken = CancellationToken.None,
+                ScopeFactory = services.GetRequiredService<IServiceScopeFactory>(),
             };
 
             return (ctx, ms);
+        }
+
+        /// <summary>Kontekst po USER/PASS kontem administratora (maildrop = INBOX mailboxa Default).</summary>
+        private async Task<(Pop3SessionContext ctx, MemoryStream ms)> CreateAuthenticatedContext(ServerOptions options = null)
+        {
+            var (ctx, ms) = CreateContext(options);
+            await new UserCommand().ExecuteAsync(ctx, "admin", CancellationToken.None);
+            await new PassCommand().ExecuteAsync(ctx, AdminPassword, CancellationToken.None);
+            Assert.True(ctx.Authenticated, ReadOutput(ms));
+            ms.SetLength(0);
+            return (ctx, ms);
+        }
+
+        /// <summary>Wiadomość w mailboxie Default z dokładnie podanymi bajtami.</summary>
+        private async Task<Guid> AddRawMessage(byte[] data)
+        {
+            var id = await world.AddMessage("raw", new[] { "to@example.com" });
+            using var db = world.NewContext();
+            db.Messages.Single(m => m.Id == id).Data = data;
+            db.SaveChanges();
+            return id;
         }
 
         private string ReadOutput(MemoryStream ms)
@@ -75,8 +118,15 @@ namespace Rnwood.Smtp4dev.Tests.Server.Pop3
             // Clear stream
             ms.SetLength(0);
 
-            ctx.Username = "bob";
+            // Etap 9: wrong password for an existing account
+            ctx.Username = "admin";
             await handler.ExecuteAsync(ctx, "secret", CancellationToken.None);
+            Assert.StartsWith("-ERR", ReadOutput(ms));
+            Assert.False(ctx.Authenticated);
+
+            ms.SetLength(0);
+            ctx.Username = "admin";
+            await handler.ExecuteAsync(ctx, AdminPassword, CancellationToken.None);
             var outStr = ReadOutput(ms);
             Assert.Contains("+OK", outStr);
             Assert.True(ctx.Authenticated);
@@ -85,35 +135,28 @@ namespace Rnwood.Smtp4dev.Tests.Server.Pop3
         [Fact]
         public async Task StatCommand_Requires_Auth_And_Shows_Count_And_Size()
         {
-            var repo = new TestMessagesRepository();
-            var msg = new Message { Id = Guid.NewGuid(), Data = Encoding.ASCII.GetBytes("Hello\r\n") };
-            await repo.AddMessage(msg);
+            await AddRawMessage(Encoding.ASCII.GetBytes("Hello\r\n"));
 
-            var (ctx, ms) = CreateContext(repo);
+            var (anonymous, anonymousMs) = CreateContext();
             var handler = new StatCommand();
 
             // Not authenticated
-            await handler.ExecuteAsync(ctx, null, CancellationToken.None);
-            Assert.StartsWith("-ERR", ReadOutput(ms));
+            await handler.ExecuteAsync(anonymous, null, CancellationToken.None);
+            Assert.StartsWith("-ERR", ReadOutput(anonymousMs));
 
-            ms.SetLength(0);
-            ctx.Authenticated = true;
+            var (ctx, ms) = await CreateAuthenticatedContext();
             await handler.ExecuteAsync(ctx, null, CancellationToken.None);
             var outStr = ReadOutput(ms);
-            Assert.StartsWith("+OK", outStr);
-            Assert.Contains("1", outStr);
+            Assert.Equal("+OK 1 7\r\n", outStr);
         }
 
         [Fact]
         public async Task Retr_Writes_BinarySafe_And_DotStuffed()
         {
-            var repo = new TestMessagesRepository();
             var data = Encoding.ASCII.GetBytes("Hello\r\n." + "startsDot\r\nBinary\0\r\n");
-            var message = new Message { Id = Guid.NewGuid(), Data = data };
-            await repo.AddMessage(message);
+            await AddRawMessage(data);
 
-            var (ctx, ms) = CreateContext(repo);
-            ctx.Authenticated = true;
+            var (ctx, ms) = await CreateAuthenticatedContext();
             var handler = new RetrCommand();
 
             await handler.ExecuteAsync(ctx, "1", CancellationToken.None);
@@ -192,14 +235,10 @@ namespace Rnwood.Smtp4dev.Tests.Server.Pop3
         [Fact]
         public async Task Uidl_Lists_Uids()
         {
-            var repo = new TestMessagesRepository();
-            var m1 = new Message { Id = Guid.NewGuid(), Data = Encoding.ASCII.GetBytes("a") };
-            var m2 = new Message { Id = Guid.NewGuid(), Data = Encoding.ASCII.GetBytes("b") };
-            await repo.AddMessage(m1);
-            await repo.AddMessage(m2);
+            await AddRawMessage(Encoding.ASCII.GetBytes("a"));
+            await AddRawMessage(Encoding.ASCII.GetBytes("b"));
 
-            var (ctx, ms) = CreateContext(repo);
-            ctx.Authenticated = true;
+            var (ctx, ms) = await CreateAuthenticatedContext();
             var handler = new UidlCommand();
 
             await handler.ExecuteAsync(ctx, null, CancellationToken.None);
@@ -213,26 +252,63 @@ namespace Rnwood.Smtp4dev.Tests.Server.Pop3
         [Fact]
         public async Task Dele_Deletes_Message()
         {
-            var repo = new TestMessagesRepository();
-            var m = new Message { Id = Guid.NewGuid(), Data = Encoding.ASCII.GetBytes("x") };
-            await repo.AddMessage(m);
+            // Etap 9: DELE tylko po włączeniu Pop3DeleteEnabled; usunięcie przy QUIT (RFC 1939).
+            var id = await AddRawMessage(Encoding.ASCII.GetBytes("x"));
 
-            var (ctx, ms) = CreateContext(repo);
-            ctx.Authenticated = true;
+            var (ctx, ms) = await CreateAuthenticatedContext(new ServerOptions { Pop3DeleteEnabled = true });
             var handler = new DeleCommand();
 
             await handler.ExecuteAsync(ctx, "1", CancellationToken.None);
             var outStr = ReadOutput(ms);
             Assert.Contains("+OK", outStr);
-            var remaining = repo.GetAllMessages().ToList();
-            Assert.Empty(remaining);
+            Assert.NotNull(world.Find(id));
+
+            await Assert.ThrowsAsync<OperationCanceledException>(() => new QuitCommand().ExecuteAsync(ctx, null, CancellationToken.None));
+            Assert.Null(world.Find(id));
+        }
+
+        [Fact]
+        public async Task Dele_IsRejected_WhenPop3DeleteIsDisabled()
+        {
+            var id = await AddRawMessage(Encoding.ASCII.GetBytes("x"));
+
+            var (ctx, ms) = await CreateAuthenticatedContext();
+            await new DeleCommand().ExecuteAsync(ctx, "1", CancellationToken.None);
+            Assert.StartsWith("-ERR", ReadOutput(ms));
+
+            await Assert.ThrowsAsync<OperationCanceledException>(() => new QuitCommand().ExecuteAsync(ctx, null, CancellationToken.None));
+            Assert.NotNull(world.Find(id));
+        }
+
+        [Fact]
+        public async Task Top_Returns_Headers_And_Requested_Body_Lines()
+        {
+            await AddRawMessage(Encoding.ASCII.GetBytes("Subject: t\r\nX: y\r\n\r\nline1\r\n.line2\r\nline3\r\n"));
+
+            var (ctx, ms) = await CreateAuthenticatedContext();
+            await new TopCommand().ExecuteAsync(ctx, "1 2", CancellationToken.None);
+            Assert.Equal("+OK top of message follows\r\nSubject: t\r\nX: y\r\n\r\nline1\r\n..line2\r\n.\r\n", ReadOutput(ms));
+
+            ms.SetLength(0);
+            await new TopCommand().ExecuteAsync(ctx, "1", CancellationToken.None);
+            Assert.StartsWith("-ERR", ReadOutput(ms));
+        }
+
+        [Theory]
+        [InlineData("H: 1\r\n\r\nb1\r\nb2\r\n", 0, "H: 1\r\n\r\n")]
+        [InlineData("H: 1\r\n\r\nb1\r\nb2\r\n", 1, "H: 1\r\n\r\nb1\r\n")]
+        [InlineData("H: 1\r\n\r\nb1\r\nb2\r\n", 10, "H: 1\r\n\r\nb1\r\nb2\r\n")]
+        [InlineData("H: 1\n\nb1\nb2\n", 1, "H: 1\n\nb1\n")]
+        [InlineData("H: 1\r\nH: 2", 0, "H: 1\r\nH: 2")]
+        public void Top_Cut_KeepsHeadersAndBodyLines(string message, int lines, string expected)
+        {
+            Assert.Equal(expected, Encoding.ASCII.GetString(TopCommand.Cut(Encoding.ASCII.GetBytes(message), lines)));
         }
 
         [Fact]
         public async Task Rset_Returns_OK()
         {
-            var (ctx, ms) = CreateContext();
-            ctx.Authenticated = true;
+            var (ctx, ms) = await CreateAuthenticatedContext();
             var handler = new RsetCommand();
 
             await handler.ExecuteAsync(ctx, null, CancellationToken.None);
@@ -255,7 +331,6 @@ namespace Rnwood.Smtp4dev.Tests.Server.Pop3
         public async Task Capa_Advertises_Stls_Based_On_Options()
         {
             var (ctx, ms) = CreateContext(options: new ServerOptions { Pop3TlsMode = TlsMode.StartTls });
-            ctx.Authenticated = false;
             var handler = new CapaCommand();
 
             await handler.ExecuteAsync(ctx, null, CancellationToken.None);
@@ -291,7 +366,6 @@ namespace Rnwood.Smtp4dev.Tests.Server.Pop3
         public async Task Capa_DoesNotAdvertise_Stls_When_Pop3Mode_Is_ImplicitTls()
         {
             var (ctx, ms) = CreateContext(options: new ServerOptions { Pop3TlsMode = TlsMode.ImplicitTls });
-            ctx.Authenticated = false;
             var handler = new CapaCommand();
 
             await handler.ExecuteAsync(ctx, null, CancellationToken.None);

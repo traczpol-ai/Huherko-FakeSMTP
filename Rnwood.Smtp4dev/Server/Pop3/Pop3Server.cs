@@ -264,16 +264,13 @@ namespace Rnwood.Smtp4dev.Server.Pop3
 					StreamWriter writer = new StreamWriter(activeStream, Encoding.ASCII) { NewLine = "\r\n", AutoFlush = true };
 					StreamReader reader = new StreamReader(activeStream, Encoding.ASCII);
 
-					// Create a scoped repository for the duration of this session
-					using var scope = serviceScopeFactory.CreateScope();
-					var repo = scope.ServiceProvider.GetRequiredService<IMessagesRepository>();
+					// Etap 9: bez repozytorium na całą sesję. Każde polecenie otwiera własny zakres DI i liczy widok z bazy (Pop3Command).
 					var sessionTokenSource = CancellationTokenSource.CreateLinkedTokenSource(serverCancellationToken);
 					var ctx = new Pop3SessionContext
 					{
 						Stream = activeStream,
 						Writer = writer,
 						Reader = reader,
-						MessagesRepository = repo,
 						Logger = logger,
 						Options = optionsMonitor.CurrentValue,
 						CancellationToken = sessionTokenSource.Token,
@@ -406,6 +403,7 @@ namespace Rnwood.Smtp4dev.Server.Pop3
 				{"STAT", GetOverrideOrDefault("STAT", () => new StatCommand())},
 				{"LIST", GetOverrideOrDefault("LIST", () => new ListCommand())},
 				{"RETR", GetOverrideOrDefault("RETR", () => new RetrCommand())},
+				{"TOP", GetOverrideOrDefault("TOP", () => new TopCommand())},
 				{"UIDL", GetOverrideOrDefault("UIDL", () => new UidlCommand())},
 				{"DELE", GetOverrideOrDefault("DELE", () => new DeleCommand())},
 				{"RSET", GetOverrideOrDefault("RSET", () => new RsetCommand())},

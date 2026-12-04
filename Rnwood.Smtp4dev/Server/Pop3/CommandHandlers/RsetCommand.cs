@@ -4,13 +4,17 @@ namespace Rnwood.Smtp4dev.Server.Pop3.CommandHandlers
 	using System.Threading.Tasks;
 	using Rnwood.Smtp4dev.Server.Pop3;
 
+	/// <summary>RSET: zdejmuje oznaczenia DELE (nic nie zostało jeszcze usunięte, usuwanie dopiero przy QUIT).</summary>
 	internal class RsetCommand : ICommandHandler
 	{
-		public Task ExecuteAsync(Pop3SessionContext context, string argument, CancellationToken cancellationToken)
+		public async Task ExecuteAsync(Pop3SessionContext context, string argument, CancellationToken cancellationToken)
 		{
-			// For our simple in-memory test repo we'll assume DELE actually removed items immediately,
-			// so RSET is a no-op but still allowed.
-			return context.WriteLineAsync("+OK Reset state");
+			using var command = await Pop3Transaction.BeginAsync(context, cancellationToken);
+			if (command == null) return;
+
+			context.MarkedForDeletion.Clear();
+			var available = Pop3Transaction.Available(context, command);
+			await context.WriteLineAsync($"+OK maildrop has {available.Count} messages");
 		}
 	}
 }

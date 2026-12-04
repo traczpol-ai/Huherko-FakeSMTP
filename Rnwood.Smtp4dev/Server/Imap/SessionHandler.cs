@@ -11,6 +11,7 @@ using Rnwood.Smtp4dev.Data;
 using Serilog;
 using Rnwood.Smtp4dev.Server.Settings;
 using Rnwood.Smtp4dev.Server.Imap;
+using Rnwood.Smtp4dev.Server.MailAccess;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Data.Sqlite;
 using System.IO;
@@ -51,8 +52,8 @@ namespace Rnwood.Smtp4dev.Server
                 this.serviceScopeFactory = serviceScopeFactory;
             }
 
-            /// <summary>Tożsamość z LOGIN (etap 8). Null = sesja bez logowania: widok <see cref="ImapView.None"/>.</summary>
-            private ImapIdentity identity;
+            /// <summary>Tożsamość z LOGIN (etap 8). Null = sesja bez logowania: widok <see cref="MailView.None"/>.</summary>
+            private MailIdentity identity;
 
             /// <summary>
             /// Zakres DI jednego polecenia IMAP z widokiem wyliczonym z bazy w tej chwili (etap 8, ADR-025): wyłączenie konta,
@@ -60,13 +61,13 @@ namespace Rnwood.Smtp4dev.Server
             /// </summary>
             private sealed class CommandScope : IDisposable
             {
-                public CommandScope(IServiceScope scope, ImapIdentity identity, ServerOptions options)
+                public CommandScope(IServiceScope scope, MailIdentity identity, ServerOptions options)
                 {
                     Scope = scope;
                     Repository = scope.ServiceProvider.GetRequiredService<IMessagesRepository>();
                     DbContext = Repository.DbContext;
                     Access = scope.ServiceProvider.GetService<IMessageAccessService>() ?? new MessageAccessService(DbContext);
-                    View = ImapAccessResolver.ResolveAsync(DbContext, Access, identity, options).GetAwaiter().GetResult();
+                    View = MailAccessResolver.ResolveAsync(DbContext, Access, identity, options).GetAwaiter().GetResult();
                 }
 
                 public IServiceScope Scope { get; }
@@ -77,7 +78,7 @@ namespace Rnwood.Smtp4dev.Server
 
                 public IMessageAccessService Access { get; }
 
-                public ImapView View { get; }
+                public MailView View { get; }
 
                 public INotificationsSender Notifications => Scope.ServiceProvider.GetService<INotificationsSender>();
 
@@ -529,7 +530,7 @@ namespace Rnwood.Smtp4dev.Server
             private void Session_Select(object sender, IMAP_e_Select e)
             {
                 var folderName = ImapFolderNames.Normalize(e.Folder);
-                ImapView view;
+                MailView view;
                 bool exists;
                 using (var command = OpenCommandScope())
                 {
@@ -647,7 +648,7 @@ namespace Rnwood.Smtp4dev.Server
                 }
             }
 
-            private static Mailbox GetMailbox(Smtp4devDbContext dbContext, ImapView view)
+            private static Mailbox GetMailbox(Smtp4devDbContext dbContext, MailView view)
             {
                 var mailboxName = view.MailboxName;
                 return dbContext.Mailboxes.Include(m => m.MailboxFolders).Single(m => m.Name == mailboxName);
@@ -754,7 +755,7 @@ namespace Rnwood.Smtp4dev.Server
             {
                 // Mailbox innej sesji (blokada RENAME wybranego folderu): Administrator i anonimowy jak w upstream;
                 // wirtualny INBOX User nie może być celem RENAME (folder domyślny).
-                return ImapAccessResolver.GetLegacyMailboxName(session.AuthenticatedUserIdentity?.Name, this.serverOptions.CurrentValue);
+                return MailAccessResolver.GetLegacyMailboxName(session.AuthenticatedUserIdentity?.Name, this.serverOptions.CurrentValue);
             }
 
             private void Session_Fetch(object sender, IMAP_e_Fetch e)
@@ -792,10 +793,10 @@ namespace Rnwood.Smtp4dev.Server
                     {
                         var accountService = scope.ServiceProvider.GetRequiredService<IAccountService>();
                         var dbContext = scope.ServiceProvider.GetRequiredService<IMessagesRepository>().DbContext;
-                        var (outcome, loggedIn) = ImapAuthenticator.LoginAsync(accountService, dbContext, e.UserName, e.Password,
+                        var (outcome, loggedIn) = MailAuthenticator.LoginAsync(accountService, dbContext, e.UserName, e.Password,
                             this.serverOptions.CurrentValue).GetAwaiter().GetResult();
 
-                        if (outcome == ImapLoginOutcome.Failed)
+                        if (outcome == MailLoginOutcome.Failed)
                         {
                             log.Warning("IMAP authentication failed. RemoteEndpoint: {remoteEndpoint}", session.RemoteEndPoint);
                             e.IsAuthenticated = false;

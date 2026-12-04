@@ -8,13 +8,25 @@ namespace Rnwood.Smtp4dev.Server.Pop3.CommandHandlers
 	{
 		public Task ExecuteAsync(Pop3SessionContext context, string argument, CancellationToken cancellationToken)
 		{
+			// RFC 1939: USER tylko w stanie AUTHORIZATION.
+			if (context.Authenticated)
+			{
+				return context.WriteLineAsync("-ERR Already authenticated");
+			}
+
+			if (Pop3Security.RequiresTls(context))
+			{
+				return context.WriteLineAsync(Pop3Security.TlsRequiredResponse);
+			}
+
 			if (string.IsNullOrWhiteSpace(argument))
 			{
 				return context.WriteLineAsync("-ERR Missing username");
 			}
 
 			context.Username = argument.Trim();
-			return context.WriteLineAsync($"+OK user {context.Username} accepted");
+			// Ta sama odpowiedź dla każdego loginu: USER nie ujawnia, czy konto istnieje.
+			return context.WriteLineAsync("+OK send PASS");
 		}
 	}
 }

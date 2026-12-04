@@ -71,6 +71,18 @@ namespace Rnwood.Smtp4dev.Server.Settings
         /// </summary>
         public bool ImapAllowAnonymous { get; set; } = false;
 
+        /// <summary>
+        /// Etap 9 (ADR-026): anonimowy POP3 (dowolny login spoza kont z bazy) dostaje widok mailboxa jak w upstream,
+        /// tylko do odczytu (bez DELE). Domyślnie wyłączone; włączenie wyłącznie przez konfigurację (nie przez API/UI).
+        /// </summary>
+        public bool Pop3AllowAnonymous { get; set; } = false;
+
+        /// <summary>
+        /// Etap 9 (ADR-009, ADR-026): POP3 <c>DELE</c> w ogóle dozwolone. Domyślnie wyłączone (<c>-ERR</c>). Po włączeniu
+        /// usuwać może Administrator i User z uprawnieniem <c>CanDeleteMessages</c>, tylko w swoim zakresie, przy QUIT.
+        /// </summary>
+        public bool Pop3DeleteEnabled { get; set; } = false;
+
         public UserOptions[] Users { get; set; } = [];
 
         public bool WebAuthenticationRequired { get; set; } = false;

@@ -28,6 +28,13 @@ namespace Rnwood.Smtp4dev.Server.Pop3.CommandHandlers
 				return;
 			}
 
+			// RFC 2595 §4: STLS tylko w stanie AUTHORIZATION i tylko raz (etap 9).
+			if (context.Authenticated || context.IsSecure)
+			{
+				await context.WriteLineAsync("-ERR STLS not allowed now");
+				return;
+			}
+
 			await context.WriteLineAsync("+OK Begin TLS negotiation");
 
 			// Upgrade stream to SSL
@@ -53,6 +60,8 @@ namespace Rnwood.Smtp4dev.Server.Pop3.CommandHandlers
 				context.Writer = new StreamWriter(ssl, System.Text.Encoding.ASCII) { NewLine = "\r\n", AutoFlush = true };
 				context.Reader = new StreamReader(ssl, System.Text.Encoding.ASCII);
 				context.IsSecure = true;
+				// RFC 2595 §4: stan sprzed TLS (np. USER) jest porzucany.
+				context.Username = string.Empty;
 			}
 			catch (Exception ex)
 			{

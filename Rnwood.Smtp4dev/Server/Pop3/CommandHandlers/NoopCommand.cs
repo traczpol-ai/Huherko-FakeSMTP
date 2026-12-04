@@ -1,6 +1,5 @@
 namespace Rnwood.Smtp4dev.Server.Pop3.CommandHandlers
 {
-	using System;
 	using System.Threading;
 	using System.Threading.Tasks;
 	using Rnwood.Smtp4dev.Server.Pop3;
@@ -9,11 +8,9 @@ namespace Rnwood.Smtp4dev.Server.Pop3.CommandHandlers
 	{
 		public async Task ExecuteAsync(Pop3SessionContext context, string argument, CancellationToken cancellationToken)
 		{
-			if (!context.Authenticated)
-			{
-				await context.WriteLineAsync("-ERR Not authenticated");
-				return;
-			}
+			// Też sprawdza, czy konto nadal ma dostęp (etap 9).
+			using var command = await Pop3Transaction.BeginAsync(context, cancellationToken);
+			if (command == null) return;
 
 			await context.WriteLineAsync("+OK");
 		}

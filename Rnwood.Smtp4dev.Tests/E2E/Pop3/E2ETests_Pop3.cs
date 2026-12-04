@@ -31,9 +31,10 @@ namespace Rnwood.Smtp4dev.Tests.E2E.Pop3
                 // Tell the server to use the specific POP3 TLS mode for this run
                 // Append to existing args if present (e.g., Docker args), otherwise set new value
                 var existingArgs = previousArgs ?? "";
+                // Etap 9: DELE przez POP3 jest domyślnie wyłączone, ten test sprawdza usuwanie, więc je włącza.
                 var newArgs = string.IsNullOrEmpty(existingArgs) 
-                    ? $"--pop3tlsmode={pop3Mode}"
-                    : $"{existingArgs}\n--pop3tlsmode={pop3Mode}";
+                    ? $"--pop3tlsmode={pop3Mode}\n--pop3deleteenabled"
+                    : $"{existingArgs}\n--pop3tlsmode={pop3Mode}\n--pop3deleteenabled";
                 Environment.SetEnvironmentVariable("SMTP4DEV_E2E_ARGS", newArgs);
 
                 RunE2ETest(context =>
@@ -98,8 +99,8 @@ namespace Rnwood.Smtp4dev.Tests.E2E.Pop3
                         pop.ServerCertificateValidationCallback = (s, c, h, e) => true;
 
                         ConnectWithFallback(pop, context.Pop3Host, context.Pop3PortNumber, popConnectOption);
-                        // Authenticate - server currently accepts any creds when AuthenticationRequired is false
-                        pop.Authenticate("user", "password");
+                        // Etap 9: POP3 wymaga konta z bazy; administrator widzi mailbox Default jak w upstream.
+                        AuthenticatePop3AsAdmin(pop, context);
 
                         Assert.True(pop.Count >= 1, "POP3 should have at least one message");
 
@@ -118,7 +119,7 @@ namespace Rnwood.Smtp4dev.Tests.E2E.Pop3
                         pop2.ServerCertificateValidationCallback = (s, c, h, e) => true;
 
                         ConnectWithFallback(pop2, context.Pop3Host, context.Pop3PortNumber, popConnectOption);
-                        pop2.Authenticate("user", "password");
+                        AuthenticatePop3AsAdmin(pop2, context);
 
                         // There should be zero messages after deletion
                         Assert.True(pop2.Count == 0, "Message should have been deleted by previous session");

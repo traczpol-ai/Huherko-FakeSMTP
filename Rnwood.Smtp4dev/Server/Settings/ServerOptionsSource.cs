@@ -59,6 +59,12 @@ namespace Rnwood.Smtp4dev.Server.Settings
         /// <summary>Etap 8: anonimowy IMAP tylko do odczytu (domyślnie wyłączony, tylko konfiguracja).</summary>
         public bool? ImapAllowAnonymous { get; set; }
 
+        /// <summary>Etap 9: anonimowy POP3 tylko do odczytu (domyślnie wyłączony, tylko konfiguracja).</summary>
+        public bool? Pop3AllowAnonymous { get; set; }
+
+        /// <summary>Etap 9: POP3 DELE (domyślnie wyłączone, tylko konfiguracja).</summary>
+        public bool? Pop3DeleteEnabled { get; set; }
+
         public UserOptions[] Users { get; set; }
         public bool? WebAuthenticationRequired { get; set; }
 

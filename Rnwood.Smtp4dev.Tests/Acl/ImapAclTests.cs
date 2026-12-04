@@ -10,6 +10,7 @@ using MailKit.Security;
 using MimeKit;
 using Rnwood.Smtp4dev.DbModel;
 using Rnwood.Smtp4dev.Server.Imap;
+using Rnwood.Smtp4dev.Server.MailAccess;
 using Rnwood.Smtp4dev.Server.Settings;
 using Rnwood.Smtp4dev.Tests.TestHelpers;
 using Xunit;
@@ -550,7 +551,7 @@ namespace Rnwood.Smtp4dev.Tests.Acl
             var alice = world.CreateUser("alice", rules: (AccessRuleType.RECIPIENT_EMAIL, "alice@example.com"));
             var access = new Rnwood.Smtp4dev.Server.Acl.MessageAccessService(world.NewContext());
 
-            int Value() => ImapAccessResolver.ResolveAsync(world.NewContext(), access, null, new ServerOptions()).Result.GetUidValidity("INBOX");
+            int Value() => MailAccessResolver.ResolveAsync(world.NewContext(), access, null, new ServerOptions()).Result.GetUidValidity("INBOX");
             Value().Should().Be(1234, "sesja bez logowania ma widok None ze stałą wartością");
 
             var principal1 = access.GetPrincipalAsync(alice.Id).Result;
@@ -559,7 +560,7 @@ namespace Rnwood.Smtp4dev.Tests.Acl
             var principal3 = access.GetPrincipalAsync(alice.Id).Result;
 
             int V(Rnwood.Smtp4dev.Server.Acl.AccessPrincipal p) =>
-                new ImapView(ImapViewKind.User, p, null, false, false, access).GetUidValidity("INBOX");
+                new MailView(MailViewKind.User, p, null, false, false, access).GetUidValidity("INBOX");
 
             V(principal1).Should().Be(V(principal2)).And.BePositive();
             V(principal3).Should().NotBe(V(principal1));

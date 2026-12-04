@@ -1,109 +1,91 @@
 using System;
-using System.IO;
 using System.Linq;
-using System.Text;
-using System.Threading;
 using System.Threading.Tasks;
-using Microsoft.Extensions.Logging;
-using NSubstitute;
-using Rnwood.Smtp4dev.Data;
+using AwesomeAssertions;
 using Rnwood.Smtp4dev.DbModel;
-using Rnwood.Smtp4dev.Server.Pop3;
-using Rnwood.Smtp4dev.Server.Pop3.CommandHandlers;
 using Rnwood.Smtp4dev.Server.Settings;
+using Rnwood.Smtp4dev.Tests.TestHelpers;
 using Xunit;
 
 namespace Rnwood.Smtp4dev.Tests.SecurityGaps
 {
     /// <summary>
-    /// LUKA: POP3 PASS nie weryfikuje hasła. Każde niepuste hasło uwierzytelnia sesję,
-    /// a przy AuthenticationRequired=true sesja dostaje mailbox domyślny wskazanego użytkownika.
-    /// Docelowo (etap 9, POP3 login z DB): złe hasło = "-ERR", brak dostępu do skrzynki.
+    /// NAPRAWIONE w etapie 9 (ADR-026). Wcześniej (etap 2) POP3 <c>PASS</c> przyjmował każde niepuste hasło, także dla
+    /// nieznanego loginu, a sesja z <c>AuthenticationRequired=true</c> dostawała mailbox domyślny wskazanego użytkownika
+    /// (atakujący bez hasła czytał cudzą pocztę przez RETR). Teraz PASS sprawdza konto z bazy (hasher, blokada), hasła
+    /// z <c>ServerOptions.Users</c> nie są brane pod uwagę, a bez logowania RETR/LIST/STAT nic nie zwracają.
+    ///
+    /// Te same trzy scenariusze co w etapie 2, przeciw prawdziwemu serwerowi POP3 w procesie testu (surowa sesja TCP).
+    /// Pozostałe scenariusze: <c>Acl/Pop3AclTests</c> i E2E <c>E2ETests_Pop3Acl</c>.
     /// </summary>
-    [Trait(SecurityGapTraits.Category, SecurityGapTraits.CharacterizationCategory)]
+    [Trait(SecurityGapTraits.Category, SecurityGapTraits.FixedCategory)]
     [Trait(SecurityGapTraits.ExpectedToChangeIn, "Etap 9")]
     [Trait(SecurityGapTraits.GapRequirement, "POP3-PASS")]
-    public class Pop3PassAcceptsAnyPasswordTests
+    public class Pop3PassAcceptsAnyPasswordTests : IDisposable
     {
-        private static (Pop3SessionContext ctx, MemoryStream ms) CreateContext(IMessagesRepository repo, ServerOptions options)
-        {
-            var ms = new MemoryStream();
-            var writer = new StreamWriter(ms, Encoding.ASCII) { NewLine = "\r\n", AutoFlush = true };
-            var reader = new StreamReader(ms, Encoding.ASCII);
-            var loggerFactory = LoggerFactory.Create(b => { });
+        private const string AlicePassword = "Pop3-Haslo-Zielone-2026";
 
-            var ctx = new Pop3SessionContext
+        private readonly Pop3AclHarness harness;
+
+        public Pop3PassAcceptsAnyPasswordTests()
+        {
+            // Konfiguracja z etapu 2: AuthenticationRequired i hasło alice w ServerOptions.Users (mailbox AliceBox).
+            harness = new Pop3AclHarness(o =>
             {
-                Stream = ms,
-                Writer = writer,
-                Reader = reader,
-                MessagesRepository = repo,
-                Logger = loggerFactory.CreateLogger<Pop3SessionContext>(),
-                Options = options,
-                CancellationToken = CancellationToken.None
-            };
-            return (ctx, ms);
+                o.AuthenticationRequired = true;
+                o.Users = new[] { new UserOptions { Username = "alice", Password = "correct-password", DefaultMailbox = "AliceBox" } };
+            });
+            var alice = harness.World.CreateUser("alice", Role.AdministratorId);
+            harness.World.SetPassword(alice.Id, AlicePassword);
         }
 
-        private static ServerOptions OptionsWithAlice() => new ServerOptions
-        {
-            AuthenticationRequired = true,
-            Users = new[] { new UserOptions { Username = "alice", Password = "correct-password", DefaultMailbox = "AliceBox" } },
-        };
+        public void Dispose() => harness.Dispose();
 
         [Fact]
-        public async Task SecurityGap_Pop3Pass_WithWrongPassword_IsAccepted()
+        public void Pop3Pass_WithWrongPassword_IsRejected()
         {
-            var (ctx, ms) = CreateContext(Substitute.For<IMessagesRepository>(), OptionsWithAlice());
+            using var session = harness.Raw();
+            session.Command("USER alice").Should().StartWith("+OK");
 
-            await new UserCommand().ExecuteAsync(ctx, "alice", CancellationToken.None);
-            ms.SetLength(0);
-            await new PassCommand().ExecuteAsync(ctx, "definitely-wrong-password", CancellationToken.None);
-
-            // OBECNIE: "+OK" i sesja uwierzytelniona. DOCELOWO: "-ERR" i Authenticated == false.
-            Assert.StartsWith("+OK", Encoding.ASCII.GetString(ms.ToArray()));
-            Assert.True(ctx.Authenticated);
+            session.Command("PASS definitely-wrong-password").Should().StartWith("-ERR");
+            session.Command("STAT").Should().StartWith("-ERR");
         }
 
         [Fact]
-        public async Task SecurityGap_Pop3Pass_ForUnknownUser_IsAccepted()
+        public void Pop3Pass_ForUnknownUser_IsRejected()
         {
-            var (ctx, ms) = CreateContext(Substitute.For<IMessagesRepository>(), OptionsWithAlice());
+            using var session = harness.Raw();
+            session.Command("USER nobody-configured").Should().StartWith("+OK", "USER nie zdradza, czy konto istnieje");
 
-            await new UserCommand().ExecuteAsync(ctx, "nobody-configured", CancellationToken.None);
-            ms.SetLength(0);
-            await new PassCommand().ExecuteAsync(ctx, "anything", CancellationToken.None);
-
-            // OBECNIE: nieznany użytkownik też przechodzi. DOCELOWO: "-ERR".
-            Assert.StartsWith("+OK", Encoding.ASCII.GetString(ms.ToArray()));
-            Assert.True(ctx.Authenticated);
+            session.Command("PASS anything").Should().StartWith("-ERR");
         }
 
         [Fact]
-        public async Task SecurityGap_Pop3Retr_AfterWrongPassword_ReturnsVictimsMailboxMessage()
+        public void Pop3Pass_WithPasswordFromServerOptionsUsers_IsRejected()
         {
-            var aliceMessage = new Message
-            {
-                Id = Guid.NewGuid(),
-                Data = Encoding.ASCII.GetBytes("Subject: alice-secret\r\n\r\nbody of alice\r\n"),
-            };
-            var repo = Substitute.For<IMessagesRepository>();
-            repo.GetAllMessages(Arg.Any<bool>()).Returns(_ => new[] { aliceMessage }.AsQueryable());
-            repo.GetMessages("AliceBox", "INBOX", Arg.Any<bool>()).Returns(_ => new[] { aliceMessage }.AsQueryable());
-            repo.GetMessages(Arg.Is<string>(n => n != "AliceBox"), Arg.Any<string>(), Arg.Any<bool>()).Returns(_ => Array.Empty<Message>().AsQueryable());
+            using var session = harness.Raw();
+            session.Login("alice", "correct-password").Should().BeFalse("hasła z konfiguracji nie dotyczą POP3, tylko konto z bazy");
+        }
 
-            var (ctx, ms) = CreateContext(repo, OptionsWithAlice());
+        [Fact]
+        public async Task Pop3Retr_AfterWrongPassword_DoesNotReturnVictimsMailboxMessage()
+        {
+            await harness.World.AddMessage("alice-secret", new[] { "alice@example.com" }, "AliceBox");
 
-            await new UserCommand().ExecuteAsync(ctx, "alice", CancellationToken.None);
-            await new PassCommand().ExecuteAsync(ctx, "definitely-wrong-password", CancellationToken.None);
-            ms.SetLength(0);
-            await new RetrCommand().ExecuteAsync(ctx, "1", CancellationToken.None);
-            await ctx.Writer.FlushAsync();
+            using var session = harness.Raw();
+            session.Login("alice", "definitely-wrong-password").Should().BeFalse();
 
-            // OBECNIE: atakujący bez hasła czyta wiadomość z mailboxa alice. DOCELOWO: brak dostępu.
-            var output = Encoding.ASCII.GetString(ms.ToArray());
-            Assert.StartsWith("+OK", output);
-            Assert.Contains("alice-secret", output);
+            var (status, lines) = session.MultiLine("RETR 1");
+            status.Should().StartWith("-ERR");
+            lines.Should().BeEmpty();
+            string.Join("\n", lines).Should().NotContain("alice-secret");
+
+            // Kontrola: z poprawnym hasłem konta właściciel czyta swoją wiadomość.
+            using var owner = harness.Raw();
+            owner.Login("alice", AlicePassword).Should().BeTrue();
+            var (ownerStatus, ownerLines) = owner.MultiLine("RETR 1");
+            ownerStatus.Should().StartWith("+OK");
+            ownerLines.Should().Contain(l => l.Contains("alice-secret"));
         }
     }
 }

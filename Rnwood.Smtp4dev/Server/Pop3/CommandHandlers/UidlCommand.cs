@@ -1,52 +1,36 @@
 namespace Rnwood.Smtp4dev.Server.Pop3.CommandHandlers
 {
-	using System.Linq;
 	using System.Threading;
 	using System.Threading.Tasks;
 	using Rnwood.Smtp4dev.Server.Pop3;
-	using System;
 
+	/// <summary>UIDL [n]: jak LIST, tylko w widoku sesji (etap 9).</summary>
 	internal class UidlCommand : ICommandHandler
 	{
-		public Task ExecuteAsync(Pop3SessionContext context, string argument, CancellationToken cancellationToken)
+		public async Task ExecuteAsync(Pop3SessionContext context, string argument, CancellationToken cancellationToken)
 		{
-			if (!context.Authenticated)
-			{
-				return context.WriteLineAsync("-ERR Not authenticated");
-			}
+			using var command = await Pop3Transaction.BeginAsync(context, cancellationToken);
+			if (command == null) return;
 
-			string mailbox;
-			if (!context.Options.AuthenticationRequired)
-			{
-				mailbox = Rnwood.Smtp4dev.Server.Settings.MailboxOptions.DEFAULTNAME;
-			}
-			else
-			{
-				var user = context.Options.Users?.FirstOrDefault(u => string.Equals(u.Username, context.Username ?? string.Empty, StringComparison.OrdinalIgnoreCase));
-				mailbox = user?.DefaultMailbox ?? Rnwood.Smtp4dev.Server.Settings.MailboxOptions.DEFAULTNAME;
-			}
-
-			var messages = context.MessagesRepository.GetMessages(mailbox, "INBOX").ToList();
 			if (string.IsNullOrWhiteSpace(argument))
 			{
-				context.Writer.Write($"+OK {messages.Count} messages\r\n");
-				for (int i = 0; i < messages.Count; i++)
+				var available = Pop3Transaction.Available(context, command);
+				context.Writer.Write($"+OK {available.Count} messages\r\n");
+				foreach (var entry in available)
 				{
-					// Use message id and a simple fingerprint as UIDL
-					var uid = messages[i].Id.ToString("N") + "-" + (messages[i].Data?.LongLength ?? 0);
-					context.Writer.Write($"{i + 1} {uid}\r\n");
+					context.Writer.Write($"{entry.Number} {entry.Uid}\r\n");
 				}
+
 				context.Writer.Write(".\r\n");
-				return context.Writer.FlushAsync();
+				await context.Writer.FlushAsync();
+				return;
 			}
 
-			if (int.TryParse(argument.Trim(), out int id) && id > 0 && id <= messages.Count)
+			var found = await Pop3Transaction.FindAsync(context, command, argument);
+			if (found != null)
 			{
-				var uid = messages[id - 1].Id.ToString("N") + "-" + (messages[id - 1].Data?.LongLength ?? 0);
-				return context.WriteLineAsync($"+OK {id} {uid}");
+				await context.WriteLineAsync($"+OK {found.Number} {found.Uid}");
 			}
-
-			return context.WriteLineAsync("-ERR no such message");
 		}
 	}
 }
