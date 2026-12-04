@@ -88,7 +88,8 @@ namespace Rnwood.Smtp4dev.Tests.E2E
 
                     // Listener domyślny z ustawień: widoczny, działa, nie da się go zmienić przez API.
                     var list = JsonDocument.Parse(await admin.GetStringAsync("api/admin/listeners")).RootElement;
-                    var def = list.EnumerateArray().Should().ContainSingle().Subject;
+                    list.EnumerateArray().Select(l => l.GetProperty("protocol").GetString()).Should().BeEquivalentTo(new[] { "SMTP", "IMAP", "POP3" });
+                    var def = list.EnumerateArray().Single(l => l.GetProperty("protocol").GetString() == "SMTP");
                     def.GetProperty("managedBySettings").GetBoolean().Should().BeTrue();
                     def.GetProperty("status").GetString().Should().Be("Running");
                     def.GetProperty("listeningEndpoints").EnumerateArray().Select(e => e.GetString())
@@ -101,7 +102,7 @@ namespace Rnwood.Smtp4dev.Tests.E2E
                     var conflict = await admin.PostAsJsonAsync("api/admin/listeners", new { name = "Clash", protocol = "SMTP", bindAddress = "127.0.0.1", port = context.SmtpPortNumber });
                     conflict.StatusCode.Should().Be(HttpStatusCode.BadRequest);
                     (await Json(conflict)).GetProperty("errors").GetProperty("port")[0].GetString().Should().Contain("Default SMTP");
-                    var invalid = await admin.PostAsJsonAsync("api/admin/listeners", new { name = "Bad", protocol = "IMAP", bindAddress = "203.0.113.9", port = 70000 });
+                    var invalid = await admin.PostAsJsonAsync("api/admin/listeners", new { name = "Bad", protocol = "FTP", bindAddress = "203.0.113.9", port = 70000 });
                     invalid.StatusCode.Should().Be(HttpStatusCode.BadRequest);
                     var errors = (await Json(invalid)).GetProperty("errors");
                     errors.TryGetProperty("port", out _).Should().BeTrue();
@@ -117,7 +118,7 @@ namespace Rnwood.Smtp4dev.Tests.E2E
                         var busy = await admin.PostAsJsonAsync("api/admin/listeners", new { name = "Busy", protocol = "SMTP", bindAddress = "127.0.0.1", port = busyPort });
                         busy.StatusCode.Should().Be(HttpStatusCode.Conflict);
                         (await Json(busy)).GetProperty("code").GetString().Should().Be("StartFailed");
-                        JsonDocument.Parse(await admin.GetStringAsync("api/admin/listeners")).RootElement.GetArrayLength().Should().Be(1);
+                        JsonDocument.Parse(await admin.GetStringAsync("api/admin/listeners")).RootElement.GetArrayLength().Should().Be(3);
 
                         // Drugi port SMTP (StartTLS jak domyślny).
                         int partnerPort = FreePort();
@@ -184,6 +185,64 @@ namespace Rnwood.Smtp4dev.Tests.E2E
                     {
                         occupied.Stop();
                     }
+                }).GetAwaiter().GetResult();
+            });
+        }
+
+        [Fact]
+        public void AdministratorAddsImapAndPop3Listeners_ClientsReadMailOnExtraPorts()
+        {
+            RunE2ETest(context =>
+            {
+                Task.Run(async () =>
+                {
+                    var (admin, _) = await E2EAuthHelper.CreateAuthenticatedHttpClientAsync(context.BaseUrl);
+                    Send(context.SmtpPortNumber, "for-extra-ports");
+                    for (int i = 0; i < 50 && (await Subjects(admin)).Length < 1; i++) await Task.Delay(200);
+
+                    int imapPort = FreePort();
+                    var imap = await admin.PostAsJsonAsync("api/admin/listeners",
+                        new { name = "IMAP STARTTLS", protocol = "IMAP", bindAddress = "127.0.0.1", port = imapPort, tlsMode = "StartTls" });
+                    imap.StatusCode.Should().Be(HttpStatusCode.Created);
+                    int pop3Port = FreePort();
+                    var pop3 = await admin.PostAsJsonAsync("api/admin/listeners",
+                        new { name = "POP3 TLS", protocol = "POP3", bindAddress = "127.0.0.1", port = pop3Port, tlsMode = "ImplicitTls" });
+                    pop3.StatusCode.Should().Be(HttpStatusCode.Created);
+
+                    using (var client = CreateImapClientWithLogging())
+                    {
+                        client.ServerCertificateValidationCallback = (s, c, h, e) => true;
+                        client.CheckCertificateRevocation = false;
+                        client.Connect("127.0.0.1", imapPort, SecureSocketOptions.StartTls);
+                        client.IsSecure.Should().BeTrue();
+                        AuthenticateImapAsAdmin(client, context);
+                        client.Inbox.Open(MailKit.FolderAccess.ReadOnly);
+                        client.Inbox.Count.Should().Be(1);
+                        client.Disconnect(true);
+                    }
+
+                    using (var client = CreatePop3ClientWithLogging())
+                    {
+                        client.ServerCertificateValidationCallback = (s, c, h, e) => true;
+                        client.CheckCertificateRevocation = false;
+                        client.Connect("127.0.0.1", pop3Port, SecureSocketOptions.SslOnConnect);
+                        AuthenticatePop3AsAdmin(client, context);
+                        client.GetMessage(0).Subject.Should().Be("for-extra-ports");
+                        client.Disconnect(true);
+                    }
+
+                    // Port IMAP listenera domyślnego jest zajęty przez proces: walidacja odrzuca dodatkowy POP3 na tym porcie.
+                    var clash = await admin.PostAsJsonAsync("api/admin/listeners",
+                        new { name = "Clash", protocol = "POP3", bindAddress = "127.0.0.1", port = context.ImapPortNumber });
+                    clash.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+                    (await Json(clash)).GetProperty("errors").GetProperty("port")[0].GetString().Should().Contain("Default IMAP");
+
+                    var states = JsonDocument.Parse(await admin.GetStringAsync("api/admin/listeners")).RootElement.EnumerateArray()
+                        .ToDictionary(l => l.GetProperty("name").GetString(), l => l.GetProperty("status").GetString());
+                    states["IMAP STARTTLS"].Should().Be("Running");
+                    states["POP3 TLS"].Should().Be("Running");
+                    states["Default IMAP"].Should().Be("Running");
+                    states["Default POP3"].Should().Be("Running");
                 }).GetAwaiter().GetResult();
             });
         }

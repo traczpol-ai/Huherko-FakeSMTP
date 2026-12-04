@@ -11,8 +11,8 @@ using Rnwood.Smtp4dev.Server.Listeners;
 namespace Rnwood.Smtp4dev.Controllers
 {
     /// <summary>
-    /// Listenery SMTP (etap 11a, ADR-030). Wyłącznie Administrator; zmiany wymagają nagłówka antiforgery (globalny filtr).
-    /// Lista zawiera listener domyślny z ustawień (tylko do odczytu, <c>managedBySettings</c>) i dodatkowe z bazy.
+    /// Listenery SMTP/IMAP/POP3 (etap 11a/11b, ADR-030, ADR-031). Wyłącznie Administrator; zmiany wymagają nagłówka antiforgery (globalny filtr).
+    /// Lista zawiera listenery domyślne z ustawień (tylko do odczytu, <c>managedBySettings</c>) i dodatkowe z bazy.
     /// Kody: 400 walidacja (pole w <c>errors</c>), 404 brak, 409 cudza zmiana (<c>expectedVersion</c>), port nie dał się
     /// zbindować (z informacją o rollbacku) albo listener domyślny, 500 błąd zapisu (zmiana w procesie cofnięta).
     /// </summary>

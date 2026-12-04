@@ -16,8 +16,8 @@ namespace Rnwood.Smtp4dev.Server.Listeners
     /// </summary>
     public sealed class ListenerValidator
     {
-        /// <summary>Protokoły, które w tym etapie mają dynamiczne listenery (IMAP i POP3 w etapie 11b).</summary>
-        public static readonly IReadOnlyCollection<ListenerProtocol> SupportedProtocols = new[] { ListenerProtocol.SMTP };
+        /// <summary>Protokoły z dynamicznymi listenerami (SMTP od 11a, IMAP i POP3 od 11b).</summary>
+        public static readonly IReadOnlyCollection<ListenerProtocol> SupportedProtocols = new[] { ListenerProtocol.SMTP, ListenerProtocol.IMAP, ListenerProtocol.POP3 };
 
         private readonly ILocalAddressProvider addresses;
 
@@ -68,7 +68,7 @@ namespace Rnwood.Smtp4dev.Server.Listeners
             ListenerProtocol protocol = ListenerProtocol.SMTP;
             if (string.IsNullOrWhiteSpace(input.Protocol))
             {
-                Add("protocol", "Protocol is required (SMTP).");
+                Add("protocol", "Protocol is required (SMTP, IMAP or POP3).");
             }
             else if (!Enum.TryParse(input.Protocol.Trim(), true, out protocol) || !Enum.IsDefined(protocol) || int.TryParse(input.Protocol, out _))
             {

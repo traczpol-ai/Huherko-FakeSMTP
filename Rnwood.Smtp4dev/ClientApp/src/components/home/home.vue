@@ -93,6 +93,15 @@
                     </template>
                     <useradmin v-if="activeTabId === 'users'" class="fill" />
                 </el-tab-pane>
+
+                <el-tab-pane v-if="isAdministrator" label="Listeners" name="listeners" class="vfillpanel" id="listeners-tab">
+                    <template #label>
+                        <span id="listeners-tab-label">
+                            <el-icon><connection /></el-icon> Listeners
+                        </span>
+                    </template>
+                    <listeneradmin v-if="activeTabId === 'listeners'" class="fill" :connection="connection" />
+                </el-tab-pane>
             </el-tabs>
         </el-main>
     </el-container>
@@ -113,6 +122,7 @@
     import SessionView from "@/components/sessionview.vue";
     import ServerLog from "@/components/serverlog.vue";
     import UserAdmin from "@/components/useradmin.vue";
+    import ListenerAdmin from "@/components/listeneradmin.vue";
     import VersionInfo from "@/components/versionInfo.vue";
     import HubConnectionManager from "@/HubConnectionManager";
     import AccountController from "@/ApiClient/AccountController";
@@ -133,6 +143,7 @@
             sessionview: SessionView,
             serverlog: ServerLog,
             useradmin: UserAdmin,
+            listeneradmin: ListenerAdmin,
             hubconnstatus: HubConnectionStatus,
             serverstatus: ServerStatus,
             settingsdialog: SettingsDialog,
@@ -234,6 +245,9 @@
                     case 'users':
                         this.$router.push({ path: '/users' });
                         break;
+                    case 'listeners':
+                        this.$router.push({ path: '/listeners' });
+                        break;
                 }
             }
         }
@@ -252,10 +266,12 @@
                 this.activeTabId = 'serverlog';
             } else if (path.startsWith('/users') && this.isAdministrator) {
                 this.activeTabId = 'users';
+            } else if (path.startsWith('/listeners') && this.isAdministrator) {
+                this.activeTabId = 'listeners';
             }
 
             // Etap 4: zakładki administracyjne tylko dla roli Administrator (serwer i tak zwraca 403).
-            if (!this.isAdministrator && ['sessions', 'serverlog', 'users'].includes(this.activeTabId)) {
+            if (!this.isAdministrator && ['sessions', 'serverlog', 'users', 'listeners'].includes(this.activeTabId)) {
                 this.activeTabId = 'messages';
             }
             

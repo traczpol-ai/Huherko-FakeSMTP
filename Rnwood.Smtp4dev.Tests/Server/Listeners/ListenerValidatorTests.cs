@@ -122,11 +122,13 @@ namespace Rnwood.Smtp4dev.Tests.Server.Listeners
         }
 
         [Theory]
-        [InlineData("IMAP")]
-        [InlineData("pop3")]
-        public void ImapAndPop3_NotYetSupported(string protocol)
+        [InlineData("IMAP", ListenerProtocol.IMAP)]
+        [InlineData("pop3", ListenerProtocol.POP3)]
+        public void ImapAndPop3_AreSupported(string protocol, ListenerProtocol expected)
         {
-            Validate(Input(protocol: protocol, port: 1143)).Errors["protocol"][0].Should().Contain("not supported yet");
+            var (errors, spec) = Validate(Input(protocol: protocol, port: 1143));
+            errors.Should().BeEmpty();
+            spec.Protocol.Should().Be(expected);
         }
 
         [Theory]

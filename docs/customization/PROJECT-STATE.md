@@ -17,7 +17,7 @@
 | Start, DI, auth, pipeline | `Rnwood.Smtp4dev/Startup.cs`, `Program.cs`, `UserValidationService.cs` |
 | Ustawienia | `Server/Settings/ServerOptions.cs`, `RelayOptions.cs`, `UserOptions.cs`, `MailboxOptions.cs`, `appsettings.json`, `Controllers/ServerController.cs` |
 | SMTP | `Server/Smtp4devServer.cs`, `Server/MessageConverter.cs`, `Server/MailboxRouter.cs`, `smtpserver/Rnwood.SmtpServer/` |
-| Listenery | `Server/Listeners/ListenerManager.cs` (transakcje, stan), `ListenerValidator.cs`, `ListenerAddress.cs` (konflikty), `DefaultListeners.cs` (domyślne z `ServerOptions`), `ListenerStore.cs`, `Controllers/AdminListenersController.cs` |
+| Listenery | `Server/Listeners/ListenerManager.cs` (transakcje, stan), `ListenerValidator.cs`, `ListenerAddress.cs` (konflikty), `DefaultListeners.cs` (domyślne z `ServerOptions`), `ListenerStore.cs`, `Controllers/AdminListenersController.cs`, ClientApp `listeneradmin.vue`, `ApiClient/ListenersController.ts`; hosty: `Smtp4devServer`, `ImapServer`, `Pop3Server` |
 | IMAP/POP3 wspólne | `Server/MailAccess/MailAccess.cs` (logowanie kontem z bazy, widok ACL sesji: `MailIdentity`, `MailView`, `MailAccessResolver`, `MailAuthenticator`) |
 | IMAP | `Server/ImapServer.cs`, `Server/Imap/SessionHandler.cs`, `Server/Imap/ImapSearchTranslator.cs`, `imapserver/New.LumiSoft.Net/` |
 | POP3 | `Server/Pop3/Pop3Server.cs`, `Server/Pop3/Pop3Access.cs` (maildrop, widok per polecenie), `Server/Pop3/Pop3Security.cs`, `Server/Pop3/CommandHandlers/*.cs` |
@@ -55,8 +55,9 @@
 | 10b. Panel ustawień serwera, ograniczenie relay/compose, bezpieczne domyślne (50 MB, Web 127.0.0.1) | ✅ Zakończony 2026-12-04 |
 | 10c. Bezpieczne renderowanie HTML (ADR-011) | ✅ Zakończony 2026-12-04 |
 | 11a. Listenery SMTP: model, walidacja, `ListenerManager` z rollbackiem, API admina | ✅ Zakończony 2026-12-04 |
-| 11b. Listenery IMAP/POP3 przez `ListenerManager`, UI listenerów | ⏳ Następny |
-| 12–16 | ⬜ Nie rozpoczęte (mapa w `GAP-ANALYSIS.md`) |
+| 11b. Listenery IMAP/POP3 przez `ListenerManager`, UI listenerów | ✅ Zakończony 2026-12-04 |
+| 12. Skrypty PowerShell, firewall, bootstrap w instalatorze (`deploy/windows/`) | ⏳ Następny |
+| 13–16 | ⬜ Nie rozpoczęte (mapa w `GAP-ANALYSIS.md`) |
 
 ## Krytyczne ustalenia bezpieczeństwa (do naprawy w kolejnych etapach)
 
@@ -295,6 +296,17 @@ Szczegóły i uzasadnienia: ADR-030. Pliki: `DbModel/Listener.cs`, `Data/Listene
 - Wynik po etapie 11a (Release, `SMTP4DEV_E2E_ARGS=--disableipv6`): build 0 błędów; `Rnwood.Smtp4dev.Tests` z filtrem `FullyQualifiedName!~E2E` 839 / 0 / 1 (763 + 76 nowych); E2E (`FullyQualifiedName~E2E`) 71 / 0 / 0 (70 + 1 nowy); `npm run lint` 3 errors / 34 warnings (bez zmian, ClientApp bez zmian). SmtpServer nieuruchamiany (bez zmian w bibliotece).
 - Logi: `/mnt/project-files/smtp4dev-etap11/`.
 
+## Listenery IMAP/POP3 i UI (etap 11b)
+
+Szczegóły i uzasadnienia: ADR-031. Pliki: `Server/ImapServer.cs` i `Server/Pop3/Pop3Server.cs` (`IListenerHost`, instancja per listener), `Server/Listeners/ListenerValidator.cs` (IMAP/POP3 dozwolone), `Controllers/AdminListenersController.cs`, ClientApp: `components/listeneradmin.vue`, `ApiClient/ListenersController.ts`, `components/home/home.vue` (zakładka Listeners), `router.ts` (`/listeners`), `components/useraccessrules.vue` (wybór listenera dla `SMTP_LISTENER`).
+
+- Dodatkowe listenery IMAP i POP3 przez to samo API i tę samą transakcję z rollbackiem co SMTP. TLS per listener także dla IMAP (STARTTLS albo implicit TLS na dodatkowym porcie; domyślny IMAP bez TLS jak upstream) i POP3.
+- `GET /api/admin/listeners` pokazuje domyślne SMTP/IMAP/POP3 (tylko do odczytu) i dodatkowe ze stanem, punktami nasłuchu i ostatnim błędem.
+- Zakładka „Listeners” (tylko Administrator): lista, dodawanie/edycja/usuwanie, „Check” (walidacja + próbny bind), błędy przy polach, komunikat o rollbacku.
+- Testy: `Server/Listeners/ImapPop3ListenerIntegrationTests` (6), E2E `E2ETests_Listeners` (+1: IMAP STARTTLS i POP3 TLS na dodatkowych portach), `WebUI/E2ETests_WebUI_Listeners` (1). Harnessy IMAP/POP3 mają `Listeners`.
+- Wynik po etapie 11b (Release, `SMTP4DEV_E2E_ARGS=--disableipv6`): build 0 błędów; `Rnwood.Smtp4dev.Tests` z filtrem `FullyQualifiedName!~E2E` 845 / 0 / 1 (839 + 6 nowych); E2E (`FullyQualifiedName~E2E`) 73 / 0 / 0 (71 + 2 nowe); `npm run lint` 3 errors / 34 warnings (bez zmian). SmtpServer i LumiSoft bez zmian.
+- Logi i zrzuty: `/mnt/project-files/smtp4dev-etap11b/` (`listeners-list.png`, `listeners-rollback.png`).
+
 ## Następne zadanie (dokładnie jedno)
 
-**Etap 11b: listenery IMAP/POP3 i UI listenerów** (GAP wym. 32–34, 38; ADR-010, ADR-030): `ImapServer` i `Pop3Server` jako `IListenerHost` (instancja LumiSoft `IMAP_Server` i zestaw `TcpListener` POP3 per listener, tryb TLS POP3 per listener; IMAP bez TLS jak upstream), dodanie IMAP/POP3 do `ListenerValidator.SupportedProtocols`, domyślne IMAP/POP3 w `GET /api/admin/listeners` ze stanem, restart instancji IMAP/POP3 przy zmianie `ServerOptions`; UI administratora: lista listenerów ze stanem i błędem, dodawanie/edycja/usuwanie z walidacją pól, komunikat o rollbacku, listener domyślny tylko do odczytu z odnośnikiem do Settings, wybór listenera w regule `SMTP_LISTENER`; testy integracyjne IMAP/POP3 (drugi port, zajęty port, rollback) i E2E Web UI. Bez skryptów Windows (etap 12).
+**Etap 12: wdrożenie Windows** (mapa w `GAP-ANALYSIS.md`, decyzja właściciela nr 5: self-contained win-x64 z CI): skrypty PowerShell w `deploy/windows/` (instalacja/odinstalowanie usługi przez istniejące `--install-service`/`--service`, katalog danych, reguły firewall dla portów SMTP/IMAP/POP3 i Web, w tym dodatkowych listenerów z bazy), bootstrap pierwszego administratora w instalatorze (token z etapu 3b), `verify-installation.ps1`; publikacja self-contained win-x64; testy skryptów tam, gdzie da się je uruchomić bez Windows (Pester/analiza statyczna) i opis ręcznej weryfikacji.

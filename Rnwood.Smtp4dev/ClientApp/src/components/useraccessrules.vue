@@ -31,6 +31,11 @@
                             <template #default="scope">
                                 <el-input v-model="scope.row.value" class="acl-rule-value" size="small" :placeholder="placeholder(scope.row.type)"
                                           @input="dirty" />
+                                <el-select v-if="scope.row.type === 'SMTP_LISTENER' && smtpListeners.length" size="small" class="acl-listener-pick"
+                                           placeholder="Pick a listener" :model-value="null"
+                                           @change="(v: string) => { scope.row.value = v; dirty(); }">
+                                    <el-option v-for="l in smtpListeners" :key="l.value" :value="l.value" :label="l.label" />
+                                </el-select>
                                 <div v-if="fieldError(scope.$index)" class="acl-rule-error">{{ fieldError(scope.$index) }}</div>
                             </template>
                         </el-table-column>
@@ -96,6 +101,7 @@
     import { ElNotification } from "element-plus";
     import AccessRulesController, { AccessPreview, AccessRuleGroup, AccessRules, accessRuleTypes, getFieldErrors } from "@/ApiClient/AccessRulesController";
     import { AdminUser } from "@/ApiClient/AdminUsersController";
+    import ListenersController, { listenerRuleValue } from "@/ApiClient/ListenersController";
 
     interface Row { type: string; value: string; isEnabled: boolean }
 
@@ -120,6 +126,7 @@
                 previewResult: null as AccessPreview | null,
                 previewIsDraft: false,
                 types: accessRuleTypes,
+                smtpListeners: [] as { value: string; label: string }[],
             };
         },
         computed: {
@@ -178,10 +185,24 @@
                     rules: this.rows.map(r => ({ type: r.type, value: r.value, isEnabled: r.isEnabled })),
                 };
             },
+            async loadListeners() {
+                // Etap 11b: podpowiedź wartości SMTP_LISTENER z listy listenerów SMTP (brak listy nie blokuje edycji).
+                try {
+                    const listeners = await new ListenersController().list();
+                    this.smtpListeners = listeners
+                        .filter(l => l.protocol === "SMTP")
+                        .map(l => ({ value: listenerRuleValue(l), label: l.name }))
+                        .filter(x => !!x.value)
+                        .map(x => ({ value: x.value as string, label: `${x.label} (${x.value})` }));
+                } catch {
+                    this.smtpListeners = [];
+                }
+            },
             async load() {
                 if (!this.user) {
                     return;
                 }
+                this.loadListeners();
                 this.loading = true;
                 this.errors = [];
                 this.fieldErrors = {};

@@ -22,10 +22,11 @@ namespace Rnwood.Smtp4dev.Server.Pop3
 	using Rnwood.Smtp4dev.Server;
 	using System.Net.Security;
 	using System.Security.Authentication;
+	using Rnwood.Smtp4dev.Server.Listeners;
 
-	public class Pop3Server : IHostedService, IDisposable
+	public class Pop3Server : IHostedService, IDisposable, IListenerHost
 	{
-		private TcpListener[] listeners;
+		private readonly ListenerManager listenerManager;
 		private readonly IOptionsMonitor<ServerOptions> optionsMonitor;
 		private readonly ILogger<Pop3Server> logger;
 		private readonly IServiceScopeFactory serviceScopeFactory;
@@ -36,19 +37,26 @@ namespace Rnwood.Smtp4dev.Server.Pop3
 		private readonly IReadOnlyDictionary<string, ICommandHandler> handlerOverrides;
 
 		// Test-friendly constructor (keeps backward compatibility for tests that prefer not to build a service provider)
-		public Pop3Server(IOptionsMonitor<ServerOptions> optionsMonitor, ILogger<Pop3Server> logger, IServiceScopeFactory serviceScopeFactory)
+		public Pop3Server(IOptionsMonitor<ServerOptions> optionsMonitor, ILogger<Pop3Server> logger, IServiceScopeFactory serviceScopeFactory,
+			ListenerManager listenerManager = null)
 		{
 			this.optionsMonitor = optionsMonitor;
 			this.logger = logger;
 			this.serviceScopeFactory = serviceScopeFactory;
 			this.serviceProvider = null;
 			this.handlerOverrides = null;
+
+			// Etap 11b (ADR-031): listener domyślny (Pop3Port) i dodatkowe z bazy prowadzi ListenerManager.
+			var localAddresses = new LocalAddressProvider();
+			this.listenerManager = listenerManager ?? new ListenerManager(new EfListenerStore(serviceScopeFactory), optionsMonitor,
+				new ListenerValidator(localAddresses), localAddresses);
+			this.listenerManager.RegisterHost(this);
 		}
 
 		// DI constructor - accepts IServiceProvider and an optional handler overrides dictionary
 		internal Pop3Server(IOptionsMonitor<ServerOptions> optionsMonitor, ILogger<Pop3Server> logger, IServiceScopeFactory serviceScopeFactory, IServiceProvider serviceProvider,
 					 IDictionary<string, ICommandHandler> handlerOverrides = null)
-		: this(optionsMonitor, logger, serviceScopeFactory)
+		: this(optionsMonitor, logger, serviceScopeFactory, null)
 		{
 			this.serviceProvider = serviceProvider;
 
@@ -64,9 +72,10 @@ namespace Rnwood.Smtp4dev.Server.Pop3
 			{
 				try
 				{
-					if (listeners != null && listeners.Length > 0)
+					var endpoints = listenerManager.GetEndpoints(ListenerProtocol.POP3);
+					if (endpoints.Length > 0)
 					{
-						return listeners.Select(l => ((IPEndPoint)l.LocalEndpoint).Port).ToArray();
+						return endpoints.Select(e => e.Port).Distinct().ToArray();
 					}
 				}
 				catch { }
@@ -81,8 +90,7 @@ namespace Rnwood.Smtp4dev.Server.Pop3
 			}
 		}
 
-		private volatile bool isRunning;
-		public bool IsRunning => isRunning;
+		public bool IsRunning => listenerManager.IsAnyRunning(ListenerProtocol.POP3);
 
 		public void TryStart()
 		{
@@ -103,104 +111,150 @@ namespace Rnwood.Smtp4dev.Server.Pop3
 		{
 			cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
 
-			// Create listeners now based on options
-			var opts = optionsMonitor.CurrentValue;
-			
-			if (!opts.Pop3Port.HasValue)
+			if (!optionsMonitor.CurrentValue.Pop3Port.HasValue)
 			{
 				logger.LogInformation("POP3 server disabled - no port configured");
-				return Task.CompletedTask;
-			}
-			
-			int port = opts.Pop3Port.Value;
-
-			// Determine a specific bind address if configured
-			IPAddress bindAddress = null;
-			if (!string.IsNullOrWhiteSpace(opts.BindAddress))
-			{
-				if (!IPAddress.TryParse(opts.BindAddress, out bindAddress))
-				{
-					throw new ArgumentException($"Invalid bind address: {opts.BindAddress}");
-				}
 			}
 
-			if (bindAddress != null)
+			// Listener domyślny + włączone listenery z bazy; błąd dodatkowego nie blokuje pozostałych (stan Failed).
+			listenerManager.StartProtocol(ListenerProtocol.POP3);
+
+			// Jak upstream: błąd startu listenera domyślnego wychodzi z StartAsync.
+			Exception defaultError = listenerManager.GetLastException(DefaultListeners.Pop3Id);
+			if (defaultError != null)
 			{
-				// Use the specific bind address when configured
-				listeners = new[] { new TcpListener(bindAddress, port) };
+				throw defaultError;
 			}
-			else if (opts.AllowRemoteConnections)
+
+			return Task.CompletedTask;
+		}
+
+		// ---------------------------------------------------------------- IListenerHost (etap 11b, ADR-031)
+
+		ListenerProtocol IListenerHost.Protocol => ListenerProtocol.POP3;
+
+		ListenerSpec IListenerHost.GetDefaultSpec() => DefaultListeners.Pop3(optionsMonitor.CurrentValue);
+
+		IRunningListener IListenerHost.Start(ListenerSpec spec)
+		{
+			var opts = optionsMonitor.CurrentValue;
+			int port = spec.Port;
+			TcpListener[] listeners;
+
+			if (spec.BindAddress != null)
 			{
-				if (!opts.DisableIPv6)
-				{
-					// Prefer IPv6Any with DualMode enabled; fall back to IPv4Any if IPv6 not supported
-					listeners = TryCreateListenersWithFallback(
-						() => new[] { CreateTcpListenerWithDualMode(IPAddress.IPv6Any, port) },
-						() => new[] { new TcpListener(IPAddress.Any, port) }
-					);
-				}
-				else
-				{
-					listeners = new[] { new TcpListener(IPAddress.Any, port) };
-				}
+				listeners = new[] { spec.BindAddress.AddressFamily == AddressFamily.InterNetworkV6
+					? CreateTcpListenerWithDualMode(spec.BindAddress, port)
+					: new TcpListener(spec.BindAddress, port) };
 			}
 			else
 			{
-				// Loopback only
-				if (!opts.DisableIPv6)
+				// Listener domyślny: adres dokładnie jak w upstream.
+				IPAddress bindAddress = null;
+				if (!string.IsNullOrWhiteSpace(opts.BindAddress))
 				{
-					listeners = TryCreateListenersWithFallback(
-						() => new[] { CreateTcpListenerWithDualMode(IPAddress.IPv6Loopback, port) },
-						() => new[] { new TcpListener(IPAddress.Loopback, port) }
-					);
+					if (!IPAddress.TryParse(opts.BindAddress, out bindAddress))
+					{
+						throw new ArgumentException($"Invalid bind address: {opts.BindAddress}");
+					}
+				}
+
+				if (bindAddress != null)
+				{
+					listeners = new[] { new TcpListener(bindAddress, port) };
+				}
+				else if (opts.AllowRemoteConnections)
+				{
+					listeners = !opts.DisableIPv6
+						? TryCreateListenersWithFallback(
+							() => new[] { CreateTcpListenerWithDualMode(IPAddress.IPv6Any, port) },
+							() => new[] { new TcpListener(IPAddress.Any, port) })
+						: new[] { new TcpListener(IPAddress.Any, port) };
 				}
 				else
 				{
-					listeners = new[] { new TcpListener(IPAddress.Loopback, port) };
+					listeners = !opts.DisableIPv6
+						? TryCreateListenersWithFallback(
+							() => new[] { CreateTcpListenerWithDualMode(IPAddress.IPv6Loopback, port) },
+							() => new[] { new TcpListener(IPAddress.Loopback, port) })
+						: new[] { new TcpListener(IPAddress.Loopback, port) };
 				}
 			}
 
 			try
 			{
-				// Start all listeners
 				foreach (var l in listeners)
 				{
 					l.Start();
 				}
-				isRunning = true;
-
-				// Start accept loops for each listener
+			}
+			catch
+			{
 				foreach (var l in listeners)
 				{
-					_ = Task.Run(() => AcceptLoopAsync(l, cts.Token), cts.Token);
+					try { l.Stop(); } catch { }
 				}
 
-				// Log listening endpoints (if available)
+				throw;
+			}
+
+			// Listener domyślny czyta Pop3TlsMode na bieżąco (jak upstream), dodatkowy ma własny tryb TLS.
+			TlsMode? tlsOverride = spec.IsDefault ? null : spec.TlsMode;
+			var instanceCts = CancellationTokenSource.CreateLinkedTokenSource(cts?.Token ?? CancellationToken.None);
+			foreach (var l in listeners)
+			{
+				_ = Task.Run(() => AcceptLoopAsync(l, tlsOverride, instanceCts.Token), instanceCts.Token);
+			}
+
+			if (spec.IsDefault)
+			{
 				foreach (var l in listeners)
 				{
 					try
 					{
-						var localEp = l.LocalEndpoint as IPEndPoint;
-						if (localEp != null)
+						if (l.LocalEndpoint is IPEndPoint localEp)
 						{
-							logger.LogInformation($"POP3 Server is listening on port {localEp.Port} ({localEp.Address}) with TLS mode {this.optionsMonitor.CurrentValue.Pop3TlsMode}");
+							logger.LogInformation($"POP3 Server is listening on port {localEp.Port} ({localEp.Address}) with TLS mode {opts.Pop3TlsMode}");
 						}
 					}
 					catch { }
 				}
 			}
-			catch (SocketException ex) when (ex.SocketErrorCode == SocketError.AddressFamilyNotSupported && listeners != null && listeners.Any(l => l.LocalEndpoint == null))
+
+			return new RunningPop3Listener(listeners, instanceCts);
+		}
+
+		/// <summary>Zestaw <see cref="TcpListener"/> jednego listenera POP3 z własnym tokenem (stop kończy też jego sesje).</summary>
+		private sealed class RunningPop3Listener : IRunningListener
+		{
+			private readonly TcpListener[] listeners;
+			private readonly CancellationTokenSource cancellation;
+			private volatile bool running = true;
+
+			public RunningPop3Listener(TcpListener[] listeners, CancellationTokenSource cancellation)
 			{
-				// IPv6 not supported, stop and rethrow to let fallback logic in TryCreateListenersWithFallback handle
+				this.listeners = listeners;
+				this.cancellation = cancellation;
+			}
+
+			public bool IsRunning => running;
+
+			public IPEndPoint[] Endpoints => running
+				? listeners.Select(l => l.LocalEndpoint as IPEndPoint).Where(e => e != null).ToArray()
+				: Array.Empty<IPEndPoint>();
+
+			public void Stop()
+			{
+				if (!running) return;
+				running = false;
+				try { cancellation.Cancel(); } catch { }
 				foreach (var l in listeners)
 				{
 					try { l.Stop(); } catch { }
 				}
-				logger.LogWarning("IPv6 not supported when starting POP3 listeners (AddressFamilyNotSupported)");
-				throw;
-			}
 
-			return Task.CompletedTask;
+				cancellation.Dispose();
+			}
 		}
 
 		public Task StopAsync(CancellationToken cancellationToken)
@@ -208,24 +262,14 @@ namespace Rnwood.Smtp4dev.Server.Pop3
 			try
 			{
 				cts?.Cancel();
-				if (listeners != null)
-				{
-					foreach (var l in listeners)
-					{
-						try { l.Stop(); } catch { }
-					}
-				}
+				listenerManager.StopProtocol(ListenerProtocol.POP3);
 			}
 			catch { }
-			finally
-			{
-				isRunning = false;
-			}
 			logger.LogInformation("POP3 server stopped");
 			return Task.CompletedTask;
 		}
 
-		private async Task AcceptLoopAsync(TcpListener listener, CancellationToken cancellationToken)
+		private async Task AcceptLoopAsync(TcpListener listener, TlsMode? tlsOverride, CancellationToken cancellationToken)
 		{
 			while (!cancellationToken.IsCancellationRequested)
 			{
@@ -239,7 +283,7 @@ namespace Rnwood.Smtp4dev.Server.Pop3
 						logger.LogInformation("POP3 accepted TCP connection from {remote}", remote);
 					}
 					catch { }
-					_ = Task.Run(() => HandleClientAsync(client, cancellationToken));
+					_ = Task.Run(() => HandleClientAsync(client, tlsOverride, cancellationToken));
 				}
 				catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
 				{
@@ -253,7 +297,7 @@ namespace Rnwood.Smtp4dev.Server.Pop3
 			}
 		}
 
-		private async Task HandleClientAsync(TcpClient client, CancellationToken serverCancellationToken)
+		private async Task HandleClientAsync(TcpClient client, TlsMode? tlsOverride, CancellationToken serverCancellationToken)
 		{
 			try
 			{
@@ -272,7 +316,7 @@ namespace Rnwood.Smtp4dev.Server.Pop3
 						Writer = writer,
 						Reader = reader,
 						Logger = logger,
-						Options = optionsMonitor.CurrentValue,
+						Options = tlsOverride.HasValue ? optionsMonitor.CurrentValue with { Pop3TlsMode = tlsOverride.Value } : optionsMonitor.CurrentValue,
 						CancellationToken = sessionTokenSource.Token,
 						ScopeFactory = this.serviceScopeFactory
 					};
@@ -352,7 +396,7 @@ namespace Rnwood.Smtp4dev.Server.Pop3
 					{
 						await ctx.WriteLineAsync($"+OK smtp4dev POP3 server ready");
 
-						var handlers = CreateHandlers();
+						var handlers = CreateHandlers(ctx.Options.Pop3TlsMode);
 
 						while (!sessionTokenSource.Token.IsCancellationRequested)
 						{
@@ -393,7 +437,7 @@ namespace Rnwood.Smtp4dev.Server.Pop3
 			}
 		}
 
-		private IDictionary<string, ICommandHandler> CreateHandlers()
+		private IDictionary<string, ICommandHandler> CreateHandlers(TlsMode pop3TlsMode)
 		{
 			// Build handlers dictionary preferring handlerOverrides, then direct construction
 			var handlers = new Dictionary<string, ICommandHandler>(StringComparer.OrdinalIgnoreCase)
@@ -412,7 +456,7 @@ namespace Rnwood.Smtp4dev.Server.Pop3
 			};
 
 			// STLS handler is only registered when StartTls is configured for POP3 (implicit TLS doesn't use the STLS command)
-			if (optionsMonitor.CurrentValue.Pop3TlsMode == TlsMode.StartTls)
+			if (pop3TlsMode == TlsMode.StartTls)
 			{
 				handlers["STLS"] = GetOverrideOrDefault("STLS", () => new StlsCommand(logger));
 			}
@@ -456,13 +500,7 @@ namespace Rnwood.Smtp4dev.Server.Pop3
 
 		public void Dispose()
 		{
-			if (listeners != null)
-			{
-				foreach (var l in listeners)
-				{
-					try { l.Stop(); } catch { }
-				}
-			}
+			try { listenerManager.StopProtocol(ListenerProtocol.POP3); } catch { }
 			cts?.Dispose();
 		}
 

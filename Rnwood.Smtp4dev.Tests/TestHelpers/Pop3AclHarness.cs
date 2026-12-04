@@ -40,8 +40,13 @@ namespace Rnwood.Smtp4dev.Tests.TestHelpers
             services = AclServerServices.Build(World, Sent, Connected, timeProvider, out var sender);
             Sender = sender;
 
-            server = new Rnwood.Smtp4dev.Server.Pop3.Pop3Server(new TestOptionsMonitor<ServerOptions>(Options), NullLogger<Rnwood.Smtp4dev.Server.Pop3.Pop3Server>.Instance,
-                services.GetRequiredService<IServiceScopeFactory>());
+            var monitor = new TestOptionsMonitor<ServerOptions>(Options);
+            var addresses = new Rnwood.Smtp4dev.Server.Listeners.LocalAddressProvider();
+            Listeners = new Rnwood.Smtp4dev.Server.Listeners.ListenerManager(
+                new Rnwood.Smtp4dev.Server.Listeners.EfListenerStore(services.GetRequiredService<IServiceScopeFactory>()), monitor,
+                new Rnwood.Smtp4dev.Server.Listeners.ListenerValidator(addresses), addresses);
+            server = new Rnwood.Smtp4dev.Server.Pop3.Pop3Server(monitor, NullLogger<Rnwood.Smtp4dev.Server.Pop3.Pop3Server>.Instance,
+                services.GetRequiredService<IServiceScopeFactory>(), Listeners);
             server.TryStart();
             for (int i = 0; i < 100 && !server.IsRunning; i++)
             {
@@ -57,6 +62,10 @@ namespace Rnwood.Smtp4dev.Tests.TestHelpers
         }
 
         public AclWorld World { get; } = new AclWorld();
+
+        /// <summary>Menedżer listenerów serwera (etap 11b): dodatkowe instancje na innych portach.</summary>
+        public Rnwood.Smtp4dev.Server.Listeners.ListenerManager Listeners { get; }
+
 
         public ServerOptions Options { get; }
 
