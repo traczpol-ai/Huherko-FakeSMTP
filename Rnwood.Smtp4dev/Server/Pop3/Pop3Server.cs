@@ -221,6 +221,12 @@ namespace Rnwood.Smtp4dev.Server.Pop3
 				}
 			}
 
+			if (Rnwood.Smtp4dev.Server.Listeners.PlaintextMailListenerCheck.AcceptsPlaintextPasswordsFromNetwork(spec, opts))
+			{
+				// O5 (ADR-041): hasła kont otwartym tekstem w sieci.
+				logger.LogWarning("{warning}", Rnwood.Smtp4dev.Server.Listeners.PlaintextMailListenerCheck.Warning(spec));
+			}
+
 			return new RunningPop3Listener(listeners, instanceCts);
 		}
 

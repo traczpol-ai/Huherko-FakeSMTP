@@ -11,6 +11,13 @@ zmienia się je w Settings, CLI albo zmiennych środowiskowych. Nie są zapisane
 ADR-010: jedno źródło prawdy, `--smtpport` dalej działa). Domyślny IMAP nie ma TLS (jak upstream); można go
 wyłączyć pustym `ImapPort`. Domyślnego SMTP nie da się wyłączyć.
 
+**Ostrzeżenie o haśle bez TLS (O5, ADR-041).** Każdy włączony listener IMAP/POP3, który słucha poza loopback
+i przyjmuje logowanie bez szyfrowania, daje ostrzeżenie w logu przy starcie i w zakładce Diagnostics:
+`... accepts passwords without TLS from the network`. Dotyczy trybu TLS `None` oraz domyślnego POP3 ze
+`StartTls`, gdy `Pop3SecureConnectionRequired=false` (klient może nie włączyć STARTTLS). Listener tylko na
+127.0.0.1/::1 nie jest zgłaszany. Ostrzeżenie znika po dodaniu listenera z TLS i wyłączeniu domyślnego, po
+zmianie adresu na loopback albo po wymuszeniu szyfrowania.
+
 ## Listenery dodatkowe
 
 Zapisane w bazie, tworzone w panelu:

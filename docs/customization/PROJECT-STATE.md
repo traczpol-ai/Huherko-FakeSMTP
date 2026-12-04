@@ -372,6 +372,12 @@ Decyzja właściciela 2026-12-04: najpierw O1–O8 z `docs/pl/raport-bezpieczens
 - `Server/SmtpAuth/SmtpPasswordAuthenticator.cs` (konto z bazy decyduje samo; `Users` tylko dla loginów spoza bazy, ostrzeżenie w diagnostyce), poprawka podwójnej walidacji w `smtpserver/Rnwood.SmtpServer/ServerOptions.cs`.
 - Wynik (Release): SmtpServer 237 / 6 / 1 (+2); `FullyQualifiedName!~E2E` 973 / 0 / 1 (965 + 8); E2E 74 / 1 / 0, jedyny błąd to timeout UI `E2ETests_WebUI_SearchMessages.SearchResetsPagination`, po powtórzeniu zielony (niezwiązany ze zmianą).
 
+### O5: ostrzeżenie o IMAP/POP3 bez TLS (ADR-041)
+
+- `Server/Listeners/PlaintextMailListenerCheck.cs`, ostrzeżenie w `DiagnosticsService` (stan listenerów) i w logu startu `ImapServer`/`Pop3Server`. Domyślne ustawienia bez zmian.
+- Testy: `Server/Listeners/PlaintextMailListenerCheckTests` (13).
+- Wynik (Release): `FullyQualifiedName!~E2E` 986 / 0 / 1 (973 + 13); E2E 75 / 0 / 0.
+
 ## Następne zadanie (dokładnie jedno)
 
 **Etap 16: Branding (tylko UI/teksty)** (`GAP-ANALYSIS.md`, mapa etapów): nazwa/logo/teksty w ClientApp i `appsettings.json`, z zachowaniem licencji i atrybucji upstream. Czeka na zgodę właściciela i jego materiały (nazwa, logo, kolory). Otwarte sprawy bezpieczeństwa O1–O8 z `docs/pl/raport-bezpieczenstwa.md` wymagają osobnej decyzji właściciela (mogą wejść przed etapem 16).

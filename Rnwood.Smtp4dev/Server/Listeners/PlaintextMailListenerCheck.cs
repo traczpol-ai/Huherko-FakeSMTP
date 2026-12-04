@@ -1,0 +1,69 @@
+using System;
+using System.Net;
+using Rnwood.Smtp4dev.Server.Settings;
+
+namespace Rnwood.Smtp4dev.Server.Listeners
+{
+    /// <summary>
+    /// O5 (ADR-041): czy listener IMAP/POP3 przyjmuje hasła bez TLS z sieci. Hasła kont z bazy (te same co do panelu)
+    /// idą wtedy otwartym tekstem. Listener tylko na loopback nie jest zgłaszany (ruch nie opuszcza komputera).
+    /// </summary>
+    public static class PlaintextMailListenerCheck
+    {
+        /// <summary>
+        /// <c>true</c>, gdy listener IMAP/POP3 słucha poza loopback i dopuszcza logowanie bez szyfrowania: tryb TLS
+        /// <c>None</c>, albo POP3 z <c>StartTls</c> bez <c>Pop3SecureConnectionRequired</c> (listener domyślny).
+        /// </summary>
+        public static bool AcceptsPlaintextPasswordsFromNetwork(string protocol, string bindAddress, string tlsMode, bool isDefault,
+            ServerOptions options)
+        {
+            bool mail = string.Equals(protocol, "IMAP", StringComparison.OrdinalIgnoreCase)
+                        || string.Equals(protocol, "POP3", StringComparison.OrdinalIgnoreCase);
+            if (!mail || IsLoopback(bindAddress))
+            {
+                return false;
+            }
+
+            if (string.IsNullOrEmpty(tlsMode) || string.Equals(tlsMode, nameof(TlsMode.None), StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+
+            return isDefault
+                   && string.Equals(protocol, "POP3", StringComparison.OrdinalIgnoreCase)
+                   && string.Equals(tlsMode, nameof(TlsMode.StartTls), StringComparison.OrdinalIgnoreCase)
+                   && options?.Pop3SecureConnectionRequired != true;
+        }
+
+        /// <summary>Wariant dla uruchamianego listenera (log startu serwera IMAP/POP3).</summary>
+        public static bool AcceptsPlaintextPasswordsFromNetwork(ListenerSpec spec, ServerOptions options) =>
+            spec != null
+            && AcceptsPlaintextPasswordsFromNetwork(spec.Protocol.ToString(), (spec.BindAddress ?? spec.EffectiveAddress)?.ToString(),
+                spec.TlsMode.ToString(), spec.IsDefault, options);
+
+        /// <summary>Komunikat ostrzeżenia dla listenera.</summary>
+        public static string Warning(ListenerSpec spec) =>
+            Warning(spec.Protocol.ToString(), spec.Name, (spec.BindAddress ?? spec.EffectiveAddress)?.ToString(), spec.Port);
+
+        /// <summary>Komunikat ostrzeżenia (diagnostyka i log startu), bez danych wrażliwych.</summary>
+        public static string Warning(string protocol, string name, string bindAddress, int port) =>
+            $"{protocol} listener {name} ({bindAddress}:{port}) accepts passwords without TLS from the network. "
+            + "Add a listener with TLS (Listeners tab) and disable this one, bind it to 127.0.0.1, or restrict it with the firewall.";
+
+        public static bool IsLoopback(string bindAddress)
+        {
+            if (string.IsNullOrWhiteSpace(bindAddress))
+            {
+                return false;
+            }
+
+            string value = bindAddress.Trim().Trim('[', ']');
+            if (string.Equals(value, "localhost", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+
+            return IPAddress.TryParse(value, out IPAddress address) && IPAddress.IsLoopback(address);
+        }
+    }
+}

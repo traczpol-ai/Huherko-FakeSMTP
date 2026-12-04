@@ -268,6 +268,13 @@ namespace Rnwood.Smtp4dev.Server.Diagnostics
                         Status = state.Status,
                         LastError = state.LastError,
                     });
+                    if (state.Enabled && PlaintextMailListenerCheck.AcceptsPlaintextPasswordsFromNetwork(state.Protocol,
+                            state.BindAddress, state.TlsMode, state.IsDefault, options))
+                    {
+                        // O5 (ADR-041): hasła kont (te same co do panelu) otwartym tekstem w sieci.
+                        warnings.Add(PlaintextMailListenerCheck.Warning(state.Protocol, state.Name, state.BindAddress, state.Port));
+                    }
+
                     if (!string.IsNullOrEmpty(state.LastError) && state.Enabled)
                     {
                         warnings.Add($"Listener {state.Name} ({state.Protocol} {state.BindAddress}:{state.Port}) reported an error: {state.LastError}");

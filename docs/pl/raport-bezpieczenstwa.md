@@ -33,7 +33,7 @@ i ADR-001…035; nie był to zewnętrzny test penetracyjny.
 | 11 | `NumberOfMessagesToKeep=100` cicho kasuje | ✅ naprawione (etap 14) | ADR-034, `RetentionAndDiagnosticsTests` |
 | 12 | `--nousersettings`/`--baseappdatapath` ignorowane | ✅ naprawione (etap 10b) | `HostingEnvironmentHelperTests` |
 | 13 | Brak audytu | ✅ dodany (etap 14) | ADR-033, `AuditLogTests` |
-| 14 | Hasła IMAP/POP3 otwartym tekstem | ⚠️ częściowo: TLS na dodatkowych listenerach (etap 11b), domyślne bez TLS | ADR-031 |
+| 14 | Hasła IMAP/POP3 otwartym tekstem | ⚠️ częściowo: TLS na dodatkowych listenerach (etap 11b), domyślne bez TLS; od O5 ostrzeżenie w logu i diagnostyce | ADR-031, ADR-041, `PlaintextMailListenerCheckTests` |
 | 15 | Odbiorcy z koperty (BCC) widoczni w liście i widoku | ✅ naprawione (O1) | ADR-037, `RecipientVisibilityTests`, `EnvelopeRecipientsVisibleToUserTests` |
 
 ## Kontrole, które warto znać
@@ -82,7 +82,7 @@ Propozycje do decyzji właściciela; nic z tego nie zostało zaimplementowane w 
 | O2 | Tokeny API dla automatyzacji (decyzja nr 4) | funkcjonalne; dziś skrypty muszą używać cookie + antiforgery | schemat `Authorization: Bearer smtp4dev_<prefiks>_<sekret>`, token pokazany raz, w bazie SHA-256, w imieniu użytkownika z jego rolą i ACL, ważność i unieważnienie, `LastUsedAt`, audyt wydania/unieważnienia/użycia odmówionego, UI „API tokens” w profilu i u administratora, bez CSRF (brak cookie). Model danych już istnieje (etap 3a) |
 | O3 | SMTP AUTH z `ServerOptions.Users` (hasła jawnym tekstem w pliku) | ✅ **naprawione** (ADR-040) | SMTP AUTH kontami z bazy (PLAIN/LOGIN, wspólna blokada); `Users` przestarzałe, tylko dla loginów spoza bazy, ostrzeżenie w diagnostyce; naprawione podwójne wywołanie walidacji w bibliotece SMTP |
 | O4 | Podatne zależności (AngleSharp 1.4.0, MailKit 4.15.1, System.Security.Cryptography.Pkcs 10.0.0) | ✅ **naprawione** (ADR-037) | MailKit/MimeKit 4.18.2 (Pkcs 10.0.13 przechodnio), AngleSharp 1.11.0 przypięty bezpośrednio; `dotnet list package --vulnerable` = brak |
-| O5 | Domyślny IMAP/POP3 bez TLS | średnie w sieci niezaufanej | w instalatorze Windows domyślnie `-DisableImap/-DisablePop3` albo bind na 127.0.0.1 i podpowiedź dodania listenera z TLS |
+| O5 | Domyślny IMAP/POP3 bez TLS | ⚠️ **ograniczone** (ADR-041): ryzyko zostaje w sieci niezaufanej, ale jest widoczne | ostrzeżenie w logu startu i w diagnostyce dla każdego listenera IMAP/POP3 poza loopback bez wymuszonego TLS; domyślne ustawienia bez zmian (zgodność); instrukcja w `listenery.md`. Do decyzji właściciela: wyłączenie IMAP/POP3 domyślnie w instalatorze Windows |
 | O6 | Weryfikacja na prawdziwym Windows | skrypty sprawdzone tylko poza SCM/ACL/zaporą | dodać remote forka na GitHubie i uruchomić `fork-windows-package.yml` (job `smoke`), albo ręczna instalacja testowa |
 | O7 | Odzyskanie dostępu po utracie wszystkich administratorów | ✅ **naprawione** (ADR-039) | `--reset-admin-password --admin-user <login>`: tylko CLI na serwerze, hasło ze stdin, odblokowanie i rola Administrator, unieważnienie sesji, audyt `user.admin_recovered` |
 | O8 | Unieważnianie sesji przy wylogowaniu | ✅ **naprawione** (ADR-038) | tabela `WebSessions`, identyfikator sesji w cookie, „Sign out” unieważnia tylko bieżącą sesję (inne urządzenia zostają), kopia cookie po wylogowaniu = 401 |

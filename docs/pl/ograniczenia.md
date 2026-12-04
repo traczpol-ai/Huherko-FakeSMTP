@@ -27,8 +27,12 @@ Stan po etapie 15 (2026-12-04). Pozycje oznaczone **[otwarte]** mają propozycj�
   Przestarzała lista `ServerOptions.Users` (hasła jawnym tekstem w pliku) nadal działa dla loginów, których nie ma
   w bazie, a diagnostyka ostrzega, dopóki zawiera hasła. CRAM-MD5 działa tylko dla tej listy (wymaga hasła jawnym
   tekstem). SMTP domyślnie przyjmuje pocztę bez uwierzytelnienia (`AuthenticationRequired=false`).
-- Domyślne listenery IMAP i POP3 są bez TLS (jak upstream), więc hasła kont idą otwartym tekstem, jeśli klient
-  łączy się z sieci. Rozwiązanie: dodatkowy listener z TLS i wyłączenie domyślnego albo zapora tylko na zaufaną sieć.
+- **[O5, ostrzeżenie] IMAP/POP3 bez TLS:** domyślne listenery IMAP i POP3 są bez TLS (jak upstream; domyślnie
+  włączone na portach 143 i 110 i dostępne z sieci, bo `AllowRemoteConnections=true`), więc hasła kont (te same co do
+  panelu) idą otwartym tekstem, jeśli klient łączy się z sieci. Domyślne ustawienia nie zostały zmienione (zmiana
+  zepsułaby istniejące instalacje); zamiast tego log startu i diagnostyka ostrzegają o każdym takim listenerze
+  (ADR-041). Rozwiązanie: dodatkowy listener z TLS i wyłączenie domyślnego (puste `ImapPort`/`Pop3Port`,
+  w instalatorze Windows `-DisableImap`/`-DisablePop3`), bind na 127.0.0.1 albo zapora tylko na zaufaną sieć.
 - Skradzione ciasteczko sesji jest ważne do wylogowania tej sesji, 8 h bezczynności albo zmiany `SecurityStamp`
   (hasło, rola, uprawnienia, wyłączenie konta). Od O8 wylogowanie unieważnia sesję po stronie serwera (ADR-038).
   Po aktualizacji do wersji z O8 każdy musi zalogować się ponownie (stare ciasteczka nie mają identyfikatora sesji).

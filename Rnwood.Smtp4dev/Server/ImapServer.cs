@@ -144,6 +144,12 @@ namespace Rnwood.Smtp4dev.Server
                 }
             }
 
+            if (Listeners.PlaintextMailListenerCheck.AcceptsPlaintextPasswordsFromNetwork(spec, options))
+            {
+                // O5 (ADR-041): hasła kont otwartym tekstem w sieci.
+                log.Warning("{warning}", Listeners.PlaintextMailListenerCheck.Warning(spec));
+            }
+
             return new RunningImapListener(imapServer);
         }
 
