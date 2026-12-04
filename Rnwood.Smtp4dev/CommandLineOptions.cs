@@ -22,6 +22,9 @@ namespace Rnwood.Smtp4dev
         /// <summary>Etap 3b: tryb jednorazowego utworzenia pierwszego administratora (hasło tylko ze stdin).</summary>
         public bool BootstrapAdmin { get; set; }
 
+        /// <summary>O7 (ADR-039): odzyskanie dostępu administratora (hasło tylko ze stdin).</summary>
+        public bool ResetAdminPassword { get; set; }
+
         public string AdminUser { get; set; }
     }
 }

@@ -47,6 +47,21 @@ i bez loginu w haśle.
 
 Instalator Windows (`install-service.ps1 -AdminUser admin`) robi krok 1 sam.
 
+## Odzyskanie dostępu administratora
+
+Gdy żaden administrator nie może się zalogować (zapomniane hasło, konto wyłączone, zablokowane albo odebrana rola),
+uruchom na serwerze, z tym samym katalogiem danych co usługa:
+
+```
+Rnwood.Smtp4dev --reset-admin-password --admin-user admin [--baseappdatapath=<katalog danych>]
+```
+
+Hasło i potwierdzenie tylko ze stdin, jak przy bootstrapie. Konto staje się aktywnym, odblokowanym administratorem
+z nowym hasłem (bez wymuszonej zmiany); gdy loginu nie ma, powstaje nowy administrator. Jego sesje Web są
+unieważniane, a zdarzenie `user.admin_recovered` trafia do audytu (kanał CLI). Polecenia nie ma w Web ani API:
+działa tylko dla kogoś, kto ma dostęp do programu i pliku bazy na serwerze. Kody wyjścia: 0 gotowe, 1 błędne dane,
+64 błąd użycia. Działającej usługi nie trzeba zatrzymywać.
+
 ## Logowanie
 
 Web UI i całe API wymagają logowania zawsze (`WebAuthenticationRequired` jest ignorowane). Sesja to ciasteczko

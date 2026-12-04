@@ -362,6 +362,11 @@ Decyzja właściciela 2026-12-04: najpierw O1–O8 z `docs/pl/raport-bezpieczens
 - `DbModel/WebSession`, migracja `AddWebSessions`, `Server/Identity/WebSessionService.cs`, claim `smtp4dev:sid`, walidacja w `AppCookieEvents`, `Login`/`Logout` w `AccountController`. Stare cookie bez `sid` = ponowne logowanie po aktualizacji.
 - Wynik (Release): `FullyQualifiedName!~E2E` 957 / 0 / 1 (953 + 4); E2E 75 / 0 / 0 (test wylogowania rozszerzony o kopię cookie i drugą sesję).
 
+### O7: odzyskanie dostępu administratora (ADR-039)
+
+- `--reset-admin-password --admin-user <login>` (hasło ze stdin), `Server/Identity/AdminRecoveryService.cs`, `AdminRecoveryCli.cs`, `Program.RunAdminCliAsync` (wspólne z bootstrapem), audyt `user.admin_recovered`.
+- Wynik (Release): `FullyQualifiedName!~E2E` 965 / 0 / 1 (957 + 8); E2E 75 / 0 / 0; smoke CLI na zbudowanym programie.
+
 ## Następne zadanie (dokładnie jedno)
 
 **Etap 16: Branding (tylko UI/teksty)** (`GAP-ANALYSIS.md`, mapa etapów): nazwa/logo/teksty w ClientApp i `appsettings.json`, z zachowaniem licencji i atrybucji upstream. Czeka na zgodę właściciela i jego materiały (nazwa, logo, kolory). Otwarte sprawy bezpieczeństwa O1–O8 z `docs/pl/raport-bezpieczenstwa.md` wymagają osobnej decyzji właściciela (mogą wejść przed etapem 16).

@@ -280,6 +280,7 @@ namespace Rnwood.Smtp4dev
             services.AddSingleton<IBootstrapTokenStore>(_ => new BootstrapTokenStore(
                 Path.Join(Directory.GetCurrentDirectory(), BootstrapTokenStore.DefaultFileName)));
             services.AddScoped<IAdminBootstrapService, AdminBootstrapService>();
+            services.AddScoped<IAdminRecoveryService, AdminRecoveryService>(); // O7 (ADR-039)
             services.AddHostedService<BootstrapTokenInitializer>();
             services.AddAntiforgery(o =>
             {

@@ -51,6 +51,7 @@ Instalacja nienadzorowana: `-AdminCredential $cred` (np. z SecretManagement), po
 | Kontrola | `& "$env:ProgramFiles\smtp4dev\deploy\verify-installation.ps1"` (kod 1 przy FAIL) |
 | Aktualizacja | `install-service.ps1` z nowej paczki, te same parametry; dane i konta zostają |
 | Deinstalacja | `uninstall-service.ps1` (dane zostają), `-RemoveData` z potwierdzeniem |
+| Odzyskanie dostępu administratora | PowerShell jako administrator: `& "$env:ProgramFiles\smtp4dev\Rnwood.Smtp4dev.exe" --reset-admin-password --admin-user admin --baseappdatapath=C:\ProgramData\smtp4dev` (katalog danych bez cudzysłowów i końcowego `\`), hasło dwa razy (bez echa) |
 | Kopia zapasowa | zatrzymaj usługę, skopiuj `C:\ProgramData\smtp4dev` (baza + ustawienia) |
 
 ## Panel zdalnie

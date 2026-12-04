@@ -140,11 +140,24 @@ namespace Rnwood.Smtp4dev
                 return;
             }
 
+            if (!isHelpRequest && args.Contains(AdminRecoveryCli.ResetAdminPasswordArg))
+            {
+                try
+                {
+                    Environment.ExitCode = await RunAdminCliAsync(args, recovery: true);
+                }
+                finally
+                {
+                    Log.CloseAndFlush();
+                }
+                return;
+            }
+
             if (!isHelpRequest && args.Contains(AdminBootstrapCli.BootstrapAdminArg))
             {
                 try
                 {
-                    Environment.ExitCode = await RunBootstrapAdminAsync(args);
+                    Environment.ExitCode = await RunAdminCliAsync(args, recovery: false);
                 }
                 finally
                 {
@@ -291,7 +304,8 @@ namespace Rnwood.Smtp4dev
         /// Etap 3b: <c>--bootstrap-admin --admin-user &lt;login&gt;</c>. Buduje host (ta sama baza i katalog danych
         /// co usługa), ale go nie uruchamia. Hasło wyłącznie ze stdin; komunikaty na stderr, nie do logów.
         /// </summary>
-        private static async Task<int> RunBootstrapAdminAsync(string[] args)
+        /// <remarks>O7 (ADR-039): z <paramref name="recovery"/> = <c>--reset-admin-password</c> (ten sam host i zasady stdin).</remarks>
+        private static async Task<int> RunAdminCliAsync(string[] args, bool recovery)
         {
             SetupStaticLogger(args);
             _log = Log.ForContext<Program>();
@@ -324,6 +338,19 @@ namespace Rnwood.Smtp4dev
                 }
 
                 using var scope = host.Services.CreateScope();
+                if (recovery)
+                {
+                    int recoveryExit = await AdminRecoveryCli.RunAsync(scope.ServiceProvider.GetRequiredService<IAdminRecoveryService>(),
+                        cmdLineOptions.AdminUser, Console.In, Console.Error,
+                        Console.IsInputRedirected ? null : AdminBootstrapCli.ReadHiddenLineFromConsole);
+                    if (recoveryExit == AdminBootstrapCli.ExitOk)
+                    {
+                        _log.Information("Odzyskano dostęp administratora przez CLI");
+                    }
+
+                    return recoveryExit;
+                }
+
                 var bootstrap = scope.ServiceProvider.GetRequiredService<IAdminBootstrapService>();
                 int exitCode = await AdminBootstrapCli.RunAsync(bootstrap, cmdLineOptions.AdminUser, Console.In, Console.Error,
                     Console.IsInputRedirected ? null : AdminBootstrapCli.ReadHiddenLineFromConsole);

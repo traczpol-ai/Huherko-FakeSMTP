@@ -84,7 +84,7 @@ Propozycje do decyzji właściciela; nic z tego nie zostało zaimplementowane w 
 | O4 | Podatne zależności (AngleSharp 1.4.0, MailKit 4.15.1, System.Security.Cryptography.Pkcs 10.0.0) | ✅ **naprawione** (ADR-037) | MailKit/MimeKit 4.18.2 (Pkcs 10.0.13 przechodnio), AngleSharp 1.11.0 przypięty bezpośrednio; `dotnet list package --vulnerable` = brak |
 | O5 | Domyślny IMAP/POP3 bez TLS | średnie w sieci niezaufanej | w instalatorze Windows domyślnie `-DisableImap/-DisablePop3` albo bind na 127.0.0.1 i podpowiedź dodania listenera z TLS |
 | O6 | Weryfikacja na prawdziwym Windows | skrypty sprawdzone tylko poza SCM/ACL/zaporą | dodać remote forka na GitHubie i uruchomić `fork-windows-package.yml` (job `smoke`), albo ręczna instalacja testowa |
-| O7 | Odzyskanie dostępu po utracie wszystkich administratorów | dostępność | komenda CLI `--reset-admin-password --admin-user` (tylko lokalnie, stdin, audytowana) |
+| O7 | Odzyskanie dostępu po utracie wszystkich administratorów | ✅ **naprawione** (ADR-039) | `--reset-admin-password --admin-user <login>`: tylko CLI na serwerze, hasło ze stdin, odblokowanie i rola Administrator, unieważnienie sesji, audyt `user.admin_recovered` |
 | O8 | Unieważnianie sesji przy wylogowaniu | ✅ **naprawione** (ADR-038) | tabela `WebSessions`, identyfikator sesji w cookie, „Sign out” unieważnia tylko bieżącą sesję (inne urządzenia zostają), kopia cookie po wylogowaniu = 401 |
 
 ## Ryzyka rezydualne (akceptowane)

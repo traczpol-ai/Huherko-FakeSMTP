@@ -57,6 +57,9 @@ namespace Rnwood.Smtp4dev.Server.Audit
         public const string UserUpdated = "user.updated";
         public const string UserPasswordReset = "user.password_reset";
         public const string UserUnlocked = "user.unlocked";
+
+        /// <summary>O7 (ADR-039): odzyskanie dostępu administratora z wiersza poleceń.</summary>
+        public const string UserAdminRecovered = "user.admin_recovered";
         public const string UserDeleted = "user.deleted";
 
         public const string AccessRulesReplaced = "acl.rules.replaced";
