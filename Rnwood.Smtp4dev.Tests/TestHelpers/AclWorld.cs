@@ -57,6 +57,10 @@ namespace Rnwood.Smtp4dev.Tests.TestHelpers
         public bool IsUnread { get; init; } = true;
         public string Mailbox { get; init; } = "Default";
         public string Folder { get; init; } = MailboxFolder.INBOX;
+        /// <summary>Własny HTML treści (etap 10c); przy WithAttachment obraz cid:logo i tak jest dołączany.</summary>
+        public string HtmlBody { get; init; }
+        /// <summary>Dodatkowe załączniki (nazwa, typ MIME, treść) (etap 10c).</summary>
+        public (string FileName, string MimeType, byte[] Content)[] Attachments { get; init; }
     }
 
     /// <summary>
@@ -166,12 +170,17 @@ namespace Rnwood.Smtp4dev.Tests.TestHelpers
             {
                 var image = body.LinkedResources.Add("logo.png", new byte[] { 1, 2, 3, 4 }, new ContentType("image", "png"));
                 image.ContentId = "logo";
-                body.HtmlBody = $"<html><body>{spec.Subject}<img src=\"cid:logo\"></body></html>";
+                body.HtmlBody = spec.HtmlBody ?? $"<html><body>{spec.Subject}<img src=\"cid:logo\"></body></html>";
                 body.Attachments.Add("secret.txt", System.Text.Encoding.UTF8.GetBytes("SECRET-" + spec.Subject), new ContentType("text", "plain"));
             }
             else
             {
-                body.HtmlBody = $"<html><body>{spec.Subject}</body></html>";
+                body.HtmlBody = spec.HtmlBody ?? $"<html><body>{spec.Subject}</body></html>";
+            }
+
+            foreach (var (fileName, mimeType, content) in spec.Attachments ?? Array.Empty<(string, string, byte[])>())
+            {
+                body.Attachments.Add(fileName, content, ContentType.Parse(mimeType));
             }
 
             mime.Body = body.ToMessageBody();
@@ -249,12 +258,13 @@ namespace Rnwood.Smtp4dev.Tests.TestHelpers
         public static HttpContext HttpContextFor(AppUser user) =>
             new DefaultHttpContext { User = user == null ? new System.Security.Claims.ClaimsPrincipal() : AppAuth.CreatePrincipal(user) };
 
-        public MessagesController MessagesControllerFor(AppUser user)
+        public MessagesController MessagesControllerFor(AppUser user, Rnwood.Smtp4dev.Server.Settings.ServerOptions serverOptions = null)
         {
             var context = NewContext();
             var access = new MessageAccessService(context);
             var repository = new MessagesRepository(new ImmediateTaskQueue(), Sender, context, access);
-            return new MessagesController(repository, Substitute.For<ISmtp4devServer>(), new MimeProcessingService(), access)
+            return new MessagesController(repository, Substitute.For<ISmtp4devServer>(), new MimeProcessingService(), access,
+                serverOptions == null ? null : new TestOptionsMonitor<Rnwood.Smtp4dev.Server.Settings.ServerOptions>(serverOptions))
             {
                 ControllerContext = new ControllerContext { HttpContext = HttpContextFor(user) },
             };

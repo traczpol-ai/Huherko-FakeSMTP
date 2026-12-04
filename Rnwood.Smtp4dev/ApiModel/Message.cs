@@ -173,15 +173,18 @@ namespace Rnwood.Smtp4dev.ApiModel
             if (contentEntity is MimePart mimePart && mimePart.Content != null)
             {
                 string fileDownloadName = null;
+                string mimeType = contentEntity.ContentType?.MimeType ?? "application/octet-stream";
 
-                if (download)
+                // Etap 10c (ADR-029): typ spoza listy bezpiecznych do podglądu jest zawsze wysyłany jako załącznik
+                // (Content-Disposition: attachment), także przy download=false.
+                if (download || !Rnwood.Smtp4dev.Server.Html.ContentSecurityHeaders.MayBeShownInline(mimeType))
                 {
                     fileDownloadName = mimePart.FileName ??
                                        ((contentEntity.ContentId ?? "content") + (MimeTypes.TryGetExtension(mimePart.ContentType.MimeType, out string extn) ? extn : ""));
                 }
 
 
-                return new FileStreamResult(mimePart.Content.Open(), contentEntity.ContentType?.MimeType ?? "application/text")
+                return new FileStreamResult(mimePart.Content.Open(), mimeType)
                 {
                     FileDownloadName = fileDownloadName
                 };
@@ -192,7 +195,12 @@ namespace Rnwood.Smtp4dev.ApiModel
                 contentEntity.WriteTo(outputStream, true);
                 outputStream.Seek(0, SeekOrigin.Begin);
 
-                return new FileStreamResult(outputStream, contentEntity.ContentType?.MimeType ?? "application/text");
+                string entityMimeType = contentEntity.ContentType?.MimeType ?? "application/octet-stream";
+                return new FileStreamResult(outputStream, entityMimeType)
+                {
+                    // Etap 10c: części złożone (multipart/*, message/rfc822) nigdy nie są wyświetlane inline.
+                    FileDownloadName = (contentEntity.ContentId ?? "content") + (MimeTypes.TryGetExtension(entityMimeType, out string entityExtn) ? entityExtn : ".bin")
+                };
             }
         }
 

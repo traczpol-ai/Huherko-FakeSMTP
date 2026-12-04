@@ -37,11 +37,14 @@
             <el-button v-on:click="refresh">Retry</el-button>
         </el-alert>
         <el-alert v-if="wasSanitized" type="warning">
-            Message HTML was sanitized for display. <el-button type="danger" size="small" v-on:click="disableSanitization">Disable (DANGER!)</el-button>
+            Message HTML was sanitized for display (scripts, frames, forms and remote content were removed).
+            <el-button v-if="isAdministrator" type="danger" size="small" v-on:click="disableSanitization">Disable (DANGER!)</el-button>
         </el-alert>
 
         <div class="fill" style="display: flex; flex-direction: column;">
-           <iframe :class="htmlFrameClasses" :style="htmlFrameStyles" @load="onHtmlFrameLoaded" ref="htmlframe"></iframe>
+           <!-- Etap 10c (ADR-011, ADR-029): niezaufany HTML w sandbox bez allow-scripts i allow-same-origin.
+                allow-popups* tylko po to, by linki (target=_blank) otwierały się w nowej karcie po kliknięciu. -->
+           <iframe :class="htmlFrameClasses" :style="htmlFrameStyles" sandbox="allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer" ref="htmlframe"></iframe>
         </div>
     </div>
 </template>
@@ -52,7 +55,7 @@
     import ServerController from "../ApiClient/ServerController";
     import Message from "../ApiClient/Message";
     import * as srcDoc from 'srcdoc-polyfill';
-    import sanitizeHtml from 'sanitize-html';
+    import { getCachedAccount } from "@/AccountState";
     import { deviceSizes, Brand } from 'device-sizes'
     import * as csstree from 'css-tree';
 
@@ -77,7 +80,10 @@
         @Prop({ default: null })
         message: Message | null | undefined;
         html: string | null = null;
+        /** Czy prosić serwer o sanitizację. Dla użytkownika bez roli Administrator zawsze true (serwer i tak to wymusza). */
         enableSanitization = true;
+        /** Czy HTML w `html` przeszedł sanitizację serwera (false tylko dla Administratora z wyłączoną sanitizacją). */
+        htmlIsSanitized = true;
         sanitizedHtml: string | null = null;
         wasSanitized: boolean = false;
         emailSupportsDarkMode: boolean = false;
@@ -148,48 +154,65 @@
             this.updateIframe();
         }
 
+        get isAdministrator(): boolean {
+            return getCachedAccount()?.isAdministrator === true;
+        }
+
         private updateIframe() {
-            this.wasSanitized = false;
             this.sanitizedHtml = "";
             this.emailSupportsDarkMode = false; // Reset first
 
             if (this.html) {
-
-
-                if (!this.enableSanitization) {
-                    this.sanitizedHtml = this.html;
-                    this.emailSupportsDarkMode = this.detectDarkModeSupport(this.html);
-                } else {
-                    // Allow additional tags and attributes needed for dark mode detection
-                    const sanitizeOptions = {
-                        allowedTags: sanitizeHtml.defaults.allowedTags.concat([
-                            "img", "style", "meta", "head", "html", "body"
-                        ]),
-                        allowedAttributes: {
-                            ...sanitizeHtml.defaults.allowedAttributes,
-                            "meta": ["name", "content", "charset", "http-equiv"],
-                            "html": ["lang", "dir"],
-                            "body": ["class"],
-                            "*": ["style", "class", "id"] // Allow style, class, and id on all elements for better CSS support
-                        },
-                        allowedSchemesByTag: {
-                            "img": ["cid", "data"]
-                        }
-                    };
-
-                    this.sanitizedHtml = sanitizeHtml(this.html, sanitizeOptions);
-                    let normalizedOriginalHtml = sanitizeHtml(this.html, { allowedAttributes: false, allowedTags: false, allowVulnerableTags: true });
-                    this.wasSanitized = normalizedOriginalHtml !== this.sanitizedHtml;
-
-                    // Check dark mode support on sanitized HTML
-                    this.emailSupportsDarkMode = this.detectDarkModeSupport(this.sanitizedHtml);
-                    console.log('Dark mode detection on sanitized HTML:', this.emailSupportsDarkMode, 'for sanitized HTML length:', this.sanitizedHtml.length);
-
-                }
-
+                // Etap 10c: sanitizacja odbywa się na serwerze (MessageHtmlSanitizer); tu HTML jest już bezpieczny
+                // albo Administrator świadomie poprosił o oryginał.
+                this.sanitizedHtml = this.html;
+                this.emailSupportsDarkMode = this.detectDarkModeSupport(this.html);
                 this.updateDarkMode();
             }
 
+        }
+
+        /**
+         * Etap 10c: CSP wstrzykiwane jako pierwszy element head dokumentu w iframe (srcdoc). Po sanitizacji blokuje
+         * wszystkie zdalne zasoby; obrazy tylko z tego serwera (części cid:) i data:. Bez sanitizacji (Administrator)
+         * zdalne obrazy i style są dozwolone, ale skrypty, ramki, wtyczki i formularze nadal nie.
+         */
+        private buildContentSecurityPolicy(): string {
+            const origin = window.location.origin;
+            if (this.htmlIsSanitized) {
+                return `default-src 'none'; img-src ${origin} data:; style-src 'unsafe-inline'; font-src ${origin} data:; frame-src 'none'; form-action 'none'; script-src 'none'; object-src 'none'`;
+            }
+            return `default-src * data: 'unsafe-inline'; script-src 'none'; object-src 'none'; frame-src 'none'; child-src 'none'; form-action 'none'`;
+        }
+
+        private applyFrameSecurity(html: string): string {
+            const parser = new DOMParser();
+            const doc = parser.parseFromString(html, 'text/html');
+
+            let head = doc.querySelector('head');
+            if (!head) {
+                head = doc.createElement('head');
+                doc.documentElement.insertBefore(head, doc.body);
+            }
+
+            const csp = doc.createElement('meta');
+            csp.setAttribute('http-equiv', 'Content-Security-Policy');
+            csp.setAttribute('content', this.buildContentSecurityPolicy());
+            head.insertBefore(csp, head.firstChild);
+
+            const referrer = doc.createElement('meta');
+            referrer.setAttribute('name', 'referrer');
+            referrer.setAttribute('content', 'no-referrer');
+            head.insertBefore(referrer, csp.nextSibling);
+
+            // Linki otwierają się w nowej karcie (wcześniej ustawiane w @load przez dokument ramki, którego
+            // iframe bez allow-same-origin nie udostępnia).
+            doc.querySelectorAll('base').forEach(b => b.remove());
+            const base = doc.createElement('base');
+            base.setAttribute('target', '_blank');
+            head.insertBefore(base, referrer.nextSibling);
+
+            return '<!DOCTYPE html>' + doc.documentElement.outerHTML;
         }
 
         private updateDarkMode() {
@@ -200,8 +223,8 @@
                 this.sanitizedHtml = this.overrideColorScheme(this.sanitizedHtml);
             }
 
-            
-            srcDoc.set(this.$refs.htmlframe as HTMLIFrameElement, this.sanitizedHtml);
+
+            srcDoc.set(this.$refs.htmlframe as HTMLIFrameElement, this.sanitizedHtml ? this.applyFrameSecurity(this.sanitizedHtml) : "");
         }
 
         private overrideColorScheme(html: string): string {
@@ -364,24 +387,20 @@
             return false;
         }
 
-        async onHtmlFrameLoaded() {
-            var doc = (this.$refs.htmlframe as HTMLIFrameElement).contentDocument;
-            if (!doc) {
-                return;
-            }
-
-            var baseElement = doc.body.querySelector("base") || doc.createElement("base");
-            baseElement.setAttribute("target", "_blank");
-
-            doc.body.appendChild(baseElement);
-        }
-
         private serverChangedHandler: (() => void) | null = null;
+
+        private async readSanitizationSetting(): Promise<boolean> {
+            // Wyłączenie sanitizacji działa tylko dla Administratora (serwer ignoruje je dla pozostałych).
+            if (!this.connection || !this.isAdministrator) {
+                return true;
+            }
+            return !(await this.connection.getServer()).disableMessageSanitisation;
+        }
 
         @Watch("connection")
         async onConnectionChanged() {
             if (this.connection) {
-                this.enableSanitization = !(await this.connection.getServer()).disableMessageSanitisation;
+                this.enableSanitization = await this.readSanitizationSetting();
                 
                 // Remove any existing handler first to avoid duplicates
                 if (this.serverChangedHandler) {
@@ -391,15 +410,17 @@
                 
                 // Create new handler
                 this.serverChangedHandler = async () => {
-                    const newSetting = !(await this.connection!.getServer()).disableMessageSanitisation;
-                    this.enableSanitization = newSetting;
-                    this.updateIframe();
+                    const newSetting = await this.readSanitizationSetting();
+                    if (newSetting !== this.enableSanitization) {
+                        this.enableSanitization = newSetting;
+                        await this.refresh();
+                    }
                 };
                 
                 this.connection.onServerChanged(this.serverChangedHandler);
                 
-                // Re-process HTML with the correct sanitization setting
-                this.updateIframe();
+                // Re-load HTML with the correct sanitization setting
+                await this.refresh();
             }
         }
 
@@ -413,8 +434,10 @@
 
             try {
                 if (this.message != null) {
-
-                    this.html = await new MessagesController().getMessageHtml(this.message.id);
+                    const result = await new MessagesController().getMessageHtmlForDisplay(this.message.id, this.enableSanitization);
+                    this.htmlIsSanitized = result.sanitized;
+                    this.wasSanitized = result.sanitized && result.modified;
+                    this.html = result.html;
                 }
             } catch (e: any) {
                 this.error = e;
@@ -426,21 +449,25 @@
         async created() {
             // Initialize sanitization setting if connection is already available
             if (this.connection) {
-                this.enableSanitization = !(await this.connection.getServer()).disableMessageSanitisation;
+                this.enableSanitization = await this.readSanitizationSetting();
                 // Since connection is already available, we need to manually call onConnectionChanged
                 // to register the server change callback
                 await this.onConnectionChanged();
+            } else {
+                this.refresh();
             }
-            this.refresh();
         }
 
         async destroyed() {
 
         }
 
-        disableSanitization() {
+        async disableSanitization() {
+            if (!this.isAdministrator) {
+                return;
+            }
             this.enableSanitization = false;
-            this.updateIframe();
+            await this.refresh();
         }
     }
 

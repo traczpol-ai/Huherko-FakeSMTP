@@ -192,7 +192,8 @@ namespace Rnwood.Smtp4dev.Tests.Acl
         {
             await Seed();
             var html = await world.MessagesControllerFor(alice).GetMessageHtml(toAlice);
-            html.Value.Should().Contain($"api/Messages/{toAlice}/part/");
+            // Etap 10c: obraz cid: jest osadzany jako data: (ramka z sandbox nie wysyła ciasteczka sesji).
+            html.Value.Should().Contain("<img src=\"data:image/png;base64,");
         }
 
         [Fact]

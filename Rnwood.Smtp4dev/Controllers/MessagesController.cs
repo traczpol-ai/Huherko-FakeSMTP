@@ -33,13 +33,18 @@ namespace Rnwood.Smtp4dev.Controllers
     {
         private readonly ILogger log = Log.ForContext<MessagesController>();
         
-        public MessagesController(IMessagesRepository messagesRepository, ISmtp4devServer server, MimeProcessingService mimeProcessingService, IMessageAccessService accessService)
+        public MessagesController(IMessagesRepository messagesRepository, ISmtp4devServer server, MimeProcessingService mimeProcessingService, IMessageAccessService accessService,
+            Microsoft.Extensions.Options.IOptionsMonitor<Rnwood.Smtp4dev.Server.Settings.ServerOptions> serverOptions = null)
         {
             this.messagesRepository = messagesRepository;
             this.server = server;
             this.mimeProcessingService = mimeProcessingService;
             this.accessService = accessService;
+            this.serverOptions = serverOptions;
         }
+
+        /// <summary>Etap 10c: tylko dla <c>DisableMessageSanitisation</c> (działa wyłącznie dla Administratora).</summary>
+        private readonly Microsoft.Extensions.Options.IOptionsMonitor<Rnwood.Smtp4dev.Server.Settings.ServerOptions> serverOptions;
 
         private readonly IMessageAccessService accessService;
         private AccessPrincipal accessPrincipal;
@@ -52,6 +57,8 @@ namespace Rnwood.Smtp4dev.Controllers
             accessPrincipal ??= await accessService.GetPrincipalAsync(User);
 
         private const int CACHE_DURATION = 31556926;
+        private const long MaxEmbeddedCidImageBytes = 5 * 1024 * 1024;
+        private const long MaxEmbeddedCidImagesTotalBytes = 20 * 1024 * 1024;
         private readonly IMessagesRepository messagesRepository;
         private readonly ISmtp4devServer server;
         private readonly MimeProcessingService mimeProcessingService;
@@ -498,7 +505,18 @@ namespace Rnwood.Smtp4dev.Controllers
         [ResponseCache(Location = ResponseCacheLocation.Client, Duration = CACHE_DURATION)]
         public async Task<FileStreamResult> GetPartContent(Guid id, string partid, bool download=false)
         {
-            return ApiModel.Message.GetPartContent(await GetMessage(id), partid, download);
+            var result = ApiModel.Message.GetPartContent(await GetMessage(id), partid, download);
+
+            // Etap 10c (ADR-011, ADR-029): podgląd inline tylko dla bezpiecznych typów, reszta jako załącznik;
+            // nosniff zawsze, CSP z sandbox dla wszystkiego poza PDF.
+            var response = HttpContext?.Response;
+            Rnwood.Smtp4dev.Server.Html.ContentSecurityHeaders.ApplyNoSniff(response);
+            if (Rnwood.Smtp4dev.Server.Html.ContentSecurityHeaders.NeedsContentPolicy(result.ContentType))
+            {
+                Rnwood.Smtp4dev.Server.Html.ContentSecurityHeaders.ApplyUntrustedContentPolicy(response);
+            }
+
+            return result;
         }
 
         /// <summary>
@@ -602,9 +620,21 @@ namespace Rnwood.Smtp4dev.Controllers
 
         [SwaggerResponse(System.Net.HttpStatusCode.OK, typeof(string), Description = "")]
         [SwaggerResponse(System.Net.HttpStatusCode.NotFound, typeof(void), Description = "If the message or part does not exist")]
-        [ResponseCache(Location = ResponseCacheLocation.Client, Duration = CACHE_DURATION)]
-        public async Task<ActionResult<string>> GetMessageHtml(Guid id)
+        [SwaggerResponse(System.Net.HttpStatusCode.Forbidden, typeof(void), Description = "If sanitize=false is requested by a user who is not an administrator")]
+        public async Task<ActionResult<string>> GetMessageHtml(Guid id, bool? sanitize = null)
         {
+            // Etap 10c (ADR-011, ADR-029): HTML jest zawsze sanitizowany po stronie serwera. Wyłączyć to może tylko
+            // Administrator: jawnie (sanitize=false) albo ustawieniem DisableMessageSanitisation, które dla
+            // pozostałych użytkowników nie działa.
+            var principal = await GetAccessPrincipal();
+            bool isAdministrator = principal.IsAdministrator;
+            if (sanitize == false && !isAdministrator)
+            {
+                return StatusCode(StatusCodes.Status403Forbidden, "Only administrators can disable HTML sanitisation.");
+            }
+
+            bool applySanitisation = sanitize ?? !(isAdministrator && (serverOptions?.CurrentValue.DisableMessageSanitisation ?? false));
+
             ApiModel.Message message = await GetMessage(id);
 
             string html = message.MimeMessage?.HtmlBody;
@@ -614,25 +644,61 @@ namespace Rnwood.Smtp4dev.Controllers
                 return NotFound("Message does not have a HTML body");
             }
 
-            HtmlDocument doc = new HtmlDocument();
-            doc.LoadHtml(html);
-
-
-            HtmlNodeCollection imageElements = doc.DocumentNode.SelectNodes("//img[starts-with(@src, 'cid:')]");
-
-            if (imageElements != null)
+            // Obrazy cid: są osadzane jako data: (do limitu), bo ramka z sandbox ma nieprzezroczyste pochodzenie
+            // i przeglądarka nie wysyła z niej ciasteczka sesji (SameSite=Strict), więc adres API by nie zadziałał.
+            // Większe obrazy dostają adres części (działa przy otwarciu bezpośrednio i w trybie bez sanitizacji).
+            var allParts = message.Parts.Flatten(p => p.ChildParts).ToList();
+            var resolvedCids = new Dictionary<string, string>(StringComparer.Ordinal);
+            long embeddedBytes = 0;
+            string ResolveCid(string cid)
             {
-                foreach (HtmlNode imageElement in imageElements)
+                if (resolvedCids.TryGetValue(cid, out var known))
                 {
-                    string cid = imageElement.Attributes["src"].Value.Replace("cid:", "", StringComparison.OrdinalIgnoreCase);
-
-                    var part = message.Parts.Flatten(p => p.ChildParts).FirstOrDefault(p => p.ContentId == cid);
-
-                    imageElement.Attributes["src"].Value = $"api/Messages/{id.ToString()}/part/{part?.Id ?? "notfound"}/content";
+                    return known;
                 }
+
+                var part = allParts.FirstOrDefault(p => p.ContentId == cid);
+                string resolved = $"api/Messages/{id}/part/{part?.Id ?? "notfound"}/content";
+                if (part?.MimeEntity is MimePart mimePart && mimePart.Content != null
+                    && Rnwood.Smtp4dev.Server.Html.MessageHtmlSanitizer.IsEmbeddableImageType(mimePart.ContentType?.MimeType))
+                {
+                    using var data = new MemoryStream();
+                    mimePart.Content.DecodeTo(data);
+                    if (data.Length <= MaxEmbeddedCidImageBytes && embeddedBytes + data.Length <= MaxEmbeddedCidImagesTotalBytes)
+                    {
+                        embeddedBytes += data.Length;
+                        resolved = $"data:{mimePart.ContentType.MimeType.ToLowerInvariant()};base64,{Convert.ToBase64String(data.GetBuffer(), 0, (int)data.Length)}";
+                    }
+                }
+
+                resolvedCids[cid] = resolved;
+                return resolved;
             }
 
-            return doc.DocumentNode.OuterHtml;
+            string result;
+            bool modified = false;
+            if (applySanitisation)
+            {
+                var sanitised = Rnwood.Smtp4dev.Server.Html.MessageHtmlSanitizer.Sanitize(html, ResolveCid);
+                result = sanitised.Html;
+                modified = sanitised.Modified;
+            }
+            else
+            {
+                result = Rnwood.Smtp4dev.Server.Html.MessageHtmlSanitizer.RewriteCidImagesOnly(html, ResolveCid);
+            }
+
+            var response = HttpContext?.Response;
+            Rnwood.Smtp4dev.Server.Html.ContentSecurityHeaders.ApplyUntrustedContentPolicy(response);
+            if (response != null)
+            {
+                response.Headers[Rnwood.Smtp4dev.Server.Html.ContentSecurityHeaders.SanitizedHeader] = applySanitisation ? "true" : "false";
+                response.Headers[Rnwood.Smtp4dev.Server.Html.ContentSecurityHeaders.ModifiedHeader] = modified ? "true" : "false";
+                // Wynik zależy od roli i ustawienia, nie tylko od adresu, więc bez rocznego cache przeglądarki.
+                response.Headers["Cache-Control"] = "private, no-cache";
+            }
+
+            return result;
         }
 
         /// <summary>

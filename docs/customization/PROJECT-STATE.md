@@ -23,6 +23,7 @@
 | Dane | `Data/Smtp4devDbContext.cs`, `Data/MessagesRepository.cs`, `DbModel/*.cs`, `Migrations/` |
 | API | `Controllers/MessagesController.cs`, `SessionsController.cs`, `MailboxesController.cs`, `ServerLogController.cs`, `AdminUsersController.cs`, `AdminAccessRulesController.cs` |
 | Relay | `Server/Settings/RelayOptions.cs` (`Enabled`, `IsExternalDeliveryAllowed`), `Server/Relay/ExternalDeliveryDisabledException.cs`, `Smtp4devServer.TryRelayMessage`/`Send` |
+| HTML wiadomości | `Server/Html/MessageHtmlSanitizer.cs` (sanitizacja, cid → data:), `Server/Html/ContentSecurityHeaders.cs` (CSP, nosniff, typy inline), `MessagesController.GetMessageHtml`/`GetPartContent`, ClientApp `messageviewhtml.vue`, `messagepartpreview.vue` |
 | ACL | `Server/Acl/MessageAccessService.cs` (zakres), `AccessRuleValueNormalizer.cs`, `AccessRuleAdministrationService.cs` (API reguł, podgląd), `AclAddressNormalizer.cs` |
 | Realtime | `Hubs/NotificationsHub.cs` (endpoint), `Hubs/NotificationsSender.cs` (wysyłka per użytkownik), `Hubs/ConnectedUsersRegistry.cs` |
 | Wyszukiwanie | `Server/Search/MessageSearchQuery.cs` (kryteria → predykat SQL), `Server/Search/InvalidSearchQueryException.cs` (400) |
@@ -51,8 +52,9 @@
 | 9. POP3: realny PASS, ACL, usuwanie | ✅ Zakończony 2026-12-04 |
 | 10a. API i UI reguł dostępu (ACL) | ✅ Zakończony 2026-12-04 |
 | 10b. Panel ustawień serwera, ograniczenie relay/compose, bezpieczne domyślne (50 MB, Web 127.0.0.1) | ✅ Zakończony 2026-12-04 |
-| 10c. Bezpieczne renderowanie HTML (ADR-011) | ⏳ Następny |
-| 11–16 | ⬜ Nie rozpoczęte (mapa w `GAP-ANALYSIS.md`) |
+| 10c. Bezpieczne renderowanie HTML (ADR-011) | ✅ Zakończony 2026-12-04 |
+| 11. Listenery SMTP/IMAP/POP3 (`ListenerManager`, walidacja, rollback) | ⏳ Następny |
+| 12–16 | ⬜ Nie rozpoczęte (mapa w `GAP-ANALYSIS.md`) |
 
 ## Krytyczne ustalenia bezpieczeństwa (do naprawy w kolejnych etapach)
 
@@ -66,7 +68,7 @@
 - ~~Brak ACL wiadomości w Web/API~~ — naprawione w etapie 6 (ADR-023): lista, `{id}`, RAW/EML, części, mailboxy, foldery, oznaczanie i usuwanie tylko w zakresie; cudza wiadomość = 404. IMAP z ACL od etapu 8, POP3 od etapu 9.
 - Kolumna To listy i widok wiadomości pokazują wszystkich odbiorców z koperty (także dostarczonych do innych mailboxów, np. BCC); User z regułą `RECIPIENT_EMAIL` widzi innych adresatów tej samej transakcji SMTP (znalezione w etapie 7, ADR-024; do ograniczenia przy widoku wiadomości, wym. 29).
 - `NumberOfMessagesToKeep=100` domyślnie kasuje starsze wiadomości.
-- `iframe` HTML bez `sandbox`; CSS `url()` może ładować zdalne zasoby.
+- ~~`iframe` HTML bez `sandbox`; CSS `url()` może ładować zdalne zasoby~~ — naprawione w etapie 10c (ADR-029): sandbox bez skryptów, CSP, sanitizacja na serwerze, wyłączenie tylko dla Administratora.
 
 ## Środowisko / baseline
 
@@ -92,7 +94,7 @@ Katalog `Rnwood.Smtp4dev.Tests/SecurityGaps/`. Każda klasa ma `[Trait("Category
 | `ImapFetchIgnoresMailboxTests` (1 → 3, `SecurityGapFixed`) | `Session_Fetch` zwracał wiadomość z cudzego mailboxa po samym ID (`GetAllMessages()`), także sesji bez logowania; test woła prywatny handler przez refleksję, bo klient IMAP nie poda GUID-a | ✅ Odwrócony w etapie 8 |
 | ~~`ServerApiExposesSecretsTests` (3)~~ → `ServerApiHidesSecretsTests` (12, `SecurityGapFixed`) | `GetServer()` zwracał `Users[].Password` i `RelayPassword` | ✅ Odwrócony w etapie 4 |
 | ~~`SignalRBroadcastsToAllClientsTests` (2)~~ → `SignalRPerUserMessageEventsTests` (7, `SecurityGapFixed`); sesje/log w `SignalRAdministrativeEventsTests` (etap 4) | `NotificationsHub` wysyłał `messageschanged`/`folderschanged` (z nazwą mailboxa) do `Clients.All`, a jego publiczne metody wysyłające mógł wywołać każdy klient | ✅ Odwrócony w etapie 6 |
-| `HtmlIframeWithoutSandboxTests` (2) | `<iframe>` w `messageviewhtml.vue` i `messagepartpreview.vue` bez `sandbox` (test statyczny na plikach `.vue`) | Nieprzypisany w mapie (wym. 30) |
+| `HtmlIframeWithoutSandboxTests` (2 → 4, `SecurityGapFixed`) | `<iframe>` w `messageviewhtml.vue` i `messagepartpreview.vue` bez `sandbox` (test statyczny na plikach `.vue`); teraz sandbox bez `allow-scripts`/`allow-same-origin`, wyjątek tylko podgląd PDF, brak `contentDocument` | ✅ Odwrócony w etapie 10c |
 
 Wynik po etapie 2 (2026-12-03, kod aplikacji bez zmian): nowe testy 12/12 zielone; `Rnwood.Smtp4dev.Tests` bez E2E 186 / 1 / 1 (baseline 174 + 12 nowych, ten sam środowiskowy czerwony `MemoryLeak...QuickCI`); E2E + MemoryLeak z `--disableipv6` 53 / 0 / 1; lint 3 errors / 34 warnings (bez zmian). `Rnwood.SmtpServer.Tests` nieuruchamiane ponownie (projekt i jego zależności bez zmian).
 
@@ -265,6 +267,19 @@ Szczegóły i uzasadnienia: ADR-028. Pliki: `Server/Settings/RelayOptions.cs`, `
 - Wynik po etapie 10b (Release, `SMTP4DEV_E2E_ARGS=--disableipv6`): build 0 błędów; `Rnwood.Smtp4dev.Tests` z filtrem `FullyQualifiedName!~E2E` 688 / 0 / 1 (666 + 22 nowe), E2E (`FullyQualifiedName~E2E`) 68 / 0 / 0 (66 + 2 nowe); po poprawce kopii obiektu serwera w dialogu ponownie wszystkie `WebUI` 38 / 0 / 0. `npm run lint` 3 errors / 34 warnings (bez zmian). SmtpServer nieuruchamiany (bez zmian w bibliotece).
 - Logi i zrzut: `/mnt/project-files/smtp4dev-etap10b/` (`relay-settings.png`).
 
+## Bezpieczne renderowanie HTML (etap 10c)
+
+Szczegóły i uzasadnienia: ADR-029. Pliki: `Server/Html/MessageHtmlSanitizer.cs`, `Server/Html/ContentSecurityHeaders.cs`, `Controllers/MessagesController.cs` (`GetMessageHtml(id, sanitize)`, `GetPartContent`), `ApiModel/Message.cs` (`Content-Disposition`), `Startup.cs` (`nosniff` globalnie), ClientApp: `messageviewhtml.vue`, `messagepartpreview.vue`, `messagecompose.vue`, `messageclientanalysis.vue`, `messagehtmlvalidation.vue`, `ApiClient/MessagesController.ts` (`getMessageHtmlForDisplay`).
+
+- Podgląd HTML: `iframe` z `sandbox="allow-popups allow-popups-to-escape-sandbox"` (bez skryptów i bez dostępu do aplikacji; popups tylko dla klikniętych linków), CSP wstrzykiwane do `srcdoc` jako `<meta>`, `<base target="_blank">` w HTML zamiast w `@load`.
+- `GET /api/messages/{id}/html`: zawsze sanitizowany na serwerze; `?sanitize=false` tylko Administrator (inni 403), `DisableMessageSanitisation` działa tylko dla Administratora. Nagłówki: CSP z `sandbox`, `nosniff`, `X-Smtp4dev-Html-Sanitized`, `X-Smtp4dev-Html-Modified`, `Cache-Control: private, no-cache`. Obrazy `cid:` osadzane jako `data:` (do 5 MB/obraz, 20 MB/wiadomość), bo ramka sandbox nie wysyła ciasteczka `SameSite=Strict`.
+- Przycisk „Disable (DANGER!)” tylko dla Administratora; po wyłączeniu nadal sandbox i CSP bez skryptów/ramek/formularzy, zdalne obrazy dozwolone.
+- Części: `nosniff` zawsze; `download=true` = `attachment`; inline tylko obrazy rastrowe, SVG, PDF, `text/plain`, `text/html`; reszta i części złożone jako `attachment`; CSP z `sandbox` poza PDF. Podgląd obrazów w `iframe sandbox=""`, PDF bez sandbox (przeglądarka PDF wymaga), `data-preview="pdf"`.
+- Walidacja HTML i analiza klientów dostają oryginał przez `/source`; cytat w odpowiedzi zawsze sanitizowany.
+- Testy: `Server/Html/MessageHtmlSanitizerTests` (60), `Controllers/MessageHtmlSecurityTests` (13), `SecurityGaps/HtmlIframeWithoutSandboxTests` odwrócony (4), E2E `WebUI/E2ETests_WebUI_SafeHtmlRendering` (2, lokalny serwer HTTP liczy żądania). `TestMessageSpec` ma `HtmlBody` i `Attachments`; `AclWorld.MessagesControllerFor(user, serverOptions)`. Zmieniona asercja w `Acl/MessageAccessControllerTests` (obraz `cid:` jako `data:` zamiast adresu części).
+- Wynik po etapie 10c (Release, `SMTP4DEV_E2E_ARGS=--disableipv6`): build 0 błędów; `Rnwood.Smtp4dev.Tests` z filtrem `FullyQualifiedName!~E2E` 763 / 0 / 1 (688 + 75 nowych); E2E (`FullyQualifiedName~E2E`) 70 / 0 / 0 (68 + 2 nowe). `npm run lint` 3 errors / 34 warnings (bez zmian). SmtpServer nieuruchamiany (bez zmian w bibliotece).
+- Logi i zrzut: `/mnt/project-files/smtp4dev-etap10c/` (`sanitized-html-user.png`).
+
 ## Następne zadanie (dokładnie jedno)
 
-**Etap 10c: bezpieczne renderowanie HTML wiadomości** (GAP wym. 30 i 45, ADR-011, ostatnia pozycja „Bezpieczne wartości domyślne”: Remote HTML Content i JavaScript in Email = BLOCKED): `<iframe sandbox="">` w `messageviewhtml.vue` (bez `allow-scripts`/`allow-same-origin`), nagłówek CSP na `/api/messages/{id}/html` i `text/html` z `/part/*/content`, sanitizacja po stronie serwera (HtmlAgilityPack: `script`, `iframe`, `object`, `embed`, `form`, `on*`, zewnętrzne `url()` w CSS), przełącznik „Disable sanitization” i `DisableMessageSanitisation` tylko dla Administratora, `Content-Disposition: attachment` + `nosniff` dla załączników; testy unit i E2E z HTML zawierającym `<script>`, `<iframe>`, `<img src=http://...>` i `url(http://...)`. Bez listenerów (etap 11).
+**Etap 11: listenery SMTP/IMAP/POP3** (GAP wym. 1, 32–34, 38; ADR z mapy etapów): encja `Listener` w DB (Name, Protocol, BindAddress, Port, Enabled, TlsMode, certyfikat), seed z obecnych `ServerOptions` (`Port`, `ImapPort`, `Pop3Port`, `BindAddress`, TLS), `ListenerManager` uruchamiający wiele instancji serwerów, walidacja (IP lokalne lub wildcard, port 1–65535, konflikty, próbny `bind()`), zmiana transakcyjna validate → start nowego → stop starego → zapis z rollbackiem, `Message.LocalPort/LocalAddress` jako identyfikacja listenera dla reguły `SMTP_LISTENER`, API admina i status w UI; testy integracyjne per protokół (dwa porty SMTP, zajęty port, rollback). Jeśli zakres okaże się za duży, podzielić na 11a (SMTP + model + walidacja) i 11b (IMAP/POP3 + UI). Bez skryptów Windows (etap 12).

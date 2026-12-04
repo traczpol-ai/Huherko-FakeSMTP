@@ -380,6 +380,14 @@ namespace Rnwood.Smtp4dev
                 await notificationsHub.OnServerLogReceived(logEntry);
             };
 
+            // Etap 10c (ADR-029): przeglądarka nie zgaduje typu żadnej odpowiedzi (treści wiadomości i części mają
+            // typy deklarowane przez nadawcę, więc bez tego np. "image/png" z HTML w środku mógłby się wyrenderować).
+            app.Use((context, next) =>
+            {
+                context.Response.Headers["X-Content-Type-Options"] = "nosniff";
+                return next(context);
+            });
+
             app.UseRouting();
 
             Action<IApplicationBuilder> configure = subdir =>

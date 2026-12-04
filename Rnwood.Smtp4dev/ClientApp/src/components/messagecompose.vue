@@ -153,7 +153,8 @@
                 let messageHtml: string;
 
                 if (this.replyToMessage.hasHtmlBody) {
-                    messageHtml = await new MessagesController().getMessageHtml(this.replyToMessage.id);
+                    // Etap 10c: cytowany HTML zawsze sanitizowany przez serwer (edytor działa w originie aplikacji).
+                    messageHtml = (await new MessagesController().getMessageHtmlForDisplay(this.replyToMessage.id, true)).html;
                 } else {
                     const text = await new MessagesController().getMessagePlainText(this.replyToMessage.id);
 

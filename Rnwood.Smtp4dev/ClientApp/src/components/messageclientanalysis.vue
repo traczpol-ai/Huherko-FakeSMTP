@@ -101,7 +101,8 @@
                     this.isHtmlCompatibilityCheckDisabled = server.disableHtmlCompatibilityCheck;
                     
                     if (!this.isHtmlCompatibilityCheckDisabled) {
-                        const html = await new MessagesController().getMessageHtml(this.message.id);
+                        // Etap 10c: analiza oryginalnego HTML jako danych tekstowych (/html zwraca wersję sanitizowaną).
+                        const html = await new MessagesController().getMessageSource(this.message.id);
                         
                         // Use web worker for compatibility checking
                         const compatibilityResults = await this.workerManager.checkCompatibility(html);

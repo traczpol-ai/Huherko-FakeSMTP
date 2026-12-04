@@ -1,6 +1,12 @@
 <template>
-    <div v-if="isPreviewable && contentUrl" class="messagepartpreview hfillpanel">
-        <iframe :src="contentUrl" frameborder="0" class="fill" />
+    <!-- Etap 10c (ADR-029): obrazy w iframe z sandbox (bez skryptów i bez dostępu do aplikacji; SVG może zawierać
+         skrypty). PDF bez sandbox, bo wbudowana przeglądarka PDF nie działa w ramce z sandbox; serwer wysyła go
+         z Content-Type application/pdf i nosniff, więc nie może zostać wyrenderowany jako HTML. -->
+    <div v-if="isPreviewable && contentUrl && isPdf" class="messagepartpreview hfillpanel">
+        <iframe :src="contentUrl" frameborder="0" class="fill" referrerpolicy="no-referrer" data-preview="pdf" />
+    </div>
+    <div v-else-if="isPreviewable && contentUrl" class="messagepartpreview hfillpanel">
+        <iframe :src="contentUrl" frameborder="0" class="fill" sandbox="" referrerpolicy="no-referrer" />
     </div>
     <div v-else class="fill nodetails centrecontents">
         <div>Not previewable.</div>
@@ -24,6 +30,10 @@
     get contentType(): string {
     const header = this.part.headers.find(h => h.name.toLowerCase() === 'content-type');
     return header ? header.value.split(';')[0].trim().toLowerCase() : '';
+    }
+
+    get isPdf(): boolean {
+    return this.contentType === 'application/pdf';
     }
 
     get isPreviewable(): boolean {

@@ -119,7 +119,8 @@
                     this.isHtmlValidationDisabled = server.disableHtmlValidation;
                     
                     if (!this.isHtmlValidationDisabled) {
-                        this.html = await new MessagesController().getMessageHtml(this.message.id);
+                        // Etap 10c: analiza oryginalnego HTML jako danych tekstowych (/html zwraca wersję sanitizowaną).
+                        this.html = await new MessagesController().getMessageSource(this.message.id);
                         const config = JSON.parse(server.htmlValidateConfig);
 
                         // Use web worker for validation

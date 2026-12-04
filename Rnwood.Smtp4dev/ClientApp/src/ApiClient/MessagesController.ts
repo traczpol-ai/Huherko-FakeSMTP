@@ -7,6 +7,14 @@ import MessageRelayOptions from './MessageRelayOptions';
 import axios from "axios";
 import PagedResult from './PagedResult';
 
+export interface MessageHtmlForDisplay {
+    html: string;
+    /** false tylko, gdy Administrator wyłączył sanitizację. */
+    sanitized: boolean;
+    /** true, gdy sanitizacja serwera coś usunęła. */
+    modified: boolean;
+}
+
 export default class MessagesController {
 
     constructor() {
@@ -186,8 +194,22 @@ export default class MessagesController {
     }
 
     // get: api/Messages/${encodeURIComponent(id)}/html  
-    public getMessageHtml_url(id: string): string {
-        return `${this.apiBaseUrl}/${encodeURIComponent(id)}/html`;
+    public getMessageHtml_url(id: string, sanitize: boolean | null = null): string {
+        const url = `${this.apiBaseUrl}/${encodeURIComponent(id)}/html`;
+        return sanitize === null ? url : `${url}?sanitize=${sanitize}`;
+    }
+
+    /**
+     * Etap 10c: HTML do wyświetlenia. Serwer zawsze sanitizuje, chyba że Administrator poprosi o sanitize=false
+     * (albo ma włączone DisableMessageSanitisation i sanitize nie jest podane).
+     */
+    public async getMessageHtmlForDisplay(id: string, sanitize: boolean | null = null): Promise<MessageHtmlForDisplay> {
+        const response = await axios.get(this.getMessageHtml_url(id, sanitize), { responseType: 'text', transformResponse: (d: any) => d });
+        return {
+            html: response.data as string,
+            sanitized: String(response.headers['x-smtp4dev-html-sanitized']).toLowerCase() !== 'false',
+            modified: String(response.headers['x-smtp4dev-html-modified']).toLowerCase() === 'true'
+        };
     }
 
     public async getMessageHtml(id: string): Promise<string> {
