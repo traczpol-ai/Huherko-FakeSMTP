@@ -8,6 +8,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Rnwood.Smtp4dev.Data;
 using Rnwood.Smtp4dev.DbModel;
+using Rnwood.Smtp4dev.Server.Audit;
 
 namespace Rnwood.Smtp4dev.Server.Identity
 {
@@ -132,10 +133,13 @@ namespace Rnwood.Smtp4dev.Server.Identity
         private readonly IPasswordPolicy passwordPolicy;
         private readonly TimeProvider timeProvider;
         private readonly ILogger<UserAdministrationService> logger;
+        private readonly IAuditLog audit;
 
         public UserAdministrationService(Smtp4devDbContext dbContext, IAppPasswordHasher passwordHasher,
-            IPasswordPolicy passwordPolicy, TimeProvider timeProvider = null, ILogger<UserAdministrationService> logger = null)
+            IPasswordPolicy passwordPolicy, TimeProvider timeProvider = null, ILogger<UserAdministrationService> logger = null,
+            IAuditLog audit = null)
         {
+            this.audit = audit ?? NullAuditLog.Instance;
             this.dbContext = dbContext;
             this.passwordHasher = passwordHasher;
             this.passwordPolicy = passwordPolicy;
@@ -226,6 +230,13 @@ namespace Rnwood.Smtp4dev.Server.Identity
 
             logger.LogInformation("Admin {ActorId} created account {UserId} with role {Role}", actorId, user.Id,
                 RoleName(user.RoleId));
+            await audit.RecordAsync(Entry(AuditActions.UserCreated, actorId, user)
+                .With("role", RoleName(user.RoleId))
+                .With("displayName", user.DisplayName)
+                .With("isEnabled", user.IsEnabled)
+                .With("changeRequiredAtLogin", user.MustChangePassword)
+                .With("canMarkMessagesRead", user.CanMarkMessagesRead)
+                .With("canDeleteMessages", user.CanDeleteMessages));
             return Success(await GetAsync(user.Id, cancellationToken));
         }
 
@@ -263,11 +274,13 @@ namespace Rnwood.Smtp4dev.Server.Identity
                 {
                     if (user.Id == actorId)
                     {
+                        await audit.RecordAsync(Entry(AuditActions.UserUpdated, actorId, user, AuditOutcome.Denied).With("reason", "self_admin_removal"));
                         return Forbidden(SelfError);
                     }
 
                     if (!await OtherActiveAdministratorExistsAsync(user.Id, cancellationToken))
                     {
+                        await audit.RecordAsync(Entry(AuditActions.UserUpdated, actorId, user, AuditOutcome.Denied).With("reason", "last_administrator"));
                         return Forbidden(LastAdminError);
                     }
                 }
@@ -336,6 +349,16 @@ namespace Rnwood.Smtp4dev.Server.Identity
 
                 logger.LogInformation("Admin {ActorId} updated account {UserId}: {ChangedFields}", actorId, user.Id,
                     string.Join(", ", changed));
+                var entry = Entry(AuditActions.UserUpdated, actorId, user)
+                    .With("changedFields", changed)
+                    .With("sessionsRevoked", securityRelevant);
+                if (changed.Contains(nameof(AppUser.RoleId))) entry.With("role", RoleName(user.RoleId));
+                if (changed.Contains(nameof(AppUser.IsEnabled))) entry.With("isEnabled", user.IsEnabled);
+                if (changed.Contains(nameof(AppUser.MustChangePassword))) entry.With("changeRequiredAtLogin", user.MustChangePassword);
+                if (changed.Contains(nameof(AppUser.CanMarkMessagesRead))) entry.With("canMarkMessagesRead", user.CanMarkMessagesRead);
+                if (changed.Contains(nameof(AppUser.CanDeleteMessages))) entry.With("canDeleteMessages", user.CanDeleteMessages);
+                if (changed.Contains(nameof(AppUser.DisplayName))) entry.With("displayName", user.DisplayName);
+                await audit.RecordAsync(entry);
                 return Success(await GetAsync(id, cancellationToken), securityRelevant);
             }
             finally
@@ -375,6 +398,9 @@ namespace Rnwood.Smtp4dev.Server.Identity
 
             logger.LogInformation("Admin {ActorId} reset password of account {UserId}; change required at next login",
                 actorId, user.Id);
+            await audit.RecordAsync(Entry(AuditActions.UserPasswordReset, actorId, user)
+                .With("changeRequiredAtLogin", true)
+                .With("sessionsRevoked", true));
             return Success(await GetAsync(id, cancellationToken), sessionsRevoked: true);
         }
 
@@ -392,6 +418,7 @@ namespace Rnwood.Smtp4dev.Server.Identity
             await dbContext.SaveChangesAsync(cancellationToken);
 
             logger.LogInformation("Admin {ActorId} unlocked account {UserId}", actorId, user.Id);
+            await audit.RecordAsync(Entry(AuditActions.UserUnlocked, actorId, user));
             return Success(await GetAsync(id, cancellationToken));
         }
 
@@ -414,13 +441,17 @@ namespace Rnwood.Smtp4dev.Server.Identity
                 if (user.IsAdministrator && user.IsEnabled
                     && !await OtherActiveAdministratorExistsAsync(user.Id, cancellationToken))
                 {
+                    await audit.RecordAsync(Entry(AuditActions.UserDeleted, actorId, user, AuditOutcome.Denied).With("reason", "last_administrator"));
                     return Forbidden(LastAdminError);
                 }
+
+                var deletedEntry = Entry(AuditActions.UserDeleted, actorId, user).With("role", RoleName(user.RoleId));
 
                 dbContext.AppUsers.Remove(user);
                 await dbContext.SaveChangesAsync(cancellationToken);
 
                 logger.LogInformation("Admin {ActorId} deleted account {UserId}", actorId, id);
+                await audit.RecordAsync(deletedEntry.With("sessionsRevoked", true));
                 return new UserAdminResult { Outcome = UserAdminOutcome.Succeeded, SessionsRevoked = true };
             }
             finally
@@ -495,6 +526,10 @@ namespace Rnwood.Smtp4dev.Server.Identity
 
             errors.AddRange(passwordPolicy.Validate(password, userName));
         }
+
+        private static AuditEntry Entry(string action, Guid actorId, AppUser user, AuditOutcome outcome = AuditOutcome.Success) =>
+            new AuditEntry(action, outcome).Actor(actorId == Guid.Empty ? null : actorId, null)
+                .Target(AuditTargets.User, user.Id, user.UserName);
 
         private static string RoleName(int roleId) =>
             roleId == Role.AdministratorId ? Role.AdministratorName : Role.UserName;

@@ -31,8 +31,9 @@ namespace Rnwood.Smtp4dev.Controllers
     {
         public ServerController(ISmtp4devServer server, ImapServer imapServer, Rnwood.Smtp4dev.Server.Pop3.Pop3Server pop3Server, IOptionsMonitor<ServerOptions> serverOptions,
             IOptionsMonitor<RelayOptions> relayOptions, IOptionsMonitor<DesktopOptions> desktopOptions, MapOptions<CommandLineOptions> commandLineOptions, CommandLineOptions cmdLineOptions, IHostingEnvironmentHelper hostingEnvironmentHelper,
-            Rnwood.Smtp4dev.Server.Listeners.ListenerManager listenerManager = null)
+            Rnwood.Smtp4dev.Server.Listeners.ListenerManager listenerManager = null, Rnwood.Smtp4dev.Server.Audit.IAuditLog audit = null)
         {
+            this.audit = audit ?? Rnwood.Smtp4dev.Server.Audit.NullAuditLog.Instance;
             this.listenerManager = listenerManager;
             this.server = server;
             this.imapServer = imapServer;
@@ -46,6 +47,7 @@ namespace Rnwood.Smtp4dev.Controllers
         }
 
         private readonly ISmtp4devServer server;
+        private readonly Rnwood.Smtp4dev.Server.Audit.IAuditLog audit;
         private readonly Rnwood.Smtp4dev.Server.Listeners.ListenerManager listenerManager;
         private readonly ImapServer imapServer;
         private readonly Rnwood.Smtp4dev.Server.Pop3.Pop3Server pop3Server;
@@ -171,6 +173,10 @@ namespace Rnwood.Smtp4dev.Controllers
                 RelayEnabled = relayOptionsCurrentValue.Enabled,
                 RelayExternalDeliveryAllowed = relayOptionsCurrentValue.IsExternalDeliveryAllowed,
                 MaxMessageSize = serverOptionsCurrentValue.MaxMessageSize,
+                MessageRetentionDays = serverOptionsCurrentValue.MessageRetentionDays,
+                MessageRetentionMaxStorageMb = serverOptionsCurrentValue.MessageRetentionMaxStorageMb,
+                MessageRetentionOverflowAction = serverOptionsCurrentValue.MessageRetentionOverflowAction.ToString(),
+                AuditRetentionDays = serverOptionsCurrentValue.AuditRetentionDays,
                 RelaySmtpServer = relayOptionsCurrentValue.SmtpServer,
                 RelayTlsMode = relayOptionsCurrentValue.TlsMode.ToString(),
                 RelaySmtpPort = relayOptionsCurrentValue.SmtpPort,
@@ -328,11 +334,26 @@ namespace Rnwood.Smtp4dev.Controllers
                 }
             }
 
+            // Etap 14 (ADR-034): brak pola retencji w żądaniu = bez zmian (starszy klient nie zmienia retencji).
+            serverUpdate.MessageRetentionDays ??= serverOptions.CurrentValue.MessageRetentionDays;
+            serverUpdate.MessageRetentionMaxStorageMb ??= serverOptions.CurrentValue.MessageRetentionMaxStorageMb;
+            serverUpdate.MessageRetentionOverflowAction ??= serverOptions.CurrentValue.MessageRetentionOverflowAction.ToString();
+            serverUpdate.AuditRetentionDays ??= serverOptions.CurrentValue.AuditRetentionDays;
+            string retentionError = Rnwood.Smtp4dev.Server.Retention.RetentionSettings.Validate(serverUpdate);
+            if (retentionError != null)
+            {
+                return BadRequest(retentionError);
+            }
+
             string secretsError = MergeSecrets(serverUpdate, serverOptions.CurrentValue, relayOptions.CurrentValue);
             if (secretsError != null)
             {
                 return BadRequest(secretsError);
             }
+
+            // Etap 14 (ADR-033): stan sprzed zmiany bez maskowania sekretów, tylko do porównania (do audytu idą wyłącznie
+            // nazwy zmienionych pól i wartości z białej listy SettingsAuditDiff).
+            ApiModel.Server settingsBefore = BuildServer();
 
             // Etap 11a (ADR-030): porty/adres listenerów domyślnych nie mogą kolidować z dodatkowymi listenerami z bazy.
             if (listenerManager != null)
@@ -411,6 +432,13 @@ namespace Rnwood.Smtp4dev.Controllers
             long? requestedMaxMessageSize = serverUpdate.MaxMessageSize ?? serverOptions.CurrentValue.MaxMessageSize;
             newSettings.MaxMessageSize = requestedMaxMessageSize != defaultSettingsFile.ServerOptions.MaxMessageSize ? (requestedMaxMessageSize ?? 0) : null;
 
+            var defaults = defaultSettingsFile.ServerOptions;
+            newSettings.MessageRetentionDays = serverUpdate.MessageRetentionDays != (defaults.MessageRetentionDays ?? 0) ? serverUpdate.MessageRetentionDays : null;
+            newSettings.MessageRetentionMaxStorageMb = serverUpdate.MessageRetentionMaxStorageMb != (defaults.MessageRetentionMaxStorageMb ?? 0) ? serverUpdate.MessageRetentionMaxStorageMb : null;
+            var overflow = Enum.Parse<RetentionOverflowAction>(serverUpdate.MessageRetentionOverflowAction, true);
+            newSettings.MessageRetentionOverflowAction = overflow != (defaults.MessageRetentionOverflowAction ?? RetentionOverflowAction.WarnOnly) ? overflow : null;
+            newSettings.AuditRetentionDays = serverUpdate.AuditRetentionDays != (defaults.AuditRetentionDays ?? 365) ? serverUpdate.AuditRetentionDays : null;
+
             // Etap 10b (ADR-012, ADR-028): zgoda na zewnętrzny relay zapisywana jak inne ustawienia; endpoint jest AdminOnly.
             bool previousRelayEnabled = relayOptions.CurrentValue.Enabled;
             newRelaySettings.Enabled = serverUpdate.RelayEnabled != (defaultSettingsFile.RelayOptions.Enabled ?? false) ? serverUpdate.RelayEnabled : null;
@@ -448,6 +476,8 @@ namespace Rnwood.Smtp4dev.Controllers
                     SettingsFileSerializationContext.Default.SettingsFile
             ));
 
+            RecordSettingsAudit(settingsBefore, serverUpdate, previousRelayEnabled);
+
             if (!serverUpdate.IsRunning && this.server.IsRunning)
             {
                 this.server.Stop();
@@ -477,6 +507,30 @@ namespace Rnwood.Smtp4dev.Controllers
             }
 
             return Ok();
+        }
+
+        private void RecordSettingsAudit(ApiModel.Server before, ApiModel.Server after, bool previousRelayEnabled)
+        {
+            var diff = Rnwood.Smtp4dev.Server.Audit.SettingsAuditDiff.Compute(before, after);
+            if (diff.HasChanges)
+            {
+                var entry = new Rnwood.Smtp4dev.Server.Audit.AuditEntry(Rnwood.Smtp4dev.Server.Audit.AuditActions.SettingsUpdated)
+                    .Target(Rnwood.Smtp4dev.Server.Audit.AuditTargets.Settings, "server", "Server settings")
+                    .With("changedFields", diff.ChangedFields)
+                    .With("changes", diff.Changes);
+                if (diff.AccountsAdded.Count > 0) entry.With("accountsAdded", diff.AccountsAdded);
+                if (diff.AccountsRemoved.Count > 0) entry.With("accountsRemoved", diff.AccountsRemoved);
+                // Konta, którym zmieniono hasło (sama nazwa konta, bez wartości).
+                if (diff.AccountsWithNewSecret.Count > 0) entry.With("accountsUpdated", diff.AccountsWithNewSecret);
+                audit.RecordAsync(entry).GetAwaiter().GetResult();
+            }
+
+            if (previousRelayEnabled != after.RelayEnabled)
+            {
+                audit.RecordAsync(new Rnwood.Smtp4dev.Server.Audit.AuditEntry(Rnwood.Smtp4dev.Server.Audit.AuditActions.RelayEnabledChanged)
+                    .Target(Rnwood.Smtp4dev.Server.Audit.AuditTargets.Settings, "relay", "External relay")
+                    .With("enabled", after.RelayEnabled)).GetAwaiter().GetResult();
+            }
         }
     }
 

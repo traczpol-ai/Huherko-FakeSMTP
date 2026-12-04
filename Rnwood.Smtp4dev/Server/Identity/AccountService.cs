@@ -7,6 +7,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Rnwood.Smtp4dev.Data;
 using Rnwood.Smtp4dev.DbModel;
+using Rnwood.Smtp4dev.Server.Audit;
 
 namespace Rnwood.Smtp4dev.Server.Identity
 {
@@ -69,6 +70,13 @@ namespace Rnwood.Smtp4dev.Server.Identity
         Task<LoginResult> CheckPasswordSignInAsync(string userName, string password, string channel, CancellationToken cancellationToken = default);
 
         /// <summary>
+        /// Jak wyżej, z adresem IP klienta do audit logu (etap 14). Dla Web adres bierze się z żądania HTTP,
+        /// więc ten wariant jest dla IMAP i POP3.
+        /// </summary>
+        Task<LoginResult> CheckPasswordSignInAsync(string userName, string password, string channel, string sourceIp,
+            CancellationToken cancellationToken = default);
+
+        /// <summary>
         /// Zwraca aktywnego użytkownika, jeśli <paramref name="securityStamp"/> nadal się zgadza
         /// (zmiana hasła/uprawnień unieważnia sesje). W przeciwnym razie null.
         /// </summary>
@@ -97,10 +105,13 @@ namespace Rnwood.Smtp4dev.Server.Identity
         private readonly LoginLockoutOptions lockoutOptions;
         private readonly TimeProvider timeProvider;
         private readonly ILogger<AccountService> logger;
+        private readonly IAuditLog audit;
 
         public AccountService(Smtp4devDbContext dbContext, IAppPasswordHasher passwordHasher, IPasswordPolicy passwordPolicy,
-            LoginLockoutOptions lockoutOptions = null, TimeProvider timeProvider = null, ILogger<AccountService> logger = null)
+            LoginLockoutOptions lockoutOptions = null, TimeProvider timeProvider = null, ILogger<AccountService> logger = null,
+            IAuditLog audit = null)
         {
+            this.audit = audit ?? NullAuditLog.Instance;
             this.dbContext = dbContext;
             this.passwordHasher = passwordHasher;
             this.passwordPolicy = passwordPolicy;
@@ -115,10 +126,16 @@ namespace Rnwood.Smtp4dev.Server.Identity
             CancellationToken cancellationToken = default) =>
             CheckPasswordSignInAsync(userName, password, "Web", cancellationToken);
 
-        public async Task<LoginResult> CheckPasswordSignInAsync(string userName, string password, string channel,
+        public Task<LoginResult> CheckPasswordSignInAsync(string userName, string password, string channel,
+            CancellationToken cancellationToken = default) =>
+            CheckPasswordSignInAsync(userName, password, channel, null, cancellationToken);
+
+        public async Task<LoginResult> CheckPasswordSignInAsync(string userName, string password, string channel, string sourceIp,
             CancellationToken cancellationToken = default)
         {
             channel = string.IsNullOrWhiteSpace(channel) ? "Web" : channel;
+            // Web: kanał i IP uzupełnia AuditLog z żądania HTTP; IMAP/POP3 podają je jawnie.
+            string auditChannel = channel == "Web" ? null : channel;
             string normalized = AppUser.NormalizeUserName(userName);
             AppUser user = string.IsNullOrEmpty(normalized) || string.IsNullOrEmpty(password)
                 ? null
@@ -129,6 +146,10 @@ namespace Rnwood.Smtp4dev.Server.Identity
             {
                 passwordHasher.VerifyPassword(TimingDummy.Value, password ?? string.Empty);
                 logger.LogWarning("{Channel} login failed: unknown user", channel);
+                // Wpisany login nie trafia do audytu: użytkownicy zdarza się wpisać tam hasło.
+                await audit.RecordAsync(new AuditEntry(AuditActions.LoginFailed, AuditOutcome.Failure) { ActorUnknown = true }
+                    .Source(auditChannel, sourceIp)
+                    .With("reason", "unknown_user"));
                 return Fail(LoginOutcome.InvalidCredentials);
             }
 
@@ -137,19 +158,31 @@ namespace Rnwood.Smtp4dev.Server.Identity
             {
                 // W czasie blokady hasła nie sprawdzamy (brak wyroczni) i nie przedłużamy blokady.
                 logger.LogWarning("{Channel} login refused: account {UserId} is locked out until {LockoutEnd:o}", channel, user.Id, user.LockoutEnd);
+                await audit.RecordAsync(AttemptOn(AuditActions.LoginRejectedLockedOut, AuditOutcome.Denied, user, auditChannel, sourceIp)
+                    .With("lockoutEnd", user.LockoutEnd));
                 return Fail(LoginOutcome.LockedOut);
             }
 
             PasswordCheckResult check = passwordHasher.VerifyPassword(user, password);
             if (check == PasswordCheckResult.Failed || !user.IsEnabled)
             {
+                bool lockedNow = false;
                 if (check == PasswordCheckResult.Failed)
                 {
-                    await RegisterFailureAsync(user, now, cancellationToken);
+                    lockedNow = await RegisterFailureAsync(user, now, cancellationToken);
                 }
 
                 logger.LogWarning("{Channel} login failed for account {UserId} ({Reason})", channel, user.Id,
                     check == PasswordCheckResult.Failed ? "bad password" : "account disabled");
+                await audit.RecordAsync(AttemptOn(AuditActions.LoginFailed, AuditOutcome.Failure, user, auditChannel, sourceIp)
+                    .With("reason", check == PasswordCheckResult.Failed ? "bad_password" : "account_disabled"));
+                if (lockedNow)
+                {
+                    await audit.RecordAsync(AttemptOn(AuditActions.AccountLockedOut, AuditOutcome.Success, user, auditChannel, sourceIp)
+                        .With("lockoutEnd", user.LockoutEnd)
+                        .With("maxFailedAttempts", lockoutOptions.MaxFailedAttempts));
+                }
+
                 return Fail(LoginOutcome.InvalidCredentials);
             }
 
@@ -167,11 +200,35 @@ namespace Rnwood.Smtp4dev.Server.Identity
             await dbContext.SaveChangesAsync(cancellationToken);
 
             logger.LogInformation("{Channel} login succeeded for account {UserId}", channel, user.Id);
+            if (auditChannel != null && user.MustChangePassword)
+            {
+                // IMAP/POP3 nie logują konta z wymuszoną zmianą hasła (MailAuthenticator), więc to nie jest udane logowanie.
+                await audit.RecordAsync(AttemptOn(AuditActions.LoginFailed, AuditOutcome.Denied, user, auditChannel, sourceIp)
+                    .With("reason", "password_change_required"));
+            }
+            else
+            {
+                await audit.RecordAsync(new AuditEntry(AuditActions.LoginSucceeded)
+                    .Actor(user.Id, user.UserName)
+                    .Source(auditChannel, sourceIp)
+                    .Target(AuditTargets.User, user.Id, user.UserName));
+            }
+
             return new LoginResult { Outcome = LoginOutcome.Succeeded, User = user };
         }
 
-        private async Task RegisterFailureAsync(AppUser user, DateTime now, CancellationToken cancellationToken)
+        /// <summary>Próba dotycząca konta: aktor nieznany (hasło niepotwierdzone), cel = konto.</summary>
+        private static AuditEntry AttemptOn(string action, AuditOutcome outcome, AppUser user, string channel, string sourceIp)
         {
+            var entry = new AuditEntry(action, outcome).Source(channel, sourceIp).Target(AuditTargets.User, user.Id, user.UserName);
+            entry.ActorUnknown = true;
+            return entry;
+        }
+
+        /// <summary>Zwraca true, gdy ta porażka zablokowała konto.</summary>
+        private async Task<bool> RegisterFailureAsync(AppUser user, DateTime now, CancellationToken cancellationToken)
+        {
+            bool lockedNow = false;
             // Atomowy przyrost w SQL, aby równoległe próby nie gubiły licznika.
             await dbContext.AppUsers.Where(u => u.Id == user.Id)
                 .ExecuteUpdateAsync(s => s.SetProperty(u => u.FailedLoginCount, u => u.FailedLoginCount + 1), cancellationToken);
@@ -188,9 +245,11 @@ namespace Rnwood.Smtp4dev.Server.Identity
                         .SetProperty(u => u.FailedLoginCount, 0), cancellationToken);
                 logger.LogWarning("Account {UserId} locked out until {LockoutEnd:o} after {Failures} failed logins",
                     user.Id, lockoutEnd, failures);
+                lockedNow = true;
             }
 
             await dbContext.Entry(user).ReloadAsync(cancellationToken);
+            return lockedNow;
         }
 
         public async Task<AppUser> FindActiveUserAsync(Guid userId, string securityStamp,
@@ -232,6 +291,7 @@ namespace Rnwood.Smtp4dev.Server.Identity
 
             if (user.LockoutEnd.HasValue && user.LockoutEnd.Value > UtcNow)
             {
+                await audit.RecordAsync(SelfEntry(AuditActions.PasswordChangeFailed, AuditOutcome.Denied, user).With("reason", "locked_out"));
                 return new ChangePasswordResult
                 {
                     Outcome = ChangePasswordOutcome.WrongCurrentPassword,
@@ -242,8 +302,17 @@ namespace Rnwood.Smtp4dev.Server.Identity
             if (passwordHasher.VerifyPassword(user, currentPassword) == PasswordCheckResult.Failed)
             {
                 // Błędne obecne hasło liczy się do blokady jak nieudane logowanie (ochrona przed zgadywaniem z przejętej sesji).
-                await RegisterFailureAsync(user, UtcNow, cancellationToken);
+                bool lockedNow = await RegisterFailureAsync(user, UtcNow, cancellationToken);
                 logger.LogWarning("Password change failed for account {UserId}: wrong current password", user.Id);
+                await audit.RecordAsync(SelfEntry(AuditActions.PasswordChangeFailed, AuditOutcome.Failure, user)
+                    .With("reason", "wrong_current_password"));
+                if (lockedNow)
+                {
+                    await audit.RecordAsync(SelfEntry(AuditActions.AccountLockedOut, AuditOutcome.Success, user)
+                        .With("lockoutEnd", user.LockoutEnd)
+                        .With("maxFailedAttempts", lockoutOptions.MaxFailedAttempts));
+                }
+
                 return new ChangePasswordResult
                 {
                     Outcome = ChangePasswordOutcome.WrongCurrentPassword,
@@ -266,6 +335,9 @@ namespace Rnwood.Smtp4dev.Server.Identity
 
             if (errors.Count > 0)
             {
+                // Komunikaty polityki haseł nie zawierają hasła, ale do audytu idzie tylko ich liczba.
+                await audit.RecordAsync(SelfEntry(AuditActions.PasswordChangeFailed, AuditOutcome.Failure, user)
+                    .With("reason", "invalid_new_password").With("errorCount", errors.Count));
                 return new ChangePasswordResult { Outcome = ChangePasswordOutcome.Invalid, Errors = errors };
             }
 
@@ -277,8 +349,13 @@ namespace Rnwood.Smtp4dev.Server.Identity
             await dbContext.SaveChangesAsync(cancellationToken);
 
             logger.LogInformation("Password changed for account {UserId}", user.Id);
+            await audit.RecordAsync(SelfEntry(AuditActions.PasswordChanged, AuditOutcome.Success, user)
+                .With("sessionsRevoked", true));
             return new ChangePasswordResult { Outcome = ChangePasswordOutcome.Changed, User = user };
         }
+
+        private static AuditEntry SelfEntry(string action, AuditOutcome outcome, AppUser user) =>
+            new AuditEntry(action, outcome).Actor(user.Id, user.UserName).Target(AuditTargets.User, user.Id, user.UserName);
 
         private static LoginResult Fail(LoginOutcome outcome) => new() { Outcome = outcome };
     }

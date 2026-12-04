@@ -52,7 +52,7 @@ namespace Rnwood.Smtp4dev.Server.Pop3.CommandHandlers
 				var accountService = scope.ServiceProvider.GetRequiredService<IAccountService>();
 				var dbContext = scope.ServiceProvider.GetRequiredService<Rnwood.Smtp4dev.Data.IMessagesRepository>().DbContext;
 				var (outcome, loggedIn) = await MailAuthenticator.LoginAsync(accountService, dbContext, userName, argument,
-					context.Options, MailProtocol.Pop3, cancellationToken);
+					context.Options, MailProtocol.Pop3, context.RemoteAddress, cancellationToken);
 				identity = outcome == MailLoginOutcome.Failed ? null : loggedIn;
 			}
 

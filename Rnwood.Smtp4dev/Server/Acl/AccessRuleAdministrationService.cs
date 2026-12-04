@@ -7,6 +7,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using Rnwood.Smtp4dev.Server.Audit;
 using Rnwood.Smtp4dev.Data;
 using Rnwood.Smtp4dev.DbModel;
 
@@ -177,10 +178,12 @@ namespace Rnwood.Smtp4dev.Server.Acl
         private readonly Smtp4devDbContext dbContext;
         private readonly IMessageAccessService accessService;
         private readonly ILogger<AccessRuleAdministrationService> logger;
+        private readonly IAuditLog audit;
 
         public AccessRuleAdministrationService(Smtp4devDbContext dbContext, IMessageAccessService accessService,
-            ILogger<AccessRuleAdministrationService> logger = null)
+            ILogger<AccessRuleAdministrationService> logger = null, IAuditLog audit = null)
         {
+            this.audit = audit ?? NullAuditLog.Instance;
             this.dbContext = dbContext ?? throw new ArgumentNullException(nameof(dbContext));
             this.accessService = accessService ?? throw new ArgumentNullException(nameof(accessService));
             this.logger = logger ?? Microsoft.Extensions.Logging.Abstractions.NullLogger<AccessRuleAdministrationService>.Instance;
@@ -236,6 +239,8 @@ namespace Rnwood.Smtp4dev.Server.Acl
                     };
                 }
 
+                List<string> before = DescribeRules(existing);
+
                 // Usuwamy od liści, bo FK ParentGroupId nie może wskazywać usuniętej grupy w trakcie SaveChanges.
                 dbContext.AccessRules.RemoveRange(existing.SelectMany(g => g.Rules));
                 dbContext.AccessRuleGroups.RemoveRange(existing);
@@ -254,6 +259,17 @@ namespace Rnwood.Smtp4dev.Server.Acl
                 logger.LogInformation(
                     "Administrator {ActorId} replaced access rules of user {UserId}: {GroupCount} groups, {RuleCount} rules",
                     actorId, userId, parsed.GroupCount, parsed.RuleCount);
+
+                List<string> after = DescribeRules(saved);
+                await audit.RecordAsync(new AuditEntry(AuditActions.AccessRulesReplaced)
+                    .Actor(actorId == Guid.Empty ? null : actorId, null)
+                    .Target(AuditTargets.User, userId, user.UserName)
+                    .With("previousVersion", currentVersion)
+                    .With("version", ComputeVersion(saved))
+                    .With("groupCount", saved.Count)
+                    .With("ruleCount", saved.Sum(g => g.Rules.Count))
+                    .With("added", after.Except(before, StringComparer.Ordinal).ToList())
+                    .With("removed", before.Except(after, StringComparer.Ordinal).ToList()));
                 return new AccessRulesResult { Outcome = AccessRulesOutcome.Succeeded, Rules = ToView(user, saved) };
             }
             finally
@@ -338,6 +354,18 @@ namespace Rnwood.Smtp4dev.Server.Acl
             dbContext.AppUsers.AsNoTracking().Where(u => u.Id == userId)
                 .Select(u => new UserInfo(u.Id, u.UserName, u.RoleId, u.Role.Name, u.IsEnabled))
                 .SingleOrDefaultAsync(cancellationToken);
+
+        /// <summary>
+        /// Reguły jako tekst do audytu: <c>TYP=wartość</c>, z dopiskiem dla reguły albo grupy wyłączonej i operatora AND.
+        /// Wartości reguł (adresy, domeny, IP, listenery) nie są sekretami.
+        /// </summary>
+        private static List<string> DescribeRules(IEnumerable<AccessRuleGroup> groups) =>
+            groups.SelectMany(g => g.Rules.Select(r =>
+                    $"{r.Type}={r.Value}"
+                    + (g.Operator == AccessRuleGroupOperator.And ? " [AND]" : string.Empty)
+                    + (!r.IsEnabled || !g.IsEnabled ? " [disabled]" : string.Empty)))
+                .OrderBy(s => s, StringComparer.Ordinal)
+                .ToList();
 
         private Task<List<AccessRuleGroup>> LoadGroupsAsync(Guid userId, CancellationToken cancellationToken) =>
             dbContext.AccessRuleGroups.AsNoTracking().Where(g => g.UserId == userId).Include(g => g.Rules)

@@ -45,6 +45,18 @@ namespace Rnwood.Smtp4dev.ApiModel
 
         /// <summary>Etap 10b (ADR-028): maksymalny rozmiar wiadomości SMTP w bajtach; 0 albo null = bez limitu.</summary>
         public long? MaxMessageSize { get; set; }
+
+        /// <summary>Etap 14 (ADR-034): dni przechowywania wiadomości, 0 = bez limitu; null w żądaniu = bez zmian.</summary>
+        public int? MessageRetentionDays { get; set; }
+
+        /// <summary>Etap 14: limit miejsca na wiadomości w MB, 0 = bez limitu; null w żądaniu = bez zmian.</summary>
+        public int? MessageRetentionMaxStorageMb { get; set; }
+
+        /// <summary>Etap 14: <c>WarnOnly</c> albo <c>DeleteOldest</c>; null w żądaniu = bez zmian.</summary>
+        public string MessageRetentionOverflowAction { get; set; }
+
+        /// <summary>Etap 14: dni przechowywania audit logu, 0 = zawsze, inaczej 30–3650; null w żądaniu = bez zmian.</summary>
+        public int? AuditRetentionDays { get; set; }
         public UserOptions[] Users { get; set; }
 
         public MailboxOptions[] Mailboxes { get; set; }

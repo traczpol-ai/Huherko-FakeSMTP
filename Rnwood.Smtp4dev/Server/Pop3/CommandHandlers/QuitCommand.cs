@@ -34,9 +34,18 @@ namespace Rnwood.Smtp4dev.Server.Pop3.CommandHandlers
 					foreach (var entry in context.Maildrop.Where(e => context.MarkedForDeletion.Contains(e.Number)))
 					{
 						Guid id = entry.Id;
-						if (command.Messages.Any(m => m.Id == id) && await command.Repository.DeleteMessageInScope(id, view.Principal))
+						if (!command.Messages.Any(m => m.Id == id))
+						{
+							continue;
+						}
+
+						var info = await Rnwood.Smtp4dev.Server.Audit.MessageAudit.DescribeAsync(command.Messages, id);
+						if (await command.Repository.DeleteMessageInScope(id, view.Principal))
 						{
 							deleted++;
+							await command.Audit.RecordAsync(Rnwood.Smtp4dev.Server.Audit.MessageAudit.Deleted(id, info)
+								.Actor(context.Identity.UserId, context.Identity.UserName)
+								.Source(Rnwood.Smtp4dev.Server.Audit.AuditChannels.Pop3, context.RemoteAddress));
 						}
 					}
 				}

@@ -13,6 +13,8 @@ export const routes = [
     { path: '/serverlog', component: Home },
     { path: '/users', component: Home },
     { path: '/listeners', component: Home },
+    { path: '/audit', component: Home },
+    { path: '/diagnostics', component: Home },
     { path: '/login', component: Login },
     { path: '/change-password', component: Login },
 ];

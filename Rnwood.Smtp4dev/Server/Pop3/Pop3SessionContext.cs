@@ -30,6 +30,9 @@ namespace Rnwood.Smtp4dev.Server.Pop3
 		/// <summary>Numery oznaczone przez DELE; usuwane dopiero przy QUIT (stan UPDATE), RSET je zdejmuje.</summary>
 		public HashSet<int> MarkedForDeletion { get; } = new HashSet<int>();
 		public ILogger Logger { get; set; }
+
+		/// <summary>Adres IP klienta (kanoniczny, bez portu) do audit logu (etap 14).</summary>
+		public string RemoteAddress { get; set; }
 		public ServerOptions Options { get; set; }
 		public CancellationToken CancellationToken { get; set; }
 		

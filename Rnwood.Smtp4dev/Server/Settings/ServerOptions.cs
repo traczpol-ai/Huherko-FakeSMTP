@@ -23,7 +23,8 @@ namespace Rnwood.Smtp4dev.Server.Settings
         public string BindAddress { get; set; }
 
         public string Database { get => database?.Trim('"'); set => database = value; }
-        public int NumberOfMessagesToKeep { get; set; } = 100;
+        /// <summary>Limit wiadomości na mailbox. Etap 14 (ADR-034): 0 = bez limitu (domyślnie); upstream miał 100 i 0 kasowało wszystko.</summary>
+        public int NumberOfMessagesToKeep { get; set; } = 0;
         public int NumberOfSessionsToKeep { get; set; } = 100;
 
         public string BasePath { get; set; } = "/";
@@ -110,6 +111,21 @@ namespace Rnwood.Smtp4dev.Server.Settings
         public bool DisableHtmlCompatibilityCheck { get; set; } = false;
 
         public long? MaxMessageSize { get; set; }
+
+        /// <summary>Etap 14 (ADR-034): wiadomości starsze niż tyle dni są usuwane przez zadanie retencji; 0 = bez limitu wieku.</summary>
+        public int MessageRetentionDays { get; set; } = 0;
+
+        /// <summary>Etap 14 (ADR-034): limit miejsca na treść wiadomości w MB; 0 = bez limitu.</summary>
+        public int MessageRetentionMaxStorageMb { get; set; } = 0;
+
+        /// <summary>Etap 14 (ADR-034): co zrobić po przekroczeniu limitu miejsca. Domyślnie tylko ostrzeżenie.</summary>
+        public RetentionOverflowAction MessageRetentionOverflowAction { get; set; } = RetentionOverflowAction.WarnOnly;
+
+        /// <summary>Etap 14 (ADR-033, ADR-034): wpisy audit logu starsze niż tyle dni są usuwane; 0 = przechowuj zawsze, inaczej co najmniej 30.</summary>
+        public int AuditRetentionDays { get; set; } = 365;
+
+        /// <summary>Etap 14 (ADR-034): odstęp między przebiegami zadania retencji w minutach (tylko konfiguracja).</summary>
+        public int RetentionCheckIntervalMinutes { get; set; } = 60;
         
         public bool ValidateBareLineFeed { get; set; } = false;
 
@@ -140,4 +156,17 @@ namespace Rnwood.Smtp4dev.Server.Settings
         public string OAuth2Issuer { get; set; }
     }
 
+}
+
+namespace Rnwood.Smtp4dev.Server.Settings
+{
+    /// <summary>Reakcja na przekroczenie limitu miejsca wiadomości (etap 14, ADR-034).</summary>
+    public enum RetentionOverflowAction
+    {
+        /// <summary>Tylko ostrzeżenie w logu, audycie i diagnostyce; nic nie jest usuwane.</summary>
+        WarnOnly,
+
+        /// <summary>Usuwanie najstarszych wiadomości, aż zajętość spadnie poniżej limitu.</summary>
+        DeleteOldest,
+    }
 }

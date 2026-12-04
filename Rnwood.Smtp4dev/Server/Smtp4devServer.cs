@@ -52,8 +52,10 @@ namespace Rnwood.Smtp4dev.Server
 
         public Smtp4devServer(IServiceScopeFactory serviceScopeFactory, IOptionsMonitor<Settings.ServerOptions> serverOptions,
             IOptionsMonitor<RelayOptions> relayOptions, INotificationsSender notificationsHub, Func<RelayOptions, SmtpClient> relaySmtpClientFactory,
-            ITaskQueue taskQueue, ScriptingHost scriptingHost, ListenerManager listenerManager = null)
+            ITaskQueue taskQueue, ScriptingHost scriptingHost, ListenerManager listenerManager = null,
+            Retention.RetentionStatus retentionStatus = null)
         {
+            this.retentionStatus = retentionStatus;
             this.notificationsHub = notificationsHub;
             this.serverOptions = serverOptions;
             this.relayOptions = relayOptions;
@@ -813,7 +815,8 @@ namespace Rnwood.Smtp4dev.Server
             var audience = notificationsHub.GetAudienceAsync(dbContext, trimmedIds.Append(message.Id).ToArray()).GetAwaiter().GetResult();
             if (trimmedIds.Count > 0)
             {
-                dbContext.Messages.Where(m => trimmedIds.Contains(m.Id)).ExecuteDelete();
+                // Etap 14: licznik dla zbiorczego wpisu audytu w przebiegu retencji.
+                retentionStatus?.AddCountTrimmed(dbContext.Messages.Where(m => trimmedIds.Contains(m.Id)).ExecuteDelete());
             }
             dbContext.SaveChanges();
             notificationsHub.SendMessagesChangedAsync(targetMailboxWithRecipients.Key.Name, audience).Wait();
@@ -956,6 +959,12 @@ namespace Rnwood.Smtp4dev.Server
 
         private List<Guid> GetMessageIdsToTrim(Smtp4devDbContext dbContext, Mailbox mailbox)
         {
+            // Etap 14 (ADR-034): 0 = bez limitu (upstream: Skip(0) usuwało wszystkie wiadomości).
+            if (serverOptions.CurrentValue.NumberOfMessagesToKeep <= 0)
+            {
+                return new List<Guid>();
+            }
+
             return dbContext.Messages
                 .Where(m => m.Mailbox == mailbox)
                 .OrderByDescending(m => m.ReceivedDate)
@@ -966,13 +975,18 @@ namespace Rnwood.Smtp4dev.Server
 
         private void TrimMessages(Smtp4devDbContext dbContext, IEnumerable<Mailbox> mailboxes)
         {
+            if (serverOptions.CurrentValue.NumberOfMessagesToKeep <= 0)
+            {
+                return;
+            }
+
             foreach (var mailbox in mailboxes)
             {
-                dbContext.Messages
+                retentionStatus?.AddCountTrimmed(dbContext.Messages
                     .Where(m => m.Mailbox == mailbox)
                     .OrderByDescending(m => m.ReceivedDate)
                     .Skip(serverOptions.CurrentValue.NumberOfMessagesToKeep)
-                    .ExecuteDelete();
+                    .ExecuteDelete());
             }
         }
 
@@ -984,6 +998,7 @@ namespace Rnwood.Smtp4dev.Server
 
 
         private readonly ITaskQueue taskQueue;
+        private readonly Retention.RetentionStatus retentionStatus;
         private readonly ListenerManager listeners;
         private readonly Func<RelayOptions, SmtpClient> relaySmtpClientFactory;
         private readonly INotificationsSender notificationsHub;

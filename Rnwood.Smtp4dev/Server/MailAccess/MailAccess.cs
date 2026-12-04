@@ -293,10 +293,16 @@ namespace Rnwood.Smtp4dev.Server.MailAccess
 
         public static async Task<(MailLoginOutcome Outcome, MailIdentity Identity)> LoginAsync(IAccountService accountService,
             Smtp4devDbContext dbContext, string userName, string password, ServerOptions options, MailProtocol protocol,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default) =>
+            await LoginAsync(accountService, dbContext, userName, password, options, protocol, null, cancellationToken);
+
+        /// <summary>Jak wyżej, z adresem IP klienta do audit logu (etap 14, ADR-033).</summary>
+        public static async Task<(MailLoginOutcome Outcome, MailIdentity Identity)> LoginAsync(IAccountService accountService,
+            Smtp4devDbContext dbContext, string userName, string password, ServerOptions options, MailProtocol protocol,
+            string sourceIp, CancellationToken cancellationToken = default)
         {
             string channel = protocol == MailProtocol.Pop3 ? "POP3" : "IMAP";
-            LoginResult result = await accountService.CheckPasswordSignInAsync(userName, password, channel, cancellationToken);
+            LoginResult result = await accountService.CheckPasswordSignInAsync(userName, password, channel, sourceIp, cancellationToken);
             if (result.Succeeded)
             {
                 if (result.User.MustChangePassword)

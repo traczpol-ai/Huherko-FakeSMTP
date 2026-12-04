@@ -296,6 +296,15 @@ namespace Rnwood.Smtp4dev
             services.AddScoped<Rnwood.Smtp4dev.Server.Acl.IMessageAccessService, Rnwood.Smtp4dev.Server.Acl.MessageAccessService>();
             services.AddScoped<Rnwood.Smtp4dev.Server.Acl.IAccessRuleAdministrationService, Rnwood.Smtp4dev.Server.Acl.AccessRuleAdministrationService>();
             services.AddScoped<AppCookieEvents>();
+            // Etap 14 (ADR-033): audit log w bazie (append-only), zapis z własnym DbContext.
+            services.AddHttpContextAccessor();
+            services.AddSingleton<Rnwood.Smtp4dev.Server.Audit.IAuditLog, Rnwood.Smtp4dev.Server.Audit.AuditLog>();
+            services.AddScoped<Rnwood.Smtp4dev.Server.Audit.AuditReader>();
+            // Etap 14 (ADR-034): retencja wiadomości i audytu w tle oraz diagnostyka dla administratora.
+            services.AddSingleton<Rnwood.Smtp4dev.Server.Retention.RetentionStatus>();
+            services.AddSingleton<Rnwood.Smtp4dev.Server.Retention.RetentionRunner>();
+            services.AddHostedService<Rnwood.Smtp4dev.Server.Retention.RetentionBackgroundService>();
+            services.AddScoped<Rnwood.Smtp4dev.Server.Diagnostics.DiagnosticsService>();
 
             services.AddSingleton<Func<RelayOptions, SmtpClient>>(relayOptions =>
             {

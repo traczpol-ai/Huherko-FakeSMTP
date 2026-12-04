@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Rnwood.Smtp4dev.Hubs;
+using Rnwood.Smtp4dev.Server.Audit;
 using Rnwood.Smtp4dev.Server.Identity;
 using Rnwood.Smtp4dev.Server.Listeners;
 
@@ -23,9 +24,11 @@ namespace Rnwood.Smtp4dev.Controllers
     {
         private readonly ListenerManager listeners;
         private readonly INotificationsSender notifications;
+        private readonly IAuditLog audit;
 
-        public AdminListenersController(ListenerManager listeners, INotificationsSender notifications)
+        public AdminListenersController(ListenerManager listeners, INotificationsSender notifications, IAuditLog audit = null)
         {
+            this.audit = audit ?? NullAuditLog.Instance;
             this.listeners = listeners;
             this.notifications = notifications;
         }
@@ -59,6 +62,7 @@ namespace Rnwood.Smtp4dev.Controllers
         {
             NoStore();
             var result = await listeners.CreateAsync(input);
+            await AuditAsync(AuditActions.ListenerCreated, result, null, result.Listener?.Id, input?.Name);
             if (!result.Succeeded)
             {
                 return ToError(result);
@@ -72,7 +76,9 @@ namespace Rnwood.Smtp4dev.Controllers
         public async Task<IActionResult> Update(Guid id, [FromBody] ListenerInput input)
         {
             NoStore();
+            ListenerState before = await listeners.GetStateAsync(id);
             var result = await listeners.UpdateAsync(id, input);
+            await AuditAsync(AuditActions.ListenerUpdated, result, before, id, input?.Name);
             if (!result.Succeeded)
             {
                 return ToError(result);
@@ -86,7 +92,9 @@ namespace Rnwood.Smtp4dev.Controllers
         public async Task<IActionResult> Delete(Guid id, [FromQuery] int? expectedVersion = null)
         {
             NoStore();
+            ListenerState before = await listeners.GetStateAsync(id);
             var result = await listeners.DeleteAsync(id, expectedVersion);
+            await AuditAsync(AuditActions.ListenerDeleted, result, before, id, before?.Name);
             if (!result.Succeeded)
             {
                 return ToError(result);
@@ -95,6 +103,35 @@ namespace Rnwood.Smtp4dev.Controllers
             await notifications.OnServerChanged();
             return NoContent();
         }
+
+        /// <summary>
+        /// Audyt zmian listenerów (etap 14): sukces oraz nieudany start albo zapis (zmiana cofnięta). Błędy walidacji,
+        /// 404 i konflikt wersji niczego nie zmieniają, więc nie trafiają do audytu.
+        /// </summary>
+        private async Task AuditAsync(string action, ListenerOperationResult result, ListenerState before, Guid? id, string name)
+        {
+            bool failure = result.Error is ListenerOperationError.StartFailed or ListenerOperationError.PersistFailed;
+            if (!result.Succeeded && !failure)
+            {
+                return;
+            }
+
+            ListenerState after = action == AuditActions.ListenerDeleted ? null : result.Listener;
+            var entry = new AuditEntry(action, result.Succeeded ? AuditOutcome.Success : AuditOutcome.Failure)
+                .Target(AuditTargets.Listener, id ?? after?.Id, after?.Name ?? before?.Name ?? name)
+                .With("previous", Describe(before))
+                .With("current", result.Succeeded ? Describe(after) : null);
+            if (!result.Succeeded)
+            {
+                entry.With("error", result.Error.ToString()).With("rolledBack", result.RolledBack);
+            }
+
+            await audit.RecordAsync(entry);
+        }
+
+        private static string Describe(ListenerState state) => state == null
+            ? null
+            : $"{state.Protocol} {state.BindAddress}:{state.Port} TLS={state.TlsMode} enabled={state.Enabled}";
 
         private IActionResult ToError(ListenerOperationResult result)
         {

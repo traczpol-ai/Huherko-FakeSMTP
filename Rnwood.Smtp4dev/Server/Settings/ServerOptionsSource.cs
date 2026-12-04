@@ -87,6 +87,16 @@ namespace Rnwood.Smtp4dev.Server.Settings
 
         public long? MaxMessageSize { get; set; }
 
+        public int? MessageRetentionDays { get; set; }
+
+        public int? MessageRetentionMaxStorageMb { get; set; }
+
+        public RetentionOverflowAction? MessageRetentionOverflowAction { get; set; }
+
+        public int? AuditRetentionDays { get; set; }
+
+        public int? RetentionCheckIntervalMinutes { get; set; }
+
         public string DeliverToStdout { get; set; }
 
         public int? ExitAfterMessages { get; set; }

@@ -28,6 +28,8 @@
 | ACL | `Server/Acl/MessageAccessService.cs` (zakres), `AccessRuleValueNormalizer.cs`, `AccessRuleAdministrationService.cs` (API reguł, podgląd), `AclAddressNormalizer.cs` |
 | Realtime | `Hubs/NotificationsHub.cs` (endpoint), `Hubs/NotificationsSender.cs` (wysyłka per użytkownik), `Hubs/ConnectedUsersRegistry.cs` |
 | Wyszukiwanie | `Server/Search/MessageSearchQuery.cs` (kryteria → predykat SQL), `Server/Search/InvalidSearchQueryException.cs` (400) |
+| Audyt | `Server/Audit/` (`AuditEntry.cs` akcje i szczegóły bez sekretów, `AuditLog.cs` zapis, `AuditQuery.cs` odczyt/CSV, `SettingsAuditDiff.cs`, `MessageAudit.cs`), `DbModel/AuditEvent.cs`, `Data/AuditModelConfiguration.cs`, `Controllers/AdminAuditController.cs`, ClientApp `auditlog.vue` |
+| Retencja, diagnostyka | `Server/Retention/Retention.cs` (`RetentionRunner`, zadanie w tle), `Smtp4devServer.TrimMessages`, `Server/Diagnostics/DiagnosticsService.cs`, `Controllers/AdminDiagnosticsController.cs`, ClientApp `diagnostics.vue`, zakładka Retention w `settingsdialog.vue` |
 | UI | `Rnwood.Smtp4dev/ClientApp/src/components/*.vue`, `router.ts`, `ApiClient/` |
 | TLS | `Server/CertificateHelper.cs`, `Server/SSCertGenerator.cs` |
 | Windows Service | `WindowsServiceManager.cs`, `Program.cs` (`--install-service`, `--service`, `--deployment-info`), `Server/Deployment/DeploymentInfo.cs`, `deploy/windows/` (skrypty, moduł, testy Pester), `.github/workflows/fork-windows-package.yml` |
@@ -57,8 +59,10 @@
 | 11a. Listenery SMTP: model, walidacja, `ListenerManager` z rollbackiem, API admina | ✅ Zakończony 2026-12-04 |
 | 11b. Listenery IMAP/POP3 przez `ListenerManager`, UI listenerów | ✅ Zakończony 2026-12-04 |
 | 12. Skrypty PowerShell, firewall, bootstrap w instalatorze (`deploy/windows/`), paczka win-x64 z CI | ✅ Zakończony 2026-12-04 (skrypty Windows bez uruchomienia na Windows, patrz niżej) |
-| 13. Windows Certificate Store / TLS w panelu | ⏳ Następny |
-| 14–16 | ⬜ Nie rozpoczęte (mapa w `GAP-ANALYSIS.md`) |
+| 13. Windows Certificate Store / TLS w panelu | ⏭️ Pominięty (decyzja właściciela 2026-12-04) |
+| 14. Dziennik audytu w bazie, retencja, diagnostyka | ✅ Zakończony 2026-12-04 |
+| 15. Pełna regresja + dokumentacja | ⏳ Następny |
+| 16 | ⬜ Nie rozpoczęty (mapa w `GAP-ANALYSIS.md`) |
 
 ## Krytyczne ustalenia bezpieczeństwa (do naprawy w kolejnych etapach)
 
@@ -71,7 +75,7 @@
 - ~~SignalR wysyła zdarzenia mailboxów do `Clients.All`~~ — naprawione w etapie 6 (ADR-023): zdarzenia wiadomości tylko do użytkowników z wiadomością w zakresie, hub bez metod wywoływalnych przez klienta.
 - ~~Brak ACL wiadomości w Web/API~~ — naprawione w etapie 6 (ADR-023): lista, `{id}`, RAW/EML, części, mailboxy, foldery, oznaczanie i usuwanie tylko w zakresie; cudza wiadomość = 404. IMAP z ACL od etapu 8, POP3 od etapu 9.
 - Kolumna To listy i widok wiadomości pokazują wszystkich odbiorców z koperty (także dostarczonych do innych mailboxów, np. BCC); User z regułą `RECIPIENT_EMAIL` widzi innych adresatów tej samej transakcji SMTP (znalezione w etapie 7, ADR-024; do ograniczenia przy widoku wiadomości, wym. 29).
-- `NumberOfMessagesToKeep=100` domyślnie kasuje starsze wiadomości.
+- ~~`NumberOfMessagesToKeep=100` domyślnie kasuje starsze wiadomości~~ — naprawione w etapie 14 (ADR-034): domyślnie 0 = bez limitu, retencja wg wieku/rozmiaru jawnie w ustawieniach i audytowana.
 - ~~`iframe` HTML bez `sandbox`; CSS `url()` może ładować zdalne zasoby~~ — naprawione w etapie 10c (ADR-029): sandbox bez skryptów, CSP, sanitizacja na serwerze, wyłączenie tylko dla Administratora.
 
 ## Środowisko / baseline
@@ -321,6 +325,18 @@ Szczegóły i uzasadnienia: ADR-032. Pliki: `Server/Deployment/DeploymentInfo.cs
 - Wynik po etapie 12 (Release, `SMTP4DEV_E2E_ARGS=--disableipv6`): build 0 błędów; `Rnwood.Smtp4dev.Tests` z filtrem `FullyQualifiedName!~E2E` 864 / 0 / 1 (845 + 19 nowych); E2E (`FullyQualifiedName~E2E`) 73 / 0 / 0 (bez zmian); Pester 85 / 0; PSScriptAnalyzer 0 uwag. ClientApp bez zmian (lint nieuruchamiany).
 - Logi: `/mnt/project-files/smtp4dev-etap12/`.
 
+## Audyt, retencja, diagnostyka (etap 14)
+
+Etap 13 (certyfikaty ze Store) pominięty decyzją właściciela 2026-12-04. Szczegóły: ADR-033 (audyt) i ADR-034 (retencja, diagnostyka).
+
+- Tabela `AuditEvents` (migracja `AddAuditLog`), append-only przez triggery SQLite; DELETE tylko przez retencję audytu z bramką `AuditPurgeGate`. Chroni przed kodem aplikacji, nie przed dostępem do pliku bazy; bez łańcucha hashy.
+- Audytowane: logowania (Web/IMAP/POP3, z IP), blokady, wylogowanie, hasła (bez wartości), bootstrap, użytkownicy, reguły ACL, listenery, ustawienia (wartości tylko z białej listy, sekrety jako „zmienione”), relay, usunięcia wiadomości (Web, IMAP, POP3 DELE), retencja, eksport audytu.
+- Odczyt tylko dla Administratora: `api/admin/audit` (filtry, szczegóły, CSV), zakładka Audit. Diagnostyka: `api/admin/diagnostics` (+ `integrity-check`, `retention/run`), zakładka Diagnostics.
+- Retencja w ustawieniach (odstępstwo od ADR-014/015): `MessageRetentionDays`, `MessageRetentionMaxStorageMb`, `MessageRetentionOverflowAction`, `AuditRetentionDays` (365), `RetentionCheckIntervalMinutes`; `NumberOfMessagesToKeep` domyślnie 0 = bez limitu.
+- Uwaga dla E2E: zapis ustawień przez `api/server` restartuje serwery, a przeładowanie ustawień jest asynchroniczne; test wysyła pocztę przed zapisem i czeka na nowe wartości.
+- Wynik (Release, `SMTP4DEV_E2E_ARGS=--disableipv6`): build 0 błędów; `FullyQualifiedName!~E2E` 919 / 0 / 1 (866 + 53 nowe); E2E 75 / 0 / 0 (73 + 2); lint ClientApp 3 błędy / 34 ostrzeżenia (jak baseline upstream).
+- Logi i zrzuty: `/mnt/project-files/smtp4dev-etap14/`.
+
 ## Następne zadanie (dokładnie jedno)
 
-**Etap 13: Windows Certificate Store / TLS w panelu** (GAP wym. 39, master prompt „TLS”): `CertificatesController` (tylko Administrator, Windows) listujący `LocalMachine\My` z Subject, Issuer, Thumbprint, Expiration, HasPrivateKey; wybór certyfikatu w ustawieniach (`TlsCertificateStoreThumbprint`) z blokadą certyfikatów bez klucza prywatnego i sprawdzeniem, czy konto usługi (`NT SERVICE\Smtp4dev`) może odczytać klucz; testy z atrapą magazynu certyfikatów; opcjonalnie certyfikat HTTPS panelu (Kestrel) z tego samego magazynu.
+**Etap 15: Pełna regresja + dokumentacja** (`GAP-ANALYSIS.md`, mapa etapów): pełny przebieg wszystkich testów (SmtpServer, `Rnwood.Smtp4dev.Tests` z E2E, Pester), przegląd luk z `SecurityGaps/` i listy „Krytyczne ustalenia” (otwarte: hasła IMAP/POP3 bez TLS na domyślnych listenerach, kolumna To z odbiorcami BCC), aktualizacja dokumentacji użytkownika i administratora (`docs/customization/`, `deploy/windows/README.md`) oraz zestawienie odstępstw od ADR.

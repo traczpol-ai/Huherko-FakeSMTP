@@ -263,11 +263,25 @@ namespace Rnwood.Smtp4dev.Tests.TestHelpers
             var context = NewContext();
             var access = new MessageAccessService(context);
             var repository = new MessagesRepository(new ImmediateTaskQueue(), Sender, context, access);
+            HttpContext http = HttpContextFor(user);
             return new MessagesController(repository, Substitute.For<ISmtp4devServer>(), new MimeProcessingService(), access,
-                serverOptions == null ? null : new TestOptionsMonitor<Rnwood.Smtp4dev.Server.Settings.ServerOptions>(serverOptions))
+                serverOptions == null ? null : new TestOptionsMonitor<Rnwood.Smtp4dev.Server.Settings.ServerOptions>(serverOptions),
+                AuditLogFor(http))
             {
-                ControllerContext = new ControllerContext { HttpContext = HttpContextFor(user) },
+                ControllerContext = new ControllerContext { HttpContext = http },
             };
+        }
+
+        /// <summary>Audit log zapisujący do bazy świata, z aktorem i IP z podanego żądania (etap 14).</summary>
+        public Rnwood.Smtp4dev.Server.Audit.AuditLog AuditLogFor(HttpContext http = null, TimeProvider time = null) =>
+            new Rnwood.Smtp4dev.Server.Audit.AuditLog(db.ContextOptions,
+                http == null ? null : new HttpContextAccessor { HttpContext = http }, time);
+
+        /// <summary>Wszystkie wpisy audytu w kolejności zapisu.</summary>
+        public List<AuditEvent> AuditEvents()
+        {
+            using var context = new Smtp4devDbContext(db.ContextOptions);
+            return context.AuditEvents.AsNoTracking().OrderBy(e => e.Id).ToList();
         }
 
         public MailboxesController MailboxesControllerFor(AppUser user)

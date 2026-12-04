@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using Rnwood.Smtp4dev.Data;
 using Rnwood.Smtp4dev.DbModel;
+using Rnwood.Smtp4dev.Server.Audit;
 
 namespace Rnwood.Smtp4dev.Server.Identity
 {
@@ -56,10 +57,12 @@ namespace Rnwood.Smtp4dev.Server.Identity
         private readonly IAppPasswordHasher passwordHasher;
         private readonly IPasswordPolicy passwordPolicy;
         private readonly IBootstrapTokenStore tokenStore;
+        private readonly IAuditLog audit;
 
         public AdminBootstrapService(Smtp4devDbContext dbContext, IAppPasswordHasher passwordHasher,
-            IPasswordPolicy passwordPolicy, IBootstrapTokenStore tokenStore = null)
+            IPasswordPolicy passwordPolicy, IBootstrapTokenStore tokenStore = null, IAuditLog audit = null)
         {
+            this.audit = audit ?? NullAuditLog.Instance;
             this.dbContext = dbContext;
             this.passwordHasher = passwordHasher;
             this.passwordPolicy = passwordPolicy;
@@ -125,6 +128,7 @@ namespace Rnwood.Smtp4dev.Server.Identity
                 return new BootstrapResult { Outcome = BootstrapOutcome.Invalid, Errors = errors };
             }
 
+            AppUser created;
             await BootstrapLock.WaitAsync(cancellationToken);
             try
             {
@@ -161,6 +165,7 @@ namespace Rnwood.Smtp4dev.Server.Identity
 
                 await dbContext.SaveChangesAsync(cancellationToken);
                 await transaction.CommitAsync(cancellationToken);
+                created = admin;
             }
             finally
             {
@@ -168,6 +173,12 @@ namespace Rnwood.Smtp4dev.Server.Identity
             }
 
             tokenStore?.Invalidate();
+            await audit.RecordAsync(new AuditEntry(AuditActions.BootstrapAdminCreated)
+                .Actor(created.Id, created.UserName)
+                .Source(string.Equals(via, "cli", StringComparison.OrdinalIgnoreCase) ? AuditChannels.Cli : null, null)
+                .Target(AuditTargets.User, created.Id, created.UserName)
+                .With("via", via)
+                .With("role", Role.AdministratorName));
             return new BootstrapResult { Outcome = BootstrapOutcome.Created };
         }
 

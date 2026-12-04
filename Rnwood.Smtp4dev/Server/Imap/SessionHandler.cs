@@ -82,11 +82,18 @@ namespace Rnwood.Smtp4dev.Server
 
                 public INotificationsSender Notifications => Scope.ServiceProvider.GetService<INotificationsSender>();
 
+                public Rnwood.Smtp4dev.Server.Audit.IAuditLog Audit => Scope.ServiceProvider.GetService<Rnwood.Smtp4dev.Server.Audit.IAuditLog>() ?? Rnwood.Smtp4dev.Server.Audit.NullAuditLog.Instance;
+
                 public void Dispose() => Scope.Dispose();
             }
 
             private CommandScope OpenCommandScope() =>
                 new CommandScope(this.serviceScopeFactory.CreateScope(), this.identity, this.serverOptions.CurrentValue);
+
+            /// <summary>Etap 14: zdarzenie audytu z kontem i adresem klienta tej sesji IMAP.</summary>
+            private Rnwood.Smtp4dev.Server.Audit.AuditEntry ImapAudit(Rnwood.Smtp4dev.Server.Audit.AuditEntry entry) =>
+                entry.Actor(this.identity?.UserId, this.identity?.UserName)
+                    .Source(Rnwood.Smtp4dev.Server.Audit.AuditChannels.Imap, Rnwood.Smtp4dev.Server.Audit.AuditLog.FormatIp(session.RemoteEndPoint));
 
             private static IMAP_r_ServerStatus NoPermission(string tag, string text) =>
                 new IMAP_r_ServerStatus(tag, "NO", new IMAP_t_orc_Unknown("NOPERM"), text);
@@ -201,6 +208,11 @@ namespace Rnwood.Smtp4dev.Server
                     dbContext.Messages.RemoveRange(removed);
                     dbContext.MailboxFolders.Remove(folder);
                     dbContext.SaveChanges();
+
+                    command.Audit.RecordAsync(ImapAudit(new Rnwood.Smtp4dev.Server.Audit.AuditEntry(Rnwood.Smtp4dev.Server.Audit.AuditActions.FolderDeleted))
+                        .Target(Rnwood.Smtp4dev.Server.Audit.AuditTargets.Folder, $"{mailbox.Name}/{folderName}", folderName)
+                        .With("mailbox", mailbox.Name)
+                        .With("messageCount", removed.Count)).GetAwaiter().GetResult();
 
                     if (notifications != null)
                     {
@@ -615,7 +627,12 @@ namespace Rnwood.Smtp4dev.Server
                     if (delete)
                     {
                         // Jak w upstream: \Deleted usuwa od razu, EXPUNGE tylko zdejmuje wiadomość z sesji.
-                        command.Repository.DeleteMessageInScope(id, view.Principal).Wait();
+                        var info = Rnwood.Smtp4dev.Server.Audit.MessageAudit.DescribeAsync(command.Access.ApplyScope(command.DbContext.Messages.AsNoTracking(), view.Principal), id)
+                            .GetAwaiter().GetResult();
+                        if (command.Repository.DeleteMessageInScope(id, view.Principal).GetAwaiter().GetResult())
+                        {
+                            command.Audit.RecordAsync(ImapAudit(Rnwood.Smtp4dev.Server.Audit.MessageAudit.Deleted(id, info))).GetAwaiter().GetResult();
+                        }
                     }
                 }
             }
@@ -794,7 +811,7 @@ namespace Rnwood.Smtp4dev.Server
                         var accountService = scope.ServiceProvider.GetRequiredService<IAccountService>();
                         var dbContext = scope.ServiceProvider.GetRequiredService<IMessagesRepository>().DbContext;
                         var (outcome, loggedIn) = MailAuthenticator.LoginAsync(accountService, dbContext, e.UserName, e.Password,
-                            this.serverOptions.CurrentValue).GetAwaiter().GetResult();
+                            this.serverOptions.CurrentValue, MailProtocol.Imap, Rnwood.Smtp4dev.Server.Audit.AuditLog.FormatIp(session.RemoteEndPoint)).GetAwaiter().GetResult();
 
                         if (outcome == MailLoginOutcome.Failed)
                         {

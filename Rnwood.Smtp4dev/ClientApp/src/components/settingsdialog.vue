@@ -54,10 +54,10 @@
                             <el-switch v-model="server.authenticationRequired" :disabled="server.lockedSettings.authenticationRequired" />
                         </el-form-item>
 
-                        <el-form-item label="# of Messages to Keep" prop="server.numberOfMessagesToKeep">
+                        <el-form-item label="# of Messages to Keep per mailbox (0 = no limit)" prop="server.numberOfMessagesToKeep">
                             <el-icon v-if="server.lockedSettings.numberOfMessagesToKeep" :title="`Locked: ${server.lockedSettings.numberOfMessagesToKeep}`"><Lock /></el-icon>
 
-                            <el-input-number :min=1 controls-position="right" v-model="server.numberOfMessagesToKeep" :disabled="server.lockedSettings.numberOfMessagesToKeep">
+                            <el-input-number id="messages-to-keep" :min=0 controls-position="right" v-model="server.numberOfMessagesToKeep" :disabled="server.lockedSettings.numberOfMessagesToKeep">
                             </el-input-number>
                         </el-form-item>
 
@@ -91,6 +91,32 @@
                             <el-switch v-model="server.disableHtmlCompatibilityCheck" :disabled="server.lockedSettings.disableHtmlCompatibilityCheck" />
                         </el-form-item>
                     </el-tab-pane>
+                    <el-tab-pane label="Retention" id="settings-retention-tab">
+                        <p class="retention-hint">
+                            Retention runs in the background every hour (and on demand in Diagnostics). Every deletion is recorded in the audit log.
+                            The message count limit above applies immediately when a message arrives.
+                        </p>
+                        <el-form-item label="Delete messages older than (days, 0 = keep forever)" prop="server.messageRetentionDays">
+                            <el-icon v-if="server.lockedSettings.messageRetentionDays" :title="`Locked: ${server.lockedSettings.messageRetentionDays}`"><Lock /></el-icon>
+                            <el-input-number id="retention-days" :min="0" :max="3650" controls-position="right" v-model="server.messageRetentionDays" :disabled="server.lockedSettings.messageRetentionDays" />
+                        </el-form-item>
+                        <el-form-item label="Message storage limit (MB, 0 = no limit)" prop="server.messageRetentionMaxStorageMb">
+                            <el-icon v-if="server.lockedSettings.messageRetentionMaxStorageMb" :title="`Locked: ${server.lockedSettings.messageRetentionMaxStorageMb}`"><Lock /></el-icon>
+                            <el-input-number id="retention-storage-mb" :min="0" :max="1000000" controls-position="right" v-model="server.messageRetentionMaxStorageMb" :disabled="server.lockedSettings.messageRetentionMaxStorageMb" />
+                        </el-form-item>
+                        <el-form-item label="When the storage limit is exceeded" prop="server.messageRetentionOverflowAction">
+                            <el-icon v-if="server.lockedSettings.messageRetentionOverflowAction" :title="`Locked: ${server.lockedSettings.messageRetentionOverflowAction}`"><Lock /></el-icon>
+                            <el-select id="retention-overflow" v-model="server.messageRetentionOverflowAction" :disabled="server.lockedSettings.messageRetentionOverflowAction">
+                                <el-option value="WarnOnly" label="Warn only (nothing is deleted)" />
+                                <el-option value="DeleteOldest" label="Delete the oldest messages" />
+                            </el-select>
+                        </el-form-item>
+                        <el-form-item label="Keep audit log for (days, 0 = forever, otherwise 30-3650)" prop="server.auditRetentionDays">
+                            <el-icon v-if="server.lockedSettings.auditRetentionDays" :title="`Locked: ${server.lockedSettings.auditRetentionDays}`"><Lock /></el-icon>
+                            <el-input-number id="audit-retention-days" :min="0" :max="3650" controls-position="right" v-model="server.auditRetentionDays" :disabled="server.lockedSettings.auditRetentionDays" />
+                        </el-form-item>
+                    </el-tab-pane>
+
                     <el-tab-pane label="User Settings" v-if="clientSettings">
                         <el-form-item label="Page size">
                             <el-input-number v-model="clientSettings.pageSize" :min="1" :max="100" controls-position="right" />
@@ -624,7 +650,9 @@
                     numberOfMessagesToKeep: [{ required: true, message: '# of Messages to Keep is required' }],
                     numberOfSessionsToKeep: [{ required: true, message: '# of Sessions to Keep is required' }],
                     relaySmtpServer: [] as object[],
-                    relaySmtpPort: [] as object[]
+                    relaySmtpPort: [] as object[],
+                    auditRetentionDays: [{ validator: (rule: any, value: any, callback: any) =>
+                        (value === 0 || (value >= 30 && value <= 3650)) ? callback() : callback(new Error("0 (keep forever) or 30-3650 days")) }],
                 }
             };
 
@@ -831,6 +859,12 @@
 </script>
 
 <style scoped>
+.retention-hint {
+    font-size: 0.85em;
+    color: var(--el-text-color-secondary);
+    margin: 0 0 10px 0;
+}
+
 .mailbox-card {
     margin-bottom: 20px;
     padding: 15px;

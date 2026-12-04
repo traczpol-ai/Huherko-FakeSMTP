@@ -318,7 +318,8 @@ namespace Rnwood.Smtp4dev.Server.Pop3
 						Logger = logger,
 						Options = tlsOverride.HasValue ? optionsMonitor.CurrentValue with { Pop3TlsMode = tlsOverride.Value } : optionsMonitor.CurrentValue,
 						CancellationToken = sessionTokenSource.Token,
-						ScopeFactory = this.serviceScopeFactory
+						ScopeFactory = this.serviceScopeFactory,
+						RemoteAddress = Rnwood.Smtp4dev.Server.Audit.AuditLog.FormatIp(client.Client.RemoteEndPoint)
 					};
 
 					// Log session start so E2E runs can be correlated with client connections

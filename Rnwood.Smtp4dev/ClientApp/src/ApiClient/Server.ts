@@ -122,6 +122,11 @@ export default class Server {
     relayExternalDeliveryAllowed: boolean;
     /** Etap 10b: maksymalny rozmiar wiadomości SMTP w bajtach, 0 albo null = bez limitu. */
     maxMessageSize: number | null;
+    /** Etap 14 (ADR-034): retencja wiadomości i audytu. */
+    messageRetentionDays: number;
+    messageRetentionMaxStorageMb: number;
+    messageRetentionOverflowAction: "WarnOnly" | "DeleteOldest";
+    auditRetentionDays: number;
     relaySmtpServer: string;
     relaySmtpPort: number;
     relayAutomaticEmails: string[];

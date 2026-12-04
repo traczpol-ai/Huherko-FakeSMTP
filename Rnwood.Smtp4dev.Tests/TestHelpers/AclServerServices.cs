@@ -52,9 +52,12 @@ namespace Rnwood.Smtp4dev.Tests.TestHelpers
             collection.AddSingleton<INotificationsSender>(notifications);
             collection.AddSingleton<IAppPasswordHasher, AppPasswordHasher>();
             collection.AddSingleton<IPasswordPolicy, PasswordPolicy>();
+            // Etap 14: prawdziwy audit log w bazie świata testu (IMAP/POP3 zapisują logowania i usunięcia).
+            var audit = new Rnwood.Smtp4dev.Server.Audit.AuditLog(world.ContextOptions, null, timeProvider);
+            collection.AddSingleton<Rnwood.Smtp4dev.Server.Audit.IAuditLog>(audit);
             collection.AddScoped<IAccountService>(sp => new AccountService(sp.GetRequiredService<Smtp4devDbContext>(),
                 sp.GetRequiredService<IAppPasswordHasher>(), sp.GetRequiredService<IPasswordPolicy>(), new LoginLockoutOptions(),
-                timeProvider ?? TimeProvider.System));
+                timeProvider ?? TimeProvider.System, null, audit));
             return collection.BuildServiceProvider();
         }
     }

@@ -54,6 +54,10 @@ namespace Rnwood.Smtp4dev.Server.Pop3
 
         public MailView View { get; }
 
+        /// <summary>Audit log (etap 14); atrapa, gdy zakres DI go nie ma (testy).</summary>
+        public Rnwood.Smtp4dev.Server.Audit.IAuditLog Audit =>
+            Scope.ServiceProvider.GetService<Rnwood.Smtp4dev.Server.Audit.IAuditLog>() ?? Rnwood.Smtp4dev.Server.Audit.NullAuditLog.Instance;
+
         public static async Task<Pop3Command> OpenAsync(Pop3SessionContext context, MailIdentity identity, CancellationToken cancellationToken)
         {
             if (context.ScopeFactory == null)

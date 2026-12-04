@@ -34,8 +34,10 @@ namespace Rnwood.Smtp4dev.Controllers
         private readonly ILogger log = Log.ForContext<MessagesController>();
         
         public MessagesController(IMessagesRepository messagesRepository, ISmtp4devServer server, MimeProcessingService mimeProcessingService, IMessageAccessService accessService,
-            Microsoft.Extensions.Options.IOptionsMonitor<Rnwood.Smtp4dev.Server.Settings.ServerOptions> serverOptions = null)
+            Microsoft.Extensions.Options.IOptionsMonitor<Rnwood.Smtp4dev.Server.Settings.ServerOptions> serverOptions = null,
+            Rnwood.Smtp4dev.Server.Audit.IAuditLog audit = null)
         {
+            this.audit = audit ?? Rnwood.Smtp4dev.Server.Audit.NullAuditLog.Instance;
             this.messagesRepository = messagesRepository;
             this.server = server;
             this.mimeProcessingService = mimeProcessingService;
@@ -47,6 +49,7 @@ namespace Rnwood.Smtp4dev.Controllers
         private readonly Microsoft.Extensions.Options.IOptionsMonitor<Rnwood.Smtp4dev.Server.Settings.ServerOptions> serverOptions;
 
         private readonly IMessageAccessService accessService;
+        private readonly Rnwood.Smtp4dev.Server.Audit.IAuditLog audit;
         private AccessPrincipal accessPrincipal;
 
         /// <summary>
@@ -331,9 +334,16 @@ namespace Rnwood.Smtp4dev.Controllers
             }
             catch (Rnwood.Smtp4dev.Server.Relay.ExternalDeliveryDisabledException e)
             {
+                await AuditSendAsync("reply", id, subject, envelopeRecips, Rnwood.Smtp4dev.Server.Audit.AuditOutcome.Denied);
                 return ExternalDeliveryDisabled(e.Message);
             }
+            catch (Exception)
+            {
+                await AuditSendAsync("reply", id, subject, envelopeRecips, Rnwood.Smtp4dev.Server.Audit.AuditOutcome.Failure);
+                throw;
+            }
 
+            await AuditSendAsync("reply", id, subject, envelopeRecips, Rnwood.Smtp4dev.Server.Audit.AuditOutcome.Success);
             return Ok();
         }
 
@@ -392,9 +402,16 @@ namespace Rnwood.Smtp4dev.Controllers
             }
             catch (Rnwood.Smtp4dev.Server.Relay.ExternalDeliveryDisabledException e)
             {
+                await AuditSendAsync("compose", null, subject, envelopeRecips, Rnwood.Smtp4dev.Server.Audit.AuditOutcome.Denied);
                 return ExternalDeliveryDisabled(e.Message);
             }
+            catch (Exception)
+            {
+                await AuditSendAsync("compose", null, subject, envelopeRecips, Rnwood.Smtp4dev.Server.Audit.AuditOutcome.Failure);
+                throw;
+            }
 
+            await AuditSendAsync("compose", null, subject, envelopeRecips, Rnwood.Smtp4dev.Server.Audit.AuditOutcome.Success);
             return Ok();
         }
 
@@ -447,6 +464,14 @@ namespace Rnwood.Smtp4dev.Controllers
         /// <summary>
         /// Etap 10b (ADR-028): 409 z ProblemDetails, gdy zewnętrzny relay/dostarczanie jest wyłączone.
         /// </summary>
+        /// <summary>Etap 14: wysłanie nowej wiadomości albo odpowiedzi przez relay (adresy odbiorców, bez treści).</summary>
+        private Task AuditSendAsync(string kind, Guid? originalId, string subject, IEnumerable<string> recipients,
+            Rnwood.Smtp4dev.Server.Audit.AuditOutcome outcome) =>
+            audit.RecordAsync(new Rnwood.Smtp4dev.Server.Audit.AuditEntry(Rnwood.Smtp4dev.Server.Audit.AuditActions.MessageRelayed, outcome)
+                .Target(Rnwood.Smtp4dev.Server.Audit.AuditTargets.Message, originalId, subject)
+                .With("kind", kind)
+                .With("recipients", recipients.Distinct().ToList()));
+
         private ObjectResult ExternalDeliveryDisabled(string detail)
         {
             return Problem(detail: detail, statusCode: StatusCodes.Status409Conflict, title: "External relay and delivery are disabled");
@@ -469,6 +494,15 @@ namespace Rnwood.Smtp4dev.Controllers
                     : null);
 
             // Etap 10b (ADR-028): bez zgody administratora relay nie jest próbowany; jasny błąd zamiast cichego 200.
+            await audit.RecordAsync(new Rnwood.Smtp4dev.Server.Audit.AuditEntry(Rnwood.Smtp4dev.Server.Audit.AuditActions.MessageRelayed,
+                    relayResult.WasBlocked ? Rnwood.Smtp4dev.Server.Audit.AuditOutcome.Denied
+                    : relayResult.Exceptions.Any() ? Rnwood.Smtp4dev.Server.Audit.AuditOutcome.Failure
+                    : Rnwood.Smtp4dev.Server.Audit.AuditOutcome.Success)
+                .Target(Rnwood.Smtp4dev.Server.Audit.AuditTargets.Message, id, message.Subject)
+                .With("kind", "relay")
+                .With("recipients", relayResult.RelayRecipients?.Select(r => r.Email).ToList())
+                .With("failedRecipients", relayResult.Exceptions.Select(e => e.Key.Address).ToList()));
+
             if (relayResult.WasBlocked)
             {
                 return ExternalDeliveryDisabled(relayResult.BlockedReason);
@@ -713,11 +747,14 @@ namespace Rnwood.Smtp4dev.Controllers
         public async Task<IActionResult> Delete(Guid id)
         {
             log.Information("Deleting message. MessageId: {messageId}", id);
-            if (!await messagesRepository.DeleteMessageInScope(id, await GetAccessPrincipal()))
+            AccessPrincipal principal = await GetAccessPrincipal();
+            var info = await Rnwood.Smtp4dev.Server.Audit.MessageAudit.DescribeAsync(messagesRepository.GetMessagesInScope(principal), id);
+            if (!await messagesRepository.DeleteMessageInScope(id, principal))
             {
                 throw new FileNotFoundException($"Message with id {id} was not found.");
             }
 
+            await audit.RecordAsync(Rnwood.Smtp4dev.Server.Audit.MessageAudit.Deleted(id, info));
             return Ok();
         }
 
@@ -827,7 +864,13 @@ namespace Rnwood.Smtp4dev.Controllers
         public async Task DeleteAll(string mailboxName = MailboxOptions.DEFAULTNAME)
         {
             log.Information("Deleting all messages. Mailbox: {mailboxName}", mailboxName);
-            await messagesRepository.DeleteAllMessagesInScope(mailboxName, await GetAccessPrincipal());
+            AccessPrincipal principal = await GetAccessPrincipal();
+            int count = await messagesRepository.GetMessagesInScope(principal).CountAsync(m => m.Mailbox.Name == mailboxName);
+            await messagesRepository.DeleteAllMessagesInScope(mailboxName, principal);
+            await audit.RecordAsync(new Rnwood.Smtp4dev.Server.Audit.AuditEntry(Rnwood.Smtp4dev.Server.Audit.AuditActions.MailboxMessagesDeleted)
+                .Target(Rnwood.Smtp4dev.Server.Audit.AuditTargets.Mailbox, mailboxName, mailboxName)
+                .With("messageCount", count)
+                .With("scope", principal.IsAdministrator ? "all" : "acl"));
         }
 
         /// <summary>

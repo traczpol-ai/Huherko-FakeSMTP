@@ -102,6 +102,24 @@
                     </template>
                     <listeneradmin v-if="activeTabId === 'listeners'" class="fill" :connection="connection" />
                 </el-tab-pane>
+
+                <el-tab-pane v-if="isAdministrator" label="Audit" name="audit" class="vfillpanel" id="audit-tab">
+                    <template #label>
+                        <span id="audit-tab-label">
+                            <el-icon><tickets /></el-icon> Audit
+                        </span>
+                    </template>
+                    <auditlog v-if="activeTabId === 'audit'" class="fill" />
+                </el-tab-pane>
+
+                <el-tab-pane v-if="isAdministrator" label="Diagnostics" name="diagnostics" class="vfillpanel" id="diagnostics-tab">
+                    <template #label>
+                        <span id="diagnostics-tab-label">
+                            <el-icon><monitor /></el-icon> Diagnostics
+                        </span>
+                    </template>
+                    <diagnostics v-if="activeTabId === 'diagnostics'" class="fill" />
+                </el-tab-pane>
             </el-tabs>
         </el-main>
     </el-container>
@@ -123,6 +141,8 @@
     import ServerLog from "@/components/serverlog.vue";
     import UserAdmin from "@/components/useradmin.vue";
     import ListenerAdmin from "@/components/listeneradmin.vue";
+    import AuditLog from "@/components/auditlog.vue";
+    import Diagnostics from "@/components/diagnostics.vue";
     import VersionInfo from "@/components/versionInfo.vue";
     import HubConnectionManager from "@/HubConnectionManager";
     import AccountController from "@/ApiClient/AccountController";
@@ -144,6 +164,8 @@
             serverlog: ServerLog,
             useradmin: UserAdmin,
             listeneradmin: ListenerAdmin,
+            auditlog: AuditLog,
+            diagnostics: Diagnostics,
             hubconnstatus: HubConnectionStatus,
             serverstatus: ServerStatus,
             settingsdialog: SettingsDialog,
@@ -248,6 +270,12 @@
                     case 'listeners':
                         this.$router.push({ path: '/listeners' });
                         break;
+                    case 'audit':
+                        this.$router.push({ path: '/audit' });
+                        break;
+                    case 'diagnostics':
+                        this.$router.push({ path: '/diagnostics' });
+                        break;
                 }
             }
         }
@@ -268,10 +296,14 @@
                 this.activeTabId = 'users';
             } else if (path.startsWith('/listeners') && this.isAdministrator) {
                 this.activeTabId = 'listeners';
+            } else if (path.startsWith('/audit') && this.isAdministrator) {
+                this.activeTabId = 'audit';
+            } else if (path.startsWith('/diagnostics') && this.isAdministrator) {
+                this.activeTabId = 'diagnostics';
             }
 
             // Etap 4: zakładki administracyjne tylko dla roli Administrator (serwer i tak zwraca 403).
-            if (!this.isAdministrator && ['sessions', 'serverlog', 'users', 'listeners'].includes(this.activeTabId)) {
+            if (!this.isAdministrator && ['sessions', 'serverlog', 'users', 'listeners', 'audit', 'diagnostics'].includes(this.activeTabId)) {
                 this.activeTabId = 'messages';
             }
             

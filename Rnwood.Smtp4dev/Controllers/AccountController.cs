@@ -28,9 +28,12 @@ namespace Rnwood.Smtp4dev.Controllers
         private readonly IAccountService accountService;
         private readonly IAdminBootstrapService bootstrapService;
         private readonly IAntiforgery antiforgery;
+        private readonly Rnwood.Smtp4dev.Server.Audit.IAuditLog audit;
 
-        public AccountController(IAccountService accountService, IAdminBootstrapService bootstrapService, IAntiforgery antiforgery)
+        public AccountController(IAccountService accountService, IAdminBootstrapService bootstrapService, IAntiforgery antiforgery,
+            Rnwood.Smtp4dev.Server.Audit.IAuditLog audit = null)
         {
+            this.audit = audit ?? Rnwood.Smtp4dev.Server.Audit.NullAuditLog.Instance;
             this.accountService = accountService;
             this.bootstrapService = bootstrapService;
             this.antiforgery = antiforgery;
@@ -124,6 +127,13 @@ namespace Rnwood.Smtp4dev.Controllers
             {
                 IssueAntiforgeryToken(User);
                 return AntiforgeryFailed();
+            }
+
+            if (User?.Identity?.IsAuthenticated == true)
+            {
+                Guid? userId = AppAuth.GetUserId(User);
+                await audit.RecordAsync(new Rnwood.Smtp4dev.Server.Audit.AuditEntry(Rnwood.Smtp4dev.Server.Audit.AuditActions.Logout)
+                    .Target(Rnwood.Smtp4dev.Server.Audit.AuditTargets.User, userId, User.Identity.Name));
             }
 
             await HttpContext.SignOutAsync(AppAuth.Scheme);
