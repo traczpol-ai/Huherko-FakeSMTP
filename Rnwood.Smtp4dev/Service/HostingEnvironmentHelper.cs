@@ -22,13 +22,16 @@ namespace Rnwood.Smtp4dev.Service
     public class HostingEnvironmentHelper : IHostingEnvironmentHelper
     {
         private readonly IHostEnvironment hostEnvironment;
-        private readonly IOptionsMonitor<CommandLineOptions> commandLineOptions;
+        private readonly CommandLineOptions commandLineOptions;
         private readonly IOptionsMonitor<ServerOptions> serverOptions;
 
-        public HostingEnvironmentHelper(IHostEnvironment hostEnvironment, IOptionsMonitor<ServerOptions> serverOptions, IOptionsMonitor<CommandLineOptions> commandLineOptions)
+        // Etap 10b (ADR-028): upstream wstrzykiwał IOptionsMonitor<CommandLineOptions>, którego nic nie konfiguruje,
+        // więc --baseappdatapath i --nousersettings były tu ignorowane: POST /api/server zapisywał ustawienia do
+        // %APPDATA%/smtp4dev (pliku, którego proces nie czytał). Teraz to ta sama instancja, którą widzi Program.
+        public HostingEnvironmentHelper(IHostEnvironment hostEnvironment, IOptionsMonitor<ServerOptions> serverOptions, CommandLineOptions commandLineOptions)
         {
             this.hostEnvironment = hostEnvironment;
-            this.commandLineOptions = commandLineOptions;
+            this.commandLineOptions = commandLineOptions ?? new CommandLineOptions();
             this.serverOptions = serverOptions;
         }
 
@@ -130,12 +133,12 @@ namespace Rnwood.Smtp4dev.Service
         {
             string dataDir;
 
-            if (!string.IsNullOrEmpty(commandLineOptions.CurrentValue.BaseAppDataPath))
+            if (!string.IsNullOrEmpty(commandLineOptions.BaseAppDataPath))
             {
                 // Explicit path always takes precedence
-                dataDir = commandLineOptions.CurrentValue.BaseAppDataPath;
+                dataDir = commandLineOptions.BaseAppDataPath;
             }
-            else if (commandLineOptions.CurrentValue.NoUserSettings)
+            else if (commandLineOptions.NoUserSettings)
             {
                 return null;
             }

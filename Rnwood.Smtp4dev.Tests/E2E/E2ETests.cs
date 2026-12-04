@@ -37,6 +37,13 @@ namespace Rnwood.Smtp4dev.Tests.E2E
             
             public string TestPath { get; set; }
             public IDictionary<string, string> EnvironmentVariables { get; set; } = new Dictionary<string, string>();
+
+            /// <summary>
+            /// Etap 10b: katalog edytowalnych ustawień użytkownika. Ustawiony = proces startuje z
+            /// <c>--baseappdatapath</c> zamiast <c>--nousersettings</c>, więc POST /api/server zapisuje ustawienia
+            /// i działają od razu (reload IOptionsMonitor).
+            /// </summary>
+            public string UserSettingsDir { get; set; }
         }
 
         public class E2ETestContext
@@ -361,7 +368,8 @@ namespace Rnwood.Smtp4dev.Tests.E2E
             }
 
             args.AddRange(new[] {
-                options.InMemoryDB ? "--db=" : useDefaultDBPath ? "" : $"--db={dbPath}", "--nousersettings",
+                options.InMemoryDB ? "--db=" : useDefaultDBPath ? "" : $"--db={dbPath}",
+                string.IsNullOrEmpty(options.UserSettingsDir) ? "--nousersettings" : $"--baseappdatapath={options.UserSettingsDir}",
                 "--tlsmode=StartTls"
             }.Where(a => a != ""));
 

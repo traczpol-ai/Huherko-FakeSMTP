@@ -22,6 +22,7 @@
 | POP3 | `Server/Pop3/Pop3Server.cs`, `Server/Pop3/Pop3Access.cs` (maildrop, widok per polecenie), `Server/Pop3/Pop3Security.cs`, `Server/Pop3/CommandHandlers/*.cs` |
 | Dane | `Data/Smtp4devDbContext.cs`, `Data/MessagesRepository.cs`, `DbModel/*.cs`, `Migrations/` |
 | API | `Controllers/MessagesController.cs`, `SessionsController.cs`, `MailboxesController.cs`, `ServerLogController.cs`, `AdminUsersController.cs`, `AdminAccessRulesController.cs` |
+| Relay | `Server/Settings/RelayOptions.cs` (`Enabled`, `IsExternalDeliveryAllowed`), `Server/Relay/ExternalDeliveryDisabledException.cs`, `Smtp4devServer.TryRelayMessage`/`Send` |
 | ACL | `Server/Acl/MessageAccessService.cs` (zakres), `AccessRuleValueNormalizer.cs`, `AccessRuleAdministrationService.cs` (API reguł, podgląd), `AclAddressNormalizer.cs` |
 | Realtime | `Hubs/NotificationsHub.cs` (endpoint), `Hubs/NotificationsSender.cs` (wysyłka per użytkownik), `Hubs/ConnectedUsersRegistry.cs` |
 | Wyszukiwanie | `Server/Search/MessageSearchQuery.cs` (kryteria → predykat SQL), `Server/Search/InvalidSearchQueryException.cs` (400) |
@@ -49,7 +50,8 @@
 | 8. IMAP: login z bazy, widok wg ACL, FETCH/SEARCH przez zakres | ✅ Zakończony 2026-12-04 |
 | 9. POP3: realny PASS, ACL, usuwanie | ✅ Zakończony 2026-12-04 |
 | 10a. API i UI reguł dostępu (ACL) | ✅ Zakończony 2026-12-04 |
-| 10b. Panel ustawień serwera, ograniczenie relay/compose | ⏳ Następny |
+| 10b. Panel ustawień serwera, ograniczenie relay/compose, bezpieczne domyślne (50 MB, Web 127.0.0.1) | ✅ Zakończony 2026-12-04 |
+| 10c. Bezpieczne renderowanie HTML (ADR-011) | ⏳ Następny |
 | 11–16 | ⬜ Nie rozpoczęte (mapa w `GAP-ANALYSIS.md`) |
 
 ## Krytyczne ustalenia bezpieczeństwa (do naprawy w kolejnych etapach)
@@ -249,6 +251,20 @@ Szczegóły i uzasadnienia: ADR-027. Pliki: `Server/Acl/AccessRuleAdministration
 - Wynik po etapie 10a (Release): build 0 błędów; `Rnwood.Smtp4dev.Tests` z filtrem `FullyQualifiedName!~E2E` (z `MemoryLeakStressTests`) 666 / 0 / 1 (+27 w `AccessRuleAdministrationTests`), E2E (`FullyQualifiedName~E2E`, `SMTP4DEV_E2E_ARGS=--disableipv6`) 66 / 0 / 0 (+2 nowe; E2E etapów 6–9 zielone na API reguł). `npm run lint` 3 errors / 34 warnings (bez zmian), `jest` nie startuje jak w baseline (`jest.config.js` jako ES module). SmtpServer nieuruchamiany (bez zmian w bibliotece).
 - Logi: `/mnt/project-files/smtp4dev-etap10a/`.
 
+## Relay za zgodą administratora i bezpieczne domyślne (etap 10b)
+
+Szczegóły i uzasadnienia: ADR-028. Pliki: `Server/Settings/RelayOptions.cs`, `RelayOptionsSource.cs`, `Server/Relay/ExternalDeliveryDisabledException.cs`, `Server/RelayResult.cs`, `Server/Smtp4devServer.cs` (blokada w `TryRelayMessage` i `Send`, `serverchanged` po zmianie `RelayOptions`), `Startup.cs` (fabryka `SmtpClient`), `Controllers/MessagesController.cs` (409), `Controllers/ServerController.cs` i `ApiModel/Server.cs` (`relayEnabled`, `relayExternalDeliveryAllowed`, `maxMessageSize`), `CommandLineParser.cs` (`--relayenabled`), `Service/HostingEnvironmentHelper.cs`, `appsettings.json`, ClientApp: `settingsdialog.vue`, `serverstatus.vue`, `messagelist.vue`, `messageview.vue`, `ApiClient/Server.ts`.
+
+- `RelayOptions.Enabled` domyślnie `false`: bez niej nic nie łączy się z serwerem relay, nawet przy ustawionym `SmtpServer`, `AutomaticEmails` i `AutomaticRelayExpression` (skrypt nie jest nawet uruchamiany). Dotyczy auto-relay, Relay, Reply i Compose. Druga warstwa w fabryce `SmtpClient`.
+- Administrator przy wyłączonej fladze: `409 ProblemDetails` („External relay and delivery are disabled”, wskazówka „Settings > Message Relay”). User: 403 na `send`/`reply`/`relay` i `POST /api/server` (bez zmian od etapu 4), nie widzi konfiguracji relay.
+- Włączenie: przełącznik w Settings > Message Relay (z potwierdzeniem), `--relayenabled` albo `RelayOptions__Enabled=true`. Działa bez restartu; SPA dostaje `serverchanged`. Pasek administratora pokazuje `External relay: OFF/ON`; Compose/Relay/Reply wyłączone z podpowiedzią.
+- Domyślne: `MaxMessageSize` 50 MB (`0` = bez limitu, pole w Settings > General), `Urls` `http://127.0.0.1:5000`. Zmienione w `appsettings.json` (odstępstwo od ADR-015 opisane w ADR-028).
+- Naprawiony błąd upstream: `--baseappdatapath`/`--nousersettings` były ignorowane przy zapisie ustawień z Web (zapis szedł do `%APPDATA%/smtp4dev`, którego proces nie czytał). Przy `--nousersettings` ustawienia są teraz zablokowane; E2E zapisujące ustawienia używają `E2ETestOptions.UserSettingsDir`.
+- Co zostaje: Remote HTML/JavaScript (ADR-011: `sandbox` iframe, CSP, sanitizacja po stronie serwera, przełącznik sanitizacji tylko dla Administratora) to etap 10c; TUI nie ma przełącznika relay (zachowuje bieżącą wartość); audyt w DB w etapie 14.
+- Testy: `Relay/ExternalRelayTests.cs` (12: domyślne w kodzie i `appsettings.json`, CLI, blokada auto-relay i ręcznego relay bez połączenia, „not configured”, kontrola pozytywna z próbą połączenia, `Send`), `Relay/ExternalRelayApiTests.cs` (8: 409 na Relay/Send/Reply, 200 gdy dozwolone, stan relay w `GET /api/server`, User bez konfiguracji relay), `Hosting/HostingEnvironmentHelperTests.cs` (2), E2E `E2ETests_ExternalRelay` (prawdziwy proces z udawanym serwerem SMTP `TestHelpers/FakeSmtpRelayServer`: auto-relay, Relay, Reply, Compose bez połączenia; 409; User 403; po włączeniu przez administratora w ustawieniach te same ścieżki dostarczają 3 wiadomości; po wyłączeniu znowu nic), `WebUI/E2ETests_WebUI_ExternalRelay` (znacznik OFF, Compose wyłączony, alert w ustawieniach, niezapisany przełącznik nie zmienia paska, User bez znacznika/ustawień/Compose). Kontrola: wyłączenie blokady w `TryRelayMessage` daje 6 czerwonych testów, w tym E2E.
+- Wynik po etapie 10b (Release, `SMTP4DEV_E2E_ARGS=--disableipv6`): build 0 błędów; `Rnwood.Smtp4dev.Tests` z filtrem `FullyQualifiedName!~E2E` 688 / 0 / 1 (666 + 22 nowe), E2E (`FullyQualifiedName~E2E`) 68 / 0 / 0 (66 + 2 nowe); po poprawce kopii obiektu serwera w dialogu ponownie wszystkie `WebUI` 38 / 0 / 0. `npm run lint` 3 errors / 34 warnings (bez zmian). SmtpServer nieuruchamiany (bez zmian w bibliotece).
+- Logi i zrzut: `/mnt/project-files/smtp4dev-etap10b/` (`relay-settings.png`).
+
 ## Następne zadanie (dokładnie jedno)
 
-**Etap 10b: panel ustawień serwera i ograniczenie relay/compose** (GAP wym. 2, 3, 42, ADR-012, mapa etapu 10): `RelayOptions.Enabled` / flaga zewnętrznego relay (domyślnie wyłączona) sprawdzana w `Smtp4devServer.TryRelayMessage`, w auto-relay (`AutomaticEmails`, `AutomaticRelayExpression`) i w `send`/`reply`/`relay` (już `AdminOnly`), tak by bez jawnego włączenia przez administratora żadna wiadomość nie wyszła na zewnątrz; ustawienia serwera w SPA tylko dla Administratora z czytelnym stanem relay; testy unit i E2E (User nie może włączyć relay ani wysłać, Administrator przy wyłączonej fladze dostaje jasny błąd, auto-relay nie działa przy wyłączonej fladze). Bez listenerów (etap 11).
+**Etap 10c: bezpieczne renderowanie HTML wiadomości** (GAP wym. 30 i 45, ADR-011, ostatnia pozycja „Bezpieczne wartości domyślne”: Remote HTML Content i JavaScript in Email = BLOCKED): `<iframe sandbox="">` w `messageviewhtml.vue` (bez `allow-scripts`/`allow-same-origin`), nagłówek CSP na `/api/messages/{id}/html` i `text/html` z `/part/*/content`, sanitizacja po stronie serwera (HtmlAgilityPack: `script`, `iframe`, `object`, `embed`, `form`, `on*`, zewnętrzne `url()` w CSS), przełącznik „Disable sanitization” i `DisableMessageSanitisation` tylko dla Administratora, `Content-Disposition: attachment` + `nosniff` dla załączników; testy unit i E2E z HTML zawierającym `<script>`, `<iframe>`, `<img src=http://...>` i `url(http://...)`. Bez listenerów (etap 11).

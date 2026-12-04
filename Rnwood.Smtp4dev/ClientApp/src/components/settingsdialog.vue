@@ -34,6 +34,14 @@
                             </el-input>
                         </el-form-item>
 
+                        <el-form-item label="Max message size in MB (SMTP, 0 = no limit)" prop="server.maxMessageSize">
+                            <el-input-number id="max-message-size-mb" :min="0" :max="2048" :step="1" controls-position="right" v-model="maxMessageSizeMb" :disabled="server.lockedSettings.maxMessageSize">
+                                <template #prefix>
+                                    <el-icon v-if="server.lockedSettings.maxMessageSize" :title="`Locked: ${server.lockedSettings.maxMessageSize}`"><Lock /></el-icon>
+                                </template>
+                            </el-input-number>
+                        </el-form-item>
+
                         <el-form-item label="Disable IPv6 (SMTP, IMAP, POP3)" prop="server.disableIPv6">
                             <el-icon v-if="server.lockedSettings.disableIPv6" :title="`Locked: ${server.lockedSettings.disableIPv6}`"><Lock /></el-icon>
 
@@ -269,7 +277,17 @@
                     </el-tab-pane>
                     
                     <el-tab-pane label="Message Relay">
-                        <el-form-item label="Message Relay Enabled" prop="isRelayEnabled">
+                        <!-- Etap 10b (ADR-012, ADR-028): jawna zgoda na zewnętrzny relay i dostarczanie, domyślnie wyłączona. -->
+                        <el-alert id="relay-state-alert" :type="relayStateAlertType" :title="relayStateAlertTitle" :closable="false" show-icon style="margin-bottom: 12px">
+                            {{ relayStateAlertText }}
+                        </el-alert>
+
+                        <el-form-item label="Allow external relay and delivery" prop="server.relayEnabled">
+                            <el-icon v-if="server.lockedSettings.relayEnabled" :title="`Locked: ${server.lockedSettings.relayEnabled}`"><Lock /></el-icon>
+                            <el-switch id="relay-enabled-switch" v-model="server.relayEnabled" :disabled="server.lockedSettings.relayEnabled" />
+                        </el-form-item>
+
+                        <el-form-item label="Configure relay SMTP server" prop="isRelayEnabled">
                             <el-icon v-if="server.lockedSettings.relaySmtpServer" :title="`Locked: ${server.lockedSettings.relaySmtpServer}`"><Lock /></el-icon>
 
                             <el-switch v-model="isRelayEnabled" :disabled="server.lockedSettings.relaySmtpServer" />
@@ -571,7 +589,7 @@
 
 <script lang="ts">
 
-    import { FormInstance } from 'element-plus'
+    import { FormInstance, ElMessageBox } from 'element-plus'
     import { Component, Vue, Prop, Watch, toNative, Emit } from "vue-facing-decorator";
     import HubConnectionManager from "../HubConnectionManager";
     import { Mutex } from "async-mutex";
@@ -657,6 +675,42 @@
         }
 
 
+        /** Etap 10b: rozmiar w MB w formularzu, w API bajty (0 = bez limitu). */
+        get maxMessageSizeMb(): number {
+            const bytes = this.server?.maxMessageSize ?? 0;
+            return bytes > 0 ? Math.round(bytes / (1024 * 1024)) : 0;
+        }
+
+        set maxMessageSizeMb(value: number) {
+            if (this.server) {
+                this.server.maxMessageSize = value && value > 0 ? Math.round(value) * 1024 * 1024 : 0;
+            }
+        }
+
+        /** Etap 10b (ADR-028): stan relay liczony z formularza, żeby administrator widział skutek przed zapisem. */
+        get relayStateAlertType(): string {
+            if (!this.server?.relayEnabled) return "success";
+            return this.isRelayEnabled && this.server.relaySmtpServer ? "error" : "warning";
+        }
+
+        get relayStateAlertTitle(): string {
+            if (!this.server?.relayEnabled) return "External relay and delivery: OFF";
+            return this.isRelayEnabled && this.server.relaySmtpServer
+                ? "External relay and delivery: ON"
+                : "External relay and delivery: ON, but no SMTP server configured";
+        }
+
+        get relayStateAlertText(): string {
+            if (!this.server?.relayEnabled) {
+                return "No message leaves smtp4dev. Auto-relay, Relay, Reply and Compose are blocked, even if an SMTP server is configured below.";
+            }
+            return this.isRelayEnabled && this.server.relaySmtpServer
+                ? `Messages can leave smtp4dev through ${this.server.relaySmtpServer}:${this.server.relaySmtpPort}: auto-relay recipients and expression below, and Relay, Reply and Compose for administrators.`
+                : "Nothing is sent until a relay SMTP server is configured below.";
+        }
+
+        private initialRelayEnabled: boolean = false;
+
         private isRelayEnabledValue: boolean = false;
         get isRelayEnabled() {
             return this.isRelayEnabledValue;
@@ -705,6 +759,18 @@
                 let valid = await (this.$refs["form"] as FormInstance).validate()
 
                 if (valid) {
+                    // Etap 10b (ADR-028): włączenie zewnętrznego relay wymaga świadomego potwierdzenia.
+                    if (this.server!.relayEnabled && !this.initialRelayEnabled) {
+                        try {
+                            await ElMessageBox.confirm(
+                                "Messages will be able to leave smtp4dev through the relay SMTP server (auto-relay, Relay, Reply, Compose). Turn on external relay and delivery?",
+                                "Allow external relay and delivery",
+                                { confirmButtonText: "Turn on", cancelButtonText: "Cancel", type: "warning" });
+                        } catch {
+                            return;
+                        }
+                    }
+
                     // Save user settings
                     if (this.clientSettings) {
                         ClientSettingsManager.updateClientSettings({
@@ -731,9 +797,12 @@
                 this.error = null;
                 this.loading = !silent;
 
-                this.server = await this.connection.getServer();
+                // Etap 10b: kopia, żeby niezapisane zmiany formularza (np. przełącznik relay) nie zmieniały
+                // współdzielonego obiektu serwera, który pokazują pasek stanu i przyciski Compose/Relay.
+                this.server = JSON.parse(JSON.stringify(await this.connection.getServer())) as Server;
                 this.clientSettings = await ClientSettingsManager.getClientSettings();
                 this.isRelayEnabled = !!this.server.relaySmtpServer;
+                this.initialRelayEnabled = !!this.server.relayEnabled;
             } catch (e: any) {
                 this.error = e;
             } finally {

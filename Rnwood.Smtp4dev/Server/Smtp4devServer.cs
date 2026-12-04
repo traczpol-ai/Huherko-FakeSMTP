@@ -71,6 +71,22 @@ namespace Rnwood.Smtp4dev.Server
             IDisposable eventHandler = null;
             var obs = Observable.FromEvent<Settings.ServerOptions>(e => eventHandler = this.serverOptions.OnChange(e), e => eventHandler.Dispose());
             obs.Throttle(TimeSpan.FromMilliseconds(100)).Subscribe(OnServerOptionsChanged);
+
+            // Etap 10b (ADR-028): zmiana RelayOptions nie restartuje serwera, ale SPA musi od razu zobaczyć
+            // nowy stan zewnętrznego relay (Compose/Reply/Relay, znacznik w pasku).
+            IDisposable relayEventHandler = null;
+            var relayObs = Observable.FromEvent<RelayOptions>(e => relayEventHandler = this.relayOptions.OnChange(e), e => relayEventHandler?.Dispose());
+            relayObs.Throttle(TimeSpan.FromMilliseconds(100)).Subscribe(_ =>
+            {
+                try
+                {
+                    this.notificationsHub.OnServerChanged().Wait();
+                }
+                catch (Exception e)
+                {
+                    log.Warning(e, "Failed to notify clients about relay options change");
+                }
+            });
         }
 
         private void OnServerOptionsChanged(Settings.ServerOptions arg1)
@@ -797,9 +813,24 @@ namespace Rnwood.Smtp4dev.Server
         public RelayResult TryRelayMessage(Message message, MailboxAddress[] overrideRecipients)
         {
             var result = new RelayResult();
+            var currentRelayOptions = relayOptions.CurrentValue;
 
-            if (!relayOptions.CurrentValue.IsEnabled)
+            // Etap 10b (ADR-012, ADR-028): twarda blokada przed czymkolwiek innym, także przed wykonaniem
+            // AutomaticRelayExpression. Bez jawnej zgody administratora nic nie wychodzi na zewnątrz.
+            string blockedReason = Relay.ExternalDeliveryDisabledException.GetBlockedReason(currentRelayOptions);
+            if (blockedReason != null)
             {
+                result.WasBlocked = true;
+                result.BlockedReason = blockedReason;
+
+                bool autoRelayConfigured = currentRelayOptions.AutomaticEmails.Any(e => !string.IsNullOrWhiteSpace(e))
+                    || !string.IsNullOrWhiteSpace(currentRelayOptions.AutomaticRelayExpression);
+                if (overrideRecipients != null || autoRelayConfigured)
+                {
+                    log.Information("Relay blocked: external relay and delivery are disabled or not configured. MessageId: {messageId}, Manual: {manual}",
+                        message.Id, overrideRecipients != null);
+                }
+
                 return result;
             }
 
@@ -964,6 +995,14 @@ namespace Rnwood.Smtp4dev.Server
 
         public void Send(IDictionary<string, string> headers, string[] to, string[] cc, string from, string[] envelopeRecipients, string subject, string bodyHtml, IEnumerable<AttachmentInfo> attachments = null)
         {
+            // Etap 10b (ADR-012, ADR-028): odpowiedź i nowa wiadomość to też dostarczenie na zewnątrz.
+            string blockedReason = Relay.ExternalDeliveryDisabledException.GetBlockedReason(this.relayOptions.CurrentValue);
+            if (blockedReason != null)
+            {
+                log.Information("Send blocked: external relay and delivery are disabled or not configured.");
+                throw new Relay.ExternalDeliveryDisabledException(blockedReason);
+            }
+
             MailboxAddress sender = MailboxAddress.Parse(from);
             var relaySmtpClient = this.relaySmtpClientFactory(this.relayOptions.CurrentValue);
 

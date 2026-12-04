@@ -11,6 +11,19 @@ namespace Rnwood.Smtp4dev.Server.Settings
         [JsonIgnore]
         public bool IsEnabled => SmtpServer != string.Empty;
 
+        /// <summary>
+        /// Etap 10b (ADR-012, ADR-028): jawna zgoda administratora na wyjście wiadomości poza smtp4dev
+        /// (auto-relay, ręczny relay, odpowiedź i nowa wiadomość). Domyślnie wyłączona: bez niej
+        /// żadna wiadomość nie opuszcza serwera, nawet gdy <see cref="SmtpServer"/> jest ustawiony.
+        /// </summary>
+        public bool Enabled { get; set; } = false;
+
+        /// <summary>
+        /// Czy wiadomości mogą teraz wychodzić na zewnątrz: zgoda administratora i skonfigurowany serwer SMTP.
+        /// </summary>
+        [JsonIgnore]
+        public bool IsExternalDeliveryAllowed => Enabled && !string.IsNullOrEmpty(SmtpServer);
+
         public string SmtpServer { get; set; } = string.Empty;
 
         public int SmtpPort

@@ -116,6 +116,12 @@ export default class Server {
     disableIPv6: string;
     users: User[];
     relayTlsMode: string | undefined;
+    /** Etap 10b (ADR-028): zgoda administratora na zewnętrzny relay i dostarczanie (domyślnie false). */
+    relayEnabled: boolean;
+    /** Etap 10b: zgoda + skonfigurowany serwer SMTP, czyli wiadomość może teraz wyjść na zewnątrz. Tylko do odczytu. */
+    relayExternalDeliveryAllowed: boolean;
+    /** Etap 10b: maksymalny rozmiar wiadomości SMTP w bajtach, 0 albo null = bez limitu. */
+    maxMessageSize: number | null;
     relaySmtpServer: string;
     relaySmtpPort: number;
     relayAutomaticEmails: string[];

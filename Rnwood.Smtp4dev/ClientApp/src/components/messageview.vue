@@ -25,7 +25,7 @@
 
 
 
-                    <el-button v-if="isAdministrator" v-on:click="relay" icon="d-arrow-right" :disabled="!messageSummary || !isRelayAvailable" :loading="isRelayInProgress" title="Relay...">Relay...</el-button>
+                    <el-button v-if="isAdministrator" v-on:click="relay" icon="d-arrow-right" :disabled="!messageSummary || !isRelayAvailable" :loading="isRelayInProgress" :title="isRelayAvailable ? 'Relay...' : 'External relay and delivery are disabled (Settings > Message Relay)'">Relay...</el-button>
                     <el-button icon="download"
                                v-on:click="download">Download</el-button>
 
@@ -286,7 +286,13 @@
         @Watch("connection")
         async onConnectionChanged() {
             if (this.connection) {
-                this.isRelayAvailable = !!await (await this.connection?.getServer())?.relaySmtpServer;
+                // Etap 10b (ADR-028): Reply/Relay tylko, gdy administrator włączył zewnętrzne dostarczanie;
+                // stan odświeżany też po zmianie ustawień serwera.
+                const refreshRelay = async () => {
+                    this.isRelayAvailable = !!(await this.connection?.getServer())?.relayExternalDeliveryAllowed;
+                };
+                this.connection.onServerChanged(refreshRelay);
+                await refreshRelay();
             }
         }
 

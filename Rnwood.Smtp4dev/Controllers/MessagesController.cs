@@ -273,6 +273,7 @@ namespace Rnwood.Smtp4dev.Controllers
         [SwaggerResponse(System.Net.HttpStatusCode.OK, typeof(void), Description = "")]
         [SwaggerResponse(System.Net.HttpStatusCode.NotFound, typeof(void), Description = "If the message does not exist")]
         [SwaggerResponse(System.Net.HttpStatusCode.InternalServerError, typeof(void), Description = "If message fails to send.")]
+        [SwaggerResponse(System.Net.HttpStatusCode.Conflict, typeof(ProblemDetails), Description = "If external relay and delivery are disabled or not configured.")]
         public async Task<IActionResult> Reply(
             Guid id, 
             string to, 
@@ -314,10 +315,17 @@ namespace Rnwood.Smtp4dev.Controllers
             // Process attachments if provided
             var attachmentInfos = await ProcessAttachments(attachments);
 
-            this.server.Send(headers,
-                toRecips,
-                ccRecips,
-                from, envelopeRecips.Distinct().ToArray(), subject, bodyHtml, attachmentInfos);
+            try
+            {
+                this.server.Send(headers,
+                    toRecips,
+                    ccRecips,
+                    from, envelopeRecips.Distinct().ToArray(), subject, bodyHtml, attachmentInfos);
+            }
+            catch (Rnwood.Smtp4dev.Server.Relay.ExternalDeliveryDisabledException e)
+            {
+                return ExternalDeliveryDisabled(e.Message);
+            }
 
             return Ok();
         }
@@ -340,6 +348,7 @@ namespace Rnwood.Smtp4dev.Controllers
         [Consumes("text/html", "multipart/form-data")]
         [SwaggerResponse(System.Net.HttpStatusCode.OK, typeof(void), Description = "")]
         [SwaggerResponse(System.Net.HttpStatusCode.InternalServerError, typeof(void), Description = "If message fails to send.")]
+        [SwaggerResponse(System.Net.HttpStatusCode.Conflict, typeof(ProblemDetails), Description = "If external relay and delivery are disabled or not configured.")]
         public async Task<IActionResult> Send(
             string to, 
             string cc, 
@@ -367,10 +376,17 @@ namespace Rnwood.Smtp4dev.Controllers
             // Process attachments if provided
             var attachmentInfos = await ProcessAttachments(attachments);
 
-            this.server.Send(headers,
-                toRecips,
-                ccRecips,
-                from, envelopeRecips.Distinct().ToArray(), subject, bodyHtml, attachmentInfos);
+            try
+            {
+                this.server.Send(headers,
+                    toRecips,
+                    ccRecips,
+                    from, envelopeRecips.Distinct().ToArray(), subject, bodyHtml, attachmentInfos);
+            }
+            catch (Rnwood.Smtp4dev.Server.Relay.ExternalDeliveryDisabledException e)
+            {
+                return ExternalDeliveryDisabled(e.Message);
+            }
 
             return Ok();
         }
@@ -422,6 +438,14 @@ namespace Rnwood.Smtp4dev.Controllers
             return new FileStreamResult(new MemoryStream(result.Data), "message/rfc822") { FileDownloadName = $"{id}.eml" };
         }
         /// <summary>
+        /// Etap 10b (ADR-028): 409 z ProblemDetails, gdy zewnętrzny relay/dostarczanie jest wyłączone.
+        /// </summary>
+        private ObjectResult ExternalDeliveryDisabled(string detail)
+        {
+            return Problem(detail: detail, statusCode: StatusCodes.Status409Conflict, title: "External relay and delivery are disabled");
+        }
+
+        /// <summary>
         /// Attempt to relay the specified message either to the original recipients or to those specified.
         /// </summary>
         /// <param name="id">The ID of the message to relay.</param>
@@ -436,6 +460,12 @@ namespace Rnwood.Smtp4dev.Controllers
                 options?.OverrideRecipientAddresses?.Length > 0
                     ? options?.OverrideRecipientAddresses.Select(a => MailboxAddress.Parse(a)).ToArray()
                     : null);
+
+            // Etap 10b (ADR-028): bez zgody administratora relay nie jest próbowany; jasny błąd zamiast cichego 200.
+            if (relayResult.WasBlocked)
+            {
+                return ExternalDeliveryDisabled(relayResult.BlockedReason);
+            }
 
             if (relayResult.Exceptions.Any())
             {

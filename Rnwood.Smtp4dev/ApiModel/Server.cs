@@ -42,9 +42,22 @@ namespace Rnwood.Smtp4dev.ApiModel
         public string RecipientValidationExpression { get; set; }
         public string MessageValidationExpression { get; set; }
 		public bool DisableIPv6 { get; set; }
+
+        /// <summary>Etap 10b (ADR-028): maksymalny rozmiar wiadomości SMTP w bajtach; 0 albo null = bez limitu.</summary>
+        public long? MaxMessageSize { get; set; }
         public UserOptions[] Users { get; set; }
 
         public MailboxOptions[] Mailboxes { get; set; }
+
+        /// <summary>
+        /// Etap 10b (ADR-012, ADR-028): zgoda administratora na zewnętrzny relay i dostarczanie. Domyślnie false.
+        /// </summary>
+        public bool RelayEnabled { get; set; }
+
+        /// <summary>
+        /// Etap 10b (ADR-028): czy wiadomość może teraz wyjść na zewnątrz (zgoda + skonfigurowany serwer SMTP). Tylko do odczytu.
+        /// </summary>
+        public bool RelayExternalDeliveryAllowed { get; internal set; }
 
         public string RelaySmtpServer { get; set; }
 

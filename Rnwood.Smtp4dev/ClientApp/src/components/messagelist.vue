@@ -11,7 +11,7 @@
             <el-button v-if="isAdministrator"
                        v-on:click="composeDialogVisible=true"
                        :disabled="!isRelayAvailable"
-                       title="Compose">Compose</el-button>
+                       :title="isRelayAvailable ? 'Compose' : relayUnavailableTitle">Compose</el-button>
 
             <el-button v-if="isAdministrator"
                        v-on:click="showFileSelector"
@@ -29,7 +29,7 @@
                            icon="d-arrow-right"
                            :disabled="!selectedmessage || !isRelayAvailable"
                            :loading="isRelayInProgress"
-                           title="Relay">Relay...</el-button>
+                           :title="isRelayAvailable ? 'Relay' : relayUnavailableTitle">Relay...</el-button>
             </el-button-group>
 
             <el-button-group>
@@ -280,6 +280,8 @@
         isRelayAvailable: boolean = false;
 
         // Etap 4: przyciski zgodne z uprawnieniami nadanymi przez administratora (serwer egzekwuje je niezależnie).
+        relayUnavailableTitle = "External relay and delivery are disabled (Settings > Message Relay)";
+
         get isAdministrator(): boolean {
             return getCachedAccount()?.isAdministrator === true;
         }
@@ -730,7 +732,8 @@
                 this.error = null;
 
                 const server = await this.connection!.getServer()
-                this.isRelayAvailable = !!server.relaySmtpServer;
+                // Etap 10b (ADR-028): Compose/Relay tylko, gdy administrator włączył zewnętrzne dostarczanie.
+                this.isRelayAvailable = !!server.relayExternalDeliveryAllowed;
 
                 const mailboxes = await new MailboxesController().getAll();
                 this.availableMailboxes = mailboxes.sort((a, b) => a.name.localeCompare(b.name));

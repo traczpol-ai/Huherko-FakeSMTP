@@ -294,7 +294,8 @@ namespace Rnwood.Smtp4dev
 
             services.AddSingleton<Func<RelayOptions, SmtpClient>>(relayOptions =>
             {
-                if (string.IsNullOrEmpty(relayOptions.SmtpServer))
+                // Etap 10b (ADR-012): druga warstwa, fabryka nie łączy się z serwerem bez zgody administratora.
+                if (relayOptions == null || !relayOptions.IsExternalDeliveryAllowed)
                 {
                     return null;
                 }

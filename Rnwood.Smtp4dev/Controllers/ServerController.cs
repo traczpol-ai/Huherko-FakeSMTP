@@ -165,6 +165,9 @@ namespace Rnwood.Smtp4dev.Controllers
                 NumberOfMessagesToKeep = serverOptionsCurrentValue.NumberOfMessagesToKeep,
                 NumberOfSessionsToKeep = serverOptionsCurrentValue.NumberOfSessionsToKeep,
                 Exception = server.Exception?.Message,
+                RelayEnabled = relayOptionsCurrentValue.Enabled,
+                RelayExternalDeliveryAllowed = relayOptionsCurrentValue.IsExternalDeliveryAllowed,
+                MaxMessageSize = serverOptionsCurrentValue.MaxMessageSize,
                 RelaySmtpServer = relayOptionsCurrentValue.SmtpServer,
                 RelayTlsMode = relayOptionsCurrentValue.TlsMode.ToString(),
                 RelaySmtpPort = relayOptionsCurrentValue.SmtpPort,
@@ -376,6 +379,25 @@ namespace Rnwood.Smtp4dev.Controllers
             newSettings.OAuth2Authority = serverUpdate.OAuth2Authority != defaultSettingsFile.ServerOptions.OAuth2Authority ? serverUpdate.OAuth2Authority : null;
             newSettings.OAuth2Audience = serverUpdate.OAuth2Audience != defaultSettingsFile.ServerOptions.OAuth2Audience ? serverUpdate.OAuth2Audience : null;
             newSettings.OAuth2Issuer = serverUpdate.OAuth2Issuer != defaultSettingsFile.ServerOptions.OAuth2Issuer ? serverUpdate.OAuth2Issuer : null;
+
+            if (serverUpdate.MaxMessageSize < 0)
+            {
+                return BadRequest("Max message size cannot be negative. Use 0 for no limit.");
+            }
+
+            // Brak pola w żądaniu = bez zmian (starszy klient nie może po cichu zdjąć limitu); 0 = bez limitu.
+            long? requestedMaxMessageSize = serverUpdate.MaxMessageSize ?? serverOptions.CurrentValue.MaxMessageSize;
+            newSettings.MaxMessageSize = requestedMaxMessageSize != defaultSettingsFile.ServerOptions.MaxMessageSize ? (requestedMaxMessageSize ?? 0) : null;
+
+            // Etap 10b (ADR-012, ADR-028): zgoda na zewnętrzny relay zapisywana jak inne ustawienia; endpoint jest AdminOnly.
+            bool previousRelayEnabled = relayOptions.CurrentValue.Enabled;
+            newRelaySettings.Enabled = serverUpdate.RelayEnabled != (defaultSettingsFile.RelayOptions.Enabled ?? false) ? serverUpdate.RelayEnabled : null;
+            if (previousRelayEnabled != serverUpdate.RelayEnabled)
+            {
+                Serilog.Log.Logger.ForContext<ServerController>().Warning(
+                    "External relay and delivery {state} by administrator {adminUserId}.",
+                    serverUpdate.RelayEnabled ? "ENABLED" : "disabled", Rnwood.Smtp4dev.Server.Identity.AppAuth.GetUserId(User));
+            }
 
             newRelaySettings.SmtpServer = serverUpdate.RelaySmtpServer != defaultSettingsFile.RelayOptions.SmtpServer ? serverUpdate.RelaySmtpServer : null;
             newRelaySettings.SmtpPort = serverUpdate.RelaySmtpPort != defaultSettingsFile.RelayOptions.SmtpPort ? serverUpdate.RelaySmtpPort : null;

@@ -11,6 +11,9 @@ namespace Rnwood.Smtp4dev.Server.Settings
 
         public string SmtpServer { get; set; }
 
+        /// <summary>Etap 10b: patrz <see cref="RelayOptions.Enabled"/>.</summary>
+        public bool? Enabled { get; set; }
+
         private int? smtpPort;
         public int? SmtpPort
         { get => smtpPort; set => smtpPort = value.HasValue ? Guard.Against.OutOfRange(value.Value, nameof(value), 1, 65535) : null; }
