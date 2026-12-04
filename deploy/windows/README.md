@@ -1,0 +1,109 @@
+# smtp4dev (fork multi-user ACL) jako usługa Windows
+
+Etap 12, decyzja architektoniczna ADR-032 (`docs/customization/ARCHITECTURE-DECISIONS.md`).
+
+## Paczka
+
+CI (`.github/workflows/fork-windows-package.yml`) buduje `smtp4dev-fork-win-x64-<wersja>.zip` (+ `.sha256`):
+
+```
+smtp4dev-fork-win-x64-<wersja>\
+  app\                       program self-contained win-x64 (nie wymaga instalacji .NET)
+  install-service.ps1        instalacja i aktualizacja
+  update-firewall-rules.ps1  synchronizacja reguł zapory z listenerami
+  verify-installation.ps1    kontrola instalacji (PASS/WARN/FAIL)
+  uninstall-service.ps1      deinstalacja
+  Smtp4devDeployment.psm1    wspólne funkcje
+```
+
+Wymagania: Windows Server 2016+ / Windows 10+ i **PowerShell 7+ (`pwsh`)**, konsola uruchomiona jako administrator.
+Windows PowerShell 5.1 (`powershell.exe`) nie jest obsługiwany (decyzja właściciela); skrypty mają
+`#Requires -Version 7.0` i w 5.1 zatrzymają się z komunikatem. Instalacja pwsh: `winget install --id Microsoft.PowerShell`
+albo MSI z https://aka.ms/powershell-release?tag=lts. Przed rozpakowaniem sprawdź sumę: `Get-FileHash .\smtp4dev-fork-win-x64-*.zip -Algorithm SHA256`.
+Pliki z internetu odblokuj: `Get-ChildItem -Recurse | Unblock-File`.
+
+## Instalacja
+
+W `pwsh` uruchomionym jako administrator:
+
+```powershell
+.\install-service.ps1 -AdminUser admin
+```
+
+Skrypt zapyta o `Administrator Password` i `Confirm Password` (bez echa). Hasło trafia do `Rnwood.Smtp4dev.exe
+--bootstrap-admin` wyłącznie przez stdin procesu: nie ma go w argumentach, zmiennych środowiskowych, plikach,
+logach ani historii poleceń. Polityka haseł jak w panelu (min. długość, nie może zawierać loginu).
+
+Co robi instalator:
+
+| Krok | Szczegóły |
+|---|---|
+| Program | kopiuje `app\` do `-InstallDir` (domyślnie `C:\Program Files\smtp4dev`), ACL: SYSTEM i Administrators pełna kontrola, Users odczyt; skrypty trafiają do `<InstallDir>\deploy` |
+| Usługa | nazwa `Smtp4dev`, start automatyczny, restart po awarii (1 min, 1 min, 5 min), wiersz poleceń `"<exe>" --service "--baseappdatapath=<DataDir>"` |
+| Konto usługi | domyślnie wirtualne `NT SERVICE\Smtp4dev` (bez hasła, bez uprawnień administratora). Inne: `-ServiceAccount LocalService`, `NetworkService`, gMSA `DOMENA\konto$`, albo `DOMENA\konto -ServiceCredential (Get-Credential)` (konto musi mieć prawo „Log on as a service”). LocalSystem jest odrzucane |
+| Dane | `-DataDir` (domyślnie `C:\ProgramData\smtp4dev`): baza SQLite (konta z hashami haseł, reguły, listenery, wiadomości), `appsettings.json` użytkownika, token bootstrapu. ACL bez dziedziczenia: SYSTEM, Administrators, konto usługi (Modify) |
+| Ustawienia | tylko jawnie podane: `-WebUrls`, `-SmtpPort`, `-ImapPort`/`-DisableImap`, `-Pop3Port`/`-DisablePop3`, `-BindAddress`; zapis do `<DataDir>\appsettings.json` (tego samego pliku, który zmienia panel Settings) |
+| Administrator | tylko gdy bootstrap jest otwarty (brak administratora). Ponowna instalacja nie zmienia kont |
+| Zapora | grupa `smtp4dev`: jedna reguła na port, tylko TCP, tylko program smtp4dev, tylko `-FirewallRemoteAddress` (domyślnie `LocalSubnet`) i profile `-FirewallProfile` (domyślnie Domain, Private). Any, Internet, `0.0.0.0/0` są odrzucane. Listenery na loopbacku nie dostają reguły |
+| Kontrola | start usługi i `verify-installation.ps1` |
+
+Instalacja nienadzorowana (np. z sejfu sekretów), bez hasła w wierszu poleceń:
+
+```powershell
+$cred = Get-Credential admin          # albo PSCredential z SecretManagement
+.\install-service.ps1 -AdminCredential $cred -SmtpPort 25 -DisablePop3 -FirewallRemoteAddress 10.20.0.0/16,10.30.5.10
+```
+
+Aktualizacja: uruchom `install-service.ps1` z nowej paczki z tymi samymi parametrami. Usługa jest zatrzymywana,
+program podmieniany, dane i konta zostają. Bez `-AdminUser` przy zamkniętym bootstrapie nic nie jest pytane.
+
+Panel WWW domyślnie słucha tylko na `http://127.0.0.1:5000` (etap 10b). Panel zdalnie: `-WebUrls "https://*:5443"`
+z certyfikatem Kestrel albo reverse proxy z TLS; dla zdalnego `http://` instalator ostrzega, że hasła idą otwartym
+tekstem.
+
+## Po dodaniu listenera w panelu
+
+Usługa działa bez uprawnień administratora i nie zmienia zapory sama. Po dodaniu, zmianie albo usunięciu listenera
+(zakładka Listeners) albo zmianie portów w Settings:
+
+```powershell
+& "$env:ProgramFiles\smtp4dev\deploy\update-firewall-rules.ps1"          # -WhatIf pokazuje zmiany
+& "$env:ProgramFiles\smtp4dev\deploy\update-firewall-rules.ps1" -FirewallRemoteAddress 10.20.0.0/16
+```
+
+Skrypt czyta efektywne listenery przez `Rnwood.Smtp4dev.exe --deployment-info` (JSON bez haseł, tokenów i wiadomości)
+i doprowadza grupę reguł do zgodności. `verify-installation.ps1` zgłasza brakujące reguły jako FAIL.
+
+## Weryfikacja
+
+```powershell
+& "$env:ProgramFiles\smtp4dev\deploy\verify-installation.ps1"
+```
+
+Sprawdza: usługę (działa, start automatyczny, konto, wiersz poleceń bez sekretów), ACL katalogu programu i danych,
+zamknięty bootstrap i brak pliku tokenu, wyłączony relay, nasłuch każdego włączonego listenera przez proces usługi,
+powitanie SMTP 220, reguły zapory (komplet, bez Any), panel WWW (odpowiada, `/api/messages` bez logowania = 401).
+Kod wyjścia 1 przy dowolnym FAIL; `-PassThru` zwraca obiekty.
+
+## Deinstalacja
+
+```powershell
+& "$env:ProgramFiles\smtp4dev\deploy\uninstall-service.ps1"               # dane zostają
+& "$env:ProgramFiles\smtp4dev\deploy\uninstall-service.ps1" -RemoveData   # także baza i ustawienia (pyta o potwierdzenie)
+```
+
+## Odzyskanie dostępu
+
+Bootstrap zamyka się na stałe po utworzeniu pierwszego administratora (ADR-018). Gdy administrator nie został
+utworzony podczas instalacji (`-SkipBootstrap`), załóż go po starcie usługi lokalnie na `http://localhost:5000/setup`
+albo tokenem z `<DataDir>\bootstrap-token.txt` (plik czyta tylko konto usługi, SYSTEM i Administrators).
+
+## Testy skryptów
+
+```powershell
+./deploy/windows/tests/Invoke-ScriptAnalysis.ps1      # profil zgodności PowerShell 7 na Windows
+Invoke-Pester deploy/windows/tests/Smtp4devDeployment.Tests.ps1
+$env:SMTP4DEV_EXE = 'C:\...\Rnwood.Smtp4dev.exe'; Invoke-Pester deploy/windows/tests/Smtp4devDeployment.Integration.Tests.ps1
+```
+
+Pliki są w UTF-8 (bez BOM); PowerShell 7 czyta je tak domyślnie. Testy działają też w pwsh na Linuksie (bez części Windows: SCM, zapora, ACL).

@@ -1,0 +1,215 @@
+# Etap 12 (ADR-032): paczka self-contained win-x64 forka (multi-user ACL) ze skryptami deploy/windows.
+# Trzy zadania na windows-latest:
+#   scripts - PSScriptAnalyzer + testy Pester logiki w PowerShell 7 (Windows PowerShell 5.1 nieobslugiwany),
+#   package - dotnet publish win-x64 self-contained, testy integracyjne Pester z prawdziwym exe, zip + SHA256,
+#   smoke   - instalacja uslugi z paczki (install-service.ps1), verify-installation.ps1, poczta SMTP -> IMAP
+#             administratora, restart uslugi, aktualizacja zapory, deinstalacja z usunieciem danych.
+name: fork - Windows package (win-x64)
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feature/multi-user-access-control
+    tags:
+      - 'fork-v*'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fork-windows-package-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_NOLOGO: 'true'
+  DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
+
+jobs:
+  scripts:
+    name: Skrypty PowerShell (analiza + Pester)
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Moduly testowe
+        shell: pwsh
+        run: |
+          Set-PSRepository PSGallery -InstallationPolicy Trusted
+          Install-Module PSScriptAnalyzer -MinimumVersion 1.24.0 -Scope CurrentUser -Force
+          Install-Module Pester -MinimumVersion 5.5.0 -MaximumVersion 5.99.99 -Scope CurrentUser -Force -SkipPublisherCheck
+
+      - name: PSScriptAnalyzer
+        shell: pwsh
+        run: ./deploy/windows/tests/Invoke-ScriptAnalysis.ps1
+
+      - name: Pester (PowerShell 7)
+        shell: pwsh
+        run: |
+          $c = New-PesterConfiguration
+          $c.Run.Path = 'deploy/windows/tests/Smtp4devDeployment.Tests.ps1'
+          $c.Run.Exit = $true
+          $c.Output.Verbosity = 'Detailed'
+          $c.TestResult.Enabled = $true
+          $c.TestResult.OutputPath = 'pester-pwsh.xml'
+          Invoke-Pester -Configuration $c
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pester-scripts
+          path: pester-*.xml
+
+  package:
+    name: Build self-contained win-x64
+    needs: scripts
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Wersja
+        id: version
+        shell: pwsh
+        run: |
+          $sha = '${{ github.sha }}'.Substring(0, 8)
+          $tag = '${{ github.ref_name }}'
+          if ($tag -like 'fork-v*') { $v = $tag.Substring(6) } else { $v = "0.0.0-fork.$sha" }
+          "version=$v" >> $env:GITHUB_OUTPUT
+
+      - name: dotnet publish (win-x64, self-contained, single file)
+        shell: pwsh
+        run: |
+          dotnet publish Rnwood.Smtp4dev/Rnwood.Smtp4dev.csproj -c Release -r win-x64 --self-contained `
+            -p:PublishSingleFile=true -p:version=${{ steps.version.outputs.version }} -o out/app
+          if ($LASTEXITCODE -ne 0) { throw 'dotnet publish failed' }
+          if (-not (Test-Path out/app/Rnwood.Smtp4dev.exe)) { throw 'Brak Rnwood.Smtp4dev.exe' }
+          if (-not (Test-Path out/app/wwwroot/index.html)) { throw 'Brak wwwroot/index.html' }
+
+      - name: Pester (integracja z prawdziwym exe)
+        shell: pwsh
+        env:
+          SMTP4DEV_EXE: ${{ github.workspace }}\out\app\Rnwood.Smtp4dev.exe
+        run: |
+          Set-PSRepository PSGallery -InstallationPolicy Trusted
+          Install-Module Pester -MinimumVersion 5.5.0 -MaximumVersion 5.99.99 -Scope CurrentUser -Force -SkipPublisherCheck
+          $c = New-PesterConfiguration
+          $c.Run.Path = 'deploy/windows/tests/Smtp4devDeployment.Integration.Tests.ps1'
+          $c.Run.Exit = $true
+          $c.Output.Verbosity = 'Detailed'
+          Invoke-Pester -Configuration $c
+
+      - name: Paczka zip + SHA256
+        shell: pwsh
+        run: |
+          $name = 'smtp4dev-fork-win-x64-${{ steps.version.outputs.version }}'
+          $stage = Join-Path 'out/stage' $name
+          New-Item -ItemType Directory -Path $stage | Out-Null
+          Copy-Item -Path out/app -Destination (Join-Path $stage 'app') -Recurse
+          Copy-Item -Path deploy/windows/*.ps1, deploy/windows/*.psm1, deploy/windows/README.md -Destination $stage
+          Copy-Item -Path LICENSE.md -Destination $stage
+          $zip = "out/$name.zip"
+          Compress-Archive -Path $stage -DestinationPath $zip
+          $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  $name.zip" | Set-Content "out/$name.zip.sha256" -Encoding ascii
+          Get-Content "out/$name.zip.sha256"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: smtp4dev-fork-win-x64
+          path: |
+            out/*.zip
+            out/*.zip.sha256
+          if-no-files-found: error
+
+  smoke:
+    name: Instalacja uslugi (smoke test)
+    needs: package
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: smtp4dev-fork-win-x64
+          path: pkg
+
+      - name: Rozpakowanie i kontrola sumy
+        shell: pwsh
+        run: |
+          $zip = Get-ChildItem pkg/*.zip | Select-Object -First 1
+          $expected = (Get-Content "$($zip.FullName).sha256").Split(' ')[0]
+          if ((Get-FileHash $zip.FullName -Algorithm SHA256).Hash.ToLowerInvariant() -ne $expected) { throw 'Zla suma SHA256' }
+          Expand-Archive $zip.FullName -DestinationPath pkg/x
+          $root = (Get-ChildItem pkg/x -Directory | Select-Object -First 1).FullName
+          "PKG_ROOT=$root" >> $env:GITHUB_ENV
+
+      - name: Instalacja, weryfikacja, poczta, restart, deinstalacja
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Set-Location $env:PKG_ROOT
+          # Losowe haslo tylko dla tego przebiegu; maskowane w logach, przekazywane jako PSCredential.
+          $bytes = New-Object byte[] 18
+          [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+          $pw = ([Convert]::ToBase64String($bytes) -replace '[+/=]', 'x') + 'Aa1-'
+          Write-Host "::add-mask::$pw"
+          $cred = New-Object System.Management.Automation.PSCredential('ciadmin', (ConvertTo-SecureString $pw -AsPlainText -Force))
+
+          .\install-service.ps1 -AdminCredential $cred -SmtpPort 2525 -FirewallRemoteAddress '10.0.0.0/8'
+          if ($LASTEXITCODE -ne 0) { throw "install-service/verify: $LASTEXITCODE" }
+
+          $svc = Get-CimInstance Win32_Service -Filter "Name='Smtp4dev'"
+          if ($svc.StartName -ne 'NT SERVICE\Smtp4dev') { throw "Konto uslugi: $($svc.StartName)" }
+          $rules = @(Get-NetFirewallRule -Group smtp4dev)
+          if ($rules.Count -lt 3) { throw "Za malo regul zapory: $($rules.Count)" }
+          foreach ($r in $rules) { if (@(($r | Get-NetFirewallAddressFilter).RemoteAddress) -contains 'Any') { throw "Regula Any: $($r.Name)" } }
+
+          $smtp = New-Object System.Net.Mail.SmtpClient('127.0.0.1', 2525)
+          $smtp.Send('ci@example.test', 'someone@example.test', 'smoke', 'hello from CI')
+          $smtp.Dispose()
+
+          function Get-ImapExists([string] $user, [string] $pass) {
+            $c = New-Object System.Net.Sockets.TcpClient('127.0.0.1', 143)
+            $s = $c.GetStream(); $rd = New-Object IO.StreamReader($s); $wr = New-Object IO.StreamWriter($s); $wr.NewLine = "`r`n"; $wr.AutoFlush = $true
+            $null = $rd.ReadLine()
+            $wr.WriteLine("a1 LOGIN `"$user`" `"$pass`"")
+            do { $l = $rd.ReadLine() } while ($l -notmatch '^a1 ')
+            if ($l -notmatch '^a1 OK') { $c.Dispose(); throw "IMAP LOGIN: $l" }
+            $wr.WriteLine('a2 SELECT INBOX'); $exists = -1
+            do { $l = $rd.ReadLine(); if ($l -match '^\* (\d+) EXISTS') { $exists = [int] $Matches[1] } } while ($l -notmatch '^a2 ')
+            $wr.WriteLine('a3 LOGOUT'); $c.Dispose()
+            return $exists
+          }
+          Start-Sleep -Seconds 2
+          $n = Get-ImapExists 'ciadmin' $pw
+          if ($n -lt 1) { throw "Administrator nie widzi wiadomosci przez IMAP ($n)" }
+
+          Restart-Service Smtp4dev
+          (Get-Service Smtp4dev).WaitForStatus('Running', [TimeSpan]::FromSeconds(60))
+          Start-Sleep -Seconds 5
+          & "$env:ProgramFiles\smtp4dev\deploy\verify-installation.ps1"
+          if ($LASTEXITCODE -ne 0) { throw "verify po restarcie: $LASTEXITCODE" }
+          if ((Get-ImapExists 'ciadmin' $pw) -lt 1) { throw 'Wiadomosc nie przetrwala restartu' }
+
+          & "$env:ProgramFiles\smtp4dev\deploy\update-firewall-rules.ps1"
+
+          & "$env:ProgramFiles\smtp4dev\deploy\uninstall-service.ps1" -RemoveData -Confirm:$false
+          if (Get-Service Smtp4dev -ErrorAction SilentlyContinue) { throw 'Usluga nadal istnieje' }
+          if (@(Get-NetFirewallRule -Group smtp4dev -ErrorAction SilentlyContinue).Count -ne 0) { throw 'Reguly zapory nadal istnieja' }
+          if (Test-Path "$env:ProgramData\smtp4dev") { throw 'Katalog danych nadal istnieje' }
+          if (Test-Path "$env:ProgramFiles\smtp4dev") { throw 'Katalog programu nadal istnieje' }
+          Write-Host 'Smoke test OK'
+
+      - name: Dziennik zdarzen smtp4dev (przy bledzie)
+        if: failure()
+        shell: pwsh
+        run: Get-WinEvent -LogName Application -MaxEvents 200 | Where-Object ProviderName -match 'smtp4dev|\.NET Runtime|Service Control' | Format-List TimeCreated, ProviderName, Message

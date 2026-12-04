@@ -1,0 +1,339 @@
+#Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.0.0' }
+# Etap 12 (ADR-032): testy logiki skryptów wdrożenia. Działają na Windows i Linuksie (bez SCM, zapory i ACL).
+[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingConvertToSecureStringWithPlainText', '', Justification = 'Hasła testowe.')]
+[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '', Justification = 'Zmienne z BeforeAll używane w blokach It (Pester).')]
+[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '', Justification = 'Pomocnicze fabryki danych testowych.')]
+param()
+
+
+BeforeAll {
+    Import-Module (Join-Path -Path (Split-Path -Path $PSScriptRoot -Parent) -ChildPath 'Smtp4devDeployment.psm1') -Force
+
+    function New-TestDeploymentInfo {
+        param([object[]] $Listeners, [object[]] $Web = @())
+        return [pscustomobject]@{ schemaVersion = 1; listeners = $Listeners; web = $Web }
+    }
+    function New-TestListener {
+        param([string] $Name, [string] $Protocol = 'SMTP', [string] $Bind = '0.0.0.0', [int] $Port, [bool] $Enabled = $true)
+        $loopback = $Bind -eq '127.0.0.1' -or $Bind -eq '::1'
+        $wildcard = $Bind -eq '0.0.0.0' -or $Bind -eq '::'
+        return [pscustomobject]@{ name = $Name; protocol = $Protocol; bindAddress = $Bind; port = $Port; enabled = $Enabled; loopbackOnly = $loopback; wildcard = $wildcard; tlsMode = 'None' }
+    }
+}
+
+Describe 'Assert-Smtp4devFirewallRemoteAddress' {
+    It 'przyjmuje <Value>' -ForEach @(
+        @{ Value = 'LocalSubnet'; Expected = 'LocalSubnet' }
+        @{ Value = 'localsubnet'; Expected = 'LocalSubnet' }
+        @{ Value = 'Intranet'; Expected = 'Intranet' }
+        @{ Value = '10.0.0.0/8'; Expected = '10.0.0.0/8' }
+        @{ Value = '192.168.1.15'; Expected = '192.168.1.15' }
+        @{ Value = '10.0.0.10-10.0.0.50'; Expected = '10.0.0.10-10.0.0.50' }
+        @{ Value = 'fd00::/48'; Expected = 'fd00::/48' }
+    ) {
+        Assert-Smtp4devFirewallRemoteAddress -RemoteAddress $Value | Should -Be $Expected
+    }
+
+    It 'odrzuca zbyt szerokie albo niepoprawne <Value>' -ForEach @(
+        @{ Value = 'Any' }, @{ Value = '*' }, @{ Value = 'Internet' }, @{ Value = '0.0.0.0/0' }, @{ Value = '::/0' },
+        @{ Value = '0.0.0.0' }, @{ Value = '::' }, @{ Value = '10.0.0.0/7' }, @{ Value = '0.0.0.0-255.255.255.255' },
+        @{ Value = 'example.com' }, @{ Value = '10.0.0.0/33' }, @{ Value = '10.0.0.1-::1' }
+    ) {
+        { Assert-Smtp4devFirewallRemoteAddress -RemoteAddress $Value } | Should -Throw
+    }
+
+    It 'odrzuca pustą listę (oznaczałaby Any)' {
+        { Assert-Smtp4devFirewallRemoteAddress -RemoteAddress @() } | Should -Throw
+        { Assert-Smtp4devFirewallRemoteAddress -RemoteAddress @(' ') } | Should -Throw
+    }
+
+    It 'rozdziela przecinki i usuwa duplikaty' {
+        $r = Assert-Smtp4devFirewallRemoteAddress -RemoteAddress @('LocalSubnet, 10.1.0.0/16', 'localsubnet')
+        $r | Should -Be @('LocalSubnet', '10.1.0.0/16')
+    }
+}
+
+Describe 'Resolve-Smtp4devServiceAccount' {
+    It 'domyślnie konto wirtualne NT SERVICE\<usługa> bez hasła' {
+        $a = Resolve-Smtp4devServiceAccount -ServiceName 'Smtp4dev'
+        $a.StartName | Should -Be 'NT SERVICE\Smtp4dev'
+        $a.NeedsPassword | Should -BeFalse
+    }
+    It 'LocalService i NetworkService mapuje na SID-y do ACL' {
+        (Resolve-Smtp4devServiceAccount -ServiceName 's' -Account 'LocalService').AclIdentity | Should -Be 'S-1-5-19'
+        (Resolve-Smtp4devServiceAccount -ServiceName 's' -Account 'NT AUTHORITY\NetworkService').AclIdentity | Should -Be 'S-1-5-20'
+    }
+    It 'odrzuca LocalSystem' -ForEach @(@{ A = 'LocalSystem' }, @{ A = 'NT AUTHORITY\SYSTEM' }, @{ A = 'system' }) {
+        { Resolve-Smtp4devServiceAccount -ServiceName 's' -Account $A } | Should -Throw
+    }
+    It 'gMSA bez hasła, konto domenowe z hasłem' {
+        (Resolve-Smtp4devServiceAccount -ServiceName 's' -Account 'CORP\smtp4dev$').NeedsPassword | Should -BeFalse
+        (Resolve-Smtp4devServiceAccount -ServiceName 's' -Account 'CORP\svc-smtp4dev').NeedsPassword | Should -BeTrue
+        (Resolve-Smtp4devServiceAccount -ServiceName 's' -Account '.\svc').NeedsPassword | Should -BeTrue
+        (Resolve-Smtp4devServiceAccount -ServiceName 's' -Account 'svc@corp.local').Kind | Should -Be 'Account'
+    }
+    It 'odrzuca nazwę bez domeny' {
+        { Resolve-Smtp4devServiceAccount -ServiceName 's' -Account 'svc' } | Should -Throw
+    }
+}
+
+Describe 'ConvertTo-Smtp4devCommandLine' {
+    It 'cytuje zgodnie z CommandLineToArgvW: <Expected>' -ForEach @(
+        @{ Items = @('--service'); Expected = '--service' }
+        @{ Items = @('--baseappdatapath=C:\Program Data\x'); Expected = '"--baseappdatapath=C:\Program Data\x"' }
+        @{ Items = @('a b\'); Expected = '"a b\\"' }
+        @{ Items = @('say "hi"'); Expected = '"say \"hi\""' }
+        @{ Items = @(''); Expected = '""' }
+        @{ Items = @('x\\"y'); Expected = '"x\\\\\"y"' }
+    ) {
+        ConvertTo-Smtp4devCommandLine -Argument $Items | Should -BeExactly $Expected
+    }
+
+    It 'zachowuje argumenty po przejściu przez parser wiersza poleceń (round-trip przez proces)' {
+        # ProcessStartInfo.Arguments rozkłada runtime .NET (na Windows CommandLineToArgvW, na Linuksie ta sama reguła).
+        $echo = Join-Path $TestDrive 'echo-args.ps1'
+        Set-Content -LiteralPath $echo -Value '$args | ForEach-Object { [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($_)) }'
+        $values = @('--admin-user', 'jan kowalski', 'a"b', 'c:\dir with space\', "tab`tx", 'zażółć', '')
+        $psi = New-Object System.Diagnostics.ProcessStartInfo
+        $psi.FileName = (Get-Process -Id $PID).Path
+        $psi.Arguments = (ConvertTo-Smtp4devCommandLine -Argument (@('-NoProfile', '-NonInteractive', '-File', $echo) + $values))
+        $psi.RedirectStandardOutput = $true
+        $psi.UseShellExecute = $false
+        $p = [System.Diagnostics.Process]::Start($psi)
+        $out = $p.StandardOutput.ReadToEnd()
+        $p.WaitForExit()
+        $decoded = @($out -split "`r?`n" | Where-Object { $_ } | ForEach-Object { [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($_)) })
+        # Pusty argument PowerShell -File pomija, więc porównujemy bez niego.
+        $decoded | Should -Be ($values | Where-Object { $_ -ne '' })
+    }
+}
+
+Describe 'Get-Smtp4devServiceBinaryPath' {
+    It 'składa "<exe>" --service "--baseappdatapath=<dir>" bez końcowego backslasha' {
+        Get-Smtp4devServiceBinaryPath -ExePath 'C:\Program Files\smtp4dev\Rnwood.Smtp4dev.exe' -DataDir 'C:\ProgramData\smtp4dev\' |
+            Should -BeExactly '"C:\Program Files\smtp4dev\Rnwood.Smtp4dev.exe" --service --baseappdatapath=C:\ProgramData\smtp4dev'
+        Get-Smtp4devServiceBinaryPath -ExePath 'C:\smtp4dev\Rnwood.Smtp4dev.exe' -DataDir 'D:\Mail Data' |
+            Should -BeExactly '"C:\smtp4dev\Rnwood.Smtp4dev.exe" --service "--baseappdatapath=D:\Mail Data"'
+    }
+    It 'odrzuca cudzysłów w ścieżkach' {
+        { Get-Smtp4devServiceBinaryPath -ExePath 'C:\a"b.exe' -DataDir 'C:\d' } | Should -Throw
+        { Get-Smtp4devServiceBinaryPath -ExePath 'C:\a.exe' -DataDir 'C:\d"x' } | Should -Throw
+    }
+    It 'nie zawiera haseł ani użytkowników' {
+        Get-Smtp4devServiceBinaryPath -ExePath 'C:\a.exe' -DataDir 'C:\d' | Should -Not -Match '(?i)pass|user'
+    }
+}
+
+Describe 'Get-Smtp4devFirewallPlan' {
+    BeforeAll {
+        $exe = 'C:\Program Files\smtp4dev\Rnwood.Smtp4dev.exe'
+        $info = New-TestDeploymentInfo -Listeners @(
+            (New-TestListener -Name 'Default SMTP' -Port 25),
+            (New-TestListener -Name 'Default IMAP' -Protocol IMAP -Port 143),
+            (New-TestListener -Name 'Default POP3' -Protocol POP3 -Port 110 -Bind '::'),
+            (New-TestListener -Name 'Extra 2525' -Port 2525 -Bind '192.168.1.20'),
+            (New-TestListener -Name 'Local only' -Port 1025 -Bind '127.0.0.1'),
+            (New-TestListener -Name 'Off' -Protocol POP3 -Port 1110 -Enabled $false),
+            (New-TestListener -Name 'Dynamic' -Port 0)
+        ) -Web @(
+            [pscustomobject]@{ url = 'http://127.0.0.1:5000'; port = 5000; loopbackOnly = $true; wildcard = $false; bindAddress = '127.0.0.1' },
+            [pscustomobject]@{ url = 'https://*:5443'; port = 5443; loopbackOnly = $false; wildcard = $true; bindAddress = $null }
+        )
+        $plan = Get-Smtp4devFirewallPlan -DeploymentInfo $info -ProgramPath $exe -RemoteAddress @('10.0.0.0/24', 'LocalSubnet')
+    }
+
+    It 'tworzy regułę dla każdego zdalnie dostępnego, włączonego listenera i panelu' {
+        $plan.Rules.Name | Should -Be @(
+            'smtp4dev-smtp-tcp25-any', 'smtp4dev-imap-tcp143-any', 'smtp4dev-pop3-tcp110-any',
+            'smtp4dev-smtp-tcp2525-192.168.1.20', 'smtp4dev-web-tcp5443-any')
+    }
+    It 'każda reguła: TCP, ruch przychodzący, tylko program smtp4dev, bez Any w adresach zdalnych' {
+        foreach ($r in $plan.Rules) {
+            $r.Protocol | Should -Be 'TCP'
+            $r.Direction | Should -Be 'Inbound'
+            $r.Program | Should -Be $exe
+            $r.RemoteAddress | Should -Be @('10.0.0.0/24', 'LocalSubnet')
+            $r.RemoteAddress | Should -Not -Contain 'Any'
+            $r.Profile | Should -Be 'Domain,Private'
+            $r.Group | Should -Be 'smtp4dev'
+        }
+    }
+    It 'listener na konkretnym adresie ma LocalAddress tego adresu' {
+        ($plan.Rules | Where-Object LocalPort -eq 2525).LocalAddress | Should -Be '192.168.1.20'
+    }
+    It 'pomija loopback, wyłączone i port dynamiczny' {
+        ($plan.Skipped | ForEach-Object { "$($_.Name):$($_.Reason)" }) | Should -Be @('Local only:loopback', 'Off:disabled', 'Dynamic:dynamic-port', 'http://127.0.0.1:5000:loopback')
+    }
+    It 'sygnatura w opisie zmienia się razem z parametrami' {
+        $other = Get-Smtp4devFirewallPlan -DeploymentInfo $info -ProgramPath $exe -RemoteAddress @('10.0.0.0/16')
+        $other.Rules[0].Description | Should -Not -Be $plan.Rules[0].Description
+        $plan.Rules[0].Description | Should -Match '^smtp4dev-managed; v1;'
+    }
+    It 'odrzuca Any i nieznany profil' {
+        { Get-Smtp4devFirewallPlan -DeploymentInfo $info -ProgramPath $exe -RemoteAddress @('Any') } | Should -Throw
+        { Get-Smtp4devFirewallPlan -DeploymentInfo $info -ProgramPath $exe -RemoteAddress @('LocalSubnet') -FirewallProfile @('Everything') } | Should -Throw
+    }
+    It 'scala dwa źródła na tym samym porcie i adresie w jedną regułę' {
+        $dup = New-TestDeploymentInfo -Listeners @((New-TestListener -Name 'A' -Port 2525), (New-TestListener -Name 'B' -Port 2525 -Bind '::'))
+        $p = Get-Smtp4devFirewallPlan -DeploymentInfo $dup -ProgramPath $exe -RemoteAddress 'LocalSubnet'
+        $p.Rules.Count | Should -Be 1
+        $p.Rules[0].Sources | Should -Be @('A', 'B')
+    }
+}
+
+Describe 'Compare-Smtp4devFirewallRule' {
+    It 'dodaje brakujące, wymienia zmienione i wyłączone, usuwa zbędne' {
+        $desired = @(
+            [pscustomobject]@{ Name = 'smtp4dev-smtp-tcp25-any'; Description = 'sig-a' },
+            [pscustomobject]@{ Name = 'smtp4dev-imap-tcp143-any'; Description = 'sig-b' },
+            [pscustomobject]@{ Name = 'smtp4dev-pop3-tcp110-any'; Description = 'sig-c' },
+            [pscustomobject]@{ Name = 'smtp4dev-smtp-tcp2525-any'; Description = 'sig-d' }
+        )
+        $existing = @(
+            [pscustomobject]@{ Name = 'smtp4dev-smtp-tcp25-any'; Description = 'sig-a'; Enabled = 'True' },
+            [pscustomobject]@{ Name = 'smtp4dev-imap-tcp143-any'; Description = 'old'; Enabled = 'True' },
+            [pscustomobject]@{ Name = 'smtp4dev-pop3-tcp110-any'; Description = 'sig-c'; Enabled = 'False' },
+            [pscustomobject]@{ Name = 'smtp4dev-smtp-tcp1025-any'; Description = 'x'; Enabled = 'True' }
+        )
+        $d = Compare-Smtp4devFirewallRule -Desired $desired -Existing $existing
+        $d.Unchanged.Name | Should -Be @('smtp4dev-smtp-tcp25-any')
+        $d.ToAdd.Name | Should -Be @('smtp4dev-imap-tcp143-any', 'smtp4dev-pop3-tcp110-any', 'smtp4dev-smtp-tcp2525-any')
+        $d.ToRemove.Name | Should -Be @('smtp4dev-imap-tcp143-any', 'smtp4dev-pop3-tcp110-any', 'smtp4dev-smtp-tcp1025-any')
+    }
+    It 'pusty plan usuwa wszystko' {
+        $d = Compare-Smtp4devFirewallRule -Desired @() -Existing @([pscustomobject]@{ Name = 'x'; Description = 'y' })
+        $d.ToRemove.Count | Should -Be 1
+        $d.ToAdd.Count | Should -Be 0
+    }
+}
+
+Describe 'Merge-Smtp4devSettingsJson' {
+    It 'tworzy plik z sekcją ServerOptions' {
+        $json = Merge-Smtp4devSettingsJson -ExistingJson '' -ServerOptions @{ Port = 2525; ImapPort = $null; Urls = 'http://127.0.0.1:5000' } | ConvertFrom-Json
+        $json.ServerOptions.Port | Should -Be 2525
+        $json.ServerOptions.Urls | Should -Be 'http://127.0.0.1:5000'
+        $json.ServerOptions.PSObject.Properties.Name | Should -Contain 'ImapPort'
+        $json.ServerOptions.ImapPort | Should -BeNullOrEmpty
+    }
+    It 'zachowuje istniejące klucze i inne sekcje' {
+        $existing = '{"ServerOptions":{"HostName":"mail.local","Port":25},"RelayOptions":{"Enabled":false}}'
+        $json = Merge-Smtp4devSettingsJson -ExistingJson $existing -ServerOptions @{ Port = 1025 } | ConvertFrom-Json
+        $json.ServerOptions.HostName | Should -Be 'mail.local'
+        $json.ServerOptions.Port | Should -Be 1025
+        $json.RelayOptions.Enabled | Should -BeFalse
+    }
+    It 'nie nadpisuje uszkodzonego pliku' {
+        { Merge-Smtp4devSettingsJson -ExistingJson '{ broken' -ServerOptions @{ Port = 1 } } | Should -Throw
+    }
+    It 'odmawia zapisu sekretów' {
+        { Merge-Smtp4devSettingsJson -ExistingJson '' -ServerOptions @{ TlsCertificatePassword = 'x' } } | Should -Throw
+    }
+}
+
+Describe 'Test-Smtp4devDataDirAclRule' {
+    BeforeAll { $svc = 'S-1-5-80-1111' }
+    It 'akceptuje SYSTEM, Administrators i konto usługi z Modify przy wyłączonym dziedziczeniu' {
+        $rules = @(
+            [pscustomobject]@{ Sid = 'S-1-5-18'; Rights = 'FullControl'; Type = 'Allow' },
+            [pscustomobject]@{ Sid = 'S-1-5-32-544'; Rights = 'FullControl'; Type = 'Allow' },
+            [pscustomobject]@{ Sid = $svc; Rights = 'Modify, Synchronize'; Type = 'Allow' }
+        )
+        Test-Smtp4devDataDirAclRule -Rule $rules -InheritanceProtected $true -ServiceSid $svc | Should -BeNullOrEmpty
+    }
+    It 'zgłasza Users, dziedziczenie i brak zapisu dla usługi' {
+        $rules = @(
+            [pscustomobject]@{ Sid = 'S-1-5-32-545'; Rights = 'ReadAndExecute'; Type = 'Allow' },
+            [pscustomobject]@{ Sid = $svc; Rights = 'ReadAndExecute'; Type = 'Allow' }
+        )
+        $p = Test-Smtp4devDataDirAclRule -Rule $rules -InheritanceProtected $false -ServiceSid $svc
+        $p.Count | Should -Be 3
+        ($p -join ' ') | Should -Match 'S-1-5-32-545'
+    }
+    It 'zgłasza obce konto' {
+        $rules = @([pscustomobject]@{ Sid = $svc; Rights = 'Modify'; Type = 'Allow' }, [pscustomobject]@{ Sid = 'S-1-5-21-9-9-9-1001'; Rights = 'Read'; Type = 'Allow' })
+        (Test-Smtp4devDataDirAclRule -Rule $rules -InheritanceProtected $true -ServiceSid $svc).Count | Should -Be 1
+    }
+}
+
+Describe 'Test-Smtp4devInstallDirAclRule' {
+    It 'zgłasza zapis dla Authenticated Users, akceptuje odczyt Users' {
+        $rules = @(
+            [pscustomobject]@{ Sid = 'S-1-5-32-545'; Rights = 'ReadAndExecute, Synchronize'; Type = 'Allow' },
+            [pscustomobject]@{ Sid = 'S-1-5-11'; Rights = 'Modify, Synchronize'; Type = 'Allow' },
+            [pscustomobject]@{ Sid = 'S-1-5-18'; Rights = 'FullControl'; Type = 'Allow' }
+        )
+        $p = Test-Smtp4devInstallDirAclRule -Rule $rules
+        $p.Count | Should -Be 1
+        $p[0] | Should -Match 'S-1-5-11'
+    }
+}
+
+Describe 'Get-Smtp4devCheckSummary' {
+    It 'kod wyjścia 1 tylko przy FAIL' {
+        $ok = @((ConvertTo-Smtp4devCheck -Name a -Status PASS), (ConvertTo-Smtp4devCheck -Name b -Status WARN))
+        (Get-Smtp4devCheckSummary -Check $ok).ExitCode | Should -Be 0
+        (Get-Smtp4devCheckSummary -Check ($ok + (ConvertTo-Smtp4devCheck -Name c -Status FAIL))).ExitCode | Should -Be 1
+    }
+}
+
+Describe 'Invoke-Smtp4devCli' {
+    It 'odmawia przekazania hasła w argumentach' {
+        { Invoke-Smtp4devCli -ExePath 'x' -Argument @('--admin-password=abc') } | Should -Throw
+        { Invoke-Smtp4devCli -ExePath 'x' -Argument @('--password', 'abc') } | Should -Throw
+    }
+}
+
+Describe 'Invoke-Smtp4devBootstrapAdmin' {
+    It 'przekazuje hasło i potwierdzenie przez stdin, a nie w argumentach' {
+        Mock -ModuleName Smtp4devDeployment Invoke-Smtp4devCli { [pscustomobject]@{ ExitCode = 0; StdOut = ''; StdErr = '' } }
+        $pw = ConvertTo-SecureString 'S3cret-Passw0rd!' -AsPlainText -Force
+        $r = Invoke-Smtp4devBootstrapAdmin -ExePath 'C:\x\Rnwood.Smtp4dev.exe' -DataDir 'C:\data\' -AdminUser 'admin' -Password $pw -ConfirmPassword $pw
+        $r.ExitCode | Should -Be 0
+        Should -Invoke -ModuleName Smtp4devDeployment Invoke-Smtp4devCli -Times 1 -ParameterFilter {
+            ($Argument -join ' ') -eq '--bootstrap-admin --admin-user admin --baseappdatapath=C:\data' -and
+            ($Argument -join ' ') -notmatch 'S3cret' -and
+            $StandardInputLine.Count -eq 2 -and $StandardInputLine[0] -eq 'S3cret-Passw0rd!' -and $StandardInputLine[1] -eq 'S3cret-Passw0rd!'
+        }
+    }
+    It 'odrzuca hasło z nową linią (rozjechałoby stdin)' {
+        $pw = ConvertTo-SecureString "a`nb" -AsPlainText -Force
+        { Invoke-Smtp4devBootstrapAdmin -ExePath 'x' -DataDir 'd' -AdminUser 'admin' -Password $pw -ConfirmPassword $pw } | Should -Throw
+    }
+}
+
+Describe 'Get-Smtp4devLocalProbeAddress' {
+    It 'wildcard zamienia na loopback' {
+        Get-Smtp4devLocalProbeAddress -BindAddress '0.0.0.0' | Should -Be '127.0.0.1'
+        Get-Smtp4devLocalProbeAddress -BindAddress '::' | Should -Be '::1'
+        Get-Smtp4devLocalProbeAddress -BindAddress '10.0.0.5' | Should -Be '10.0.0.5'
+    }
+}
+
+Describe 'Skrypty' {
+    It '<Name> parsuje się bez błędów' -ForEach @(
+        @{ Name = 'install-service.ps1' }, @{ Name = 'uninstall-service.ps1' }, @{ Name = 'update-firewall-rules.ps1' },
+        @{ Name = 'verify-installation.ps1' }, @{ Name = 'Smtp4devDeployment.psm1' }
+    ) {
+        $errors = $null
+        $tokens = $null
+        [System.Management.Automation.Language.Parser]::ParseFile((Join-Path (Split-Path -Path $PSScriptRoot -Parent) $Name), [ref] $tokens, [ref] $errors) | Out-Null
+        $errors | Should -BeNullOrEmpty
+    }
+    It 'install-service.ps1 nie ma parametru z hasłem jako tekst' {
+        $ast = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path -Path (Split-Path -Path $PSScriptRoot -Parent) -ChildPath 'install-service.ps1'), [ref] $null, [ref] $null)
+        foreach ($p in $ast.ParamBlock.Parameters) {
+            if ($p.Name.VariablePath.UserPath -match '(?i)pass') {
+                $p.StaticType | Should -Not -Be ([string])
+            }
+            if ($p.Name.VariablePath.UserPath -match '(?i)credential') {
+                $p.StaticType | Should -Be ([System.Management.Automation.PSCredential])
+            }
+        }
+    }
+    It 'skrypty wymagają uprawnień administratora' -ForEach @(
+        @{ Name = 'install-service.ps1' }, @{ Name = 'uninstall-service.ps1' }, @{ Name = 'update-firewall-rules.ps1' }, @{ Name = 'verify-installation.ps1' }
+    ) {
+        $ast = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path (Split-Path -Path $PSScriptRoot -Parent) $Name), [ref] $null, [ref] $null)
+        $ast.ScriptRequirements.IsElevationRequired | Should -BeTrue
+    }
+}

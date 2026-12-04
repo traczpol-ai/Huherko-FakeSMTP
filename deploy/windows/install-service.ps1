@@ -1,0 +1,232 @@
+#Requires -Version 7.0
+#Requires -RunAsAdministrator
+<#
+.SYNOPSIS
+    Instaluje albo aktualizuje smtp4dev jako usługę Windows (etap 12, ADR-032).
+
+.DESCRIPTION
+    Kroki:
+      1. kopiuje program (self-contained win-x64) do -InstallDir i zabezpiecza ACL katalogu programu,
+      2. tworzy albo aktualizuje usługę (domyślnie konto wirtualne NT SERVICE\<usługa>, start automatyczny,
+         restart po awarii), wiersz poleceń: "<exe>" --service "--baseappdatapath=<DataDir>",
+      3. tworzy -DataDir z ACL bez dziedziczenia (SYSTEM, Administrators, konto usługi),
+      4. zapisuje podane porty/adresy do <DataDir>\appsettings.json (tylko jawnie podane parametry),
+      5. tworzy pierwszego administratora, jeśli jeszcze go nie ma: hasło z Read-Host -AsSecureString
+         (albo z -AdminCredential) trafia do smtp4dev wyłącznie przez stdin,
+      6. synchronizuje reguły zapory (grupa "smtp4dev", tylko TCP, tylko program smtp4dev, tylko -FirewallRemoteAddress),
+      7. uruchamia usługę i wywołuje verify-installation.ps1.
+
+    Ponowne uruchomienie aktualizuje instalację (program, konfigurację usługi, reguły zapory), dane zostają.
+
+.PARAMETER SourcePath
+    Katalog z opublikowanym programem (Rnwood.Smtp4dev.exe + wwwroot). Domyślnie .\app obok skryptu (układ paczki z CI).
+
+.PARAMETER ServiceAccount
+    Virtual (domyślnie: NT SERVICE\<ServiceName>), LocalService, NetworkService, gMSA (DOMENA\nazwa$) albo konto
+    DOMENA\nazwa z -ServiceCredential (konto musi mieć prawo "Log on as a service"). LocalSystem jest odrzucane.
+
+.PARAMETER AdminUser
+    Login pierwszego administratora. Gdy brak, a bootstrap jest otwarty, skrypt zapyta.
+
+.PARAMETER AdminCredential
+    Do instalacji nienadzorowanej: login i hasło pierwszego administratora jako PSCredential (np. z Get-Credential
+    albo z sejfu sekretów). Nigdy nie podawaj hasła jawnym tekstem w wierszu poleceń.
+
+.PARAMETER FirewallRemoteAddress
+    Skąd wolno łączyć się z listenerami: LocalSubnet (domyślnie), Intranet, adresy IP, podsieci CIDR, zakresy a-b.
+    Any, Internet i 0.0.0.0/0 są odrzucane.
+
+.EXAMPLE
+    .\install-service.ps1 -AdminUser admin
+    Instalacja z domyślnymi ustawieniami; hasło administratora zostanie odczytane bez echa.
+
+.EXAMPLE
+    .\install-service.ps1 -SmtpPort 25 -DisablePop3 -FirewallRemoteAddress 10.20.0.0/16 -AdminCredential (Get-Credential)
+#>
+[CmdletBinding()]
+param(
+    [string] $SourcePath = (Join-Path $PSScriptRoot 'app'),
+    [string] $InstallDir = (Join-Path $env:ProgramFiles 'smtp4dev'),
+    [string] $DataDir = (Join-Path $env:ProgramData 'smtp4dev'),
+    [ValidatePattern('^[A-Za-z0-9_.-]{1,64}$')]
+    [string] $ServiceName = 'Smtp4dev',
+    [string] $ServiceAccount = 'Virtual',
+    [System.Management.Automation.PSCredential] $ServiceCredential,
+    [string] $AdminUser,
+    [System.Management.Automation.PSCredential] $AdminCredential,
+    [string] $WebUrls,
+    [ValidateRange(0, 65535)] [int] $SmtpPort,
+    [ValidateRange(1, 65535)] [int] $ImapPort,
+    [ValidateRange(1, 65535)] [int] $Pop3Port,
+    [switch] $DisableImap,
+    [switch] $DisablePop3,
+    [string] $BindAddress,
+    [string[]] $FirewallRemoteAddress = @('LocalSubnet'),
+    [ValidateSet('Domain', 'Private', 'Public')]
+    [string[]] $FirewallProfile = @('Domain', 'Private'),
+    [switch] $SkipFirewall,
+    [switch] $SkipBootstrap,
+    [switch] $NoStart
+)
+
+$ErrorActionPreference = 'Stop'
+Import-Module (Join-Path $PSScriptRoot 'Smtp4devDeployment.psm1') -Force
+
+function Write-Step([string] $Text) { Write-Host "==> $Text" -ForegroundColor Cyan }
+
+# --- Walidacja przed jakąkolwiek zmianą ---------------------------------------------------------------
+Assert-Smtp4devWindows
+$account = Resolve-Smtp4devServiceAccount -ServiceName $ServiceName -Account $ServiceAccount
+if ($account.NeedsPassword -and $null -eq $ServiceCredential) {
+    throw "Konto $($account.StartName) wymaga -ServiceCredential (Get-Credential). Hasło nie jest przyjmowane jawnym tekstem."
+}
+$remote = @()
+if (-not $SkipFirewall) { $remote = Assert-Smtp4devFirewallRemoteAddress -RemoteAddress $FirewallRemoteAddress }
+if ($DisableImap -and $PSBoundParameters.ContainsKey('ImapPort')) { throw 'Podaj -ImapPort albo -DisableImap, nie oba.' }
+if ($DisablePop3 -and $PSBoundParameters.ContainsKey('Pop3Port')) { throw 'Podaj -Pop3Port albo -DisablePop3, nie oba.' }
+if ($BindAddress) {
+    $parsed = $null
+    if (-not [System.Net.IPAddress]::TryParse($BindAddress, [ref] $parsed)) { throw "-BindAddress musi być adresem IP ('$BindAddress')." }
+}
+if ($null -ne $AdminCredential -and $AdminUser -and $AdminUser -ne $AdminCredential.UserName) {
+    throw '-AdminUser i login w -AdminCredential się różnią.'
+}
+
+$SourcePath = [System.IO.Path]::GetFullPath($SourcePath)
+$InstallDir = [System.IO.Path]::GetFullPath($InstallDir)
+$DataDir = [System.IO.Path]::GetFullPath($DataDir)
+$sourceExe = Join-Path $SourcePath 'Rnwood.Smtp4dev.exe'
+if (-not (Test-Path -LiteralPath $sourceExe)) {
+    throw "Nie znaleziono $sourceExe. Podaj -SourcePath z opublikowanym programem (self-contained win-x64)."
+}
+if ($DataDir.TrimEnd('\') -ieq $InstallDir.TrimEnd('\') -or $DataDir.StartsWith($InstallDir.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase)) {
+    throw 'Katalog danych nie może leżeć w katalogu programu (inne uprawnienia i aktualizacje programu).'
+}
+$exePath = Join-Path $InstallDir 'Rnwood.Smtp4dev.exe'
+
+# --- 1. Program -----------------------------------------------------------------------------------------
+$existing = Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
+if ($null -ne $existing -and $existing.Status -ne 'Stopped') {
+    Write-Step "Zatrzymanie usługi $ServiceName (aktualizacja)"
+    Stop-Service -Name $ServiceName -Force
+    $existing.WaitForStatus('Stopped', [TimeSpan]::FromSeconds(60))
+}
+
+Write-Step "Kopiowanie programu do $InstallDir"
+if (-not (Test-Path -LiteralPath $InstallDir)) { New-Item -ItemType Directory -Path $InstallDir | Out-Null }
+Set-Smtp4devInstallDirAcl -Path $InstallDir
+if ($SourcePath.TrimEnd('\') -ine $InstallDir.TrimEnd('\')) {
+    Copy-Item -Path (Join-Path $SourcePath '*') -Destination $InstallDir -Recurse -Force
+}
+$deployDir = Join-Path $InstallDir 'deploy'
+if ($PSScriptRoot.TrimEnd('\') -ine $deployDir.TrimEnd('\')) {
+    if (-not (Test-Path -LiteralPath $deployDir)) { New-Item -ItemType Directory -Path $deployDir | Out-Null }
+    foreach ($f in @('Smtp4devDeployment.psm1', 'install-service.ps1', 'uninstall-service.ps1', 'update-firewall-rules.ps1', 'verify-installation.ps1', 'README.md')) {
+        $src = Join-Path $PSScriptRoot $f
+        if (Test-Path -LiteralPath $src) { Copy-Item -LiteralPath $src -Destination $deployDir -Force }
+    }
+}
+
+# --- 2. Usługa ------------------------------------------------------------------------------------------
+Write-Step "Usługa $ServiceName jako $($account.StartName)"
+$binaryPath = Get-Smtp4devServiceBinaryPath -ExePath $exePath -DataDir $DataDir
+Set-Smtp4devService -Name $ServiceName -BinaryPath $binaryPath -Account $account -Credential $ServiceCredential
+
+# --- 3. Katalog danych ----------------------------------------------------------------------------------
+Write-Step "Katalog danych $DataDir (ACL: SYSTEM, Administrators, $($account.StartName))"
+Set-Smtp4devDataDirAcl -Path $DataDir -ServiceIdentity $account.AclIdentity
+
+# --- 4. Ustawienia --------------------------------------------------------------------------------------
+$settings = @{}
+if ($PSBoundParameters.ContainsKey('WebUrls')) { $settings['Urls'] = $WebUrls }
+if ($PSBoundParameters.ContainsKey('SmtpPort')) { $settings['Port'] = $SmtpPort }
+if ($PSBoundParameters.ContainsKey('ImapPort')) { $settings['ImapPort'] = $ImapPort }
+if ($DisableImap) { $settings['ImapPort'] = $null }
+if ($PSBoundParameters.ContainsKey('Pop3Port')) { $settings['Pop3Port'] = $Pop3Port }
+if ($DisablePop3) { $settings['Pop3Port'] = $null }
+if ($PSBoundParameters.ContainsKey('BindAddress')) { $settings['BindAddress'] = $BindAddress }
+if ($settings.Count -gt 0) {
+    $settingsFile = Join-Path $DataDir 'appsettings.json'
+    Write-Step "Zapis ustawień ($($settings.Keys -join ', ')) do $settingsFile"
+    $current = ''
+    if (Test-Path -LiteralPath $settingsFile) { $current = Get-Content -LiteralPath $settingsFile -Raw }
+    $json = Merge-Smtp4devSettingsJson -ExistingJson $current -ServerOptions $settings
+    [System.IO.File]::WriteAllText($settingsFile, $json, (New-Object System.Text.UTF8Encoding($false)))
+}
+
+$info = Get-Smtp4devDeploymentInfo -ExePath $exePath -DataDir $DataDir
+foreach ($w in @($info.web)) {
+    if (-not $w.loopbackOnly -and $w.scheme -eq 'http') {
+        Write-Warning "Panel WWW nasłuchuje zdalnie po HTTP ($($w.url)): hasła i wiadomości idą otwartym tekstem. Użyj https albo reverse proxy z TLS."
+    }
+}
+if ($info.relayEnabled) { Write-Warning 'Zewnętrzny relay jest włączony (RelayOptions:Enabled). Domyślnie powinien być wyłączony.' }
+
+# --- 5. Pierwszy administrator --------------------------------------------------------------------------
+if ($info.bootstrapOpen -and -not $SkipBootstrap) {
+    Write-Step 'Tworzenie pierwszego administratora (hasło przez stdin procesu, bez zapisu na dysk)'
+    $login = $AdminUser
+    if ($null -ne $AdminCredential) { $login = $AdminCredential.UserName }
+    while ([string]::IsNullOrWhiteSpace($login)) { $login = Read-Host 'Administrator Login' }
+
+    $attempt = 0
+    $done = $false
+    while (-not $done) {
+        $attempt++
+        if ($null -ne $AdminCredential) {
+            $password = $AdminCredential.Password
+            $confirm = $AdminCredential.Password
+        }
+        else {
+            $password = Read-Host 'Administrator Password' -AsSecureString
+            $confirm = Read-Host 'Confirm Password' -AsSecureString
+        }
+
+        $result = Invoke-Smtp4devBootstrapAdmin -ExePath $exePath -DataDir $DataDir -AdminUser $login -Password $password -ConfirmPassword $confirm
+        switch ($result.ExitCode) {
+            0 { Write-Host "Utworzono administratora '$login'. Bootstrap jest zamknięty na stałe."; $done = $true }
+            2 { Write-Host 'Administrator już istnieje; bootstrap zamknięty, nic nie zmieniono.'; $done = $true }
+            1 {
+                Write-Warning $result.Message
+                if ($null -ne $AdminCredential -or $attempt -ge 3) { throw 'Nie utworzono administratora (hasło niezgodne z polityką albo różne hasła).' }
+            }
+            default { throw "Bootstrap administratora zakończył się kodem $($result.ExitCode): $($result.Message)" }
+        }
+    }
+}
+elseif ($info.bootstrapOpen) {
+    Write-Warning "Nie utworzono administratora (-SkipBootstrap). Załóż go lokalnie na http://localhost:<port>/setup albo tokenem z $($info.bootstrapTokenFile) po starcie usługi."
+}
+
+# --- 6. Zapora ------------------------------------------------------------------------------------------
+if (-not $SkipFirewall) {
+    Write-Step "Reguły zapory (grupa smtp4dev, z: $($remote -join ', '), profile: $($FirewallProfile -join ','))"
+    $plan = Get-Smtp4devFirewallPlan -DeploymentInfo $info -ProgramPath $exePath -RemoteAddress $remote -FirewallProfile $FirewallProfile
+    $diff = Sync-Smtp4devFirewallRule -Rule $plan.Rules
+    foreach ($r in $plan.Rules) { Write-Host ("    TCP {0,-5} lokalnie {1,-15} <- {2}  ({3})" -f $r.LocalPort, $r.LocalAddress, ($r.RemoteAddress -join ','), ($r.Sources -join ', ')) }
+    foreach ($s in $plan.Skipped) { Write-Host "    pominięto $($s.Name) port $($s.Port): $($s.Reason)" }
+    Write-Host "    dodano $($diff.ToAdd.Count), usunięto $($diff.ToRemove.Count), bez zmian $($diff.Unchanged.Count)"
+}
+
+Save-Smtp4devInstallConfig -InstallDir $InstallDir -Config @{
+    schemaVersion         = 1
+    serviceName           = $ServiceName
+    serviceAccount        = $account.StartName
+    serviceAclIdentity    = $account.AclIdentity
+    installDir            = $InstallDir
+    dataDir               = $DataDir
+    firewallManaged       = (-not $SkipFirewall)
+    firewallRemoteAddress = @($remote)
+    firewallProfile       = @($FirewallProfile)
+    installedAt           = (Get-Date).ToUniversalTime().ToString('o')
+}
+
+# --- 7. Start i weryfikacja -----------------------------------------------------------------------------
+if (-not $NoStart) {
+    Write-Step "Start usługi $ServiceName"
+    Start-Service -Name $ServiceName
+    (Get-Service -Name $ServiceName).WaitForStatus('Running', [TimeSpan]::FromSeconds(60))
+    Start-Sleep -Seconds 3
+    & (Join-Path $PSScriptRoot 'verify-installation.ps1') -InstallDir $InstallDir
+    exit $LASTEXITCODE
+}

@@ -53,7 +53,9 @@ namespace Rnwood.Smtp4dev
         /// </summary>
         private static bool IsDeliverToStdoutEnabled(IEnumerable<string> args)
         {
-            return args.Any(a => a.StartsWith("--delivertostdout", StringComparison.OrdinalIgnoreCase));
+            // Etap 12: --deployment-info wypisuje JSON na stdout, więc logi też idą wtedy na stderr.
+            return args.Any(a => a.StartsWith("--delivertostdout", StringComparison.OrdinalIgnoreCase)
+                                 || a.Equals(Server.Deployment.DeploymentInfoCli.Arg, StringComparison.OrdinalIgnoreCase));
         }
 
         public static async Task Main(string[] args)
@@ -117,6 +119,19 @@ namespace Rnwood.Smtp4dev
                 {
                     _log.Fatal(ex.Message);
                     Environment.Exit(1);
+                }
+                finally
+                {
+                    Log.CloseAndFlush();
+                }
+                return;
+            }
+
+            if (!isHelpRequest && args.Contains(Server.Deployment.DeploymentInfoCli.Arg))
+            {
+                try
+                {
+                    Environment.ExitCode = await RunDeploymentInfoAsync(args);
                 }
                 finally
                 {
@@ -325,6 +340,63 @@ namespace Rnwood.Smtp4dev
             {
                 Console.Error.WriteLine(ex.Message);
                 return AdminBootstrapCli.ExitUsage;
+            }
+        }
+
+        /// <summary>
+        /// Etap 12 (ADR-032): <c>--deployment-info</c>. Buduje host jak <c>--bootstrap-admin</c> (ten sam katalog danych,
+        /// baza i ustawienia), nie uruchamia serwerów i wypisuje na stdout JSON <see cref="Server.Deployment.DeploymentInfo"/>.
+        /// Logi idą wtedy na stderr, żeby stdout był czystym JSON-em dla skryptów PowerShell.
+        /// </summary>
+        private static async Task<int> RunDeploymentInfoAsync(string[] args)
+        {
+            SetupStaticLogger(args);
+            _log = Log.ForContext<Program>();
+
+            try
+            {
+                MapOptions<CommandLineOptions> commandLineOptions = CommandLineParser.TryParseCommandLine(args, false);
+                var cmdLineOptions = new CommandLineOptions();
+                new ConfigurationBuilder().AddCommandLineOptions(commandLineOptions).Build().Bind(cmdLineOptions);
+
+                if (!string.IsNullOrEmpty(cmdLineOptions.InstallPath))
+                {
+                    Directory.SetCurrentDirectory(cmdLineOptions.InstallPath);
+                }
+
+                using var host = BuildWebHost(Array.Empty<string>(), cmdLineOptions, commandLineOptions);
+                string dataDir = Directory.GetCurrentDirectory();
+
+                var serverOptions = host.Services.GetRequiredService<IOptions<ServerOptions>>().Value;
+                var relayOptions = host.Services.GetRequiredService<IOptions<RelayOptions>>().Value;
+                string urls = !string.IsNullOrEmpty(cmdLineOptions.Urls) ? cmdLineOptions.Urls : serverOptions.Urls;
+
+                var listeners = await host.Services.GetRequiredService<Server.Listeners.IListenerStore>().ListAsync();
+                bool bootstrapOpen;
+                using (var scope = host.Services.CreateScope())
+                {
+                    bootstrapOpen = await scope.ServiceProvider.GetRequiredService<IAdminBootstrapService>().IsBootstrapOpenAsync();
+                }
+
+                var info = Server.Deployment.DeploymentInfoBuilder.Build(serverOptions, relayOptions, urls, listeners, bootstrapOpen,
+                    dataDir,
+                    cmdLineOptions.NoUserSettings ? null : Path.Join(dataDir, "appsettings.json"),
+                    string.IsNullOrEmpty(serverOptions.Database) ? null : Path.GetFullPath(serverOptions.Database, dataDir),
+                    host.Services.GetRequiredService<IBootstrapTokenStore>().FilePath);
+
+                Console.Out.WriteLine(JsonSerializer.Serialize(info,
+                    Server.Deployment.DeploymentInfoSerializationContext.Default.DeploymentInfo));
+                return 0;
+            }
+            catch (CommandLineOptionsException ex)
+            {
+                Console.Error.WriteLine(ex.Message);
+                return Server.Deployment.DeploymentInfoCli.ExitUsage;
+            }
+            catch (Exception ex)
+            {
+                Console.Error.WriteLine("deployment-info: " + ex.Message);
+                return Server.Deployment.DeploymentInfoCli.ExitError;
             }
         }
 

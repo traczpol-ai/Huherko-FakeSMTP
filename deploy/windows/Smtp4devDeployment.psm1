@@ -1,0 +1,1043 @@
+#Requires -Version 7.0
+<#
+.SYNOPSIS
+    Wspólne funkcje skryptów wdrożenia smtp4dev na Windows (etap 12, ADR-032). Wymaga PowerShell 7+.
+
+.DESCRIPTION
+    Funkcje "czyste" (bez efektów ubocznych, testowane Pesterem także na Linuksie):
+      Assert-Smtp4devFirewallRemoteAddress, Resolve-Smtp4devServiceAccount, Get-Smtp4devServiceBinaryPath,
+      ConvertTo-Smtp4devCommandLine, Get-Smtp4devFirewallPlan, Compare-Smtp4devFirewallRule,
+      Merge-Smtp4devSettingsJson, Test-Smtp4devDataDirAclRule, Get-Smtp4devCheckSummary, ConvertTo-Smtp4devCheck.
+    Funkcje uruchamiające smtp4dev (działają na Windows i Linuksie):
+      Invoke-Smtp4devCli, Get-Smtp4devDeploymentInfo, Invoke-Smtp4devBootstrapAdmin, Test-Smtp4devSmtpBanner,
+      Get-Smtp4devHttpStatus.
+    Funkcje tylko dla Windows (SCM, zapora, ACL):
+      Set-Smtp4devService, Remove-Smtp4devService, Set-Smtp4devDataDirAcl, Get-Smtp4devDataDirAclRule,
+      Sync-Smtp4devFirewallRule, Remove-Smtp4devFirewallRule.
+
+    Zasada bezpieczeństwa: hasło administratora nigdy nie trafia do argumentów procesu, zmiennych środowiskowych,
+    plików ani logów. Jest przekazywane wyłącznie przez stdin procesu smtp4dev (--bootstrap-admin).
+#>
+
+Set-StrictMode -Version 3.0
+
+$script:FirewallGroup = 'smtp4dev'
+$script:FirewallRulePrefix = 'smtp4dev'
+$script:ManagedMarker = 'smtp4dev-managed'
+$script:SupportedDeploymentInfoSchema = 1
+
+# SID-y zamiast nazw, bo nazwy grup są lokalizowane (np. "Administratorzy" w polskim Windows).
+$script:Sid = @{
+    System                = 'S-1-5-18'
+    LocalService          = 'S-1-5-19'
+    NetworkService        = 'S-1-5-20'
+    Administrators        = 'S-1-5-32-544'
+    Users                 = 'S-1-5-32-545'
+    Everyone              = 'S-1-1-0'
+    AuthenticatedUsers    = 'S-1-5-11'
+    Interactive           = 'S-1-5-4'
+    Guests                = 'S-1-5-32-546'
+    AnonymousLogon        = 'S-1-5-7'
+}
+
+#region Czyste funkcje
+
+function Assert-Smtp4devFirewallRemoteAddress {
+    <#
+    .SYNOPSIS
+        Sprawdza listę adresów zdalnych dla reguł zapory i odrzuca zbyt szerokie wartości (Any/Any).
+    .OUTPUTS
+        string[] - znormalizowana lista (słowa kluczowe w kanonicznej pisowni).
+    #>
+    [CmdletBinding()]
+    [OutputType([string[]], [object[]])]
+    param(
+        [Parameter(Mandatory)]
+        [AllowEmptyCollection()]
+        [string[]] $RemoteAddress
+    )
+
+    $items = @($RemoteAddress | ForEach-Object { if ($null -ne $_) { $_ -split ',' } } | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne '' })
+    if ($items.Count -eq 0) {
+        throw 'Podaj adresy zdalne dla reguł zapory (np. LocalSubnet, 10.0.0.0/24). Pusta lista oznaczałaby Any.'
+    }
+
+    $allowedKeywords = @{ 'localsubnet' = 'LocalSubnet'; 'intranet' = 'Intranet' }
+    $forbiddenKeywords = @('any', '*', 'internet', 'intranetremoteaccess', 'playtodevice')
+
+    $result = New-Object System.Collections.Generic.List[string]
+    foreach ($item in $items) {
+        $lower = $item.ToLowerInvariant()
+        if ($forbiddenKeywords -contains $lower) {
+            throw "Adres zdalny '$item' jest zbyt szeroki. Reguła Any/Any jest niedozwolona; podaj podsieć albo LocalSubnet."
+        }
+
+        if ($allowedKeywords.ContainsKey($lower)) {
+            $result.Add($allowedKeywords[$lower])
+            continue
+        }
+
+        if ($item.Contains('-')) {
+            $parts = $item.Split('-')
+            $start = $null
+            $end = $null
+            if ($parts.Count -ne 2 -or -not [System.Net.IPAddress]::TryParse($parts[0].Trim(), [ref] $start) -or -not [System.Net.IPAddress]::TryParse($parts[1].Trim(), [ref] $end)) {
+                throw "Niepoprawny zakres adresów '$item'. Oczekiwano np. 10.0.0.10-10.0.0.50."
+            }
+            if ($start.AddressFamily -ne $end.AddressFamily) {
+                throw "Zakres '$item' łączy IPv4 i IPv6."
+            }
+            $fullV4 = $start.ToString() -eq '0.0.0.0' -and $end.ToString() -eq '255.255.255.255'
+            $fullV6 = $start.ToString() -eq '::' -and $end.ToString() -eq 'ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff'
+            if ($fullV4 -or $fullV6) {
+                throw "Zakres '$item' obejmuje wszystkie adresy (Any). Podaj węższy zakres."
+            }
+            $result.Add("$start-$end")
+            continue
+        }
+
+        $address = $null
+        $prefix = $null
+        $text = $item
+        if ($item.Contains('/')) {
+            $parts = $item.Split('/')
+            $prefixValue = 0
+            if ($parts.Count -ne 2 -or -not [int]::TryParse($parts[1], [ref] $prefixValue)) {
+                throw "Niepoprawna podsieć '$item'. Oczekiwano np. 192.168.1.0/24."
+            }
+            $prefix = $prefixValue
+            $text = $parts[0]
+        }
+
+        if (-not [System.Net.IPAddress]::TryParse($text, [ref] $address)) {
+            throw "Niepoprawny adres zdalny '$item'. Dozwolone: LocalSubnet, Intranet, adres IP, podsieć CIDR, zakres a-b."
+        }
+
+        $isV6 = $address.AddressFamily -eq [System.Net.Sockets.AddressFamily]::InterNetworkV6
+        if ($null -ne $prefix) {
+            $max = 32
+            $min = 8
+            if ($isV6) { $max = 128; $min = 16 }
+            if ($prefix -lt $min -or $prefix -gt $max) {
+                throw "Podsieć '$item' jest zbyt szeroka albo niepoprawna (dozwolony prefiks $min-$max)."
+            }
+            $result.Add("$address/$prefix")
+        }
+        else {
+            if ($address.ToString() -eq '0.0.0.0' -or $address.ToString() -eq '::') {
+                throw "Adres '$item' oznacza Any. Podaj konkretny adres albo podsieć."
+            }
+            $result.Add($address.ToString())
+        }
+    }
+
+    return , ([string[]] ($result | Select-Object -Unique))
+}
+
+function Resolve-Smtp4devServiceAccount {
+    <#
+    .SYNOPSIS
+        Zamienia wybór konta usługi na nazwę dla SCM (StartName) i tożsamość do ACL katalogu danych.
+    .DESCRIPTION
+        Virtual (domyślnie) = NT SERVICE\<usługa>: konto wirtualne bez hasła, z najmniejszymi uprawnieniami.
+        LocalService / NetworkService = wbudowane konta bez hasła. LocalSystem jest odrzucane (za szerokie uprawnienia).
+        Inna nazwa = konto domenowe lub lokalne; z '$' na końcu = gMSA (bez hasła), inaczej wymagane -ServiceCredential.
+    #>
+    [CmdletBinding()]
+    [OutputType([pscustomobject])]
+    param(
+        [Parameter(Mandatory)] [string] $ServiceName,
+        [string] $Account = 'Virtual'
+    )
+
+    if ([string]::IsNullOrWhiteSpace($Account)) { $Account = 'Virtual' }
+    $value = $Account.Trim()
+    switch -Regex ($value) {
+        '^(?i)virtual$' {
+            return [pscustomobject]@{ Kind = 'Virtual'; StartName = "NT SERVICE\$ServiceName"; AclIdentity = "NT SERVICE\$ServiceName"; NeedsPassword = $false }
+        }
+        '^(?i)(nt service\\)(.+)$' {
+            return [pscustomobject]@{ Kind = 'Virtual'; StartName = $value; AclIdentity = $value; NeedsPassword = $false }
+        }
+        '^(?i)(nt authority\\)?localservice$' {
+            return [pscustomobject]@{ Kind = 'LocalService'; StartName = 'NT AUTHORITY\LocalService'; AclIdentity = $script:Sid.LocalService; NeedsPassword = $false }
+        }
+        '^(?i)(nt authority\\)?networkservice$' {
+            return [pscustomobject]@{ Kind = 'NetworkService'; StartName = 'NT AUTHORITY\NetworkService'; AclIdentity = $script:Sid.NetworkService; NeedsPassword = $false }
+        }
+        '^(?i)(localsystem|(nt authority\\)?system)$' {
+            throw 'Konto LocalSystem ma pełne uprawnienia do systemu. Użyj konta wirtualnego (domyślnie), LocalService, NetworkService, gMSA albo dedykowanego konta.'
+        }
+        '\$$' {
+            return [pscustomobject]@{ Kind = 'Gmsa'; StartName = $value; AclIdentity = $value; NeedsPassword = $false }
+        }
+        default {
+            if ($value -notmatch '^[^\\/"]+\\[^\\/"]+$' -and $value -notmatch '^[^@\\/"]+@[^@\\/"]+$') {
+                throw "Konto usługi '$value' musi mieć postać DOMENA\nazwa, .\nazwa albo nazwa@domena."
+            }
+            return [pscustomobject]@{ Kind = 'Account'; StartName = $value; AclIdentity = $value; NeedsPassword = $true }
+        }
+    }
+}
+
+function ConvertTo-Smtp4devCommandLine {
+    <#
+    .SYNOPSIS
+        Składa argumenty w jeden wiersz poleceń według reguł CommandLineToArgvW (cytowanie i backslashe).
+        Potrzebne do wiersza poleceń usługi (ImagePath w SCM), który jest jednym tekstem.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)] [AllowEmptyCollection()] [AllowEmptyString()] [string[]] $Argument)
+
+    $parts = foreach ($arg in $Argument) {
+        if ($null -eq $arg) { $arg = '' }
+        if ($arg -ne '' -and $arg -notmatch '[\s"]') {
+            $arg
+            continue
+        }
+
+        $sb = New-Object System.Text.StringBuilder
+        [void] $sb.Append('"')
+        $backslashes = 0
+        foreach ($ch in $arg.ToCharArray()) {
+            if ($ch -eq '\') {
+                $backslashes++
+                continue
+            }
+            if ($ch -eq '"') {
+                [void] $sb.Append('\', $backslashes * 2 + 1)
+                [void] $sb.Append('"')
+            }
+            else {
+                if ($backslashes -gt 0) { [void] $sb.Append('\', $backslashes) }
+                [void] $sb.Append($ch)
+            }
+            $backslashes = 0
+        }
+        if ($backslashes -gt 0) { [void] $sb.Append('\', $backslashes * 2) }
+        [void] $sb.Append('"')
+        $sb.ToString()
+    }
+
+    return ($parts -join ' ')
+}
+
+function Get-Smtp4devDataDirArgument {
+    <#
+    .SYNOPSIS
+        Argument --baseappdatapath=<katalog> (bez końcowego backslasha, bez cudzysłowów).
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)] [string] $DataDir)
+
+    $dir = $DataDir.Trim()
+    if ($dir.Contains('"')) { throw 'Ścieżka katalogu danych nie może zawierać cudzysłowu.' }
+    # Bez końcowego "\": w "--baseappdatapath=C:\dane\" backslash przed cudzysłowem zostałby źle zinterpretowany.
+    while ($dir.Length -gt 3 -and ($dir.EndsWith('\') -or $dir.EndsWith('/'))) { $dir = $dir.Substring(0, $dir.Length - 1) }
+    return "--baseappdatapath=$dir"
+}
+
+function Get-Smtp4devServiceBinaryPath {
+    <#
+    .SYNOPSIS
+        Wiersz poleceń usługi: "<exe>" --service "--baseappdatapath=<katalog danych>". Bez haseł i bez innych opcji:
+        konfiguracja jest w <katalog danych>\appsettings.json, żeby zmiany z panelu działały po restarcie.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param(
+        [Parameter(Mandatory)] [string] $ExePath,
+        [Parameter(Mandatory)] [string] $DataDir
+    )
+
+    if ($ExePath.Contains('"')) { throw 'Ścieżka programu nie może zawierać cudzysłowu.' }
+    $exe = '"' + $ExePath + '"'
+    return $exe + ' ' + (ConvertTo-Smtp4devCommandLine -Argument @('--service', (Get-Smtp4devDataDirArgument -DataDir $DataDir)))
+}
+
+function Get-Smtp4devFirewallRuleName {
+    <#
+    .SYNOPSIS
+        Deterministyczna nazwa reguły zapory: smtp4dev-<rodzaj>-tcp<port>-<adres lokalny|any>.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param(
+        [Parameter(Mandatory)] [string] $Kind,
+        [Parameter(Mandatory)] [int] $Port,
+        [Parameter(Mandatory)] [string] $LocalAddress
+    )
+    $addr = 'any'
+    if ($LocalAddress -ne 'Any') { $addr = $LocalAddress.Replace(':', '_') }
+    return "$($script:FirewallRulePrefix)-$($Kind.ToLowerInvariant())-tcp$Port-$addr"
+}
+
+function Get-Smtp4devFirewallPlan {
+    <#
+    .SYNOPSIS
+        Wylicza reguły zapory dla listenerów i panelu WWW z wyniku --deployment-info.
+    .DESCRIPTION
+        Jedna reguła na port i adres lokalny: TCP, ruch przychodzący, tylko program smtp4dev, tylko podane
+        adresy zdalne i profile. Pomijane: listenery wyłączone, nasłuch tylko na loopbacku, port 0 (dynamiczny).
+        Opis reguły zawiera sygnaturę parametrów: zmiana dowolnego parametru = reguła do wymiany.
+    .OUTPUTS
+        Obiekt z polami Rules (reguły do utworzenia) i Skipped (pominięte, z powodem).
+    #>
+    [CmdletBinding()]
+    [OutputType([pscustomobject])]
+    param(
+        [Parameter(Mandatory)] $DeploymentInfo,
+        [Parameter(Mandatory)] [string] $ProgramPath,
+        [Parameter(Mandatory)] [string[]] $RemoteAddress,
+        [string[]] $FirewallProfile = @('Domain', 'Private'),
+        [bool] $IncludeWeb = $true
+    )
+
+    $remote = Assert-Smtp4devFirewallRemoteAddress -RemoteAddress $RemoteAddress
+    $profiles = @($FirewallProfile | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+    foreach ($p in $profiles) {
+        if (@('Domain', 'Private', 'Public') -notcontains $p) { throw "Nieznany profil zapory '$p' (Domain, Private, Public)." }
+    }
+    if ($profiles.Count -eq 0) { throw 'Podaj co najmniej jeden profil zapory.' }
+    $profileText = ($profiles | Sort-Object -Unique) -join ','
+
+    $endpoints = New-Object System.Collections.Generic.List[object]
+    foreach ($l in @($DeploymentInfo.listeners)) {
+        $endpoints.Add([pscustomobject]@{
+                Kind = [string] $l.protocol; Name = [string] $l.name; Port = [int] $l.port; Enabled = [bool] $l.enabled
+                LoopbackOnly = [bool] $l.loopbackOnly; Wildcard = [bool] $l.wildcard; BindAddress = [string] $l.bindAddress
+            })
+    }
+    if ($IncludeWeb) {
+        foreach ($w in @($DeploymentInfo.web)) {
+            $endpoints.Add([pscustomobject]@{
+                    Kind = 'WEB'; Name = [string] $w.url; Port = [int] $w.port; Enabled = $true
+                    LoopbackOnly = [bool] $w.loopbackOnly; Wildcard = [bool] $w.wildcard; BindAddress = [string] $w.bindAddress
+                })
+        }
+    }
+
+    $rules = [ordered]@{}
+    $skipped = New-Object System.Collections.Generic.List[object]
+    foreach ($e in $endpoints) {
+        if (-not $e.Enabled) { $skipped.Add([pscustomobject]@{ Name = $e.Name; Port = $e.Port; Reason = 'disabled' }); continue }
+        if ($e.LoopbackOnly) { $skipped.Add([pscustomobject]@{ Name = $e.Name; Port = $e.Port; Reason = 'loopback' }); continue }
+        if ($e.Port -le 0) { $skipped.Add([pscustomobject]@{ Name = $e.Name; Port = $e.Port; Reason = 'dynamic-port' }); continue }
+
+        $local = 'Any'
+        if (-not $e.Wildcard -and $e.BindAddress) { $local = $e.BindAddress }
+        $name = Get-Smtp4devFirewallRuleName -Kind $e.Kind -Port $e.Port -LocalAddress $local
+        if ($rules.Contains($name)) {
+            $rules[$name].Sources += $e.Name
+            continue
+        }
+
+        $signature = "$($script:ManagedMarker); v1; program=$ProgramPath; port=$($e.Port); local=$local; remote=$(($remote | Sort-Object) -join ','); profile=$profileText"
+        $rules[$name] = [pscustomobject]@{
+            Name          = $name
+            DisplayName   = "smtp4dev $($e.Kind) TCP $($e.Port)"
+            Group         = $script:FirewallGroup
+            Direction     = 'Inbound'
+            Action        = 'Allow'
+            Protocol      = 'TCP'
+            LocalPort     = $e.Port
+            LocalAddress  = $local
+            RemoteAddress = $remote
+            Profile       = $profileText
+            Program       = $ProgramPath
+            Description   = $signature
+            Sources       = @($e.Name)
+        }
+    }
+
+    # ToArray(): @() na List[object] w literale hashtable daje w PS 7 "Argument types do not match".
+    $ruleArray = [object[]] @($rules.Values | ForEach-Object { $_ })
+    return [pscustomobject]@{ Rules = $ruleArray; Skipped = $skipped.ToArray() }
+}
+
+function Compare-Smtp4devFirewallRule {
+    <#
+    .SYNOPSIS
+        Porównuje reguły planowane z istniejącymi w grupie smtp4dev (po nazwie i sygnaturze w opisie).
+    #>
+    [CmdletBinding()]
+    [OutputType([pscustomobject])]
+    param(
+        [Parameter(Mandatory)] [AllowEmptyCollection()] [object[]] $Desired,
+        [Parameter(Mandatory)] [AllowEmptyCollection()] [object[]] $Existing
+    )
+
+    $existingByName = @{}
+    foreach ($r in $Existing) { $existingByName[[string] $r.Name] = $r }
+    $desiredNames = @{}
+    $toAdd = New-Object System.Collections.Generic.List[object]
+    $unchanged = New-Object System.Collections.Generic.List[object]
+    $toRemove = New-Object System.Collections.Generic.List[object]
+
+    foreach ($d in $Desired) {
+        $desiredNames[$d.Name] = $true
+        $current = $existingByName[$d.Name]
+        $enabled = $true
+        if ($null -ne $current -and $current.PSObject.Properties['Enabled']) { $enabled = ([string] $current.Enabled) -eq 'True' }
+        if ($null -ne $current -and [string] $current.Description -eq $d.Description -and $enabled) {
+            $unchanged.Add($d)
+        }
+        else {
+            if ($null -ne $current) { $toRemove.Add($current) }
+            $toAdd.Add($d)
+        }
+    }
+    foreach ($r in $Existing) {
+        if (-not $desiredNames.ContainsKey([string] $r.Name)) { $toRemove.Add($r) }
+    }
+
+    return [pscustomobject]@{ ToAdd = $toAdd.ToArray(); ToRemove = $toRemove.ToArray(); Unchanged = $unchanged.ToArray() }
+}
+
+function Merge-Smtp4devSettingsJson {
+    <#
+    .SYNOPSIS
+        Wpisuje podane wartości do sekcji ServerOptions pliku ustawień użytkownika, zachowując pozostałe klucze.
+    .PARAMETER ExistingJson
+        Obecna zawartość <katalog danych>\appsettings.json albo pusty tekst.
+    .PARAMETER ServerOptions
+        Hashtable: klucz ServerOptions -> wartość ($null = wyłączenie, np. ImapPort).
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param(
+        [AllowEmptyString()] [AllowNull()] [string] $ExistingJson,
+        [Parameter(Mandatory)] [hashtable] $ServerOptions
+    )
+
+    $root = [ordered]@{}
+    if (-not [string]::IsNullOrWhiteSpace($ExistingJson)) {
+        try {
+            $parsed = $ExistingJson | ConvertFrom-Json -ErrorAction Stop
+        }
+        catch {
+            throw "Plik ustawień nie jest poprawnym JSON-em i nie zostanie nadpisany: $($_.Exception.Message)"
+        }
+        foreach ($p in $parsed.PSObject.Properties) { $root[$p.Name] = $p.Value }
+    }
+
+    $section = [ordered]@{}
+    if ($root.Contains('ServerOptions') -and $null -ne $root['ServerOptions']) {
+        foreach ($p in $root['ServerOptions'].PSObject.Properties) { $section[$p.Name] = $p.Value }
+    }
+    foreach ($key in ($ServerOptions.Keys | Sort-Object)) {
+        if ($key -notmatch '^[A-Za-z0-9]+$') { throw "Niepoprawny klucz ustawień '$key'." }
+        if ($key -match '(?i)password|secret|token') { throw "Instalator nie zapisuje sekretów do ustawień ('$key')." }
+        $section[$key] = $ServerOptions[$key]
+    }
+    $root['ServerOptions'] = [pscustomobject] $section
+
+    return ([pscustomobject] $root | ConvertTo-Json -Depth 20)
+}
+
+function Test-Smtp4devDataDirAclRule {
+    <#
+    .SYNOPSIS
+        Ocena ACL katalogu danych (baza z hashami haseł, wiadomości, token bootstrapu).
+    .PARAMETER Rule
+        Obiekty z polami Sid (string), Rights (FileSystemRights jako tekst), Type (Allow/Deny).
+    .OUTPUTS
+        Lista problemów (pusta = OK).
+    #>
+    [CmdletBinding()]
+    [OutputType([string[]], [object[]])]
+    param(
+        [Parameter(Mandatory)] [AllowEmptyCollection()] [object[]] $Rule,
+        [Parameter(Mandatory)] [bool] $InheritanceProtected,
+        [Parameter(Mandatory)] [string] $ServiceSid
+    )
+
+    $problems = New-Object System.Collections.Generic.List[string]
+    if (-not $InheritanceProtected) {
+        $problems.Add('Katalog danych dziedziczy uprawnienia z katalogu nadrzędnego (np. Users ma odczyt w ProgramData).')
+    }
+
+    $broad = @($script:Sid.Everyone, $script:Sid.Users, $script:Sid.AuthenticatedUsers, $script:Sid.Interactive, $script:Sid.Guests, $script:Sid.AnonymousLogon)
+    $allowed = @($script:Sid.System, $script:Sid.Administrators, $ServiceSid)
+    foreach ($r in $Rule) {
+        if ([string] $r.Type -ne 'Allow') { continue }
+        if ($broad -contains [string] $r.Sid) {
+            $problems.Add("Szeroki dostęp do katalogu danych: $($r.Sid) ($($r.Rights)).")
+        }
+        elseif ($allowed -notcontains [string] $r.Sid) {
+            $problems.Add("Dodatkowe konto z dostępem do katalogu danych: $($r.Sid) ($($r.Rights)).")
+        }
+    }
+
+    $service = @($Rule | Where-Object { [string] $_.Sid -eq $ServiceSid -and [string] $_.Type -eq 'Allow' })
+    $canWrite = $false
+    foreach ($s in $service) {
+        if ([string] $s.Rights -match 'FullControl|Modify') { $canWrite = $true }
+    }
+    if (-not $canWrite) {
+        $problems.Add("Konto usługi ($ServiceSid) nie ma prawa Modify do katalogu danych.")
+    }
+
+    return , ([string[]] $problems)
+}
+
+function ConvertTo-Smtp4devCheck {
+    <#
+    .SYNOPSIS
+        Jeden wynik sprawdzenia verify-installation (PASS/WARN/FAIL/SKIP).
+    #>
+    [CmdletBinding()]
+    [OutputType([pscustomobject])]
+    param(
+        [Parameter(Mandatory)] [string] $Name,
+        [Parameter(Mandatory)] [ValidateSet('PASS', 'WARN', 'FAIL', 'SKIP')] [string] $Status,
+        [string] $Detail = ''
+    )
+    return [pscustomobject]@{ Status = $Status; Check = $Name; Detail = $Detail }
+}
+
+function Get-Smtp4devCheckSummary {
+    <#
+    .SYNOPSIS
+        Liczy PASS/WARN/FAIL; kod wyjścia 1, gdy jest choć jeden FAIL.
+    #>
+    [CmdletBinding()]
+    [OutputType([pscustomobject])]
+    param([Parameter(Mandatory)] [AllowEmptyCollection()] [object[]] $Check)
+
+    $fail = @($Check | Where-Object Status -eq 'FAIL').Count
+    $warn = @($Check | Where-Object Status -eq 'WARN').Count
+    $pass = @($Check | Where-Object Status -eq 'PASS').Count
+    $exit = 0
+    if ($fail -gt 0) { $exit = 1 }
+    return [pscustomobject]@{ Pass = $pass; Warn = $warn; Fail = $fail; ExitCode = $exit }
+}
+
+#endregion
+
+#region Uruchamianie smtp4dev (Windows i Linux)
+
+function Invoke-Smtp4devCli {
+    <#
+    .SYNOPSIS
+        Uruchamia smtp4dev z argumentami i opcjonalnym stdin; zwraca kod wyjścia, stdout i stderr.
+    .DESCRIPTION
+        Stdin służy do przekazania hasła (--bootstrap-admin); argumenty nigdy nie zawierają haseł.
+    #>
+    [CmdletBinding()]
+    [OutputType([pscustomobject])]
+    param(
+        [Parameter(Mandatory)] [string] $ExePath,
+        [Parameter(Mandatory)] [string[]] $Argument,
+        [string[]] $StandardInputLine,
+        [int] $TimeoutSeconds = 300
+    )
+
+    foreach ($a in $Argument) {
+        if ($a -match '(?i)^--?(admin-?pass|password)') { throw 'Hasło nie może być przekazywane w argumentach procesu.' }
+    }
+
+    $psi = New-Object System.Diagnostics.ProcessStartInfo
+    $psi.FileName = $ExePath
+    foreach ($a in $Argument) { $psi.ArgumentList.Add($a) }
+    $psi.UseShellExecute = $false
+    $psi.RedirectStandardInput = $true
+    $psi.RedirectStandardOutput = $true
+    $psi.RedirectStandardError = $true
+    $psi.CreateNoWindow = $true
+    $psi.WorkingDirectory = Split-Path -Parent $ExePath
+    $utf8 = New-Object System.Text.UTF8Encoding($false)
+    $psi.StandardOutputEncoding = $utf8
+    $psi.StandardErrorEncoding = $utf8
+
+    $process = [System.Diagnostics.Process]::Start($psi)
+    try {
+        $stdoutTask = $process.StandardOutput.ReadToEndAsync()
+        $stderrTask = $process.StandardError.ReadToEndAsync()
+        if ($null -ne $StandardInputLine) {
+            foreach ($line in $StandardInputLine) { $process.StandardInput.WriteLine($line) }
+        }
+        $process.StandardInput.Close()
+
+        if (-not $process.WaitForExit($TimeoutSeconds * 1000)) {
+            try { $process.Kill() } catch { Write-Verbose "Kill: $($_.Exception.Message)" }
+            throw "smtp4dev nie zakończył się w ciągu $TimeoutSeconds s ($($Argument[0]))."
+        }
+        $process.WaitForExit()
+
+        return [pscustomobject]@{
+            ExitCode = $process.ExitCode
+            StdOut   = $stdoutTask.GetAwaiter().GetResult()
+            StdErr   = $stderrTask.GetAwaiter().GetResult()
+        }
+    }
+    finally {
+        $process.Dispose()
+    }
+}
+
+function Get-Smtp4devDeploymentInfo {
+    <#
+    .SYNOPSIS
+        Uruchamia "smtp4dev --deployment-info" dla katalogu danych i zwraca obiekt (listenery, URL panelu, bootstrap).
+    #>
+    [CmdletBinding()]
+    [OutputType([pscustomobject])]
+    param(
+        [Parameter(Mandatory)] [string] $ExePath,
+        [Parameter(Mandatory)] [string] $DataDir,
+        [string[]] $ExtraArgument = @()
+    )
+
+    $cliArgs = @('--deployment-info', (Get-Smtp4devDataDirArgument -DataDir $DataDir)) + $ExtraArgument
+    $result = Invoke-Smtp4devCli -ExePath $ExePath -Argument $cliArgs
+    if ($result.ExitCode -ne 0) {
+        throw "smtp4dev --deployment-info zakończył się kodem $($result.ExitCode): $($result.StdErr.Trim())"
+    }
+
+    $text = $result.StdOut.Trim()
+    $start = $text.IndexOf('{')
+    if ($start -lt 0) { throw "smtp4dev --deployment-info nie zwrócił JSON-a: $text" }
+    $info = $text.Substring($start) | ConvertFrom-Json
+    if ($info.schemaVersion -ne $script:SupportedDeploymentInfoSchema) {
+        throw "Nieobsługiwana wersja opisu instalacji ($($info.schemaVersion)); zaktualizuj skrypty deploy/windows razem z programem."
+    }
+    return $info
+}
+
+function ConvertFrom-Smtp4devSecureString {
+    <#
+    .SYNOPSIS
+        Odczytuje SecureString tylko na chwilę zapisu do stdin procesu smtp4dev.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)] [System.Security.SecureString] $SecureString)
+    return (New-Object System.Net.NetworkCredential('', $SecureString)).Password
+}
+
+function Invoke-Smtp4devBootstrapAdmin {
+    <#
+    .SYNOPSIS
+        Tworzy pierwszego administratora: "smtp4dev --bootstrap-admin --admin-user <login>", hasło przez stdin.
+    .OUTPUTS
+        Obiekt z ExitCode (0 utworzono, 1 błędne dane, 2 bootstrap zamknięty, 64 błąd użycia) i Message (stderr CLI).
+    #>
+    [CmdletBinding(SupportsShouldProcess)]
+    [OutputType([pscustomobject])]
+    param(
+        [Parameter(Mandatory)] [string] $ExePath,
+        [Parameter(Mandatory)] [string] $DataDir,
+        [Parameter(Mandatory)] [string] $AdminUser,
+        [Parameter(Mandatory)] [System.Security.SecureString] $Password,
+        [Parameter(Mandatory)] [System.Security.SecureString] $ConfirmPassword,
+        [string[]] $ExtraArgument = @()
+    )
+
+    if (-not $PSCmdlet.ShouldProcess($DataDir, "Utworzenie pierwszego administratora '$AdminUser'")) {
+        return [pscustomobject]@{ ExitCode = -1; Message = 'WhatIf' }
+    }
+
+    $plain = $null
+    $confirm = $null
+    try {
+        $plain = ConvertFrom-Smtp4devSecureString -SecureString $Password
+        $confirm = ConvertFrom-Smtp4devSecureString -SecureString $ConfirmPassword
+        if ($plain.Contains("`n") -or $plain.Contains("`r") -or $confirm.Contains("`n") -or $confirm.Contains("`r")) {
+            throw 'Hasło nie może zawierać znaku nowej linii.'
+        }
+        $result = Invoke-Smtp4devCli -ExePath $ExePath `
+            -Argument (@('--bootstrap-admin', '--admin-user', $AdminUser, (Get-Smtp4devDataDirArgument -DataDir $DataDir)) + $ExtraArgument) `
+            -StandardInputLine @($plain, $confirm)
+    }
+    finally {
+        $plain = $null
+        $confirm = $null
+    }
+
+    $message = ($result.StdErr -split "`r?`n" | Where-Object { $_ -and $_ -notmatch '^\s*>|^\[(INF|DBG|VRB)\]' }) -join [Environment]::NewLine
+    return [pscustomobject]@{ ExitCode = $result.ExitCode; Message = $message.Trim() }
+}
+
+function Test-Smtp4devSmtpBanner {
+    <#
+    .SYNOPSIS
+        Łączy się z serwerem SMTP i sprawdza powitanie 220 (bez wysyłania poczty).
+    #>
+    [CmdletBinding()]
+    [OutputType([pscustomobject])]
+    param(
+        [Parameter(Mandatory)] [string] $Address,
+        [Parameter(Mandatory)] [int] $Port,
+        [int] $TimeoutMilliseconds = 5000
+    )
+
+    $client = New-Object System.Net.Sockets.TcpClient
+    try {
+        $connect = $client.ConnectAsync($Address, $Port)
+        if (-not $connect.Wait($TimeoutMilliseconds)) { return [pscustomobject]@{ Ok = $false; Banner = 'timeout' } }
+        $stream = $client.GetStream()
+        $stream.ReadTimeout = $TimeoutMilliseconds
+        $reader = New-Object System.IO.StreamReader($stream, [System.Text.Encoding]::ASCII)
+        $line = $reader.ReadLine()
+        $writer = New-Object System.IO.StreamWriter($stream, [System.Text.Encoding]::ASCII)
+        $writer.NewLine = "`r`n"
+        $writer.WriteLine('QUIT')
+        $writer.Flush()
+        return [pscustomobject]@{ Ok = ($null -ne $line -and $line.StartsWith('220')); Banner = $line }
+    }
+    catch {
+        return [pscustomobject]@{ Ok = $false; Banner = $_.Exception.GetBaseException().Message }
+    }
+    finally {
+        $client.Dispose()
+    }
+}
+
+function Get-Smtp4devHttpStatus {
+    <#
+    .SYNOPSIS
+        Zwraca kod HTTP dla żądania GET bez podążania za przekierowaniami (0 = brak połączenia).
+    #>
+    [CmdletBinding()]
+    [OutputType([int])]
+    param([Parameter(Mandatory)] [string] $Uri, [int] $TimeoutMilliseconds = 10000)
+
+    $handler = [System.Net.Http.HttpClientHandler]::new()
+    $handler.AllowAutoRedirect = $false
+    $client = [System.Net.Http.HttpClient]::new($handler)
+    $client.Timeout = [TimeSpan]::FromMilliseconds($TimeoutMilliseconds)
+    try {
+        $response = $client.GetAsync($Uri).GetAwaiter().GetResult()
+        try { return [int] $response.StatusCode } finally { $response.Dispose() }
+    }
+    catch {
+        Write-Verbose "HTTP $Uri : $($_.Exception.GetBaseException().Message)"
+        return 0
+    }
+    finally {
+        $client.Dispose()
+    }
+}
+
+function Get-Smtp4devLocalProbeAddress {
+    <#
+    .SYNOPSIS
+        Adres, pod którym lokalny test może osiągnąć listener (wildcard -> loopback tej samej rodziny).
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)] [string] $BindAddress)
+    switch ($BindAddress) {
+        '0.0.0.0' { return '127.0.0.1' }
+        '::' { return '::1' }
+        default { return $BindAddress }
+    }
+}
+
+#endregion
+
+#region Tylko Windows
+
+function Assert-Smtp4devWindows {
+    <#
+    .SYNOPSIS
+        Przerywa, gdy system nie jest Windows (SCM, zapora, ACL).
+    #>
+    [CmdletBinding()]
+    param()
+    if ([System.Environment]::OSVersion.Platform -ne [System.PlatformID]::Win32NT) {
+        throw 'Ta operacja działa tylko na Windows.'
+    }
+}
+
+function Get-Smtp4devSid {
+    <#
+    .SYNOPSIS
+        Zamienia nazwę konta na SID (nazwy grup są lokalizowane, SID-y nie).
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)] [string] $Identity)
+    if ($Identity -match '^S-1-') { return $Identity }
+    $account = New-Object System.Security.Principal.NTAccount($Identity)
+    return $account.Translate([System.Security.Principal.SecurityIdentifier]).Value
+}
+
+function Set-Smtp4devService {
+    <#
+    .SYNOPSIS
+        Tworzy albo aktualizuje usługę (ścieżka, konto, opis, start automatyczny, restart po awarii).
+        Hasło konta (jeśli potrzebne) idzie przez WMI/CIM, nie przez wiersz poleceń sc.exe.
+    #>
+    [CmdletBinding(SupportsShouldProcess)]
+    param(
+        [Parameter(Mandatory)] [string] $Name,
+        [Parameter(Mandatory)] [string] $BinaryPath,
+        [Parameter(Mandatory)] $Account,
+        [System.Management.Automation.PSCredential] $Credential,
+        [string] $DisplayName = 'smtp4dev',
+        [string] $Description = 'smtp4dev - kontrolowany serwer SMTP/IMAP/POP3 do testów (mail sink, bez relay).'
+    )
+    Assert-Smtp4devWindows
+
+    $existing = Get-Service -Name $Name -ErrorAction SilentlyContinue
+    if ($null -eq $existing) {
+        if ($PSCmdlet.ShouldProcess($Name, 'New-Service')) {
+            New-Service -Name $Name -BinaryPathName $BinaryPath -DisplayName $DisplayName -Description $Description -StartupType Automatic | Out-Null
+        }
+    }
+    elseif ($PSCmdlet.ShouldProcess($Name, 'Aktualizacja konfiguracji usługi')) {
+        $svc = Get-CimInstance -ClassName Win32_Service -Filter "Name='$Name'"
+        $r = Invoke-CimMethod -InputObject $svc -MethodName Change -Arguments @{ PathName = $BinaryPath; DisplayName = $DisplayName; StartMode = 'Automatic' }
+        if ($r.ReturnValue -ne 0) { throw "Nie udało się zmienić usługi $Name (Win32_Service.Change = $($r.ReturnValue))." }
+        Set-Service -Name $Name -Description $Description
+    }
+
+    if ($PSCmdlet.ShouldProcess($Name, "Konto usługi $($Account.StartName)")) {
+        # SID usługi (NT SERVICE\<nazwa>) musi być włączony przed przypisaniem konta wirtualnego i do ACL.
+        & sc.exe sidtype $Name unrestricted | Out-Null
+        if ($LASTEXITCODE -ne 0) { throw "sc.exe sidtype $Name zakończył się kodem $LASTEXITCODE." }
+
+        $svc = Get-CimInstance -ClassName Win32_Service -Filter "Name='$Name'"
+        $arguments = @{ StartName = $Account.StartName; StartPassword = '' }
+        if ($Account.NeedsPassword) {
+            if ($null -eq $Credential) { throw "Konto $($Account.StartName) wymaga -ServiceCredential." }
+            $arguments.StartPassword = $Credential.GetNetworkCredential().Password
+        }
+        try {
+            $r = Invoke-CimMethod -InputObject $svc -MethodName Change -Arguments $arguments
+        }
+        finally {
+            $arguments.StartPassword = $null
+        }
+        if ($r.ReturnValue -ne 0) {
+            throw "Nie udało się ustawić konta usługi $($Account.StartName) (Win32_Service.Change = $($r.ReturnValue); 22 = konto bez prawa 'Log on as a service')."
+        }
+
+        # Restart po awarii: 1 min, 1 min, 5 min; licznik zerowany po dobie.
+        & sc.exe failure $Name reset= 86400 actions= restart/60000/restart/60000/restart/300000 | Out-Null
+        if ($LASTEXITCODE -ne 0) { Write-Warning "Nie ustawiono restartu po awarii (sc.exe failure = $LASTEXITCODE)." }
+    }
+}
+
+function Remove-Smtp4devService {
+    <#
+    .SYNOPSIS
+        Zatrzymuje i usuwa usługę. Zwraca $true, gdy usługa istniała i została usunięta.
+    #>
+    [CmdletBinding(SupportsShouldProcess)]
+    param([Parameter(Mandatory)] [string] $Name, [int] $StopTimeoutSeconds = 60)
+    Assert-Smtp4devWindows
+
+    $service = Get-Service -Name $Name -ErrorAction SilentlyContinue
+    if ($null -eq $service) { return $false }
+    if (-not $PSCmdlet.ShouldProcess($Name, 'Zatrzymanie i usunięcie usługi')) { return $false }
+
+    if ($service.Status -ne 'Stopped') {
+        Stop-Service -Name $Name -Force
+        $service.WaitForStatus('Stopped', [TimeSpan]::FromSeconds($StopTimeoutSeconds))
+    }
+    $svc = Get-CimInstance -ClassName Win32_Service -Filter "Name='$Name'"
+    $r = Invoke-CimMethod -InputObject $svc -MethodName Delete
+    if ($r.ReturnValue -ne 0) { throw "Nie udało się usunąć usługi $Name (Win32_Service.Delete = $($r.ReturnValue))." }
+    return $true
+}
+
+function Set-Smtp4devDataDirAcl {
+    <#
+    .SYNOPSIS
+        Katalog danych bez dziedziczenia: SYSTEM i Administrators - pełna kontrola, konto usługi - Modify.
+    #>
+    [CmdletBinding(SupportsShouldProcess)]
+    param(
+        [Parameter(Mandatory)] [string] $Path,
+        [Parameter(Mandatory)] [string] $ServiceIdentity
+    )
+    Assert-Smtp4devWindows
+
+    if (-not (Test-Path -LiteralPath $Path)) { New-Item -ItemType Directory -Path $Path -Force | Out-Null }
+    if (-not $PSCmdlet.ShouldProcess($Path, 'Ustawienie ACL katalogu danych')) { return }
+
+    $inherit = [System.Security.AccessControl.InheritanceFlags] 'ContainerInherit, ObjectInherit'
+    $propagation = [System.Security.AccessControl.PropagationFlags]::None
+    $allow = [System.Security.AccessControl.AccessControlType]::Allow
+    $acl = New-Object System.Security.AccessControl.DirectorySecurity
+    $acl.SetAccessRuleProtection($true, $false)
+    foreach ($entry in @(
+            @{ Sid = $script:Sid.System; Rights = 'FullControl' },
+            @{ Sid = $script:Sid.Administrators; Rights = 'FullControl' },
+            @{ Sid = (Get-Smtp4devSid -Identity $ServiceIdentity); Rights = 'Modify' })) {
+        $sid = New-Object System.Security.Principal.SecurityIdentifier($entry.Sid)
+        $rule = New-Object System.Security.AccessControl.FileSystemAccessRule($sid, [System.Security.AccessControl.FileSystemRights] $entry.Rights, $inherit, $propagation, $allow)
+        $acl.AddAccessRule($rule)
+    }
+    $acl.SetOwner((New-Object System.Security.Principal.SecurityIdentifier($script:Sid.Administrators)))
+    Set-Acl -LiteralPath $Path -AclObject $acl
+
+    # Pliki utworzone wcześniej (np. baza z poprzedniej instalacji) dostają uprawnienia z katalogu.
+    Get-ChildItem -LiteralPath $Path -Recurse -Force | ForEach-Object {
+        $itemAcl = Get-Acl -LiteralPath $_.FullName
+        $itemAcl.SetAccessRuleProtection($false, $false)
+        foreach ($r in @($itemAcl.Access | Where-Object { -not $_.IsInherited })) { [void] $itemAcl.RemoveAccessRule($r) }
+        Set-Acl -LiteralPath $_.FullName -AclObject $itemAcl
+    }
+}
+
+function Set-Smtp4devInstallDirAcl {
+    <#
+    .SYNOPSIS
+        Katalog programu bez dziedziczenia: SYSTEM i Administrators - pełna kontrola, Users - odczyt i wykonanie.
+        Chroni przed podmianą pliku usługi, gdy katalog jest poza Program Files (np. C:\smtp4dev, gdzie
+        Authenticated Users mają domyślnie prawo zapisu).
+    #>
+    [CmdletBinding(SupportsShouldProcess)]
+    param([Parameter(Mandatory)] [string] $Path)
+    Assert-Smtp4devWindows
+
+    if (-not $PSCmdlet.ShouldProcess($Path, 'Ustawienie ACL katalogu programu')) { return }
+    $inherit = [System.Security.AccessControl.InheritanceFlags] 'ContainerInherit, ObjectInherit'
+    $propagation = [System.Security.AccessControl.PropagationFlags]::None
+    $allow = [System.Security.AccessControl.AccessControlType]::Allow
+    $acl = New-Object System.Security.AccessControl.DirectorySecurity
+    $acl.SetAccessRuleProtection($true, $false)
+    foreach ($entry in @(
+            @{ Sid = $script:Sid.System; Rights = 'FullControl' },
+            @{ Sid = $script:Sid.Administrators; Rights = 'FullControl' },
+            @{ Sid = $script:Sid.Users; Rights = 'ReadAndExecute' })) {
+        $sid = New-Object System.Security.Principal.SecurityIdentifier($entry.Sid)
+        $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule($sid, [System.Security.AccessControl.FileSystemRights] $entry.Rights, $inherit, $propagation, $allow)))
+    }
+    $acl.SetOwner((New-Object System.Security.Principal.SecurityIdentifier($script:Sid.Administrators)))
+    Set-Acl -LiteralPath $Path -AclObject $acl
+}
+
+function Test-Smtp4devInstallDirAclRule {
+    <#
+    .SYNOPSIS
+        Zwraca problemy, gdy ktoś poza SYSTEM, Administrators i TrustedInstaller może zapisywać w katalogu programu.
+    #>
+    [CmdletBinding()]
+    [OutputType([string[]], [object[]])]
+    param([Parameter(Mandatory)] [AllowEmptyCollection()] [object[]] $Rule)
+
+    $trusted = @($script:Sid.System, $script:Sid.Administrators, 'S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464')
+    $problems = New-Object System.Collections.Generic.List[string]
+    foreach ($r in $Rule) {
+        if ([string] $r.Type -ne 'Allow' -or $trusted -contains [string] $r.Sid) { continue }
+        if ([string] $r.Rights -match 'FullControl|Modify|Write|CreateFiles|AppendData|Delete|ChangePermissions|TakeOwnership') {
+            $problems.Add("Konto $($r.Sid) może zmieniać pliki programu ($($r.Rights)).")
+        }
+    }
+    return , ([string[]] $problems)
+}
+
+function Get-Smtp4devDataDirAclRule {
+    <#
+    .SYNOPSIS
+        Odczytuje ACL katalogu (dane albo program) jako SID, prawa i typ.
+    #>
+    [CmdletBinding()]
+    [OutputType([pscustomobject])]
+    param([Parameter(Mandatory)] [string] $Path)
+    Assert-Smtp4devWindows
+
+    $acl = Get-Acl -LiteralPath $Path
+    $rules = foreach ($r in $acl.Access) {
+        $sid = $r.IdentityReference
+        try { $sid = $r.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]) } catch { Write-Verbose "SID: $($_.Exception.Message)" }
+        [pscustomobject]@{ Sid = [string] $sid; Rights = [string] $r.FileSystemRights; Type = [string] $r.AccessControlType }
+    }
+    return [pscustomobject]@{ Protected = $acl.AreAccessRulesProtected; Rules = @($rules) }
+}
+
+function Get-Smtp4devFirewallRule {
+    <#
+    .SYNOPSIS
+        Reguły zapory z grupy smtp4dev.
+    #>
+    [CmdletBinding()]
+    [OutputType([object[]])]
+    param()
+    Assert-Smtp4devWindows
+    return @(Get-NetFirewallRule -Group $script:FirewallGroup -ErrorAction SilentlyContinue)
+}
+
+function Sync-Smtp4devFirewallRule {
+    <#
+    .SYNOPSIS
+        Doprowadza reguły w grupie zapory "smtp4dev" do planu: dodaje brakujące, wymienia zmienione, usuwa zbędne.
+    #>
+    [CmdletBinding(SupportsShouldProcess)]
+    [OutputType([pscustomobject])]
+    param([Parameter(Mandatory)] [AllowEmptyCollection()] [object[]] $Rule)
+    Assert-Smtp4devWindows
+
+    $diff = Compare-Smtp4devFirewallRule -Desired $Rule -Existing (Get-Smtp4devFirewallRule)
+    foreach ($r in $diff.ToRemove) {
+        if ($PSCmdlet.ShouldProcess($r.Name, 'Remove-NetFirewallRule')) { Remove-NetFirewallRule -Name $r.Name }
+    }
+    foreach ($r in $diff.ToAdd) {
+        if ($PSCmdlet.ShouldProcess($r.Name, "New-NetFirewallRule TCP $($r.LocalPort) z $($r.RemoteAddress -join ',')")) {
+            New-NetFirewallRule -Name $r.Name -DisplayName $r.DisplayName -Group $r.Group -Description $r.Description `
+                -Direction Inbound -Action Allow -Protocol TCP -LocalPort $r.LocalPort -LocalAddress $r.LocalAddress `
+                -RemoteAddress $r.RemoteAddress -Profile $r.Profile -Program $r.Program -Enabled True | Out-Null
+        }
+    }
+    return $diff
+}
+
+function Remove-Smtp4devFirewallRule {
+    <#
+    .SYNOPSIS
+        Usuwa wszystkie reguły zapory z grupy smtp4dev.
+    #>
+    [CmdletBinding(SupportsShouldProcess)]
+    param()
+    Assert-Smtp4devWindows
+    foreach ($r in (Get-Smtp4devFirewallRule)) {
+        if ($PSCmdlet.ShouldProcess($r.Name, 'Remove-NetFirewallRule')) { Remove-NetFirewallRule -Name $r.Name }
+    }
+}
+
+function Read-Smtp4devInstallConfig {
+    <#
+    .SYNOPSIS
+        Czyta <InstallDir>\deployment.json albo zwraca $null.
+    #>
+    [CmdletBinding()]
+    [OutputType([pscustomobject])]
+    param([Parameter(Mandatory)] [string] $InstallDir)
+    $path = Join-Path $InstallDir 'deployment.json'
+    if (-not (Test-Path -LiteralPath $path)) { return $null }
+    return (Get-Content -LiteralPath $path -Raw | ConvertFrom-Json)
+}
+
+function Save-Smtp4devInstallConfig {
+    <#
+    .SYNOPSIS
+        Zapisuje parametry instalacji (bez sekretów) do <InstallDir>\deployment.json dla update/verify/uninstall.
+    #>
+    [CmdletBinding(SupportsShouldProcess)]
+    param([Parameter(Mandatory)] [string] $InstallDir, [Parameter(Mandatory)] [hashtable] $Config)
+    $path = Join-Path $InstallDir 'deployment.json'
+    if ($PSCmdlet.ShouldProcess($path, 'Zapis konfiguracji instalacji')) {
+        $json = [pscustomobject] $Config | ConvertTo-Json -Depth 5
+        [System.IO.File]::WriteAllText($path, $json, (New-Object System.Text.UTF8Encoding($false)))
+    }
+}
+
+#endregion
+
+Export-ModuleMember -Function @(
+    'Assert-Smtp4devFirewallRemoteAddress', 'Resolve-Smtp4devServiceAccount', 'ConvertTo-Smtp4devCommandLine',
+    'Get-Smtp4devDataDirArgument', 'Get-Smtp4devServiceBinaryPath', 'Get-Smtp4devFirewallRuleName', 'Get-Smtp4devFirewallPlan',
+    'Compare-Smtp4devFirewallRule', 'Merge-Smtp4devSettingsJson', 'Test-Smtp4devDataDirAclRule', 'ConvertTo-Smtp4devCheck',
+    'Get-Smtp4devCheckSummary', 'Invoke-Smtp4devCli', 'Get-Smtp4devDeploymentInfo', 'ConvertFrom-Smtp4devSecureString',
+    'Invoke-Smtp4devBootstrapAdmin', 'Test-Smtp4devSmtpBanner', 'Get-Smtp4devHttpStatus', 'Get-Smtp4devLocalProbeAddress',
+    'Assert-Smtp4devWindows', 'Get-Smtp4devSid', 'Set-Smtp4devService', 'Remove-Smtp4devService', 'Set-Smtp4devDataDirAcl',
+    'Get-Smtp4devDataDirAclRule', 'Set-Smtp4devInstallDirAcl', 'Test-Smtp4devInstallDirAclRule', 'Get-Smtp4devFirewallRule', 'Sync-Smtp4devFirewallRule', 'Remove-Smtp4devFirewallRule',
+    'Read-Smtp4devInstallConfig', 'Save-Smtp4devInstallConfig'
+)

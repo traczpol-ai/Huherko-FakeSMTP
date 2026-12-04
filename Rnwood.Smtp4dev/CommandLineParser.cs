@@ -20,7 +20,9 @@ namespace Rnwood.Smtp4dev
             bool hadBadArgs = false;
             
             // Check if delivertostdout is enabled - if so, help hint goes to stderr to keep stdout clean for message content
-            bool deliverToStdout = args.Any(a => a.StartsWith("--delivertostdout", StringComparison.OrdinalIgnoreCase));
+            // Etap 12: --deployment-info wypisuje JSON na stdout, więc podpowiedź idzie wtedy na stderr.
+            bool deliverToStdout = args.Any(a => a.StartsWith("--delivertostdout", StringComparison.OrdinalIgnoreCase)
+                                                 || a.Equals("--deployment-info", StringComparison.OrdinalIgnoreCase));
 
             OptionSet options = new OptionSet
             {
@@ -92,6 +94,7 @@ namespace Rnwood.Smtp4dev
                 options.Add("install-service", "Installs smtp4dev as a Windows service and exits. Requires administrator privileges. Windows only.", _ => { });
                 options.Add("bootstrap-admin", "Creates the first administrator and exits. Requires --admin-user. The password and its confirmation are read from stdin (hidden when interactive, otherwise two lines). Never pass the password as an argument.", data => map.Add((data != null).ToString(), x => x.BootstrapAdmin));
                 options.Add("admin-user=", "Login of the first administrator created by --bootstrap-admin.", data => map.Add(data, x => x.AdminUser));
+                options.Add("deployment-info", "Prints installation info as JSON (effective SMTP/IMAP/POP3 listeners, web URLs, bootstrap state) and exits. Used by the deploy/windows scripts. Contains no passwords, tokens or messages.", _ => { });
                 options.Add("uninstall-service", "Uninstalls the smtp4dev Windows service and exits. Requires administrator privileges. Windows only.", _ => { });
 
                 options.Add(

@@ -30,7 +30,7 @@
 | Wyszukiwanie | `Server/Search/MessageSearchQuery.cs` (kryteria → predykat SQL), `Server/Search/InvalidSearchQueryException.cs` (400) |
 | UI | `Rnwood.Smtp4dev/ClientApp/src/components/*.vue`, `router.ts`, `ApiClient/` |
 | TLS | `Server/CertificateHelper.cs`, `Server/SSCertGenerator.cs` |
-| Windows Service | `WindowsServiceManager.cs`, `Program.cs` (`--install-service`, `--service`) |
+| Windows Service | `WindowsServiceManager.cs`, `Program.cs` (`--install-service`, `--service`, `--deployment-info`), `Server/Deployment/DeploymentInfo.cs`, `deploy/windows/` (skrypty, moduł, testy Pester), `.github/workflows/fork-windows-package.yml` |
 | Testy | `Rnwood.Smtp4dev.Tests/` (Controllers, Data, DBMigrations, Server/Pop3, E2E/{Imap,Pop3,WebUI}), `smtpserver/Rnwood.SmtpServer.Tests/`, `imapserver/New.LumiSoft.Net.Tests/`, `Rnwood.Smtp4dev.Desktop.Tests/` (Windows) |
 
 ## Status etapów
@@ -56,8 +56,9 @@
 | 10c. Bezpieczne renderowanie HTML (ADR-011) | ✅ Zakończony 2026-12-04 |
 | 11a. Listenery SMTP: model, walidacja, `ListenerManager` z rollbackiem, API admina | ✅ Zakończony 2026-12-04 |
 | 11b. Listenery IMAP/POP3 przez `ListenerManager`, UI listenerów | ✅ Zakończony 2026-12-04 |
-| 12. Skrypty PowerShell, firewall, bootstrap w instalatorze (`deploy/windows/`) | ⏳ Następny |
-| 13–16 | ⬜ Nie rozpoczęte (mapa w `GAP-ANALYSIS.md`) |
+| 12. Skrypty PowerShell, firewall, bootstrap w instalatorze (`deploy/windows/`), paczka win-x64 z CI | ✅ Zakończony 2026-12-04 (skrypty Windows bez uruchomienia na Windows, patrz niżej) |
+| 13. Windows Certificate Store / TLS w panelu | ⏳ Następny |
+| 14–16 | ⬜ Nie rozpoczęte (mapa w `GAP-ANALYSIS.md`) |
 
 ## Krytyczne ustalenia bezpieczeństwa (do naprawy w kolejnych etapach)
 
@@ -307,6 +308,19 @@ Szczegóły i uzasadnienia: ADR-031. Pliki: `Server/ImapServer.cs` i `Server/Pop
 - Wynik po etapie 11b (Release, `SMTP4DEV_E2E_ARGS=--disableipv6`): build 0 błędów; `Rnwood.Smtp4dev.Tests` z filtrem `FullyQualifiedName!~E2E` 845 / 0 / 1 (839 + 6 nowych); E2E (`FullyQualifiedName~E2E`) 73 / 0 / 0 (71 + 2 nowe); `npm run lint` 3 errors / 34 warnings (bez zmian). SmtpServer i LumiSoft bez zmian.
 - Logi i zrzuty: `/mnt/project-files/smtp4dev-etap11b/` (`listeners-list.png`, `listeners-rollback.png`).
 
+## Wdrożenie Windows (etap 12)
+
+Szczegóły i uzasadnienia: ADR-032. Pliki: `Server/Deployment/DeploymentInfo.cs`, `Program.cs` (`RunDeploymentInfoAsync`, logi na stderr), `CommandLineParser.cs` (`--deployment-info`), `deploy/windows/` (`Smtp4devDeployment.psm1`, `install-service.ps1`, `update-firewall-rules.ps1`, `verify-installation.ps1`, `uninstall-service.ps1`, `README.md`, `PSScriptAnalyzerSettings.psd1`, `tests/`), `.github/workflows/fork-windows-package.yml`.
+
+- `Rnwood.Smtp4dev --deployment-info --baseappdatapath=<dir>`: JSON (listenery domyślne + z bazy, URL-e panelu, stan bootstrapu, relay) dla skryptów; bez sekretów.
+- Instalator: program do `Program Files\smtp4dev` (ACL bez zapisu dla Users), usługa `Smtp4dev` na koncie wirtualnym `NT SERVICE\Smtp4dev` (LocalSystem odrzucane), dane w `ProgramData\smtp4dev` z ACL bez dziedziczenia, porty tylko jawnie podane do `appsettings.json` użytkownika, pierwszy administrator z `Read-Host -AsSecureString`/`-AdminCredential` przez stdin `--bootstrap-admin`, zapora (grupa `smtp4dev`, TCP, `-Program`, domyślnie `LocalSubnet`, Any odrzucane), start i weryfikacja. Ponowne uruchomienie = aktualizacja.
+- Po zmianie listenerów w panelu: `update-firewall-rules.ps1` (usługa nie zmienia zapory sama); `verify-installation.ps1` zgłasza rozbieżność.
+- Tylko PowerShell 7+ (decyzja właściciela 2026-12-04, Windows PowerShell 5.1 nieobsługiwany).
+- CI (decyzja nr 5): analiza + Pester w pwsh, `dotnet publish -r win-x64 --self-contained -p:PublishSingleFile=true`, testy integracyjne z exe, zip + SHA256, smoke test instalacji usługi na `windows-latest` (SMTP → IMAP administratora, restart, deinstalacja). **Workflow nie był uruchomiony** (fork bez remote na GitHubie).
+- Zweryfikowane w kontenerze Linux: build i testy .NET; cross-publish win-x64 (`Rnwood.Smtp4dev.exe` PE32+ 65 MB + `wwwroot`); PSScriptAnalyzer 1.24 z profilem zgodności PowerShell 7 na Windows (0 uwag); Pester 5.9.1 w pwsh 7.7: 85 testów = 70 logiki + 8 integracyjnych z prawdziwym programem (bootstrap przez stdin, brak hasła w plikach, `--deployment-info`, SMTP 220, API 401) + 7 przebiegu `install-service.ps1`/`update-firewall-rules.ps1` w pwsh z prawdziwym programem (atrapy tylko SCM/ACL/zapory). **Niezweryfikowane** (wymaga Windows): SCM (`New-Service`, `Win32_Service.Change`, `sc.exe`), ACL NTFS, `New-NetFirewallRule`, `Get-NetTCPConnection`, `verify-installation.ps1`, `uninstall-service.ps1`. Pokrywa to zadanie `smoke` w CI albo ręczna instalacja wg `deploy/windows/README.md`.
+- Wynik po etapie 12 (Release, `SMTP4DEV_E2E_ARGS=--disableipv6`): build 0 błędów; `Rnwood.Smtp4dev.Tests` z filtrem `FullyQualifiedName!~E2E` 864 / 0 / 1 (845 + 19 nowych); E2E (`FullyQualifiedName~E2E`) 73 / 0 / 0 (bez zmian); Pester 85 / 0; PSScriptAnalyzer 0 uwag. ClientApp bez zmian (lint nieuruchamiany).
+- Logi: `/mnt/project-files/smtp4dev-etap12/`.
+
 ## Następne zadanie (dokładnie jedno)
 
-**Etap 12: wdrożenie Windows** (mapa w `GAP-ANALYSIS.md`, decyzja właściciela nr 5: self-contained win-x64 z CI): skrypty PowerShell w `deploy/windows/` (instalacja/odinstalowanie usługi przez istniejące `--install-service`/`--service`, katalog danych, reguły firewall dla portów SMTP/IMAP/POP3 i Web, w tym dodatkowych listenerów z bazy), bootstrap pierwszego administratora w instalatorze (token z etapu 3b), `verify-installation.ps1`; publikacja self-contained win-x64; testy skryptów tam, gdzie da się je uruchomić bez Windows (Pester/analiza statyczna) i opis ręcznej weryfikacji.
+**Etap 13: Windows Certificate Store / TLS w panelu** (GAP wym. 39, master prompt „TLS”): `CertificatesController` (tylko Administrator, Windows) listujący `LocalMachine\My` z Subject, Issuer, Thumbprint, Expiration, HasPrivateKey; wybór certyfikatu w ustawieniach (`TlsCertificateStoreThumbprint`) z blokadą certyfikatów bez klucza prywatnego i sprawdzeniem, czy konto usługi (`NT SERVICE\Smtp4dev`) może odczytać klucz; testy z atrapą magazynu certyfikatów; opcjonalnie certyfikat HTTPS panelu (Kestrel) z tego samego magazynu.
