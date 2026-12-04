@@ -17,11 +17,12 @@
 | Start, DI, auth, pipeline | `Rnwood.Smtp4dev/Startup.cs`, `Program.cs`, `UserValidationService.cs` |
 | Ustawienia | `Server/Settings/ServerOptions.cs`, `RelayOptions.cs`, `UserOptions.cs`, `MailboxOptions.cs`, `appsettings.json`, `Controllers/ServerController.cs` |
 | SMTP | `Server/Smtp4devServer.cs`, `Server/MessageConverter.cs`, `Server/MailboxRouter.cs`, `smtpserver/Rnwood.SmtpServer/` |
+| Listenery | `Server/Listeners/ListenerManager.cs` (transakcje, stan), `ListenerValidator.cs`, `ListenerAddress.cs` (konflikty), `DefaultListeners.cs` (domyślne z `ServerOptions`), `ListenerStore.cs`, `Controllers/AdminListenersController.cs` |
 | IMAP/POP3 wspólne | `Server/MailAccess/MailAccess.cs` (logowanie kontem z bazy, widok ACL sesji: `MailIdentity`, `MailView`, `MailAccessResolver`, `MailAuthenticator`) |
 | IMAP | `Server/ImapServer.cs`, `Server/Imap/SessionHandler.cs`, `Server/Imap/ImapSearchTranslator.cs`, `imapserver/New.LumiSoft.Net/` |
 | POP3 | `Server/Pop3/Pop3Server.cs`, `Server/Pop3/Pop3Access.cs` (maildrop, widok per polecenie), `Server/Pop3/Pop3Security.cs`, `Server/Pop3/CommandHandlers/*.cs` |
 | Dane | `Data/Smtp4devDbContext.cs`, `Data/MessagesRepository.cs`, `DbModel/*.cs`, `Migrations/` |
-| API | `Controllers/MessagesController.cs`, `SessionsController.cs`, `MailboxesController.cs`, `ServerLogController.cs`, `AdminUsersController.cs`, `AdminAccessRulesController.cs` |
+| API | `Controllers/MessagesController.cs`, `SessionsController.cs`, `MailboxesController.cs`, `ServerLogController.cs`, `AdminUsersController.cs`, `AdminAccessRulesController.cs`, `AdminListenersController.cs` |
 | Relay | `Server/Settings/RelayOptions.cs` (`Enabled`, `IsExternalDeliveryAllowed`), `Server/Relay/ExternalDeliveryDisabledException.cs`, `Smtp4devServer.TryRelayMessage`/`Send` |
 | HTML wiadomości | `Server/Html/MessageHtmlSanitizer.cs` (sanitizacja, cid → data:), `Server/Html/ContentSecurityHeaders.cs` (CSP, nosniff, typy inline), `MessagesController.GetMessageHtml`/`GetPartContent`, ClientApp `messageviewhtml.vue`, `messagepartpreview.vue` |
 | ACL | `Server/Acl/MessageAccessService.cs` (zakres), `AccessRuleValueNormalizer.cs`, `AccessRuleAdministrationService.cs` (API reguł, podgląd), `AclAddressNormalizer.cs` |
@@ -53,7 +54,8 @@
 | 10a. API i UI reguł dostępu (ACL) | ✅ Zakończony 2026-12-04 |
 | 10b. Panel ustawień serwera, ograniczenie relay/compose, bezpieczne domyślne (50 MB, Web 127.0.0.1) | ✅ Zakończony 2026-12-04 |
 | 10c. Bezpieczne renderowanie HTML (ADR-011) | ✅ Zakończony 2026-12-04 |
-| 11. Listenery SMTP/IMAP/POP3 (`ListenerManager`, walidacja, rollback) | ⏳ Następny |
+| 11a. Listenery SMTP: model, walidacja, `ListenerManager` z rollbackiem, API admina | ✅ Zakończony 2026-12-04 |
+| 11b. Listenery IMAP/POP3 przez `ListenerManager`, UI listenerów | ⏳ Następny |
 | 12–16 | ⬜ Nie rozpoczęte (mapa w `GAP-ANALYSIS.md`) |
 
 ## Krytyczne ustalenia bezpieczeństwa (do naprawy w kolejnych etapach)
@@ -280,6 +282,19 @@ Szczegóły i uzasadnienia: ADR-029. Pliki: `Server/Html/MessageHtmlSanitizer.cs
 - Wynik po etapie 10c (Release, `SMTP4DEV_E2E_ARGS=--disableipv6`): build 0 błędów; `Rnwood.Smtp4dev.Tests` z filtrem `FullyQualifiedName!~E2E` 763 / 0 / 1 (688 + 75 nowych); E2E (`FullyQualifiedName~E2E`) 70 / 0 / 0 (68 + 2 nowe). `npm run lint` 3 errors / 34 warnings (bez zmian). SmtpServer nieuruchamiany (bez zmian w bibliotece).
 - Logi i zrzut: `/mnt/project-files/smtp4dev-etap10c/` (`sanitized-html-user.png`).
 
+## Listenery SMTP (etap 11a)
+
+Szczegóły i uzasadnienia: ADR-030. Pliki: `DbModel/Listener.cs`, `Data/ListenerModelConfiguration.cs`, migracja `20261204151815_AddListeners`, `Server/Listeners/` (`ListenerModel.cs`, `ListenerAddress.cs`, `DefaultListeners.cs`, `LocalAddressProvider.cs`, `ListenerValidator.cs`, `ListenerStore.cs`, `ListenerManager.cs`), `Server/Smtp4devServer.cs` (`IListenerHost`, instancja SMTP per listener), `Controllers/AdminListenersController.cs`, `Controllers/ServerController.cs` (konflikt portów przy zapisie ustawień), `Startup.cs` (DI).
+
+- Etap 11 podzielony: 11a = SMTP + model + walidacja + menedżer + API; 11b = IMAP/POP3 przez ten sam menedżer + UI.
+- Listener domyślny (każdy protokół) wynika z `ServerOptions` i nie ma wiersza w bazie (odstępstwo od seeda z ADR-010, powód w ADR-030): CLI, zmienne środowiskowe, ustawienia i `--smtpport=0` działają jak upstream. W bazie są tylko dodatkowe listenery administratora.
+- Zmiany transakcyjne: walidacja → start nowej instancji → stop starej → zapis; przy tym samym porcie stop → start → rollback. Nieudany start = 409 `StartFailed` (+ `rolledBack`), baza bez zmian; błąd zapisu cofa zmianę w procesie.
+- `SMTP_LISTENER` dalej dopasowuje `LocalPort`/`LocalAddress` wiadomości (bez `ListenerId`).
+- API: `GET/POST /api/admin/listeners`, `GET/PUT/DELETE /api/admin/listeners/{id}`, `POST /api/admin/listeners/validate`; tylko Administrator; `expectedVersion` → 409.
+- Testy: `Server/Listeners/` (`ListenerAddressTests`, `ListenerValidatorTests`, `ListenerManagerTests`, `SmtpListenerIntegrationTests`, `ServerSettingsListenerConflictTests`; razem 76), E2E `E2ETests_Listeners` (1). `Server/Listeners/ListenerTestDoubles.cs`: `InMemoryListenerStore` (wymuszenie błędu zapisu), `SocketListenerHost` (prawdziwy bind), `FakeLocalAddresses`, `ListenerTestPorts`.
+- Wynik po etapie 11a (Release, `SMTP4DEV_E2E_ARGS=--disableipv6`): build 0 błędów; `Rnwood.Smtp4dev.Tests` z filtrem `FullyQualifiedName!~E2E` 839 / 0 / 1 (763 + 76 nowych); E2E (`FullyQualifiedName~E2E`) 71 / 0 / 0 (70 + 1 nowy); `npm run lint` 3 errors / 34 warnings (bez zmian, ClientApp bez zmian). SmtpServer nieuruchamiany (bez zmian w bibliotece).
+- Logi: `/mnt/project-files/smtp4dev-etap11/`.
+
 ## Następne zadanie (dokładnie jedno)
 
-**Etap 11: listenery SMTP/IMAP/POP3** (GAP wym. 1, 32–34, 38; ADR z mapy etapów): encja `Listener` w DB (Name, Protocol, BindAddress, Port, Enabled, TlsMode, certyfikat), seed z obecnych `ServerOptions` (`Port`, `ImapPort`, `Pop3Port`, `BindAddress`, TLS), `ListenerManager` uruchamiający wiele instancji serwerów, walidacja (IP lokalne lub wildcard, port 1–65535, konflikty, próbny `bind()`), zmiana transakcyjna validate → start nowego → stop starego → zapis z rollbackiem, `Message.LocalPort/LocalAddress` jako identyfikacja listenera dla reguły `SMTP_LISTENER`, API admina i status w UI; testy integracyjne per protokół (dwa porty SMTP, zajęty port, rollback). Jeśli zakres okaże się za duży, podzielić na 11a (SMTP + model + walidacja) i 11b (IMAP/POP3 + UI). Bez skryptów Windows (etap 12).
+**Etap 11b: listenery IMAP/POP3 i UI listenerów** (GAP wym. 32–34, 38; ADR-010, ADR-030): `ImapServer` i `Pop3Server` jako `IListenerHost` (instancja LumiSoft `IMAP_Server` i zestaw `TcpListener` POP3 per listener, tryb TLS POP3 per listener; IMAP bez TLS jak upstream), dodanie IMAP/POP3 do `ListenerValidator.SupportedProtocols`, domyślne IMAP/POP3 w `GET /api/admin/listeners` ze stanem, restart instancji IMAP/POP3 przy zmianie `ServerOptions`; UI administratora: lista listenerów ze stanem i błędem, dodawanie/edycja/usuwanie z walidacją pól, komunikat o rollbacku, listener domyślny tylko do odczytu z odnośnikiem do Settings, wybór listenera w regule `SMTP_LISTENER`; testy integracyjne IMAP/POP3 (drugi port, zajęty port, rollback) i E2E Web UI. Bez skryptów Windows (etap 12).

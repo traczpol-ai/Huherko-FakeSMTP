@@ -256,6 +256,11 @@ namespace Rnwood.Smtp4dev
                     }, ServiceLifetime.Scoped, ServiceLifetime.Singleton);
 
 
+            // Etap 11a (ADR-030): listenery (domyślne z ServerOptions + dodatkowe z bazy) i ich walidacja.
+            services.AddSingleton<Server.Listeners.ILocalAddressProvider, Server.Listeners.LocalAddressProvider>();
+            services.AddSingleton<Server.Listeners.ListenerValidator>();
+            services.AddSingleton<Server.Listeners.IListenerStore, Server.Listeners.EfListenerStore>();
+            services.AddSingleton<Server.Listeners.ListenerManager>();
             services.AddSingleton<ISmtp4devServer, Smtp4devServer>();
             services.AddSingleton<ImapServer>();
             services.AddSingleton<Rnwood.Smtp4dev.Server.Pop3.Pop3Server>();

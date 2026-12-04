@@ -39,10 +39,12 @@ using Org.BouncyCastle.Bcpg.OpenPgp;
 using System.Security.Authentication;
 using System.Net.Security;
 using Rnwood.Smtp4dev.Server.Auth;
+using Rnwood.Smtp4dev.Server.Listeners;
+using System.Collections.Concurrent;
 
 namespace Rnwood.Smtp4dev.Server
 {
-    internal class Smtp4devServer : ISmtp4devServer, IHostedService
+    internal class Smtp4devServer : ISmtp4devServer, IHostedService, IListenerHost
     {
         private readonly ILogger log = Log.ForContext<Smtp4devServer>();
         private readonly OAuth2TokenValidator oauth2TokenValidator;
@@ -50,7 +52,7 @@ namespace Rnwood.Smtp4dev.Server
 
         public Smtp4devServer(IServiceScopeFactory serviceScopeFactory, IOptionsMonitor<Settings.ServerOptions> serverOptions,
             IOptionsMonitor<RelayOptions> relayOptions, INotificationsSender notificationsHub, Func<RelayOptions, SmtpClient> relaySmtpClientFactory,
-            ITaskQueue taskQueue, ScriptingHost scriptingHost)
+            ITaskQueue taskQueue, ScriptingHost scriptingHost, ListenerManager listenerManager = null)
         {
             this.notificationsHub = notificationsHub;
             this.serverOptions = serverOptions;
@@ -61,6 +63,12 @@ namespace Rnwood.Smtp4dev.Server
             this.scriptingHost = scriptingHost;
             this.oauth2TokenValidator = new OAuth2TokenValidator(log);
             this.mailboxRouter = new MailboxRouter();
+
+            // Etap 11a (ADR-030): wszystkie instancje SMTP (domyślna z ServerOptions + dodatkowe z bazy) prowadzi ListenerManager.
+            var localAddresses = new LocalAddressProvider();
+            this.listeners = listenerManager ?? new ListenerManager(new EfListenerStore(serviceScopeFactory), serverOptions,
+                new ListenerValidator(localAddresses), localAddresses);
+            this.listeners.RegisterHost(this);
 
             taskQueue.Start();
             StartWatchingServerOptionsForChanges();
@@ -96,8 +104,10 @@ namespace Rnwood.Smtp4dev.Server
                 return;
             }
 
-            if (this.smtpServer?.IsRunning == true)
+            if (this.IsRunning)
             {
+                // Opcje globalne (host, AUTH, certyfikat, limit rozmiaru) są wbudowane w każdą instancję, więc restart obejmuje
+                // też listenery z bazy.
                 log.Information("ServerOptions changed. Restarting server...");
                 Stop();
                 TryStart();
@@ -108,13 +118,17 @@ namespace Rnwood.Smtp4dev.Server
             }
         }
 
-        private void CreateSmtpServer()
+        private Rnwood.SmtpServer.SmtpServer CreateSmtpServer(ListenerSpec spec)
         {
-            X509Certificate2 cert = CertificateHelper.GetTlsCertificate(serverOptions.CurrentValue, log);
-
             Settings.ServerOptions serverOptionsValue = serverOptions.CurrentValue;
-            IPAddress bindAddress = null;
-            if (!string.IsNullOrWhiteSpace(serverOptionsValue.BindAddress))
+            TlsMode tlsMode = spec.TlsMode;
+            // Listener domyślny jak upstream (certyfikat także dla Pop3TlsMode); dodatkowy tylko gdy ma TLS.
+            X509Certificate2 cert = spec.IsDefault || tlsMode != TlsMode.None
+                ? CertificateHelper.GetTlsCertificate(serverOptionsValue with { TlsMode = tlsMode }, log)
+                : null;
+
+            IPAddress bindAddress = spec.BindAddress;
+            if (bindAddress == null && !string.IsNullOrWhiteSpace(serverOptionsValue.BindAddress))
             {
                 if (!IPAddress.TryParse(serverOptionsValue.BindAddress, out bindAddress))
                 {
@@ -126,12 +140,12 @@ namespace Rnwood.Smtp4dev.Server
                 .WithAllowRemoteConnections(serverOptionsValue.AllowRemoteConnections)
                 .WithEnableIpV6(!serverOptionsValue.DisableIPv6)
                 .WithDomainName(serverOptionsValue.HostName)
-                .WithPort(serverOptionsValue.Port)
+                .WithPort(spec.Port)
                 .WithRequireAuthentication(serverOptionsValue.AuthenticationRequired)
                 .WithNonSecureAuthMechanisms(serverOptionsValue.SmtpEnabledAuthTypesWhenNotSecureConnection.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
                 .WithSecureAuthMechanisms(serverOptionsValue.SmtpEnabledAuthTypesWhenSecureConnection.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
-                .WithImplicitTlsCertificate(serverOptionsValue.TlsMode == TlsMode.ImplicitTls ? cert : null)
-                .WithStartTlsCertificate(serverOptionsValue.TlsMode == TlsMode.StartTls ? cert : null)
+                .WithImplicitTlsCertificate(tlsMode == TlsMode.ImplicitTls ? cert : null)
+                .WithStartTlsCertificate(tlsMode == TlsMode.StartTls ? cert : null)
                 .WithSslProtocols(!string.IsNullOrWhiteSpace(serverOptionsValue.SslProtocols) 
                     ? serverOptionsValue.SslProtocols.Split(",", StringSplitOptions.RemoveEmptyEntries|StringSplitOptions.TrimEntries).Select(s => Enum.Parse<SslProtocols>(s, true)).Aggregate((current, protocol) => current | protocol) 
                     : SslProtocols.None)
@@ -150,18 +164,52 @@ namespace Rnwood.Smtp4dev.Server
                 builder.WithTlsCipherSuites(cipherSuites);
             }
 
-            this.smtpServer = new Rnwood.SmtpServer.SmtpServer(builder.Build());
-            this.smtpServer.MessageCompletedEventHandler += OnMessageCompleted;
-            this.smtpServer.MessageReceivedEventHandler += OnMessageReceived;
-            this.smtpServer.SessionCompletedEventHandler += OnSessionCompleted;
-            this.smtpServer.SessionStartedHandler += OnSessionStarted;
-            this.smtpServer.AuthenticationCredentialsValidationRequiredEventHandler += OnAuthenticationCredentialsValidationRequired;
-            this.smtpServer.IsRunningChanged += OnIsRunningChanged;
-            ((SmtpServer.ServerOptions)this.smtpServer.Options).MessageStartEventHandler += OnMessageStart;
+            var smtpServer = new Rnwood.SmtpServer.SmtpServer(builder.Build());
+            smtpServer.MessageCompletedEventHandler += OnMessageCompleted;
+            smtpServer.MessageReceivedEventHandler += OnMessageReceived;
+            smtpServer.SessionCompletedEventHandler += OnSessionCompleted;
+            smtpServer.SessionStartedHandler += OnSessionStarted;
+            smtpServer.AuthenticationCredentialsValidationRequiredEventHandler += OnAuthenticationCredentialsValidationRequired;
+            smtpServer.IsRunningChanged += OnIsRunningChanged;
+            ((SmtpServer.ServerOptions)smtpServer.Options).MessageStartEventHandler += OnMessageStart;
 
-            ((SmtpServer.ServerOptions)this.smtpServer.Options).MessageRecipientAddingEventHandler += OnMessageRecipientAddingEventHandler;
-            ((SmtpServer.ServerOptions)this.smtpServer.Options).CommandReceivedEventHandler += OnCommandReceived;
+            ((SmtpServer.ServerOptions)smtpServer.Options).MessageRecipientAddingEventHandler += OnMessageRecipientAddingEventHandler;
+            ((SmtpServer.ServerOptions)smtpServer.Options).CommandReceivedEventHandler += OnCommandReceived;
+            return smtpServer;
         }
+
+        // ---------------------------------------------------------------- IListenerHost (etap 11a, ADR-030)
+
+        ListenerProtocol IListenerHost.Protocol => ListenerProtocol.SMTP;
+
+        ListenerSpec IListenerHost.GetDefaultSpec() => DefaultListeners.Smtp(serverOptions.CurrentValue);
+
+        IRunningListener IListenerHost.Start(ListenerSpec spec)
+        {
+            var smtpServer = CreateSmtpServer(spec);
+            smtpServer.Start();
+            return new RunningSmtpListener(smtpServer);
+        }
+
+        /// <summary>Jedna instancja <see cref="Rnwood.SmtpServer.SmtpServer"/> dla jednego listenera.</summary>
+        private sealed class RunningSmtpListener : IRunningListener
+        {
+            private readonly Rnwood.SmtpServer.SmtpServer server;
+
+            public RunningSmtpListener(Rnwood.SmtpServer.SmtpServer server)
+            {
+                this.server = server;
+            }
+
+            public bool IsRunning => server.IsRunning;
+
+            public IPEndPoint[] Endpoints => server.IsRunning ? server.ListeningEndpoints : Array.Empty<IPEndPoint>();
+
+            public void Stop() => server.Stop(true);
+        }
+
+        /// <summary>Menedżer listenerów (rejestrowany w DI jako ten sam obiekt).</summary>
+        internal ListenerManager Listeners => listeners;
 
         private Task OnCommandReceived(object sender, CommandEventArgs e)
         {
@@ -219,7 +267,7 @@ namespace Rnwood.Smtp4dev.Server
 
         private void OnIsRunningChanged(object sender, EventArgs e)
         {
-            if (this.smtpServer.IsRunning) return;
+            if (((Rnwood.SmtpServer.SmtpServer)sender).IsRunning) return;
             log.Information("SMTP server stopped.");
             this.notificationsHub.OnServerChanged().Wait();
         }
@@ -253,7 +301,7 @@ namespace Rnwood.Smtp4dev.Server
         public void Stop()
         {
             log.Information("SMTP server stopping...");
-            this.smtpServer?.Stop(true);
+            this.listeners.StopProtocol(ListenerProtocol.SMTP);
         }
 
 
@@ -471,7 +519,8 @@ namespace Rnwood.Smtp4dev.Server
 
         private readonly IOptionsMonitor<Settings.ServerOptions> serverOptions;
         private readonly IOptionsMonitor<RelayOptions> relayOptions;
-        private readonly IDictionary<ISession, Guid> activeSessionsToDbId = new Dictionary<ISession, Guid>();
+        // Etap 11a: sesje z wielu instancji SMTP naraz, więc słownik współbieżny.
+        private readonly IDictionary<ISession, Guid> activeSessionsToDbId = new ConcurrentDictionary<ISession, Guid>();
         private readonly ScriptingHost scriptingHost;
 
         private static async Task UpdateDbSession(ISession session, Session dbSession)
@@ -935,7 +984,7 @@ namespace Rnwood.Smtp4dev.Server
 
 
         private readonly ITaskQueue taskQueue;
-        private Rnwood.SmtpServer.SmtpServer smtpServer;
+        private readonly ListenerManager listeners;
         private readonly Func<RelayOptions, SmtpClient> relaySmtpClientFactory;
         private readonly INotificationsSender notificationsHub;
         private readonly IServiceScopeFactory serviceScopeFactory;
@@ -945,9 +994,9 @@ namespace Rnwood.Smtp4dev.Server
 
         public Exception Exception { get; private set; }
 
-        public bool IsRunning => this.smtpServer?.IsRunning ?? false;
+        public bool IsRunning => this.listeners.IsAnyRunning(ListenerProtocol.SMTP);
 
-        public IPEndPoint[] ListeningEndpoints => this.smtpServer?.ListeningEndpoints ?? [];
+        public IPEndPoint[] ListeningEndpoints => this.listeners.GetEndpoints(ListenerProtocol.SMTP);
 
         public void TryStart()
         {
@@ -957,10 +1006,17 @@ namespace Rnwood.Smtp4dev.Server
                 this.lastStartOptions = this.serverOptions.CurrentValue with { };
 
                 DoCleanup();
-                CreateSmtpServer();
-                smtpServer.Start();
 
-                foreach (var l in smtpServer.ListeningEndpoints)
+                // Etap 11a: listener domyślny + włączone listenery z bazy; błąd jednego nie blokuje pozostałych.
+                this.listeners.StartProtocol(ListenerProtocol.SMTP);
+                Exception defaultError = this.listeners.GetLastException(DefaultListeners.SmtpId);
+                if (defaultError != null)
+                {
+                    throw defaultError;
+                }
+
+                var defaultEndpoints = (this.listeners.GetStateAsync(DefaultListeners.SmtpId).GetAwaiter().GetResult()?.ListeningEndpoints) ?? [];
+                foreach (var l in this.ListeningEndpoints.Where(ep => defaultEndpoints.Contains(ep.ToString())))
                 {
                     log.Information("SMTP Server is listening on port {smtpPortNumber} ({address}) with TLS mode ({tlsMode}).",
                         l.Port, l.Address, this.lastStartOptions.TlsMode);

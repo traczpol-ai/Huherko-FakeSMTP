@@ -30,8 +30,10 @@ namespace Rnwood.Smtp4dev.Controllers
     public class ServerController : Controller
     {
         public ServerController(ISmtp4devServer server, ImapServer imapServer, Rnwood.Smtp4dev.Server.Pop3.Pop3Server pop3Server, IOptionsMonitor<ServerOptions> serverOptions,
-            IOptionsMonitor<RelayOptions> relayOptions, IOptionsMonitor<DesktopOptions> desktopOptions, MapOptions<CommandLineOptions> commandLineOptions, CommandLineOptions cmdLineOptions, IHostingEnvironmentHelper hostingEnvironmentHelper)
+            IOptionsMonitor<RelayOptions> relayOptions, IOptionsMonitor<DesktopOptions> desktopOptions, MapOptions<CommandLineOptions> commandLineOptions, CommandLineOptions cmdLineOptions, IHostingEnvironmentHelper hostingEnvironmentHelper,
+            Rnwood.Smtp4dev.Server.Listeners.ListenerManager listenerManager = null)
         {
+            this.listenerManager = listenerManager;
             this.server = server;
             this.imapServer = imapServer;
             this.pop3Server = pop3Server;
@@ -44,6 +46,7 @@ namespace Rnwood.Smtp4dev.Controllers
         }
 
         private readonly ISmtp4devServer server;
+        private readonly Rnwood.Smtp4dev.Server.Listeners.ListenerManager listenerManager;
         private readonly ImapServer imapServer;
         private readonly Rnwood.Smtp4dev.Server.Pop3.Pop3Server pop3Server;
         private readonly IOptionsMonitor<ServerOptions> serverOptions;
@@ -329,6 +332,25 @@ namespace Rnwood.Smtp4dev.Controllers
             if (secretsError != null)
             {
                 return BadRequest(secretsError);
+            }
+
+            // Etap 11a (ADR-030): porty/adres listenerów domyślnych nie mogą kolidować z dodatkowymi listenerami z bazy.
+            if (listenerManager != null)
+            {
+                var proposed = serverOptions.CurrentValue with
+                {
+                    Port = serverUpdate.Port,
+                    BindAddress = serverUpdate.BindAddress,
+                    AllowRemoteConnections = serverUpdate.AllowRemoteConnections,
+                    DisableIPv6 = serverUpdate.DisableIPv6,
+                    ImapPort = serverUpdate.ImapPort,
+                    Pop3Port = serverUpdate.Pop3Port,
+                };
+                var conflicts = listenerManager.CheckServerOptionsAsync(proposed).GetAwaiter().GetResult();
+                if (conflicts.Count > 0)
+                {
+                    return BadRequest(string.Join(" ", conflicts));
+                }
             }
 
             SettingsFile defaultSettingsFile = JsonSerializer.Deserialize(System.IO.File.ReadAllText(hostingEnvironmentHelper.GetDefaultSettingsFilePath()), SettingsFileSerializationContext.Default.SettingsFile);
