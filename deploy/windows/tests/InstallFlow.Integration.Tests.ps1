@@ -49,6 +49,8 @@ Describe 'install-service.ps1 (Linux, atrapy poleceń Windows)' -Skip:$skip {
             Mock Stop-Service {}
             Mock Start-Service {}
             Mock Set-Smtp4devInstallDirAcl {}
+            Mock Stop-Smtp4devService {}
+            Mock Register-Smtp4devEventSource {}
             # Copy-Item w pwsh na Linuksie nie zawsze zachowuje bit wykonywania.
             Mock Set-Smtp4devService { & chmod +x (Join-Path $installDir 'Rnwood.Smtp4dev.exe') }
             Mock Set-Smtp4devDataDirAcl { New-Item -ItemType Directory -Path $Path -Force | Out-Null }

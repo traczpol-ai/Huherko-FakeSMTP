@@ -3,11 +3,28 @@
 [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingConvertToSecureStringWithPlainText', '', Justification = 'Hasła testowe.')]
 [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '', Justification = 'Zmienne z BeforeAll używane w blokach It (Pester).')]
 [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '', Justification = 'Pomocnicze fabryki danych testowych.')]
+[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', '', Justification = 'Zaślepki poleceń Windows muszą mieć ich parametry, żeby Pester mógł je mockować.')]
 param()
 
 
 BeforeAll {
     Import-Module (Join-Path -Path (Split-Path -Path $PSScriptRoot -Parent) -ChildPath 'Smtp4devDeployment.psm1') -Force
+
+    function Add-WindowsCommandStub {
+        $stubs = @{
+            'Get-Service'      = { [CmdletBinding()] param([string] $Name) $null = $Name }
+            'New-Service'      = { [CmdletBinding()] param([string] $Name, [string] $BinaryPathName, [string] $DisplayName, [string] $Description, [string] $StartupType) $null = $Name }
+            'Set-Service'      = { [CmdletBinding()] param([string] $Name, [string] $Description) $null = $Name }
+            'Stop-Service'     = { [CmdletBinding()] param([string] $Name, [switch] $Force) $null = $Name }
+            'Get-CimInstance'  = { [CmdletBinding()] param([string] $ClassName, [string] $Filter) $null = $ClassName }
+            'Invoke-CimMethod' = { [CmdletBinding()] param($InputObject, [string] $MethodName, [hashtable] $Arguments) $null = $InputObject }
+        }
+        foreach ($name in $stubs.Keys) {
+            # Prawdziwe polecenie (Windows) zostaje; zaślepkę z innego pliku testów (np. bez parametrów) nadpisujemy.
+            $existing = Get-Command $name -ErrorAction SilentlyContinue
+            if ($null -eq $existing -or $existing.CommandType -eq 'Function') { Set-Item -Path "function:global:$name" -Value $stubs[$name] }
+        }
+    }
 
     function New-TestDeploymentInfo {
         param([object[]] $Listeners, [object[]] $Web = @())
@@ -298,6 +315,211 @@ Describe 'Invoke-Smtp4devBootstrapAdmin' {
     It 'odrzuca hasło z nową linią (rozjechałoby stdin)' {
         $pw = ConvertTo-SecureString "a`nb" -AsPlainText -Force
         { Invoke-Smtp4devBootstrapAdmin -ExePath 'x' -DataDir 'd' -AdminUser 'admin' -Password $pw -ConfirmPassword $pw } | Should -Throw
+    }
+}
+
+
+Describe 'Set-Smtp4devService (atrapa SCM zgodna z dokumentacją ChangeServiceConfig)' {
+    BeforeAll {
+        # Na Linuksie nie ma poleceń usług i CIM; Pester mockuje tylko istniejące polecenia, więc tworzymy
+        # zaślepki z tymi samymi nazwami parametrów co prawdziwe polecenia Windows.
+        Add-WindowsCommandStub
+
+        # Atrapa SCM: zachowanie z dokumentacji ChangeServiceConfig/CreateService i z logu CI (Windows Server 2025):
+        #  - konto wirtualne NT SERVICE\<nazwa> i gMSA wymagają lpPassword = NULL; każde hasło (także "") = 1057,
+        #  - WMI Win32_Service.Change zawsze przekazuje StartPassword jako tekst, więc dla tych kont zwraca 22,
+        #  - konto wirtualne musi mieć nazwę tej samej usługi; usługa musi istnieć (1060).
+        function Reset-FakeScm {
+            param([hashtable] $Services = @{})
+            $script:scm = $Services
+            $script:scCalls = New-Object System.Collections.Generic.List[string[]]
+            $script:cimCalls = New-Object System.Collections.Generic.List[hashtable]
+        }
+        function Test-FakeNullPasswordAccount([string] $StartName) {
+            return ($StartName -match '^(?i)NT SERVICE\\' -or $StartName.EndsWith('$'))
+        }
+        function Invoke-FakeSc([string[]] $Argument) {
+            $script:scCalls.Add($Argument)
+            $verb = $Argument[0]
+            $name = $Argument[1]
+            if (-not $script:scm.ContainsKey($name)) { return [pscustomobject]@{ ExitCode = 1060; Output = '[SC] OpenService FAILED 1060' } }
+            switch ($verb) {
+                'sidtype' { $script:scm[$name].SidType = $Argument[2]; return [pscustomobject]@{ ExitCode = 0; Output = '[SC] ChangeServiceConfig2 SUCCESS' } }
+                'failure' { return [pscustomobject]@{ ExitCode = 0; Output = '[SC] ChangeServiceConfig2 SUCCESS' } }
+                'config' {
+                    $obj = $null; $hasPassword = $false
+                    for ($i = 2; $i -lt $Argument.Count; $i++) {
+                        if ($Argument[$i] -eq 'obj=') { $obj = $Argument[$i + 1] }
+                        if ($Argument[$i] -like 'password=*') { $hasPassword = $true }
+                    }
+                    if ($null -ne $obj) {
+                        $virtualOther = $obj -match '^(?i)NT SERVICE\\(.+)$' -and $Matches[1] -ne $name
+                        if ($virtualOther -or ((Test-FakeNullPasswordAccount $obj) -and $hasPassword)) {
+                            return [pscustomobject]@{ ExitCode = 1057; Output = '[SC] ChangeServiceConfig FAILED 1057: The account name is invalid or does not exist, or the password is invalid for the account name specified.' }
+                        }
+                        $script:scm[$name].StartName = $obj
+                    }
+                    return [pscustomobject]@{ ExitCode = 0; Output = '[SC] ChangeServiceConfig SUCCESS' }
+                }
+                default { return [pscustomobject]@{ ExitCode = 87; Output = 'nieznane' } }
+            }
+        }
+        function Invoke-FakeCimChange([string] $Name, [hashtable] $Arguments) {
+            $script:cimCalls.Add($Arguments.Clone())
+            if (-not $script:scm.ContainsKey($Name)) { return [pscustomobject]@{ ReturnValue = 15 } }
+            if ($Arguments.ContainsKey('StartName')) {
+                # WMI nie umie przekazać NULL jako hasła: pusty tekst dla konta wirtualnego/gMSA = 22.
+                if (Test-FakeNullPasswordAccount $Arguments.StartName) { return [pscustomobject]@{ ReturnValue = 22 } }
+                $script:scm[$Name].StartName = $Arguments.StartName
+            }
+            if ($Arguments.ContainsKey('PathName')) { $script:scm[$Name].PathName = $Arguments.PathName }
+            return [pscustomobject]@{ ReturnValue = 0 }
+        }
+
+        function Set-FakeScmMock {
+            Mock -ModuleName Smtp4devDeployment Assert-Smtp4devWindows {}
+            Mock -ModuleName Smtp4devDeployment Get-Service { if ($script:scm.ContainsKey($Name)) { [pscustomobject]@{ Name = $Name; Status = 'Stopped' } } }
+            Mock -ModuleName Smtp4devDeployment New-Service { $script:scm[$Name] = @{ StartName = 'LocalSystem'; SidType = 'none'; PathName = $BinaryPathName } }
+            Mock -ModuleName Smtp4devDeployment Set-Service {}
+            Mock -ModuleName Smtp4devDeployment Get-CimInstance {
+                $n = ([regex]::Match($Filter, "Name='([^']+)'")).Groups[1].Value
+                if ($script:scm.ContainsKey($n)) { [pscustomobject]@{ Name = $n; StartName = $script:scm[$n].StartName; ProcessId = 0 } }
+            }
+            Mock -ModuleName Smtp4devDeployment Invoke-CimMethod { Invoke-FakeCimChange -Name $InputObject.Name -Arguments $Arguments }
+            Mock -ModuleName Smtp4devDeployment Invoke-Smtp4devScExe { Invoke-FakeSc -Argument $Argument }
+        }
+    }
+
+    BeforeEach { Reset-FakeScm }
+
+    It 'atrapa odtwarza błąd z CI: Win32_Service.Change z kontem wirtualnym daje 22' {
+        Reset-FakeScm -Services @{ Smtp4dev = @{ StartName = 'LocalSystem'; SidType = 'unrestricted' } }
+        (Invoke-FakeCimChange -Name 'Smtp4dev' -Arguments @{ StartName = 'NT SERVICE\Smtp4dev'; StartPassword = '' }).ReturnValue | Should -Be 22
+        (Invoke-FakeSc -Argument @('config', 'Smtp4dev', 'obj=', 'NT SERVICE\Smtp4dev', 'password=')).ExitCode | Should -Be 1057
+        (Invoke-FakeSc -Argument @('config', 'Smtp4dev', 'obj=', 'NT SERVICE\Smtp4dev')).ExitCode | Should -Be 0
+    }
+
+    It 'nowa usługa z kontem wirtualnym: create, sidtype, sc.exe config obj= bez hasła, failure' {
+        Set-FakeScmMock
+        $account = Resolve-Smtp4devServiceAccount -ServiceName 'Smtp4dev'
+        Set-Smtp4devService -Name 'Smtp4dev' -BinaryPath '"C:\p\Rnwood.Smtp4dev.exe" --service' -Account $account -Confirm:$false
+
+        $script:scm['Smtp4dev'].StartName | Should -Be 'NT SERVICE\Smtp4dev'
+        $script:scm['Smtp4dev'].SidType | Should -Be 'unrestricted'
+        Should -Invoke -ModuleName Smtp4devDeployment New-Service -Times 1
+        ($script:scCalls | ForEach-Object { $_[0] }) -join ',' | Should -Be 'sidtype,config,failure'
+        ($script:scCalls[1] -join ' ') | Should -Be 'config Smtp4dev obj= NT SERVICE\Smtp4dev'
+        @($script:cimCalls | Where-Object { $_.ContainsKey('StartName') }).Count | Should -Be 0
+    }
+
+    It 'gMSA też przez sc.exe bez hasła' {
+        Set-FakeScmMock
+        $account = Resolve-Smtp4devServiceAccount -ServiceName 'Smtp4dev' -Account 'CORP\smtp4dev$'
+        Set-Smtp4devService -Name 'Smtp4dev' -BinaryPath 'x' -Account $account -Confirm:$false
+        $script:scm['Smtp4dev'].StartName | Should -Be 'CORP\smtp4dev$'
+        @($script:cimCalls | Where-Object { $_.ContainsKey('StartName') }).Count | Should -Be 0
+    }
+
+    It 'LocalService przez Win32_Service.Change z pustym hasłem' {
+        Set-FakeScmMock
+        $account = Resolve-Smtp4devServiceAccount -ServiceName 'Smtp4dev' -Account 'LocalService'
+        Set-Smtp4devService -Name 'Smtp4dev' -BinaryPath 'x' -Account $account -Confirm:$false
+        $script:scm['Smtp4dev'].StartName | Should -Be 'NT AUTHORITY\LocalService'
+        $change = @($script:cimCalls | Where-Object { $_.ContainsKey('StartName') })
+        $change.Count | Should -Be 1
+        $change[0].StartPassword | Should -Be ''
+        @($script:scCalls | Where-Object { $_[0] -eq 'config' }).Count | Should -Be 0
+    }
+
+    It 'konto z hasłem przez WMI: hasło nie trafia do argumentów sc.exe' {
+        Set-FakeScmMock
+        $account = Resolve-Smtp4devServiceAccount -ServiceName 'Smtp4dev' -Account 'CORP\svc-smtp4dev'
+        $cred = [pscredential]::new('CORP\svc-smtp4dev', (ConvertTo-SecureString 'Svc-Passw0rd!' -AsPlainText -Force))
+        Set-Smtp4devService -Name 'Smtp4dev' -BinaryPath 'x' -Account $account -Credential $cred -Confirm:$false
+        $script:scm['Smtp4dev'].StartName | Should -Be 'CORP\svc-smtp4dev'
+        ($script:scCalls | ForEach-Object { $_ -join ' ' }) -join ' ' | Should -Not -Match 'Passw0rd'
+    }
+
+    It 'istniejąca usługa: aktualizacja ścieżki przez WMI, bez New-Service' {
+        Reset-FakeScm -Services @{ Smtp4dev = @{ StartName = 'NT SERVICE\Smtp4dev'; SidType = 'unrestricted'; PathName = 'old' } }
+        Set-FakeScmMock
+        $account = Resolve-Smtp4devServiceAccount -ServiceName 'Smtp4dev'
+        Set-Smtp4devService -Name 'Smtp4dev' -BinaryPath 'new' -Account $account -Confirm:$false
+        Should -Invoke -ModuleName Smtp4devDeployment New-Service -Times 0
+        $script:scm['Smtp4dev'].PathName | Should -Be 'new'
+        $script:scm['Smtp4dev'].StartName | Should -Be 'NT SERVICE\Smtp4dev'
+    }
+
+    It 'konto wirtualne innej usługi: błąd sc.exe z kodem 1057 w komunikacie' {
+        Set-FakeScmMock
+        $account = Resolve-Smtp4devServiceAccount -ServiceName 'Smtp4dev' -Account 'NT SERVICE\Inna'
+        { Set-Smtp4devService -Name 'Smtp4dev' -BinaryPath 'x' -Account $account -Confirm:$false } | Should -Throw '*1057*'
+    }
+
+    It 'kontrola po zmianie: inne konto w SCM niż oczekiwane przerywa instalację' {
+        Set-FakeScmMock
+        Mock -ModuleName Smtp4devDeployment Invoke-Smtp4devScExe { $script:scCalls.Add($Argument); [pscustomobject]@{ ExitCode = 0; Output = '' } }
+        $account = Resolve-Smtp4devServiceAccount -ServiceName 'Smtp4dev'
+        { Set-Smtp4devService -Name 'Smtp4dev' -BinaryPath 'x' -Account $account -Confirm:$false } | Should -Throw "*LocalSystem*"
+    }
+}
+
+Describe 'Invoke-Smtp4devScExe i opisy błędów' {
+    It 'odmawia hasła w argumentach sc.exe' {
+        { Invoke-Smtp4devScExe -Argument @('config', 's', 'obj=', 'CORP\x', 'password=', 'abc') } | Should -Throw
+    }
+    It 'kod 22 z WMI opisuje problem z kontem i NULL zamiast pustego hasła' {
+        Get-Smtp4devServiceChangeError -ReturnValue 22 | Should -Match 'NULL'
+    }
+}
+
+Describe 'Get-Smtp4devSid' {
+    It 'SID usługi NT SERVICE\<nazwa> z sc.exe showsid, gdy LSA nie zna nazwy' -Skip:$IsWindows {
+        Mock -ModuleName Smtp4devDeployment Invoke-Smtp4devScExe {
+            [pscustomobject]@{ ExitCode = 0; Output = "NAME: Smtp4dev`r`nSERVICE SID: S-1-5-80-1111111111-2222222222-3333333333-4444444444-555555555`r`nSTATUS: Active" }
+        }
+        Get-Smtp4devSid -Identity 'NT SERVICE\Smtp4dev' | Should -Be 'S-1-5-80-1111111111-2222222222-3333333333-4444444444-555555555'
+        Should -Invoke -ModuleName Smtp4devDeployment Invoke-Smtp4devScExe -Times 1 -ParameterFilter { ($Argument -join ' ') -eq 'showsid Smtp4dev' }
+    }
+    It 'SID-y zwraca bez zmian' {
+        Get-Smtp4devSid -Identity 'S-1-5-19' | Should -Be 'S-1-5-19'
+    }
+}
+
+Describe 'Remove-Smtp4devService' {
+    BeforeAll {
+        Add-WindowsCommandStub
+    }
+    It 'czeka na koniec procesu usługi i na faktyczne usunięcie wpisu z SCM' {
+        $script:getServiceCount = 0
+        $fakeService = [pscustomobject]@{ Name = 'Smtp4dev'; Status = 'Running' }
+        $fakeService | Add-Member -MemberType ScriptMethod -Name WaitForStatus -Value { param($s, $t) $this.Status = $s }
+        $fakeService | Add-Member -MemberType ScriptMethod -Name Dispose -Value {}
+        Mock -ModuleName Smtp4devDeployment Assert-Smtp4devWindows {}
+        # Przed usunięciem: usługa jest; po Delete jeszcze dwa odczyty "oznaczona do usunięcia", potem znika.
+        Mock -ModuleName Smtp4devDeployment Get-Service { $script:getServiceCount++; if ($script:getServiceCount -le 4) { $fakeService } }
+        Mock -ModuleName Smtp4devDeployment Stop-Service {}
+        Mock -ModuleName Smtp4devDeployment Get-CimInstance { [pscustomobject]@{ Name = 'Smtp4dev'; ProcessId = 4242 } }
+        Mock -ModuleName Smtp4devDeployment Invoke-CimMethod { [pscustomobject]@{ ReturnValue = 0 } }
+        Mock -ModuleName Smtp4devDeployment Wait-Process {}
+        Mock -ModuleName Smtp4devDeployment Get-Process {}
+        Mock -ModuleName Smtp4devDeployment Start-Sleep {}
+
+        Remove-Smtp4devService -Name 'Smtp4dev' -Confirm:$false | Should -BeTrue
+        Should -Invoke -ModuleName Smtp4devDeployment Wait-Process -Times 1 -ParameterFilter { $Id -eq 4242 }
+        Should -Invoke -ModuleName Smtp4devDeployment Invoke-CimMethod -Times 1 -ParameterFilter { $MethodName -eq 'Delete' }
+        $script:getServiceCount | Should -Be 5
+    }
+    It 'zgłasza błąd, gdy proces usługi nie kończy się' {
+        $fakeService = [pscustomobject]@{ Name = 'Smtp4dev'; Status = 'Running' }
+        $fakeService | Add-Member -MemberType ScriptMethod -Name WaitForStatus -Value { param($s, $t) }
+        Mock -ModuleName Smtp4devDeployment Assert-Smtp4devWindows {}
+        Mock -ModuleName Smtp4devDeployment Get-Service { $fakeService }
+        Mock -ModuleName Smtp4devDeployment Stop-Service {}
+        Mock -ModuleName Smtp4devDeployment Get-CimInstance { [pscustomobject]@{ Name = 'Smtp4dev'; ProcessId = 4242 } }
+        Mock -ModuleName Smtp4devDeployment Wait-Process {}
+        Mock -ModuleName Smtp4devDeployment Get-Process { [pscustomobject]@{ Id = 4242 } }
+        { Stop-Smtp4devService -Name 'Smtp4dev' -TimeoutSeconds 1 -Confirm:$false } | Should -Throw '*4242*'
     }
 }
 

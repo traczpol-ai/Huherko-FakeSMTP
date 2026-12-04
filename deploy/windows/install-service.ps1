@@ -9,6 +9,7 @@
       1. kopiuje program (self-contained win-x64) do -InstallDir i zabezpiecza ACL katalogu programu,
       2. tworzy albo aktualizuje usługę (domyślnie konto wirtualne NT SERVICE\<usługa>, start automatyczny,
          restart po awarii), wiersz poleceń: "<exe>" --service "--baseappdatapath=<DataDir>",
+         i rejestruje źródło "smtp4dev" w dzienniku zdarzeń Application (konto usługi nie może zrobić tego samo),
       3. tworzy -DataDir z ACL bez dziedziczenia (SYSTEM, Administrators, konto usługi),
       4. zapisuje podane porty/adresy do <DataDir>\appsettings.json (tylko jawnie podane parametry),
       5. tworzy pierwszego administratora, jeśli jeszcze go nie ma: hasło z Read-Host -AsSecureString
@@ -108,8 +109,8 @@ $exePath = Join-Path $InstallDir 'Rnwood.Smtp4dev.exe'
 $existing = Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
 if ($null -ne $existing -and $existing.Status -ne 'Stopped') {
     Write-Step "Zatrzymanie usługi $ServiceName (aktualizacja)"
-    Stop-Service -Name $ServiceName -Force
-    $existing.WaitForStatus('Stopped', [TimeSpan]::FromSeconds(60))
+    # Czeka także na koniec procesu, żeby kopiowanie nie trafiło na zablokowany Rnwood.Smtp4dev.exe.
+    Stop-Smtp4devService -Name $ServiceName -Confirm:$false
 }
 
 Write-Step "Kopiowanie programu do $InstallDir"
@@ -131,6 +132,7 @@ if ($PSScriptRoot.TrimEnd('\') -ine $deployDir.TrimEnd('\')) {
 Write-Step "Usługa $ServiceName jako $($account.StartName)"
 $binaryPath = Get-Smtp4devServiceBinaryPath -ExePath $exePath -DataDir $DataDir
 Set-Smtp4devService -Name $ServiceName -BinaryPath $binaryPath -Account $account -Credential $ServiceCredential
+Register-Smtp4devEventSource
 
 # --- 3. Katalog danych ----------------------------------------------------------------------------------
 Write-Step "Katalog danych $DataDir (ACL: SYSTEM, Administrators, $($account.StartName))"

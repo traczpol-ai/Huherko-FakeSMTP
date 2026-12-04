@@ -11,6 +11,10 @@
     API bez logowania zwraca 401).
     Wynik: tabela PASS/WARN/FAIL; kod wyjścia 1, gdy jest choć jeden FAIL.
 
+.PARAMETER StartupTimeoutSeconds
+    Ile sekund czekać, aż świeżo uruchomiona usługa zacznie nasłuchiwać na wszystkich portach listenerów
+    (start programu, migracje bazy). 0 = bez czekania.
+
 .PARAMETER PassThru
     Zwraca obiekty wyników zamiast tabeli (np. do CI).
 #>
@@ -18,6 +22,7 @@
 [CmdletBinding()]
 param(
     [string] $InstallDir = (Join-Path $env:ProgramFiles 'smtp4dev'),
+    [ValidateRange(0, 600)] [int] $StartupTimeoutSeconds = 60,
     [switch] $PassThru
 )
 
@@ -86,7 +91,18 @@ else {
 
         # --- Listenery -------------------------------------------------------------------------------
         $listening = @()
-        if ($servicePid -gt 0) { $listening = @(Get-NetTCPConnection -State Listen -OwningProcess $servicePid -ErrorAction SilentlyContinue) }
+        if ($servicePid -gt 0) {
+            # Usługa zgłasza "Running", zanim program otworzy porty; czekamy na wszystkie włączone listenery.
+            $expectedPorts = @($info.listeners | Where-Object { $_.enabled -and $_.port -gt 0 } | ForEach-Object { [int] $_.port } | Select-Object -Unique)
+            $deadline = [DateTime]::UtcNow.AddSeconds($StartupTimeoutSeconds)
+            while ($true) {
+                $listening = @(Get-NetTCPConnection -State Listen -OwningProcess $servicePid -ErrorAction SilentlyContinue)
+                $missing = @($expectedPorts | Where-Object { @($listening.LocalPort) -notcontains $_ })
+                if ($missing.Count -eq 0 -or [DateTime]::UtcNow -ge $deadline) { break }
+                if ($null -eq (Get-Process -Id $servicePid -ErrorAction SilentlyContinue)) { break }
+                Start-Sleep -Milliseconds 500
+            }
+        }
         foreach ($l in @($info.listeners)) {
             $label = "Listener $($l.protocol) '$($l.name)' $($l.bindAddress):$($l.port)"
             if (-not $l.enabled) { Add-Check $label 'SKIP' 'wyłączony'; continue }
@@ -127,6 +143,8 @@ else {
             if ($info.basePath) { $basePath = '/' + ([string] $info.basePath).Trim('/') + '/'; $basePath = $basePath.Replace('//', '/') }
             $base = "$($web[0].scheme)://$($hostPart):$($web[0].port)$($basePath.TrimEnd('/'))"
             $root = Get-Smtp4devHttpStatus -Uri "$base/"
+            $webDeadline = [DateTime]::UtcNow.AddSeconds($StartupTimeoutSeconds)
+            while ($root -eq 0 -and [DateTime]::UtcNow -lt $webDeadline) { Start-Sleep -Milliseconds 500; $root = Get-Smtp4devHttpStatus -Uri "$base/" }
             if ($root -ge 200 -and $root -lt 400) { Add-Check 'Panel WWW odpowiada' 'PASS' "$base/ -> $root" } else { Add-Check 'Panel WWW odpowiada' 'FAIL' "$base/ -> $root" }
             $api = Get-Smtp4devHttpStatus -Uri "$base/api/messages"
             if ($api -eq 401) { Add-Check 'API wymaga logowania' 'PASS' "$base/api/messages -> 401" } else { Add-Check 'API wymaga logowania' 'FAIL' "$base/api/messages -> $api" }

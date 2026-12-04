@@ -5,7 +5,8 @@
     Odinstalowuje usługę smtp4dev (etap 12, ADR-032).
 
 .DESCRIPTION
-    Zatrzymuje i usuwa usługę, usuwa reguły zapory z grupy "smtp4dev" i katalog programu.
+    Zatrzymuje i usuwa usługę (czeka na koniec procesu), usuwa reguły zapory z grupy "smtp4dev", źródło dziennika
+    zdarzeń "smtp4dev" i katalog programu.
     Katalog danych (baza z kontami, regułami i wiadomościami, ustawienia) zostaje, chyba że podasz -RemoveData
     (wymaga potwierdzenia; usunięcie jest nieodwracalne).
 
@@ -36,6 +37,8 @@ if (Remove-Smtp4devService -Name $ServiceName -Confirm:$false) { Write-Host "Usu
 
 Remove-Smtp4devFirewallRule -Confirm:$false
 Write-Host 'Usunięto reguły zapory z grupy smtp4dev.'
+
+Unregister-Smtp4devEventSource -Confirm:$false
 
 if ($RemoveData) {
     $dataDir = $null

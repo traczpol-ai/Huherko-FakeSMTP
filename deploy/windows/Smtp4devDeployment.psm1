@@ -12,7 +12,8 @@
       Invoke-Smtp4devCli, Get-Smtp4devDeploymentInfo, Invoke-Smtp4devBootstrapAdmin, Test-Smtp4devSmtpBanner,
       Get-Smtp4devHttpStatus.
     Funkcje tylko dla Windows (SCM, zapora, ACL):
-      Set-Smtp4devService, Remove-Smtp4devService, Set-Smtp4devDataDirAcl, Get-Smtp4devDataDirAclRule,
+      Set-Smtp4devService (+ Set-Smtp4devServiceAccount, Invoke-Smtp4devScExe), Stop-Smtp4devService, Remove-Smtp4devService,
+      Register-/Unregister-Smtp4devEventSource, Set-Smtp4devDataDirAcl, Get-Smtp4devDataDirAclRule,
       Sync-Smtp4devFirewallRule, Remove-Smtp4devFirewallRule.
 
     Zasada bezpieczeństwa: hasło administratora nigdy nie trafia do argumentów procesu, zmiennych środowiskowych,
@@ -762,14 +763,115 @@ function Get-Smtp4devSid {
     [OutputType([string])]
     param([Parameter(Mandatory)] [string] $Identity)
     if ($Identity -match '^S-1-') { return $Identity }
-    $account = New-Object System.Security.Principal.NTAccount($Identity)
-    return $account.Translate([System.Security.Principal.SecurityIdentifier]).Value
+    try {
+        $account = New-Object System.Security.Principal.NTAccount($Identity)
+        return $account.Translate([System.Security.Principal.SecurityIdentifier]).Value
+    }
+    catch {
+        # SID usługi (NT SERVICE\<nazwa>) jest wyliczany z nazwy; sc.exe showsid podaje go bez pytania LSA.
+        if ($Identity -notmatch '^(?i)NT SERVICE\\(.+)$') { throw }
+        $r = Invoke-Smtp4devScExe -Argument @('showsid', $Matches[1])
+        $m = [regex]::Match([string] $r.Output, 'S-1-5-80(-\d+){5}')
+        if ($r.ExitCode -ne 0 -or -not $m.Success) { throw }
+        return $m.Value
+    }
+}
+
+function Invoke-Smtp4devScExe {
+    <#
+    .SYNOPSIS
+        Uruchamia sc.exe z argumentami i zwraca kod wyjścia (kod błędu Win32) oraz wyjście tekstowe.
+    .DESCRIPTION
+        Osobna funkcja, żeby testy Pester mogły podstawić atrapę SCM zachowującą się jak prawdziwy sc.exe.
+        Argumenty nigdy nie zawierają hasła (konta z hasłem są konfigurowane przez WMI/CIM).
+    #>
+    [CmdletBinding()]
+    [OutputType([pscustomobject])]
+    param([Parameter(Mandatory)] [string[]] $Argument)
+
+    foreach ($a in $Argument) {
+        if ($a -match '(?i)^password=') { throw 'Hasło konta usługi nie może być przekazywane w wierszu poleceń sc.exe.' }
+    }
+    $output = & sc.exe @Argument 2>&1 | Out-String
+    return [pscustomobject]@{ ExitCode = [int] $LASTEXITCODE; Output = $output.Trim() }
+}
+
+function Get-Smtp4devServiceChangeError {
+    <#
+    .SYNOPSIS
+        Opis kodu zwrotnego Win32_Service.Change / Delete (WMI) po polsku.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)] [int] $ReturnValue)
+    switch ($ReturnValue) {
+        2 { return 'brak uprawnień (uruchom jako administrator)' }
+        15 { return 'usługa nie istnieje' }
+        16 { return 'usługa jest oznaczona do usunięcia' }
+        21 { return 'nieprawidłowy parametr' }
+        22 { return 'konto usługi jest nieprawidłowe albo nie ma uprawnień do uruchomienia usługi (dla kont wirtualnych NT SERVICE\... i gMSA hasło musi być NULL, nie pusty tekst)' }
+        default { return 'zobacz dokumentację Win32_Service' }
+    }
+}
+
+function Set-Smtp4devServiceAccount {
+    <#
+    .SYNOPSIS
+        Ustawia konto usługi w SCM zgodnie z rodzajem konta.
+    .DESCRIPTION
+        ChangeServiceConfig wymaga lpPassword = NULL dla konta wirtualnego (NT SERVICE\<usługa>) i gMSA.
+        Win32_Service.Change (WMI) przekazuje StartPassword jako pusty tekst, a nie NULL, i SCM odrzuca takie konto
+        (ERROR_INVALID_SERVICE_ACCOUNT, w WMI kod 22). Dlatego:
+          - Virtual i Gmsa: "sc.exe config <usługa> obj= <konto>" bez "password=" (sc.exe przekazuje wtedy NULL),
+          - LocalService / NetworkService: Win32_Service.Change z pustym hasłem (tak wymaga dokumentacja),
+          - konto z hasłem: Win32_Service.Change (hasło nie trafia do wiersza poleceń).
+        Na końcu odczytuje konto z SCM i porównuje z oczekiwanym.
+    #>
+    [CmdletBinding(SupportsShouldProcess)]
+    param(
+        [Parameter(Mandatory)] [string] $Name,
+        [Parameter(Mandatory)] $Account,
+        [System.Management.Automation.PSCredential] $Credential
+    )
+    if (-not $PSCmdlet.ShouldProcess($Name, "Konto usługi $($Account.StartName)")) { return }
+
+    if ($Account.Kind -in @('Virtual', 'Gmsa')) {
+        $r = Invoke-Smtp4devScExe -Argument @('config', $Name, 'obj=', $Account.StartName)
+        if ($r.ExitCode -ne 0) {
+            throw "Nie udało się ustawić konta usługi $($Account.StartName) (sc.exe config obj= zakończył się kodem $($r.ExitCode)): $($r.Output)"
+        }
+    }
+    else {
+        $svc = Get-CimInstance -ClassName Win32_Service -Filter "Name='$Name'"
+        $arguments = @{ StartName = $Account.StartName; StartPassword = '' }
+        if ($Account.NeedsPassword) {
+            if ($null -eq $Credential) { throw "Konto $($Account.StartName) wymaga -ServiceCredential." }
+            $arguments.StartPassword = $Credential.GetNetworkCredential().Password
+        }
+        try {
+            $r = Invoke-CimMethod -InputObject $svc -MethodName Change -Arguments $arguments
+        }
+        finally {
+            $arguments.StartPassword = $null
+        }
+        if ($r.ReturnValue -ne 0) {
+            throw "Nie udało się ustawić konta usługi $($Account.StartName) (Win32_Service.Change = $($r.ReturnValue): $(Get-Smtp4devServiceChangeError -ReturnValue $r.ReturnValue))."
+        }
+    }
+
+    $actual = (Get-CimInstance -ClassName Win32_Service -Filter "Name='$Name'").StartName
+    if ([string] $actual -ine [string] $Account.StartName) {
+        throw "Usługa $Name ma konto '$actual' zamiast '$($Account.StartName)' po zmianie konfiguracji."
+    }
 }
 
 function Set-Smtp4devService {
     <#
     .SYNOPSIS
         Tworzy albo aktualizuje usługę (ścieżka, konto, opis, start automatyczny, restart po awarii).
+    .DESCRIPTION
+        Kolejność ma znaczenie: najpierw usługa musi istnieć (wtedy istnieje jej SID NT SERVICE\<nazwa>),
+        potem "sc.exe sidtype unrestricted", dopiero potem przypisanie konta (Set-Smtp4devServiceAccount).
         Hasło konta (jeśli potrzebne) idzie przez WMI/CIM, nie przez wiersz poleceń sc.exe.
     #>
     [CmdletBinding(SupportsShouldProcess)]
@@ -792,34 +894,50 @@ function Set-Smtp4devService {
     elseif ($PSCmdlet.ShouldProcess($Name, 'Aktualizacja konfiguracji usługi')) {
         $svc = Get-CimInstance -ClassName Win32_Service -Filter "Name='$Name'"
         $r = Invoke-CimMethod -InputObject $svc -MethodName Change -Arguments @{ PathName = $BinaryPath; DisplayName = $DisplayName; StartMode = 'Automatic' }
-        if ($r.ReturnValue -ne 0) { throw "Nie udało się zmienić usługi $Name (Win32_Service.Change = $($r.ReturnValue))." }
+        if ($r.ReturnValue -ne 0) { throw "Nie udało się zmienić usługi $Name (Win32_Service.Change = $($r.ReturnValue): $(Get-Smtp4devServiceChangeError -ReturnValue $r.ReturnValue))." }
         Set-Service -Name $Name -Description $Description
     }
 
     if ($PSCmdlet.ShouldProcess($Name, "Konto usługi $($Account.StartName)")) {
-        # SID usługi (NT SERVICE\<nazwa>) musi być włączony przed przypisaniem konta wirtualnego i do ACL.
-        & sc.exe sidtype $Name unrestricted | Out-Null
-        if ($LASTEXITCODE -ne 0) { throw "sc.exe sidtype $Name zakończył się kodem $LASTEXITCODE." }
+        # SID usługi (NT SERVICE\<nazwa>) w tokenie procesu: potrzebny do ACL katalogu danych.
+        $r = Invoke-Smtp4devScExe -Argument @('sidtype', $Name, 'unrestricted')
+        if ($r.ExitCode -ne 0) { throw "sc.exe sidtype $Name zakończył się kodem $($r.ExitCode): $($r.Output)" }
 
-        $svc = Get-CimInstance -ClassName Win32_Service -Filter "Name='$Name'"
-        $arguments = @{ StartName = $Account.StartName; StartPassword = '' }
-        if ($Account.NeedsPassword) {
-            if ($null -eq $Credential) { throw "Konto $($Account.StartName) wymaga -ServiceCredential." }
-            $arguments.StartPassword = $Credential.GetNetworkCredential().Password
-        }
-        try {
-            $r = Invoke-CimMethod -InputObject $svc -MethodName Change -Arguments $arguments
-        }
-        finally {
-            $arguments.StartPassword = $null
-        }
-        if ($r.ReturnValue -ne 0) {
-            throw "Nie udało się ustawić konta usługi $($Account.StartName) (Win32_Service.Change = $($r.ReturnValue); 22 = konto bez prawa 'Log on as a service')."
-        }
+        Set-Smtp4devServiceAccount -Name $Name -Account $Account -Credential $Credential -Confirm:$false
 
         # Restart po awarii: 1 min, 1 min, 5 min; licznik zerowany po dobie.
-        & sc.exe failure $Name reset= 86400 actions= restart/60000/restart/60000/restart/300000 | Out-Null
-        if ($LASTEXITCODE -ne 0) { Write-Warning "Nie ustawiono restartu po awarii (sc.exe failure = $LASTEXITCODE)." }
+        $r = Invoke-Smtp4devScExe -Argument @('failure', $Name, 'reset=', '86400', 'actions=', 'restart/60000/restart/60000/restart/300000')
+        if ($r.ExitCode -ne 0) { Write-Warning "Nie ustawiono restartu po awarii (sc.exe failure = $($r.ExitCode))." }
+    }
+}
+
+function Stop-Smtp4devService {
+    <#
+    .SYNOPSIS
+        Zatrzymuje usługę i czeka, aż jej proces się zakończy (zwalnia pliki programu i bazy danych).
+    .DESCRIPTION
+        SCM zgłasza "Stopped", zanim proces usługi faktycznie się zakończy; kopiowanie programu albo usuwanie
+        katalogów zaraz po Stop-Service może wtedy trafić na zablokowane pliki.
+    #>
+    [CmdletBinding(SupportsShouldProcess)]
+    param([Parameter(Mandatory)] [string] $Name, [int] $TimeoutSeconds = 60)
+    Assert-Smtp4devWindows
+
+    $service = Get-Service -Name $Name -ErrorAction SilentlyContinue
+    if ($null -eq $service -or $service.Status -eq 'Stopped') { return }
+    if (-not $PSCmdlet.ShouldProcess($Name, 'Zatrzymanie usługi')) { return }
+
+    $servicePid = 0
+    $cim = Get-CimInstance -ClassName Win32_Service -Filter "Name='$Name'" -ErrorAction SilentlyContinue
+    if ($null -ne $cim) { $servicePid = [int] $cim.ProcessId }
+
+    Stop-Service -Name $Name -Force
+    $service.WaitForStatus('Stopped', [TimeSpan]::FromSeconds($TimeoutSeconds))
+    if ($servicePid -gt 0) {
+        Wait-Process -Id $servicePid -Timeout $TimeoutSeconds -ErrorAction SilentlyContinue
+        if (Get-Process -Id $servicePid -ErrorAction SilentlyContinue) {
+            throw "Proces usługi $Name (PID $servicePid) nie zakończył się w ciągu $TimeoutSeconds s."
+        }
     }
 }
 
@@ -827,23 +945,75 @@ function Remove-Smtp4devService {
     <#
     .SYNOPSIS
         Zatrzymuje i usuwa usługę. Zwraca $true, gdy usługa istniała i została usunięta.
+    .DESCRIPTION
+        Czeka, aż proces usługi się zakończy i aż SCM faktycznie usunie wpis (usługa "oznaczona do usunięcia"
+        znika dopiero po zamknięciu wszystkich uchwytów).
     #>
     [CmdletBinding(SupportsShouldProcess)]
-    param([Parameter(Mandatory)] [string] $Name, [int] $StopTimeoutSeconds = 60)
+    param([Parameter(Mandatory)] [string] $Name, [int] $StopTimeoutSeconds = 60, [int] $DeleteTimeoutSeconds = 30)
     Assert-Smtp4devWindows
 
     $service = Get-Service -Name $Name -ErrorAction SilentlyContinue
     if ($null -eq $service) { return $false }
     if (-not $PSCmdlet.ShouldProcess($Name, 'Zatrzymanie i usunięcie usługi')) { return $false }
 
-    if ($service.Status -ne 'Stopped') {
-        Stop-Service -Name $Name -Force
-        $service.WaitForStatus('Stopped', [TimeSpan]::FromSeconds($StopTimeoutSeconds))
-    }
+    Stop-Smtp4devService -Name $Name -TimeoutSeconds $StopTimeoutSeconds -Confirm:$false
+    $service.Dispose()
     $svc = Get-CimInstance -ClassName Win32_Service -Filter "Name='$Name'"
     $r = Invoke-CimMethod -InputObject $svc -MethodName Delete
-    if ($r.ReturnValue -ne 0) { throw "Nie udało się usunąć usługi $Name (Win32_Service.Delete = $($r.ReturnValue))." }
+    if ($r.ReturnValue -ne 0) { throw "Nie udało się usunąć usługi $Name (Win32_Service.Delete = $($r.ReturnValue): $(Get-Smtp4devServiceChangeError -ReturnValue $r.ReturnValue))." }
+
+    $deadline = [DateTime]::UtcNow.AddSeconds($DeleteTimeoutSeconds)
+    while ($null -ne (Get-Service -Name $Name -ErrorAction SilentlyContinue)) {
+        if ([DateTime]::UtcNow -gt $deadline) {
+            Write-Warning "Usługa $Name jest oznaczona do usunięcia, ale SCM jeszcze jej nie usunął (otwarte uchwyty, np. konsola Usługi). Zniknie po ich zamknięciu albo po restarcie."
+            break
+        }
+        Start-Sleep -Milliseconds 500
+    }
     return $true
+}
+
+function Register-Smtp4devEventSource {
+    <#
+    .SYNOPSIS
+        Rejestruje źródło "smtp4dev" w dzienniku Application.
+    .DESCRIPTION
+        Program uruchomiony z --service pisze do dziennika zdarzeń (źródło "smtp4dev"). Rejestracja źródła wymaga
+        administratora; konto wirtualne usługi nie może jej zrobić samo i bez niej wpisy po cichu znikają.
+        Błąd rejestracji nie przerywa instalacji (dziennik zdarzeń służy tylko diagnostyce).
+    #>
+    [CmdletBinding(SupportsShouldProcess)]
+    param([string] $Source = 'smtp4dev', [string] $LogName = 'Application')
+    Assert-Smtp4devWindows
+    try {
+        if ([System.Diagnostics.EventLog]::SourceExists($Source)) { return }
+        if ($PSCmdlet.ShouldProcess("$LogName/$Source", 'Rejestracja źródła dziennika zdarzeń')) {
+            [System.Diagnostics.EventLog]::CreateEventSource($Source, $LogName)
+        }
+    }
+    catch {
+        Write-Warning "Nie zarejestrowano źródła dziennika zdarzeń '$Source': $($_.Exception.Message)"
+    }
+}
+
+function Unregister-Smtp4devEventSource {
+    <#
+    .SYNOPSIS
+        Usuwa źródło "smtp4dev" z dziennika zdarzeń (przy deinstalacji). Wpisy w dzienniku zostają.
+    #>
+    [CmdletBinding(SupportsShouldProcess)]
+    param([string] $Source = 'smtp4dev')
+    Assert-Smtp4devWindows
+    try {
+        if (-not [System.Diagnostics.EventLog]::SourceExists($Source)) { return }
+        if ($PSCmdlet.ShouldProcess($Source, 'Usunięcie źródła dziennika zdarzeń')) {
+            [System.Diagnostics.EventLog]::DeleteEventSource($Source)
+        }
+    }
+    catch {
+        Write-Warning "Nie usunięto źródła dziennika zdarzeń '$Source': $($_.Exception.Message)"
+    }
 }
 
 function Set-Smtp4devDataDirAcl {
@@ -1037,7 +1207,8 @@ Export-ModuleMember -Function @(
     'Compare-Smtp4devFirewallRule', 'Merge-Smtp4devSettingsJson', 'Test-Smtp4devDataDirAclRule', 'ConvertTo-Smtp4devCheck',
     'Get-Smtp4devCheckSummary', 'Invoke-Smtp4devCli', 'Get-Smtp4devDeploymentInfo', 'ConvertFrom-Smtp4devSecureString',
     'Invoke-Smtp4devBootstrapAdmin', 'Test-Smtp4devSmtpBanner', 'Get-Smtp4devHttpStatus', 'Get-Smtp4devLocalProbeAddress',
-    'Assert-Smtp4devWindows', 'Get-Smtp4devSid', 'Set-Smtp4devService', 'Remove-Smtp4devService', 'Set-Smtp4devDataDirAcl',
+    'Assert-Smtp4devWindows', 'Get-Smtp4devSid', 'Invoke-Smtp4devScExe', 'Get-Smtp4devServiceChangeError', 'Set-Smtp4devServiceAccount',
+    'Set-Smtp4devService', 'Stop-Smtp4devService', 'Remove-Smtp4devService', 'Register-Smtp4devEventSource', 'Unregister-Smtp4devEventSource', 'Set-Smtp4devDataDirAcl',
     'Get-Smtp4devDataDirAclRule', 'Set-Smtp4devInstallDirAcl', 'Test-Smtp4devInstallDirAclRule', 'Get-Smtp4devFirewallRule', 'Sync-Smtp4devFirewallRule', 'Remove-Smtp4devFirewallRule',
     'Read-Smtp4devInstallConfig', 'Save-Smtp4devInstallConfig'
 )

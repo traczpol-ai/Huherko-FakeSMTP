@@ -388,6 +388,14 @@ Decyzja właściciela 2026-12-04: najpierw O1–O8 z `docs/pl/raport-bezpieczens
 
 - `docs/pl/windows-test-reczny.md` (lista testu ręcznego), odnośniki w `wdrozenie-windows.md`, `README.md` i raporcie. Bez zmian w kodzie i skryptach. O6 zostaje otwarte do scalenia etapu 12b i zielonego `smoke` albo ręcznego przejścia listy.
 
+## Poprawka instalacji usługi Windows (etap 12b)
+
+Szczegóły: ADR-036. Pierwszy przebieg CI na prawdziwym Windows (run 47401590902) padł w `smoke`: `Win32_Service.Change = 22` przy ustawianiu konta `NT SERVICE\Smtp4dev` (WMI przekazuje puste hasło zamiast NULL, którego SCM wymaga dla kont wirtualnych i gMSA).
+
+- Zmiany tylko w `deploy/windows/` (moduł, `install-service.ps1`, `uninstall-service.ps1`, `verify-installation.ps1`, testy) i w kroku diagnostycznym workflow: konto wirtualne/gMSA przez `sc.exe config obj=` bez hasła, kontrola konta po zmianie, rejestracja źródła dziennika zdarzeń `smtp4dev`, czekanie na koniec procesu przy stop/deinstalacji i na usunięcie wpisu z SCM, `verify-installation.ps1` czeka na otwarcie portów po starcie (`-StartupTimeoutSeconds`, domyślnie 60).
+- Zweryfikowane w kontenerze: Pester 99 / 0 (85 + 14: atrapa SCM zgodna z dokumentacją i logiem CI), PSScriptAnalyzer 0 uwag, odtworzenie kroków aplikacyjnych smoke testu z prawdziwym programem (bootstrap stdin, SMTP → IMAP administratora EXISTS=1, 3 reguły zapory, API 401). **Niezweryfikowane bez Windows:** SCM, `sc.exe`, ACL NTFS, zapora, dziennik zdarzeń; potwierdzi to ponowny przebieg workflow na GitHubie.
+- Logi: `/mnt/project-files/smtp4dev-etap12b/`.
+
 ## Następne zadanie (dokładnie jedno)
 
 **Etap 16: Branding (tylko UI/teksty)** (`GAP-ANALYSIS.md`, mapa etapów): nazwa/logo/teksty w ClientApp i `appsettings.json`, z zachowaniem licencji i atrybucji upstream. Czeka na zgodę właściciela i jego materiały (nazwa, logo, kolory). Sprawy bezpieczeństwa O1–O8 przerobione przed etapem 16 (ADR-037…043): O1, O2, O3, O4, O7, O8 zamknięte, O5 ograniczone ostrzeżeniem, O6 otwarte do scalenia etapu 12b i testu na Windows.

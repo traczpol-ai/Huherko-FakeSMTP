@@ -92,6 +92,15 @@ Kod wyjścia 1 przy dowolnym FAIL; `-PassThru` zwraca obiekty.
 & "$env:ProgramFiles\smtp4dev\deploy\uninstall-service.ps1" -RemoveData   # także baza i ustawienia (pyta o potwierdzenie)
 ```
 
+## Rozwiązywanie problemów z usługą
+
+- Konto wirtualne `NT SERVICE\Smtp4dev` i gMSA są ustawiane przez `sc.exe config <usługa> obj= <konto>` bez hasła
+  (SCM wymaga wtedy hasła NULL; `Win32_Service.Change` z pustym hasłem kończy się kodem 22). Ręcznie:
+  `sc.exe config Smtp4dev obj= "NT SERVICE\Smtp4dev"`.
+- Stan usługi: `sc.exe qc Smtp4dev`, `sc.exe qsidtype Smtp4dev`, dziennik Application (źródło `smtp4dev`,
+  rejestrowane przez instalator) i dziennik System (Service Control Manager).
+- Po starcie `verify-installation.ps1` czeka do 60 s (`-StartupTimeoutSeconds`), aż usługa otworzy porty.
+
 ## Odzyskanie dostępu
 
 Bootstrap zamyka się na stałe po utworzeniu pierwszego administratora (ADR-018). Gdy administrator nie został

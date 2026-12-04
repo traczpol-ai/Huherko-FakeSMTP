@@ -212,4 +212,10 @@ jobs:
       - name: Dziennik zdarzen smtp4dev (przy bledzie)
         if: failure()
         shell: pwsh
-        run: Get-WinEvent -LogName Application -MaxEvents 200 | Where-Object ProviderName -match 'smtp4dev|\.NET Runtime|Service Control' | Format-List TimeCreated, ProviderName, Message
+        run: |
+          # Konfiguracja usługi w SCM (konto, SID usługi, wiersz poleceń) - pierwsza rzecz do sprawdzenia przy błędzie instalacji.
+          sc.exe qc Smtp4dev
+          sc.exe qsidtype Smtp4dev
+          Get-CimInstance Win32_Service -Filter "Name='Smtp4dev'" | Format-List Name, State, StartMode, StartName, PathName, ProcessId
+          Get-WinEvent -LogName Application -MaxEvents 200 | Where-Object ProviderName -match 'smtp4dev|\.NET Runtime' | Format-List TimeCreated, ProviderName, Message
+          Get-WinEvent -FilterHashtable @{ LogName = 'System'; ProviderName = 'Service Control Manager'; StartTime = (Get-Date).AddHours(-1) } -ErrorAction SilentlyContinue | Format-List TimeCreated, Id, Message
