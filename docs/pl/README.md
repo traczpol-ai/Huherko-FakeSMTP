@@ -14,6 +14,7 @@ zostaje w `docs/`; tutaj opisane jest to, co fork zmienia lub dodaje.
 | [Relay i wysyłka](relay.md) | administrator | flaga zgody, co blokuje, jak włączyć |
 | [Audyt, retencja i diagnostyka](audyt.md) | administrator | dziennik audytu, retencja wiadomości i audytu, diagnostyka |
 | [Wdrożenie Windows (PowerShell 7+)](wdrozenie-windows.md) | administrator | usługa, konto usługi, zapora, weryfikacja, aktualizacja |
+| [Ręczny test na Windows](windows-test-reczny.md) | administrator, tester | lista kroków i oczekiwanych wyników na prawdziwym Windows (O6) |
 | [Znane ograniczenia](ograniczenia.md) | wszyscy | czego fork świadomie nie robi albo jeszcze nie robi |
 | [Raport bezpieczeństwa](raport-bezpieczenstwa.md) | właściciel, audytor | luki upstream i ich stan, model zagrożeń, testy, otwarte sprawy |
 

@@ -427,3 +427,10 @@ Uwaga do numeracji: ADR-036 zajął równolegle etap 12b (poprawka instalacji us
 - Audyt: `api_token.created`, `api_token.revoked` (cel `ApiToken`, właściciel w szczegółach, bez sekretu), `api_token.denied` (kanał `API`, powód) tylko dla tokenu istniejącego w bazie i najwyżej raz na godzinę na token i powód, żeby nieznane albo stare tokeny w cronie nie zalewały dziennika. Działania wykonane tokenem mają w audycie kanał `API`.
 - UI: menu „API tokens” (tworzenie, jednorazowe pokazanie, lista, unieważnienie) oraz przycisk „API tokens” w Users.
 **Testy:** `Identity/ApiTokenTests` (format i skrót, walidacja nazwy i ważności, limit, nieznane tokeny bez audytu, odmowy z audytem i ograniczeniem, principal z rolą, potok uwierzytelniania), `WebAuthorizationTests` (polityki kont i reguł), E2E `E2ETests_ApiTokens` (Bearer bez cookie i antiforgery, 401 na zarządzanie tokenami/kontami/hasłem, `WWW-Authenticate: Bearer`, unieważnienie, audyt z kanałem `API`) i `E2ETests_WebUI_ApiTokens` (okno w UI).
+
+## ADR-043: Weryfikacja na Windows jako lista testu ręcznego (O6)
+
+**Kontekst:** Sprawa O6. Skrypty `deploy/windows` są sprawdzone PSScriptAnalyzerem i Pesterem na Linuksie z atrapami SCM, ACL i zapory. Pierwszy prawdziwy przebieg `smoke` na GitHubie (run 47401590902, etap 12b) znalazł błąd, którego atrapy nie pokazały (WMI przekazywało puste hasło dla `NT SERVICE\Smtp4dev`); poprawka jest na osobnej gałęzi etapu 12b (ADR-036). Decyzja koordynatora: O6 w tej serii tylko jako dokumentacja.
+**Decyzja:**
+- `docs/pl/windows-test-reczny.md`: lista kroków z oczekiwanymi wynikami na czystej maszynie Windows (paczka i suma, instalacja, konto usługi, ACL, zapora, `verify-installation.ps1` w stanie dobrym i złym, funkcje forka: ACL, ukrycie BCC, IMAP z TLS, token API, wylogowanie, odzyskanie dostępu, aktualizacja z zachowaniem danych, restart, deinstalacja z danymi i bez).
+- Bez zmian w kodzie i skryptach w tej sprawie. O6 pozostaje otwarte w raporcie, z warunkiem zamknięcia: scalony etap 12b i zielony `smoke` albo udokumentowane ręczne przejście listy (wersja Windows, numer paczki, wyniki).

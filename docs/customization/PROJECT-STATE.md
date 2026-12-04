@@ -384,6 +384,10 @@ Decyzja właściciela 2026-12-04: najpierw O1–O8 z `docs/pl/raport-bezpieczens
 - `AdminUsersController` i `AdminAccessRulesController` tylko z sesji przeglądarki (`InteractiveAdmin`).
 - Wynik (Release): `FullyQualifiedName!~E2E` 1000 / 0 / 1 (986 + 14); E2E 77 / 0 / 0 (+2); lint 3 / 34.
 
+### O6: weryfikacja na Windows, tylko dokumentacja (ADR-043)
+
+- `docs/pl/windows-test-reczny.md` (lista testu ręcznego), odnośniki w `wdrozenie-windows.md`, `README.md` i raporcie. Bez zmian w kodzie i skryptach. O6 zostaje otwarte do scalenia etapu 12b i zielonego `smoke` albo ręcznego przejścia listy.
+
 ## Następne zadanie (dokładnie jedno)
 
-**Etap 16: Branding (tylko UI/teksty)** (`GAP-ANALYSIS.md`, mapa etapów): nazwa/logo/teksty w ClientApp i `appsettings.json`, z zachowaniem licencji i atrybucji upstream. Czeka na zgodę właściciela i jego materiały (nazwa, logo, kolory). Otwarte sprawy bezpieczeństwa O1–O8 z `docs/pl/raport-bezpieczenstwa.md` wymagają osobnej decyzji właściciela (mogą wejść przed etapem 16).
+**Etap 16: Branding (tylko UI/teksty)** (`GAP-ANALYSIS.md`, mapa etapów): nazwa/logo/teksty w ClientApp i `appsettings.json`, z zachowaniem licencji i atrybucji upstream. Czeka na zgodę właściciela i jego materiały (nazwa, logo, kolory). Sprawy bezpieczeństwa O1–O8 przerobione przed etapem 16 (ADR-037…043): O1, O2, O3, O4, O7, O8 zamknięte, O5 ograniczone ostrzeżeniem, O6 otwarte do scalenia etapu 12b i testu na Windows.

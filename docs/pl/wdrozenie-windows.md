@@ -64,5 +64,6 @@ z TLS (IIS/ARR, nginx). Zdalny `http://` przesyła hasła i ciasteczko sesji otw
 Skrypty przeszły PSScriptAnalyzer (profil PowerShell 7 na Windows, 0 uwag) i 85 testów Pester w pwsh na Linuksie,
 w tym przebieg instalacji z prawdziwym programem (atrapy tylko dla SCM, ACL i zapory). **Nie zostało uruchomione na
 prawdziwym Windows:** rejestracja usługi, ACL NTFS, reguły zapory, `verify-installation.ps1`, `uninstall-service.ps1`.
-Pokrywa to zadanie `smoke` w workflow `fork-windows-package.yml`, które ruszy po dodaniu remote forka na GitHubie,
-albo ręczna instalacja testowa.
+Zadanie `smoke` w workflow `fork-windows-package.yml` uruchomiło się raz na GitHubie i znalazło błąd rejestracji
+usługi z kontem wirtualnym; poprawka jest w etapie 12b (ADR-036) i czeka na scalenie. Przed pierwszym wdrożeniem
+przejdź listę [ręcznego testu na Windows](windows-test-reczny.md) (O6, ADR-043).
