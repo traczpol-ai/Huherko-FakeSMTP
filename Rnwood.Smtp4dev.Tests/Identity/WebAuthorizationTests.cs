@@ -117,6 +117,60 @@ namespace Rnwood.Smtp4dev.Tests.Identity
             (await Allowed(admin, AppAuth.PasswordChangePolicy)).Should().BeTrue();
         }
 
+        [Fact]
+        public async Task MessagePermissionPolicies_AllowAdministrator_AndOnlyGrantedUsers()
+        {
+            var admin = AppAuth.CreatePrincipal(NewUser(Role.AdministratorId));
+            var plain = AppAuth.CreatePrincipal(NewUser());
+            var reader = AppAuth.CreatePrincipal(NewUser(canRead: true));
+            var deleter = AppAuth.CreatePrincipal(NewUser(canDelete: true));
+            var pendingChange = AppAuth.CreatePrincipal(NewUser(canRead: true, canDelete: true, mustChange: true));
+
+            (await Allowed(admin, AppAuth.CanMarkMessagesReadPolicy)).Should().BeTrue();
+            (await Allowed(admin, AppAuth.CanDeleteMessagesPolicy)).Should().BeTrue();
+            (await Allowed(plain, AppAuth.CanMarkMessagesReadPolicy)).Should().BeFalse("domyślnie wyłączone (decyzja właściciela)");
+            (await Allowed(plain, AppAuth.CanDeleteMessagesPolicy)).Should().BeFalse();
+            (await Allowed(reader, AppAuth.CanMarkMessagesReadPolicy)).Should().BeTrue();
+            (await Allowed(reader, AppAuth.CanDeleteMessagesPolicy)).Should().BeFalse();
+            (await Allowed(deleter, AppAuth.CanDeleteMessagesPolicy)).Should().BeTrue();
+            (await Allowed(deleter, AppAuth.CanMarkMessagesReadPolicy)).Should().BeFalse();
+            (await Allowed(pendingChange, AppAuth.CanDeleteMessagesPolicy)).Should().BeFalse();
+            (await Allowed(Anonymous, AppAuth.CanDeleteMessagesPolicy)).Should().BeFalse();
+        }
+
+        private static string PolicyOf(Type controller, string method = null)
+        {
+            MemberInfo member = method == null ? controller : controller.GetMethod(method);
+            member.Should().NotBeNull(method);
+            return member.GetCustomAttributes<AuthorizeAttribute>(true).SingleOrDefault()?.Policy;
+        }
+
+        /// <summary>
+        /// Etap 4: endpointy administracyjne mają jawną politykę egzekwowaną na serwerze. Zmiana tej mapy
+        /// musi być świadoma (ADR-020).
+        /// </summary>
+        [Fact]
+        public void AdministrativeEndpoints_RequireAdminOnly_AndMessageActionsRequirePermissions()
+        {
+            PolicyOf(typeof(AdminUsersController)).Should().Be(AppAuth.AdminOnlyPolicy);
+            PolicyOf(typeof(SessionsController)).Should().Be(AppAuth.AdminOnlyPolicy);
+            PolicyOf(typeof(ServerLogController)).Should().Be(AppAuth.AdminOnlyPolicy);
+            PolicyOf(typeof(ServerController), nameof(ServerController.UpdateServer)).Should().Be(AppAuth.AdminOnlyPolicy);
+            PolicyOf(typeof(ServerController), nameof(ServerController.GetServer)).Should().BeNull("odczyt dla zalogowanych, bez sekretów");
+
+            var messages = typeof(MessagesController);
+            foreach (var adminAction in new[] { "Reply", "Send", "RelayMessage", "ImportMessage" })
+            {
+                PolicyOf(messages, adminAction).Should().Be(AppAuth.AdminOnlyPolicy, adminAction);
+            }
+
+            PolicyOf(messages, "MarkMessageRead").Should().Be(AppAuth.CanMarkMessagesReadPolicy);
+            PolicyOf(messages, "MarkAllRead").Should().Be(AppAuth.CanMarkMessagesReadPolicy);
+            PolicyOf(messages, "Delete").Should().Be(AppAuth.CanDeleteMessagesPolicy);
+            PolicyOf(messages, "DeleteAll").Should().Be(AppAuth.CanDeleteMessagesPolicy);
+            PolicyOf(messages, "GetMessage").Should().BeNull();
+        }
+
         /// <summary>
         /// Strażnik na przyszłość: anonimowo dostępne są wyłącznie /setup i logowanie (me/login/logout).
         /// Nowy kontroler lub akcja z [AllowAnonymous] musi zostać świadomie dopisany tutaj.

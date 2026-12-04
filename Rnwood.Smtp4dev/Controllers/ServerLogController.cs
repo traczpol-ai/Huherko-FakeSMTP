@@ -6,6 +6,7 @@ using System.Linq;
 namespace Rnwood.Smtp4dev.Controllers
 {
     [Route("api/[controller]")]
+    [Microsoft.AspNetCore.Authorization.Authorize(Policy = Rnwood.Smtp4dev.Server.Identity.AppAuth.AdminOnlyPolicy)] // etap 4: tylko Administrator
     [ApiController]
     public class ServerLogController : Controller
     {

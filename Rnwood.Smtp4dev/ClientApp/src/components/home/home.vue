@@ -17,7 +17,7 @@
             </UseDark>
 
             <hubconnstatus style="flex: 1 1 content" :connection="connection"></hubconnstatus>
-            <serverstatus style="flex: 0 1 content" :connection="connection" v-on:showsettings="showSettings(true)">
+            <serverstatus style="flex: 0 1 content" :connection="connection" :can-configure="isAdministrator" v-on:showsettings="showSettings(true)">
             </serverstatus>
             <el-dropdown style="flex: 0 0 content;" trigger="click" @command="handleMenuCommand">
                 <el-button style="font-size: 1.7em; padding: 6px;" circle icon="more" />
@@ -33,7 +33,7 @@
                 </template>
             </el-dropdown>
         </el-header>
-        <settingsdialog v-model="settingsVisible" :connection="connection" v-on:closed="showSettings(false)" />
+        <settingsdialog v-if="isAdministrator" v-model="settingsVisible" :connection="connection" v-on:closed="showSettings(false)" />
         <el-main class="fill vfillpanel">
             <el-tabs id="maintabs" class="fill" v-model="activeTabId" type="border-card">
                 <el-tab-pane label="Messages" name="messages" class="vfillpanel">
@@ -55,7 +55,7 @@
                     </splitpanes>
                 </el-tab-pane>
 
-                <el-tab-pane label="Sessions" name="sessions" class="vfillpanel">
+                <el-tab-pane v-if="isAdministrator" label="Sessions" name="sessions" class="vfillpanel">
                     <template #label>
                         <span>
                             <el-icon><monitor /></el-icon> Sessions
@@ -76,13 +76,22 @@
                     </splitpanes>
                 </el-tab-pane>
 
-                <el-tab-pane label="Server Log" name="serverlog" class="vfillpanel">
+                <el-tab-pane v-if="isAdministrator" label="Server Log" name="serverlog" class="vfillpanel">
                     <template #label>
                         <span>
                             <el-icon><document /></el-icon> Server Log
                         </span>
                     </template>
                     <serverlog class="fill" :connection="connection" />
+                </el-tab-pane>
+
+                <el-tab-pane v-if="isAdministrator" label="Users" name="users" class="vfillpanel" id="users-tab">
+                    <template #label>
+                        <span id="users-tab-label">
+                            <el-icon><user /></el-icon> Users
+                        </span>
+                    </template>
+                    <useradmin v-if="activeTabId === 'users'" class="fill" />
                 </el-tab-pane>
             </el-tabs>
         </el-main>
@@ -103,6 +112,7 @@
     import SessionList from "@/components/sessionlist.vue";
     import SessionView from "@/components/sessionview.vue";
     import ServerLog from "@/components/serverlog.vue";
+    import UserAdmin from "@/components/useradmin.vue";
     import VersionInfo from "@/components/versionInfo.vue";
     import HubConnectionManager from "@/HubConnectionManager";
     import AccountController from "@/ApiClient/AccountController";
@@ -122,6 +132,7 @@
             sessionlist: SessionList,
             sessionview: SessionView,
             serverlog: ServerLog,
+            useradmin: UserAdmin,
             hubconnstatus: HubConnectionStatus,
             serverstatus: ServerStatus,
             settingsdialog: SettingsDialog,
@@ -220,6 +231,9 @@
                     case 'serverlog':
                         this.$router.push({ path: '/serverlog' });
                         break;
+                    case 'users':
+                        this.$router.push({ path: '/users' });
+                        break;
                 }
             }
         }
@@ -234,8 +248,15 @@
                 this.activeTabId = 'messages';
             } else if (path.startsWith('/sessions')) {
                 this.activeTabId = 'sessions';
-            } else if (path.startsWith('/serverlog')) {
+            } else if (path.startsWith('/serverlog') && this.isAdministrator) {
                 this.activeTabId = 'serverlog';
+            } else if (path.startsWith('/users') && this.isAdministrator) {
+                this.activeTabId = 'users';
+            }
+
+            // Etap 4: zakładki administracyjne tylko dla roli Administrator (serwer i tak zwraca 403).
+            if (!this.isAdministrator && ['sessions', 'serverlog', 'users'].includes(this.activeTabId)) {
+                this.activeTabId = 'messages';
             }
             
             this.suppressRouteUpdate = false;
@@ -267,6 +288,10 @@
 
         set sessionListPaneSize(value: number) {
             window.localStorage.setItem("sessionlist-panelsize", value.toString());
+        }
+
+        get isAdministrator(): boolean {
+            return getCachedAccount()?.isAdministrator === true;
         }
 
         get accountName(): string | null {

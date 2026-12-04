@@ -60,6 +60,80 @@ namespace Rnwood.Smtp4dev.Controllers
         [HttpGet]
         public ApiModel.Server GetServer()
         {
+            ApiModel.Server result = BuildServer();
+
+            // Etap 4 (ADR-020): sekrety nigdy nie wychodzą z API, także do administratora.
+            result.Users = result.Users?.Select(u => u with { Password = null }).ToArray();
+            result.RelayPassword = null;
+
+            if (!IsAdministrator)
+            {
+                // Zwykły użytkownik nie konfiguruje serwera: bez listy kont SMTP/IMAP, relay i skryptów walidacji.
+                result.Users = Array.Empty<UserOptions>();
+                result.RelaySmtpServer = null;
+                result.RelayLogin = null;
+                result.RelayAutomaticEmails = Array.Empty<string>();
+                result.RelayAutomaticRelayExpression = null;
+                result.RelaySenderAddress = null;
+                result.CredentialsValidationExpression = null;
+                result.RecipientValidationExpression = null;
+                result.MessageValidationExpression = null;
+                result.CommandValidationExpression = null;
+                result.SettingsAreEditable = false;
+            }
+
+            return result;
+        }
+
+        private bool IsAdministrator => User?.IsInRole(DbModel.Role.AdministratorName) == true;
+
+        /// <summary>
+        /// Uzupełnia hasła, których klient nie przesłał (GET ich nie zwraca): puste hasło konta SMTP/IMAP
+        /// oznacza „bez zmian” dla istniejącego loginu; puste hasło relay przy niepustym loginie relay
+        /// oznacza „bez zmian”. Zwraca błąd dla nowego konta bez hasła.
+        /// </summary>
+        public static string MergeSecrets(ApiModel.Server serverUpdate, ServerOptions currentServer, RelayOptions currentRelay)
+        {
+            if (serverUpdate.Users != null)
+            {
+                var merged = new List<UserOptions>();
+                foreach (UserOptions user in serverUpdate.Users)
+                {
+                    if (user == null)
+                    {
+                        continue;
+                    }
+
+                    if (string.IsNullOrEmpty(user.Password))
+                    {
+                        string existing = currentServer?.Users?.FirstOrDefault(u =>
+                            string.Equals(u.Username, user.Username, StringComparison.OrdinalIgnoreCase))?.Password;
+                        if (string.IsNullOrEmpty(existing))
+                        {
+                            return $"Password is required for new user '{user.Username}'.";
+                        }
+
+                        merged.Add(user with { Password = existing });
+                    }
+                    else
+                    {
+                        merged.Add(user);
+                    }
+                }
+
+                serverUpdate.Users = merged.ToArray();
+            }
+
+            if (string.IsNullOrEmpty(serverUpdate.RelayPassword))
+            {
+                serverUpdate.RelayPassword = string.IsNullOrEmpty(serverUpdate.RelayLogin) ? null : currentRelay?.Password;
+            }
+
+            return null;
+        }
+
+        private ApiModel.Server BuildServer()
+        {
             string currentUserName = this.User?.Identity?.Name;
             string currentUserDefaultMailbox = MailboxOptions.DEFAULTNAME;
 
@@ -219,6 +293,7 @@ namespace Rnwood.Smtp4dev.Controllers
         /// Settings can not be updated if disabled in smtp4dev settings or if the settings file is not writable.
         /// <param name="serverUpdate"></param>
         [HttpPost]
+        [Microsoft.AspNetCore.Authorization.Authorize(Policy = Rnwood.Smtp4dev.Server.Identity.AppAuth.AdminOnlyPolicy)] // etap 4
         [SwaggerResponse(System.Net.HttpStatusCode.OK, typeof(void), Description = "If settings were successfully updated and state changes initiated (not not applied synchronously and can fail).")]
         [SwaggerResponse(System.Net.HttpStatusCode.Forbidden, typeof(void), Description = "If settings are not editable")]
         public ActionResult UpdateServer(ApiModel.Server serverUpdate)
@@ -245,6 +320,12 @@ namespace Rnwood.Smtp4dev.Controllers
 
                     }
                 }
+            }
+
+            string secretsError = MergeSecrets(serverUpdate, serverOptions.CurrentValue, relayOptions.CurrentValue);
+            if (secretsError != null)
+            {
+                return BadRequest(secretsError);
             }
 
             SettingsFile defaultSettingsFile = JsonSerializer.Deserialize(System.IO.File.ReadAllText(hostingEnvironmentHelper.GetDefaultSettingsFilePath()), SettingsFileSerializationContext.Default.SettingsFile);

@@ -186,6 +186,7 @@ namespace Rnwood.Smtp4dev.Controllers
         /// <param name="attachments">Optional files to attach (when using multipart/form-data)</param>
         /// <returns></returns>
         [HttpPost("{id}/reply")]
+        [Microsoft.AspNetCore.Authorization.Authorize(Policy = Rnwood.Smtp4dev.Server.Identity.AppAuth.AdminOnlyPolicy)] // etap 4
         [Consumes("text/html", "multipart/form-data")]
         [SwaggerResponse(System.Net.HttpStatusCode.OK, typeof(void), Description = "")]
         [SwaggerResponse(System.Net.HttpStatusCode.NotFound, typeof(void), Description = "If the message does not exist")]
@@ -253,6 +254,7 @@ namespace Rnwood.Smtp4dev.Controllers
         /// <param name="attachments">Optional files to attach (when using multipart/form-data)</param>
         /// <returns></returns>
         [HttpPost("send")]
+        [Microsoft.AspNetCore.Authorization.Authorize(Policy = Rnwood.Smtp4dev.Server.Identity.AppAuth.AdminOnlyPolicy)] // etap 4
         [Consumes("text/html", "multipart/form-data")]
         [SwaggerResponse(System.Net.HttpStatusCode.OK, typeof(void), Description = "")]
         [SwaggerResponse(System.Net.HttpStatusCode.InternalServerError, typeof(void), Description = "If message fails to send.")]
@@ -297,6 +299,7 @@ namespace Rnwood.Smtp4dev.Controllers
         /// <param name="id">The ID of the message to mark read.</param>
         /// <returns></returns>
         [HttpPost("{id}/markRead")]
+        [Microsoft.AspNetCore.Authorization.Authorize(Policy = Rnwood.Smtp4dev.Server.Identity.AppAuth.CanMarkMessagesReadPolicy)] // etap 4
         [SwaggerResponse(System.Net.HttpStatusCode.OK, typeof(void), Description = "")]
         public Task MarkMessageRead(Guid id)
         {
@@ -308,6 +311,7 @@ namespace Rnwood.Smtp4dev.Controllers
         /// </summary>
         /// <returns></returns>
         [HttpPost("markAllRead")]
+        [Microsoft.AspNetCore.Authorization.Authorize(Policy = Rnwood.Smtp4dev.Server.Identity.AppAuth.CanMarkMessagesReadPolicy)] // etap 4
         [SwaggerResponse(System.Net.HttpStatusCode.OK, typeof(void), Description = "")]
         public Task MarkAllRead(string mailboxName = MailboxOptions.DEFAULTNAME)
         {
@@ -336,6 +340,7 @@ namespace Rnwood.Smtp4dev.Controllers
         /// <param name="options"></param>
         /// <returns></returns>
         [HttpPost("{id}/relay")]
+        [Microsoft.AspNetCore.Authorization.Authorize(Policy = Rnwood.Smtp4dev.Server.Identity.AppAuth.AdminOnlyPolicy)] // etap 4
         public async Task<IActionResult> RelayMessage(Guid id, [FromBody] MessageRelayOptions options)
         {
             var message = await GetDbMessage(id, true);
@@ -518,6 +523,7 @@ namespace Rnwood.Smtp4dev.Controllers
         /// <param name="id">Message ID</param>
         /// <returns></returns>
         [HttpDelete("{id}")]
+        [Microsoft.AspNetCore.Authorization.Authorize(Policy = Rnwood.Smtp4dev.Server.Identity.AppAuth.CanDeleteMessagesPolicy)] // etap 4
         [SwaggerResponse(System.Net.HttpStatusCode.OK, typeof(void), Description = "")]
         public async Task Delete(Guid id)
         {
@@ -531,6 +537,7 @@ namespace Rnwood.Smtp4dev.Controllers
         /// <param name="mailboxName">Mailbox name to import the message into</param>
         /// <returns>The ID of the imported message</returns>
         [HttpPut]
+        [Microsoft.AspNetCore.Authorization.Authorize(Policy = Rnwood.Smtp4dev.Server.Identity.AppAuth.AdminOnlyPolicy)] // etap 4
         [Consumes("message/rfc822")]
         [SwaggerResponse(System.Net.HttpStatusCode.OK, typeof(Guid), Description = "ID of the imported message")]
         [SwaggerResponse(System.Net.HttpStatusCode.BadRequest, typeof(void), Description = "If the EML content is invalid")]
@@ -625,6 +632,7 @@ namespace Rnwood.Smtp4dev.Controllers
         /// </summary>
         /// <returns></returns>
         [HttpDelete("*")]
+        [Microsoft.AspNetCore.Authorization.Authorize(Policy = Rnwood.Smtp4dev.Server.Identity.AppAuth.CanDeleteMessagesPolicy)] // etap 4
         [SwaggerResponse(System.Net.HttpStatusCode.OK, typeof(void), Description = "")]
         public async Task DeleteAll(string mailboxName = MailboxOptions.DEFAULTNAME)
         {

@@ -188,8 +188,8 @@ namespace Rnwood.Smtp4dev.Controllers
                 Role = principal.FindFirstValue(ClaimTypes.Role),
                 IsAdministrator = principal.IsInRole(Role.AdministratorName),
                 MustChangePassword = AppAuth.MustChangePassword(principal),
-                CanMarkMessagesRead = principal.HasClaim(AppAuth.PermissionClaim, AppAuth.PermissionMarkMessagesRead),
-                CanDeleteMessages = principal.HasClaim(AppAuth.PermissionClaim, AppAuth.PermissionDeleteMessages),
+                CanMarkMessagesRead = AppAuth.HasPermission(principal, AppAuth.PermissionMarkMessagesRead),
+                CanDeleteMessages = AppAuth.HasPermission(principal, AppAuth.PermissionDeleteMessages),
             };
         }
 

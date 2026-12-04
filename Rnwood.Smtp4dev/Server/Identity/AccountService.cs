@@ -69,6 +69,9 @@ namespace Rnwood.Smtp4dev.Server.Identity
         /// </summary>
         Task<AppUser> FindActiveUserAsync(Guid userId, string securityStamp, CancellationToken cancellationToken = default);
 
+        /// <summary>Aktywny użytkownik z rolą do wystawienia nowego cookie (bez sprawdzania SecurityStamp). W przeciwnym razie null.</summary>
+        Task<AppUser> FindUserForSessionAsync(Guid userId, CancellationToken cancellationToken = default);
+
         Task<ChangePasswordResult> ChangePasswordAsync(Guid userId, string currentPassword, string newPassword,
             string confirmPassword, CancellationToken cancellationToken = default);
     }
@@ -198,6 +201,13 @@ namespace Rnwood.Smtp4dev.Server.Identity
             }
 
             return user;
+        }
+
+        public async Task<AppUser> FindUserForSessionAsync(Guid userId, CancellationToken cancellationToken = default)
+        {
+            AppUser user = await dbContext.AppUsers.AsNoTracking().Include(u => u.Role)
+                .SingleOrDefaultAsync(u => u.Id == userId, cancellationToken);
+            return user == null || !user.IsEnabled || string.IsNullOrEmpty(user.PasswordHash) ? null : user;
         }
 
         public async Task<ChangePasswordResult> ChangePasswordAsync(Guid userId, string currentPassword,

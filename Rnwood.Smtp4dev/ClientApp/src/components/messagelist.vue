@@ -8,12 +8,12 @@
         <div class="toolbar">
 
 
-            <el-button
+            <el-button v-if="isAdministrator"
                        v-on:click="composeDialogVisible=true"
                        :disabled="!isRelayAvailable"
                        title="Compose">Compose</el-button>
 
-            <el-button
+            <el-button v-if="isAdministrator"
                        v-on:click="showFileSelector"
                        icon="Upload"
                        :disabled="!selectedMailbox"
@@ -22,10 +22,10 @@
             <el-button-group>
                 <el-button icon="Delete"
                            v-on:click="deleteSelected"
-                           :disabled="!selectedmessage"
+                           :disabled="!selectedmessage || !canDeleteMessages"
                            title="Delete">Delete</el-button>
 
-                <el-button v-on:click="relaySelected"
+                <el-button v-if="isAdministrator" v-on:click="relaySelected"
                            icon="d-arrow-right"
                            :disabled="!selectedmessage || !isRelayAvailable"
                            :loading="isRelayInProgress"
@@ -38,11 +38,11 @@
                            :disabled="loading || !selectedMailbox"
                            title="Refresh"></el-button>
                 <el-button v-on:click="markAllMessageRead"
-                           :disabled="loading  || !selectedMailbox"
+                           :disabled="loading  || !selectedMailbox || !canMarkMessagesRead"
                            title="Mark all as read">
                     <font-awesome-icon :icon="['fa-regular','envelope-open']" />
                 </el-button>
-                <el-button icon="close" title="Clear" @click="clear"></el-button>
+                <el-button icon="close" title="Clear" @click="clear" :disabled="!canDeleteMessages"></el-button>
             </el-button-group>
 
 
@@ -181,6 +181,7 @@
     import Mailbox from "../ApiClient/Mailbox";
     import MailboxesController from "../ApiClient/MailboxesController";
     import MessageCompose from "@/components/messagecompose.vue";
+    import { getCachedAccount } from "@/AccountState";
 
     @Component({
         components: {
@@ -210,6 +211,19 @@
 
         isRelayInProgress: boolean = false;
         isRelayAvailable: boolean = false;
+
+        // Etap 4: przyciski zgodne z uprawnieniami nadanymi przez administratora (serwer egzekwuje je niezależnie).
+        get isAdministrator(): boolean {
+            return getCachedAccount()?.isAdministrator === true;
+        }
+
+        get canDeleteMessages(): boolean {
+            return getCachedAccount()?.canDeleteMessages === true;
+        }
+
+        get canMarkMessagesRead(): boolean {
+            return getCachedAccount()?.canMarkMessagesRead === true;
+        }
 
         composeDialogVisible = false;
         pendingSelectMessageAfterRefresh: MessageSummary | null = null;
@@ -324,7 +338,7 @@
         }
 
         async deleteSelected() {
-            if (this.selectedmessage == null) {
+            if (this.selectedmessage == null || !this.canDeleteMessages) {
                 return;
             }
 

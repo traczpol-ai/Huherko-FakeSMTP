@@ -37,17 +37,18 @@
 | 3a. Encje `AppUser`/`Role`, migracja, hasher | ✅ Zakończony 2026-12-03 |
 | 3b. Bootstrap pierwszego administratora | ✅ Zakończony 2026-12-03 |
 | 3c. Logowanie Web (cookie), polityki ról | ✅ Zakończony 2026-12-03 |
-| 4. Użytkownicy i role: API + UI admina, `AdminOnly`, sekrety z `/api/server` | ⏳ Następny |
-| 5–16 | ⬜ Nie rozpoczęte (mapa w `GAP-ANALYSIS.md`) |
+| 4. Użytkownicy i role: API + UI admina, `AdminOnly`, sekrety z `/api/server` | ✅ Zakończony 2026-12-04 |
+| 5a. Denormalizacja pól wiadomości pod ACL (`EnvelopeFrom`, domeny, `MessageRecipient`, backfill) | ⏳ Następny |
+| 5b–16 | ⬜ Nie rozpoczęte (mapa w `GAP-ANALYSIS.md`) |
 
 ## Krytyczne ustalenia bezpieczeństwa (do naprawy w kolejnych etapach)
 
 - POP3 `PASS` akceptuje dowolne hasło (`Server/Pop3/CommandHandlers/PassCommand.cs`).
-- `GET /api/server` zwraca hasła użytkowników i `RelayPassword`.
+- ~~`GET /api/server` zwraca hasła użytkowników i `RelayPassword`~~ — naprawione w etapie 4 (ADR-020).
 - IMAP `FETCH` pobiera wiadomość po ID bez sprawdzenia mailboxa.
 - ~~Web UI/API domyślnie bez logowania~~ — naprawione w etapie 3c (logowanie zawsze wymagane, ADR-019).
-- SignalR wysyła zdarzenia do `Clients.All` (od etapu 3c tylko zalogowanym; podział per użytkownik w etapie 6).
-- Każdy zalogowany ma dziś pełny dostęp do API (jedynym kontem jest administrator); `AdminOnly` na endpointach administracyjnych w etapie 4.
+- SignalR wysyła zdarzenia mailboxów do `Clients.All` (od etapu 3c tylko zalogowanym; od etapu 4 sesje i log serwera tylko administratorom; podział per użytkownik w etapie 6).
+- Od etapu 4 endpointy administracyjne mają `AdminOnly`, ale **brak ACL wiadomości**: każdy zalogowany User widzi wszystkie wiadomości i mailboxy, a z uprawnieniem usuwania może usuwać wszędzie. Zakres użytkownika to etap 5+.
 - `NumberOfMessagesToKeep=100` domyślnie kasuje starsze wiadomości.
 - `iframe` HTML bez `sandbox`; CSS `url()` może ładować zdalne zasoby.
 
@@ -73,8 +74,8 @@ Katalog `Rnwood.Smtp4dev.Tests/SecurityGaps/`. Każda klasa ma `[Trait("Category
 |---|---|---|
 | `Pop3PassAcceptsAnyPasswordTests` (3) | POP3 `PASS` przyjmuje złe hasło i nieznanego użytkownika; po złym haśle `RETR` czyta mailbox ofiary | Etap 9 |
 | `ImapFetchIgnoresMailboxTests` (1) | `Session_Fetch` zwraca wiadomość z cudzego mailboxa po samym ID (`GetAllMessages()`); test woła prywatny handler przez refleksję, bo klient IMAP nie poda GUID-a | Etap 8 |
-| `ServerApiExposesSecretsTests` (3) | `GetServer()` zwraca `Users[].Password` i `RelayPassword`, także w zserializowanym JSON | Etap 4 |
-| `SignalRBroadcastsToAllClientsTests` (3) | `NotificationsHub` wysyła `messageschanged`/`folderschanged` (z nazwą mailboxa) i `sessionupdated` do `Clients.All` | Etap 3c/6 |
+| ~~`ServerApiExposesSecretsTests` (3)~~ → `ServerApiHidesSecretsTests` (12, `SecurityGapFixed`) | `GetServer()` zwracał `Users[].Password` i `RelayPassword` | ✅ Odwrócony w etapie 4 |
+| `SignalRBroadcastsToAllClientsTests` (2; trzeci przeniesiony do `SignalRAdministrativeEventsTests`, `SecurityGapFixed`, etap 4) | `NotificationsHub` wysyła `messageschanged`/`folderschanged` (z nazwą mailboxa) i `sessionupdated` do `Clients.All` | Etap 3c/6 |
 | `HtmlIframeWithoutSandboxTests` (2) | `<iframe>` w `messageviewhtml.vue` i `messagepartpreview.vue` bez `sandbox` (test statyczny na plikach `.vue`) | Nieprzypisany w mapie (wym. 30) |
 
 Wynik po etapie 2 (2026-12-03, kod aplikacji bez zmian): nowe testy 12/12 zielone; `Rnwood.Smtp4dev.Tests` bez E2E 186 / 1 / 1 (baseline 174 + 12 nowych, ten sam środowiskowy czerwony `MemoryLeak...QuickCI`); E2E + MemoryLeak z `--disableipv6` 53 / 0 / 1; lint 3 errors / 34 warnings (bez zmian). `Rnwood.SmtpServer.Tests` nieuruchamiane ponownie (projekt i jego zależności bez zmian).
@@ -121,6 +122,21 @@ Szczegóły i uzasadnienia: ADR-019. Pliki: `Server/Identity/{AccountService,App
 - Wynik po etapie 3c: build 0 błędów; `Rnwood.Smtp4dev.Tests` bez E2E 308 / 0 / 1 (275 + 33 nowe); E2E + MemoryLeak 57 / 0 / 1 (53 + 4 nowe); lint 3 errors / 34 warnings (bez zmian); `SecurityGaps/` zielone. SmtpServer nieuruchamiany ponownie (bez zmian). Smoke test na procesie: anonimowo 401 na API/Swagger/negocjacji huba, logowanie bez tokenu 400, złe hasło 401, po zalogowaniu 200, DELETE bez nagłówka 400 i z nagłówkiem 200, po wylogowaniu 401. Logi: `/mnt/project-files/smtp4dev-etap3c/`.
 - Uwaga dla wdrożeń: po aktualizacji Web UI i API wymagają konta; bez administratora najpierw `/setup` albo `--bootstrap-admin`. Aplikacja Desktop (WebView) też pokaże stronę logowania.
 
+## Użytkownicy i role (etap 4)
+
+Szczegóły i uzasadnienia: ADR-020. Pliki: `Server/Identity/UserAdministrationService.cs`, `Controllers/AdminUsersController.cs`, polityki w `Server/Identity/AppAuthentication.cs` (`CanMarkMessagesRead`, `CanDeleteMessages`, `HasPermission`), atrybuty w `MessagesController`, `ServerController`, `SessionsController`, `ServerLogController`, grupa administratorów w `Hubs/NotificationsHub.cs`, SPA: `ApiClient/AdminUsersController.ts`, `components/useradmin.vue`, `home.vue` (zakładka Users, `#/users`), `messagelist.vue`, `messageview.vue`, `serverstatus.vue`, `settingsdialog.vue`.
+
+- API `api/admin/users` tylko dla Administratora: lista, tworzenie (hasło tymczasowe, `MustChangePassword=true`), zmiana roli/nazwy/`IsEnabled`/`MustChangePassword`/uprawnień, reset hasła (wymusza zmianę, czyści blokadę), odblokowanie, usuwanie. Hasła nigdy w odpowiedziach ani logach.
+- Zmiana roli, stanu, uprawnień lub hasła = nowy `SecurityStamp` (sesje użytkownika wygasają od następnego żądania).
+- Ochrona: brak samodegradacji, samowyłączenia i samousunięcia; ostatni aktywny administrator nie może zostać zdegradowany, wyłączony ani usunięty (409).
+- Uprawnienia User (domyślnie wyłączone): `markRead`/`markAllRead` tylko z `CanMarkMessagesRead`, usuwanie tylko z `CanDeleteMessages`; administrator ma wszystko. Na razie bez zakresu (ACL w etapie 5+).
+- `AdminOnly`: `POST /api/server`, sesje, log serwera, import, send/reply/relay.
+- `GET /api/server` bez haseł dla wszystkich; dla User bez kont SMTP/IMAP, relay i skryptów. Zapis ustawień: puste hasło = bez zmian.
+- SPA: zakładka Users dla admina; User nie widzi Sessions, Server Log, ustawień, Compose/Import/Relay/Reply; przyciski usuwania i oznaczania zgodne z uprawnieniami.
+- Testy: `Identity/UserAdministrationServiceTests` (17), `WebAuthorizationTests` +2 (polityki uprawnień, mapa `AdminOnly`), `SecurityGaps/ServerApiHidesSecretsTests` (12), `SecurityGaps/SignalRAdministrativeEventsTests` (3); E2E `E2ETests_AdminUsers` (2: pełny cykl admin/User z 403 dla User, CSRF) i `WebUI/E2ETests_WebUI_AdminUsers` (1: tworzenie konta w UI, User bez zakładek admina).
+- Wynik po etapie 4: build 0 błędów; `Rnwood.Smtp4dev.Tests` bez E2E 339 / 0 / 1 (308 + 31 nowych) (z `SMTP4DEV_E2E_ARGS=--disableipv6`); E2E + MemoryLeak 60 / 0 / 1 (57 + 3 nowe); lint 3 errors / 34 warnings (bez zmian); `SecurityGaps/` zielone. SmtpServer nieuruchamiany ponownie (bez zmian). Logi: `/mnt/project-files/smtp4dev-etap4/`.
+- Uwaga dla E2E: hasło nie może zawierać loginu (polityka), stąd hasła testowe bez imion kont.
+
 ## Następne zadanie (dokładnie jedno)
 
-**Etap 4: zarządzanie użytkownikami i rolami (API + UI administratora)** zgodnie z mapą w `GAP-ANALYSIS.md` i ADR-019: `api/admin/users` (lista, tworzenie z hasłem tymczasowym i `MustChangePassword=true`, edycja roli, `IsEnabled`, `CanMarkMessagesRead`, `CanDeleteMessages`, reset hasła, odblokowanie; każda zmiana uprawnień zmienia `SecurityStamp`), ochrona przed usunięciem/degradacją ostatniego administratora, `[Authorize(Policy = AdminOnly)]` na endpointach administracyjnych istniejących kontrolerów (ustawienia serwera, relay, import, usuwanie wszystkiego), usunięcie haseł użytkowników i `RelayPassword` z `GET /api/server` (odwrócenie `ServerApiExposesSecretsTests`), widok administracji użytkownikami w SPA i E2E dla dwóch ról. Bez ACL wiadomości (etap 5+).
+**Etap 5a: denormalizacja pól wiadomości pod ACL** (mapa w `GAP-ANALYSIS.md`, wiersze 5 i 6 tabeli wymagań, ADR-006 i decyzja właściciela nr 3): na `Message` ustrukturyzowane `EnvelopeFrom` i `HeaderFrom` z domenami (`EnvelopeFromDomain`, `HeaderFromDomain`, znormalizowane, Punycode zdekodowany), `ClientAddress`, `ClientName`, `ListenerId`/`LocalEndpoint` (jeśli dostępne bez etapu 5b), `MessageIdHeader`; tabela `MessageRecipient` (adres, znormalizowany adres, domena, flaga dostarczenia do mailboxa) z indeksami; wypełnianie w `MessageConverter`/`Smtp4devServer.ProcessMessage` i przy imporcie; migracja z backfillem z istniejących pól tekstowych; testy konwertera i migracji (`DBMigrations`, Up/Down). Bez reguł dostępu i bez zmian w API widocznym dla użytkownika (to etap 5c i 6).

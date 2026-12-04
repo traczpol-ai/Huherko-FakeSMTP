@@ -1,0 +1,519 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.RegularExpressions;
+using System.Threading;
+using System.Threading.Tasks;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+using Rnwood.Smtp4dev.Data;
+using Rnwood.Smtp4dev.DbModel;
+
+namespace Rnwood.Smtp4dev.Server.Identity
+{
+    public enum UserAdminOutcome
+    {
+        Succeeded,
+        NotFound,
+
+        /// <summary>Błąd walidacji danych wejściowych (400).</summary>
+        Invalid,
+
+        /// <summary>Login zajęty (409).</summary>
+        DuplicateUserName,
+
+        /// <summary>Operacja odebrałaby dostęp ostatniemu aktywnemu administratorowi albo administratorowi samemu sobie (409).</summary>
+        Forbidden,
+    }
+
+    public sealed class UserAdminResult
+    {
+        public UserAdminOutcome Outcome { get; init; }
+
+        public IReadOnlyList<string> Errors { get; init; } = Array.Empty<string>();
+
+        public AdminUserView User { get; init; }
+
+        /// <summary>Zmienił się SecurityStamp (sesje użytkownika unieważnione).</summary>
+        public bool SessionsRevoked { get; init; }
+
+        public bool Succeeded => Outcome == UserAdminOutcome.Succeeded;
+    }
+
+    /// <summary>Widok użytkownika dla administratora. Nigdy nie zawiera hasha hasła ani SecurityStamp.</summary>
+    public sealed class AdminUserView
+    {
+        public Guid Id { get; init; }
+        public string UserName { get; init; }
+        public string DisplayName { get; init; }
+        public string Role { get; init; }
+        public bool IsEnabled { get; init; }
+        public bool MustChangePassword { get; init; }
+        public bool CanMarkMessagesRead { get; init; }
+        public bool CanDeleteMessages { get; init; }
+        public bool IsLockedOut { get; init; }
+        public DateTime? LockoutEnd { get; init; }
+        public DateTime CreatedAt { get; init; }
+        public DateTime? UpdatedAt { get; init; }
+        public DateTime? LastLoginAt { get; init; }
+    }
+
+    public sealed class CreateUserCommand
+    {
+        public string UserName { get; init; }
+        public string DisplayName { get; init; }
+        public string Role { get; init; }
+        public string Password { get; init; }
+        public string ConfirmPassword { get; init; }
+        public bool CanMarkMessagesRead { get; init; }
+        public bool CanDeleteMessages { get; init; }
+    }
+
+    /// <summary>Zmiana pól użytkownika; null = bez zmian.</summary>
+    public sealed class UpdateUserCommand
+    {
+        public string DisplayName { get; init; }
+        public string Role { get; init; }
+        public bool? IsEnabled { get; init; }
+        public bool? MustChangePassword { get; init; }
+        public bool? CanMarkMessagesRead { get; init; }
+        public bool? CanDeleteMessages { get; init; }
+    }
+
+    /// <summary>
+    /// Zarządzanie kontami przez administratora (etap 4, ADR-020): tworzenie z hasłem tymczasowym,
+    /// edycja roli i uprawnień, włączanie/wyłączanie, reset hasła z wymuszoną zmianą, odblokowanie,
+    /// usuwanie. Hasła nigdy nie są zwracane ani logowane. Każda zmiana roli, stanu konta, uprawnień
+    /// lub hasła zmienia SecurityStamp, więc istniejące sesje użytkownika tracą ważność.
+    /// </summary>
+    public interface IUserAdministrationService
+    {
+        Task<IReadOnlyList<AdminUserView>> ListAsync(CancellationToken cancellationToken = default);
+
+        Task<AdminUserView> GetAsync(Guid id, CancellationToken cancellationToken = default);
+
+        Task<UserAdminResult> CreateAsync(Guid actorId, CreateUserCommand command, CancellationToken cancellationToken = default);
+
+        Task<UserAdminResult> UpdateAsync(Guid actorId, Guid id, UpdateUserCommand command, CancellationToken cancellationToken = default);
+
+        Task<UserAdminResult> ResetPasswordAsync(Guid actorId, Guid id, string newPassword, string confirmPassword,
+            CancellationToken cancellationToken = default);
+
+        Task<UserAdminResult> UnlockAsync(Guid actorId, Guid id, CancellationToken cancellationToken = default);
+
+        Task<UserAdminResult> DeleteAsync(Guid actorId, Guid id, CancellationToken cancellationToken = default);
+    }
+
+    public class UserAdministrationService : IUserAdministrationService
+    {
+        public const int MaxUserNameLength = 64;
+        public const int MaxDisplayNameLength = 128;
+
+        public const string LastAdminError =
+            "Operacja niedozwolona: w systemie musi pozostać co najmniej jeden aktywny administrator.";
+
+        public const string SelfError =
+            "Operacja niedozwolona: nie możesz odebrać sobie roli administratora, wyłączyć ani usunąć własnego konta.";
+
+        private static readonly Regex UserNamePattern = new("^[A-Za-z0-9][A-Za-z0-9._@-]*$", RegexOptions.Compiled);
+
+        /// <summary>
+        /// Zmiany kont administratorów są serializowane w procesie, aby dwie równoległe operacje
+        /// (np. wyłączenie dwóch ostatnich administratorów) nie przeszły obie sprawdzenia.
+        /// SQLite i tak serializuje zapisy; semafor zamyka okno między odczytem a zapisem.
+        /// </summary>
+        private static readonly SemaphoreSlim AdminChangeLock = new(1, 1);
+
+        private readonly Smtp4devDbContext dbContext;
+        private readonly IAppPasswordHasher passwordHasher;
+        private readonly IPasswordPolicy passwordPolicy;
+        private readonly TimeProvider timeProvider;
+        private readonly ILogger<UserAdministrationService> logger;
+
+        public UserAdministrationService(Smtp4devDbContext dbContext, IAppPasswordHasher passwordHasher,
+            IPasswordPolicy passwordPolicy, TimeProvider timeProvider = null, ILogger<UserAdministrationService> logger = null)
+        {
+            this.dbContext = dbContext;
+            this.passwordHasher = passwordHasher;
+            this.passwordPolicy = passwordPolicy;
+            this.timeProvider = timeProvider ?? TimeProvider.System;
+            this.logger = logger ?? Microsoft.Extensions.Logging.Abstractions.NullLogger<UserAdministrationService>.Instance;
+        }
+
+        private DateTime UtcNow => timeProvider.GetUtcNow().UtcDateTime;
+
+        public async Task<IReadOnlyList<AdminUserView>> ListAsync(CancellationToken cancellationToken = default)
+        {
+            List<AppUser> users = await dbContext.AppUsers.AsNoTracking().Include(u => u.Role)
+                .OrderBy(u => u.NormalizedUserName).ToListAsync(cancellationToken);
+            DateTime now = UtcNow;
+            return users.Select(u => ToView(u, now)).ToList();
+        }
+
+        public async Task<AdminUserView> GetAsync(Guid id, CancellationToken cancellationToken = default)
+        {
+            AppUser user = await dbContext.AppUsers.AsNoTracking().Include(u => u.Role)
+                .SingleOrDefaultAsync(u => u.Id == id, cancellationToken);
+            return user == null ? null : ToView(user, UtcNow);
+        }
+
+        public async Task<UserAdminResult> CreateAsync(Guid actorId, CreateUserCommand command,
+            CancellationToken cancellationToken = default)
+        {
+            if (command == null)
+            {
+                return Invalid("Brak danych użytkownika.");
+            }
+
+            var errors = new List<string>();
+            string userName = command.UserName?.Trim();
+            ValidateUserName(userName, errors);
+            string displayName = NormalizeDisplayName(command.DisplayName, errors);
+            int? roleId = ParseRole(command.Role ?? Role.UserName, errors);
+            ValidateNewPassword(command.Password, command.ConfirmPassword, userName ?? string.Empty, errors);
+
+            if (errors.Count > 0)
+            {
+                return new UserAdminResult { Outcome = UserAdminOutcome.Invalid, Errors = errors };
+            }
+
+            string normalized = AppUser.NormalizeUserName(userName);
+            if (await dbContext.AppUsers.AnyAsync(u => u.NormalizedUserName == normalized, cancellationToken))
+            {
+                return Duplicate();
+            }
+
+            var user = new AppUser
+            {
+                UserName = userName,
+                NormalizedUserName = normalized,
+                DisplayName = displayName,
+                RoleId = roleId!.Value,
+                IsEnabled = true,
+                MustChangePassword = true,
+                CanMarkMessagesRead = command.CanMarkMessagesRead,
+                CanDeleteMessages = command.CanDeleteMessages,
+                CreatedAt = UtcNow,
+            };
+            passwordHasher.SetPassword(user, command.Password);
+            dbContext.AppUsers.Add(user);
+
+            try
+            {
+                await dbContext.SaveChangesAsync(cancellationToken);
+            }
+            catch (DbUpdateException)
+            {
+                // Wyścig z równoległym utworzeniem tego samego loginu (unikalny indeks).
+                dbContext.Entry(user).State = EntityState.Detached;
+                return Duplicate();
+            }
+
+            logger.LogInformation("Admin {ActorId} created account {UserId} with role {Role}", actorId, user.Id,
+                RoleName(user.RoleId));
+            return Success(await GetAsync(user.Id, cancellationToken));
+        }
+
+        public async Task<UserAdminResult> UpdateAsync(Guid actorId, Guid id, UpdateUserCommand command,
+            CancellationToken cancellationToken = default)
+        {
+            if (command == null)
+            {
+                return Invalid("Brak danych do zmiany.");
+            }
+
+            var errors = new List<string>();
+            int? newRoleId = command.Role == null ? null : ParseRole(command.Role, errors);
+            string displayName = command.DisplayName == null ? null : NormalizeDisplayName(command.DisplayName, errors);
+            if (errors.Count > 0)
+            {
+                return new UserAdminResult { Outcome = UserAdminOutcome.Invalid, Errors = errors };
+            }
+
+            await AdminChangeLock.WaitAsync(cancellationToken);
+            try
+            {
+                AppUser user = await dbContext.AppUsers.SingleOrDefaultAsync(u => u.Id == id, cancellationToken);
+                if (user == null)
+                {
+                    return NotFound();
+                }
+
+                int targetRole = newRoleId ?? user.RoleId;
+                bool targetEnabled = command.IsEnabled ?? user.IsEnabled;
+
+                bool losesAdminAccess = user.IsAdministrator && user.IsEnabled
+                    && (targetRole != Role.AdministratorId || !targetEnabled);
+                if (losesAdminAccess)
+                {
+                    if (user.Id == actorId)
+                    {
+                        return Forbidden(SelfError);
+                    }
+
+                    if (!await OtherActiveAdministratorExistsAsync(user.Id, cancellationToken))
+                    {
+                        return Forbidden(LastAdminError);
+                    }
+                }
+
+                var changed = new List<string>();
+                bool securityRelevant = false;
+
+                if (command.DisplayName != null && !string.Equals(user.DisplayName, displayName, StringComparison.Ordinal))
+                {
+                    user.DisplayName = displayName;
+                    changed.Add(nameof(AppUser.DisplayName));
+                }
+
+                if (targetRole != user.RoleId)
+                {
+                    user.RoleId = targetRole;
+                    changed.Add(nameof(AppUser.RoleId));
+                    securityRelevant = true;
+                }
+
+                if (targetEnabled != user.IsEnabled)
+                {
+                    user.IsEnabled = targetEnabled;
+                    changed.Add(nameof(AppUser.IsEnabled));
+                    securityRelevant = true;
+                }
+
+                if (command.MustChangePassword.HasValue && command.MustChangePassword.Value != user.MustChangePassword)
+                {
+                    if (user.Id == actorId && command.MustChangePassword.Value)
+                    {
+                        return Invalid("Własne hasło zmień w menu „Change password”.");
+                    }
+
+                    user.MustChangePassword = command.MustChangePassword.Value;
+                    changed.Add(nameof(AppUser.MustChangePassword));
+                    securityRelevant = true;
+                }
+
+                if (command.CanMarkMessagesRead.HasValue && command.CanMarkMessagesRead.Value != user.CanMarkMessagesRead)
+                {
+                    user.CanMarkMessagesRead = command.CanMarkMessagesRead.Value;
+                    changed.Add(nameof(AppUser.CanMarkMessagesRead));
+                    securityRelevant = true;
+                }
+
+                if (command.CanDeleteMessages.HasValue && command.CanDeleteMessages.Value != user.CanDeleteMessages)
+                {
+                    user.CanDeleteMessages = command.CanDeleteMessages.Value;
+                    changed.Add(nameof(AppUser.CanDeleteMessages));
+                    securityRelevant = true;
+                }
+
+                if (changed.Count == 0)
+                {
+                    return Success(await GetAsync(id, cancellationToken));
+                }
+
+                if (securityRelevant)
+                {
+                    user.SecurityStamp = AppUser.NewSecurityStamp();
+                }
+
+                user.UpdatedAt = UtcNow;
+                await dbContext.SaveChangesAsync(cancellationToken);
+
+                logger.LogInformation("Admin {ActorId} updated account {UserId}: {ChangedFields}", actorId, user.Id,
+                    string.Join(", ", changed));
+                return Success(await GetAsync(id, cancellationToken), securityRelevant);
+            }
+            finally
+            {
+                AdminChangeLock.Release();
+            }
+        }
+
+        public async Task<UserAdminResult> ResetPasswordAsync(Guid actorId, Guid id, string newPassword,
+            string confirmPassword, CancellationToken cancellationToken = default)
+        {
+            if (id == actorId)
+            {
+                return Invalid("Własne hasło zmień w menu „Change password”.");
+            }
+
+            AppUser user = await dbContext.AppUsers.SingleOrDefaultAsync(u => u.Id == id, cancellationToken);
+            if (user == null)
+            {
+                return NotFound();
+            }
+
+            var errors = new List<string>();
+            ValidateNewPassword(newPassword, confirmPassword, user.UserName, errors);
+            if (errors.Count > 0)
+            {
+                return new UserAdminResult { Outcome = UserAdminOutcome.Invalid, Errors = errors };
+            }
+
+            // SetPassword zmienia SecurityStamp: wszystkie sesje użytkownika tracą ważność.
+            passwordHasher.SetPassword(user, newPassword);
+            user.MustChangePassword = true;
+            user.FailedLoginCount = 0;
+            user.LockoutEnd = null;
+            user.UpdatedAt = UtcNow;
+            await dbContext.SaveChangesAsync(cancellationToken);
+
+            logger.LogInformation("Admin {ActorId} reset password of account {UserId}; change required at next login",
+                actorId, user.Id);
+            return Success(await GetAsync(id, cancellationToken), sessionsRevoked: true);
+        }
+
+        public async Task<UserAdminResult> UnlockAsync(Guid actorId, Guid id, CancellationToken cancellationToken = default)
+        {
+            AppUser user = await dbContext.AppUsers.SingleOrDefaultAsync(u => u.Id == id, cancellationToken);
+            if (user == null)
+            {
+                return NotFound();
+            }
+
+            user.FailedLoginCount = 0;
+            user.LockoutEnd = null;
+            user.UpdatedAt = UtcNow;
+            await dbContext.SaveChangesAsync(cancellationToken);
+
+            logger.LogInformation("Admin {ActorId} unlocked account {UserId}", actorId, user.Id);
+            return Success(await GetAsync(id, cancellationToken));
+        }
+
+        public async Task<UserAdminResult> DeleteAsync(Guid actorId, Guid id, CancellationToken cancellationToken = default)
+        {
+            if (id == actorId)
+            {
+                return Forbidden(SelfError);
+            }
+
+            await AdminChangeLock.WaitAsync(cancellationToken);
+            try
+            {
+                AppUser user = await dbContext.AppUsers.SingleOrDefaultAsync(u => u.Id == id, cancellationToken);
+                if (user == null)
+                {
+                    return NotFound();
+                }
+
+                if (user.IsAdministrator && user.IsEnabled
+                    && !await OtherActiveAdministratorExistsAsync(user.Id, cancellationToken))
+                {
+                    return Forbidden(LastAdminError);
+                }
+
+                dbContext.AppUsers.Remove(user);
+                await dbContext.SaveChangesAsync(cancellationToken);
+
+                logger.LogInformation("Admin {ActorId} deleted account {UserId}", actorId, id);
+                return new UserAdminResult { Outcome = UserAdminOutcome.Succeeded, SessionsRevoked = true };
+            }
+            finally
+            {
+                AdminChangeLock.Release();
+            }
+        }
+
+        private Task<bool> OtherActiveAdministratorExistsAsync(Guid excludedId, CancellationToken cancellationToken) =>
+            dbContext.AppUsers.AnyAsync(u => u.Id != excludedId && u.RoleId == Role.AdministratorId && u.IsEnabled
+                                             && u.PasswordHash != null, cancellationToken);
+
+        private static void ValidateUserName(string userName, List<string> errors)
+        {
+            if (string.IsNullOrEmpty(userName))
+            {
+                errors.Add("Login jest wymagany.");
+            }
+            else if (userName.Length > MaxUserNameLength)
+            {
+                errors.Add($"Login może mieć najwyżej {MaxUserNameLength} znaki.");
+            }
+            else if (!UserNamePattern.IsMatch(userName))
+            {
+                errors.Add("Login może zawierać tylko litery, cyfry oraz znaki . _ @ - i musi zaczynać się literą lub cyfrą.");
+            }
+        }
+
+        private static string NormalizeDisplayName(string displayName, List<string> errors)
+        {
+            string value = displayName?.Trim();
+            if (string.IsNullOrEmpty(value))
+            {
+                return null;
+            }
+
+            if (value.Length > MaxDisplayNameLength)
+            {
+                errors.Add($"Nazwa wyświetlana może mieć najwyżej {MaxDisplayNameLength} znaków.");
+            }
+
+            if (value.Any(char.IsControl))
+            {
+                errors.Add("Nazwa wyświetlana nie może zawierać znaków sterujących.");
+            }
+
+            return value;
+        }
+
+        private static int? ParseRole(string role, List<string> errors)
+        {
+            if (string.Equals(role, Role.AdministratorName, StringComparison.OrdinalIgnoreCase))
+            {
+                return Role.AdministratorId;
+            }
+
+            if (string.Equals(role, Role.UserName, StringComparison.OrdinalIgnoreCase))
+            {
+                return Role.UserId;
+            }
+
+            errors.Add($"Nieznana rola. Dozwolone: {Role.AdministratorName}, {Role.UserName}.");
+            return null;
+        }
+
+        private void ValidateNewPassword(string password, string confirmPassword, string userName, List<string> errors)
+        {
+            if (!string.Equals(password, confirmPassword, StringComparison.Ordinal))
+            {
+                errors.Add("Hasło i potwierdzenie różnią się.");
+            }
+
+            errors.AddRange(passwordPolicy.Validate(password, userName));
+        }
+
+        private static string RoleName(int roleId) =>
+            roleId == Role.AdministratorId ? Role.AdministratorName : Role.UserName;
+
+        private static AdminUserView ToView(AppUser user, DateTime now) => new()
+        {
+            Id = user.Id,
+            UserName = user.UserName,
+            DisplayName = user.DisplayName,
+            Role = user.Role?.Name ?? RoleName(user.RoleId),
+            IsEnabled = user.IsEnabled,
+            MustChangePassword = user.MustChangePassword,
+            CanMarkMessagesRead = user.CanMarkMessagesRead,
+            CanDeleteMessages = user.CanDeleteMessages,
+            IsLockedOut = user.LockoutEnd.HasValue && user.LockoutEnd.Value > now,
+            LockoutEnd = user.LockoutEnd,
+            CreatedAt = user.CreatedAt,
+            UpdatedAt = user.UpdatedAt,
+            LastLoginAt = user.LastLoginAt,
+        };
+
+        private static UserAdminResult Success(AdminUserView user, bool sessionsRevoked = false) =>
+            new() { Outcome = UserAdminOutcome.Succeeded, User = user, SessionsRevoked = sessionsRevoked };
+
+        private static UserAdminResult NotFound() =>
+            new() { Outcome = UserAdminOutcome.NotFound, Errors = new[] { "Użytkownik nie istnieje." } };
+
+        private static UserAdminResult Invalid(string error) =>
+            new() { Outcome = UserAdminOutcome.Invalid, Errors = new[] { error } };
+
+        private static UserAdminResult Duplicate() =>
+            new() { Outcome = UserAdminOutcome.DuplicateUserName, Errors = new[] { "Użytkownik o tym loginie już istnieje." } };
+
+        private static UserAdminResult Forbidden(string error) =>
+            new() { Outcome = UserAdminOutcome.Forbidden, Errors = new[] { error } };
+    }
+}

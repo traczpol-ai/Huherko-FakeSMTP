@@ -35,6 +35,12 @@ namespace Rnwood.Smtp4dev.Server.Identity
         /// <summary>Jak <see cref="AuthenticatedUserPolicy"/> plus rola Administrator.</summary>
         public const string AdminOnlyPolicy = "AdminOnly";
 
+        /// <summary>Administrator albo użytkownik z uprawnieniem oznaczania wiadomości jako przeczytane (etap 4).</summary>
+        public const string CanMarkMessagesReadPolicy = "CanMarkMessagesRead";
+
+        /// <summary>Administrator albo użytkownik z uprawnieniem usuwania wiadomości (etap 4).</summary>
+        public const string CanDeleteMessagesPolicy = "CanDeleteMessages";
+
         /// <summary>Zalogowany, także z wymuszoną zmianą hasła (tylko endpoint zmiany hasła i wylogowanie).</summary>
         public const string PasswordChangePolicy = "PasswordChange";
 
@@ -78,6 +84,10 @@ namespace Rnwood.Smtp4dev.Server.Identity
         public static bool MustChangePassword(ClaimsPrincipal principal) =>
             principal?.HasClaim(MustChangePasswordClaim, "true") ?? false;
 
+        /// <summary>Administrator ma wszystkie uprawnienia; User tylko nadane claimem (decyzja właściciela 2026-12-03).</summary>
+        public static bool HasPermission(ClaimsPrincipal principal, string permission) =>
+            principal != null && (principal.IsInRole(Role.AdministratorName) || principal.HasClaim(PermissionClaim, permission));
+
         public static void AddPolicies(AuthorizationOptions options)
         {
             AuthorizationPolicy authenticatedUser = new AuthorizationPolicyBuilder(Scheme)
@@ -88,6 +98,12 @@ namespace Rnwood.Smtp4dev.Server.Identity
             options.AddPolicy(AuthenticatedUserPolicy, authenticatedUser);
             options.AddPolicy(AdminOnlyPolicy, new AuthorizationPolicyBuilder(authenticatedUser)
                 .RequireRole(Role.AdministratorName)
+                .Build());
+            options.AddPolicy(CanMarkMessagesReadPolicy, new AuthorizationPolicyBuilder(authenticatedUser)
+                .RequireAssertion(c => HasPermission(c.User, PermissionMarkMessagesRead))
+                .Build());
+            options.AddPolicy(CanDeleteMessagesPolicy, new AuthorizationPolicyBuilder(authenticatedUser)
+                .RequireAssertion(c => HasPermission(c.User, PermissionDeleteMessages))
                 .Build());
             options.AddPolicy(PasswordChangePolicy, new AuthorizationPolicyBuilder(Scheme)
                 .RequireAuthenticatedUser()

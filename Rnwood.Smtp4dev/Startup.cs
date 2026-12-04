@@ -283,6 +283,8 @@ namespace Rnwood.Smtp4dev
             services.AddSingleton(new LoginLockoutOptions());
             services.AddSingleton(TimeProvider.System);
             services.AddScoped<IAccountService, AccountService>();
+            // Etap 4: zarządzanie użytkownikami przez administratora (ADR-020).
+            services.AddScoped<IUserAdministrationService, UserAdministrationService>();
             services.AddScoped<AppCookieEvents>();
 
             services.AddSingleton<Func<RelayOptions, SmtpClient>>(relayOptions =>

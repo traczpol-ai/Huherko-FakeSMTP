@@ -12,7 +12,7 @@
 
         <div v-if="messageSummary" class="hfillpanel fill nogap">
             <div class="toolbar">
-                <el-dropdown split-button @command="reply" @click="reply" :disabled="!message || !isRelayAvailable" icon="Reply">
+                <el-dropdown v-if="isAdministrator" split-button @command="reply" @click="reply" :disabled="!message || !isRelayAvailable" icon="Reply">
                     Reply
                     <template #dropdown>
                         <el-dropdown-menu>
@@ -25,7 +25,7 @@
 
 
 
-                    <el-button v-on:click="relay" icon="d-arrow-right" :disabled="!messageSummary || !isRelayAvailable" :loading="isRelayInProgress" title="Relay...">Relay...</el-button>
+                    <el-button v-if="isAdministrator" v-on:click="relay" icon="d-arrow-right" :disabled="!messageSummary || !isRelayAvailable" :loading="isRelayInProgress" title="Relay...">Relay...</el-button>
                     <el-button icon="download"
                                v-on:click="download">Download</el-button>
 
@@ -253,6 +253,7 @@
     import MessageCompose from "@/components/messagecompose.vue";
     import MessagePartPreview from "@/components/messagepartpreview.vue";
     import { UseDark } from '@vueuse/components';
+    import { getCachedAccount } from "@/AccountState";
 
     @Component({
         components: {
@@ -298,6 +299,14 @@
         isRelayInProgress: boolean = false;
         isRelayAvailable: boolean = false;
 
+        get isAdministrator(): boolean {
+            return getCachedAccount()?.isAdministrator === true;
+        }
+
+        get canMarkMessagesRead(): boolean {
+            return getCachedAccount()?.canMarkMessagesRead === true;
+        }
+
         replyDialogVisible = false;
         replyAll = false;
 
@@ -330,7 +339,8 @@
                     this.selectedPart = this.message.parts[0];
                     this.setWarnings();
 
-                    if (this.messageSummary.isUnread) {
+                    // Etap 4: automatyczne oznaczanie jako przeczytane tylko z uprawnieniem (IsUnread jest globalne).
+                    if (this.messageSummary.isUnread && this.canMarkMessagesRead) {
                         var currentMessageSummary = this.messageSummary;
                         setTimeout(async () => {
                             if (

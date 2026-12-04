@@ -12,6 +12,7 @@ using Session = Rnwood.Smtp4dev.DbModel.Session;
 namespace Rnwood.Smtp4dev.Controllers
 {
     [Route("api/[controller]")]
+    [Microsoft.AspNetCore.Authorization.Authorize(Policy = Rnwood.Smtp4dev.Server.Identity.AppAuth.AdminOnlyPolicy)] // etap 4: tylko Administrator
     [ApiController]
     [UseEtagFilterAttribute]
     public class SessionsController : Controller

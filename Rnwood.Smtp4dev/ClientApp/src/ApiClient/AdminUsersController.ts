@@ -1,0 +1,65 @@
+import axios from "axios";
+
+export interface AdminUser {
+    id: string;
+    userName: string;
+    displayName: string | null;
+    role: string;
+    isEnabled: boolean;
+    mustChangePassword: boolean;
+    canMarkMessagesRead: boolean;
+    canDeleteMessages: boolean;
+    isLockedOut: boolean;
+    lockoutEnd: string | null;
+    createdAt: string;
+    updatedAt: string | null;
+    lastLoginAt: string | null;
+}
+
+export interface CreateUserRequest {
+    userName: string;
+    displayName: string | null;
+    role: string;
+    password: string;
+    confirmPassword: string;
+    canMarkMessagesRead: boolean;
+    canDeleteMessages: boolean;
+}
+
+export interface UpdateUserRequest {
+    displayName?: string | null;
+    role?: string;
+    isEnabled?: boolean;
+    mustChangePassword?: boolean;
+    canMarkMessagesRead?: boolean;
+    canDeleteMessages?: boolean;
+}
+
+/** Klient /api/admin/users (etap 4, tylko Administrator). Hasła są wyłącznie wysyłane, API ich nie zwraca. */
+export default class AdminUsersController {
+    private apiBaseUrl = `api/admin/users`;
+
+    public async list(): Promise<AdminUser[]> {
+        return (await axios.get(this.apiBaseUrl)).data as AdminUser[];
+    }
+
+    public async create(request: CreateUserRequest): Promise<AdminUser> {
+        return (await axios.post(this.apiBaseUrl, request)).data as AdminUser;
+    }
+
+    public async update(id: string, request: UpdateUserRequest): Promise<AdminUser> {
+        return (await axios.put(`${this.apiBaseUrl}/${encodeURIComponent(id)}`, request)).data as AdminUser;
+    }
+
+    public async resetPassword(id: string, newPassword: string, confirmPassword: string): Promise<AdminUser> {
+        return (await axios.post(`${this.apiBaseUrl}/${encodeURIComponent(id)}/reset-password`, { newPassword, confirmPassword })).data as AdminUser;
+    }
+
+    public async unlock(id: string): Promise<AdminUser> {
+        return (await axios.post(`${this.apiBaseUrl}/${encodeURIComponent(id)}/unlock`)).data as AdminUser;
+    }
+
+    public async delete(id: string): Promise<void> {
+        await axios.delete(`${this.apiBaseUrl}/${encodeURIComponent(id)}`);
+    }
+}

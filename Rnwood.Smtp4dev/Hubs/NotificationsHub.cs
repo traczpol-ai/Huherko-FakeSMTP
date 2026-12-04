@@ -10,9 +10,20 @@ namespace Rnwood.Smtp4dev.Hubs
 {
     public class NotificationsHub : Hub
     {
-        public override Task OnConnectedAsync()
+        /// <summary>Grupa połączeń administratorów: zdarzenia sesji SMTP i log serwera (etap 4, ADR-020).</summary>
+        public const string AdministratorsGroup = "administrators";
+
+        public override async Task OnConnectedAsync()
         {
-            var heartbeat = Context.Features.Get<IConnectionHeartbeatFeature>();
+            // Hub jest singletonem (upstream), a SignalR ustawia Context/Groups per wywołanie, więc kopiujemy je od razu.
+            var context = Context;
+            var groups = Groups;
+            if (context.User?.IsInRole(Role.AdministratorName) == true)
+            {
+                await groups.AddToGroupAsync(context.ConnectionId, AdministratorsGroup);
+            }
+
+            var heartbeat = context.Features.Get<IConnectionHeartbeatFeature>();
             
            
 
@@ -21,7 +32,7 @@ namespace Rnwood.Smtp4dev.Hubs
 
             }, null);
 
-            return base.OnConnectedAsync();
+            await base.OnConnectedAsync();
         }
 
         
@@ -54,7 +65,7 @@ namespace Rnwood.Smtp4dev.Hubs
         {
             if (Clients != null)
             {
-                await Clients.All.SendAsync("sessionschanged");
+                await Clients.Group(AdministratorsGroup).SendAsync("sessionschanged");
             }
         }
 
@@ -62,7 +73,7 @@ namespace Rnwood.Smtp4dev.Hubs
         {
             if (Clients != null)
             {
-                await Clients.All.SendAsync("sessionupdated", sessionId);
+                await Clients.Group(AdministratorsGroup).SendAsync("sessionupdated", sessionId);
             }
         }
 
@@ -78,7 +89,7 @@ namespace Rnwood.Smtp4dev.Hubs
         {
             if (Clients != null)
             {
-                await Clients.All.SendAsync("serverlogreceived", logEntry);
+                await Clients.Group(AdministratorsGroup).SendAsync("serverlogreceived", logEntry);
             }
         }
     }

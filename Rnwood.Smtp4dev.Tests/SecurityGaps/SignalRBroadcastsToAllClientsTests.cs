@@ -16,6 +16,8 @@ namespace Rnwood.Smtp4dev.Tests.SecurityGaps
     /// Stan po etapie 3c: luka ZAWĘŻONA, nie zamknięta. Hub wymaga zalogowania (anonimowe połączenie = 401,
     /// test E2ETests_WebAuth), ale każdy zalogowany nadal dostaje zdarzenia wszystkich mailboxów, więc test
     /// pozostaje charakteryzujący do etapu 6.
+    /// Etap 4: zdarzenia sesji i log serwera trafiają już tylko do grupy administratorów
+    /// (test przeniesiony do SignalRAdministrativeEventsTests, kategoria SecurityGapFixed).
     /// </summary>
     [Trait(SecurityGapTraits.Category, SecurityGapTraits.CharacterizationCategory)]
     [Trait(SecurityGapTraits.ExpectedToChangeIn, "Etap 6")]
@@ -55,20 +57,6 @@ namespace Rnwood.Smtp4dev.Tests.SecurityGaps
             await all.Received(1).SendCoreAsync(
                 "folderschanged",
                 Arg.Is<object[]>(a => a.Length == 1 && (string)a[0] == "AliceBox"),
-                Arg.Any<CancellationToken>());
-        }
-
-        [Fact]
-        public async Task SecurityGap_OnSessionUpdated_BroadcastsToAllClients()
-        {
-            var (hub, all) = CreateHub();
-            var sessionId = Guid.NewGuid();
-
-            await hub.OnSessionUpdated(sessionId);
-
-            await all.Received(1).SendCoreAsync(
-                "sessionupdated",
-                Arg.Is<object[]>(a => a.Length == 1 && (Guid)a[0] == sessionId),
                 Arg.Any<CancellationToken>());
         }
     }

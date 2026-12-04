@@ -11,6 +11,7 @@ export const routes = [
     { path: '/sessions', component: Home },
     { path: '/sessions/session/:sessionId', component: Home },
     { path: '/serverlog', component: Home },
+    { path: '/users', component: Home },
     { path: '/login', component: Login },
     { path: '/change-password', component: Login },
 ];

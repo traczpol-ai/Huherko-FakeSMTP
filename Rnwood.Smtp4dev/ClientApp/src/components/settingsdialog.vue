@@ -319,7 +319,7 @@
 
                         <el-form-item label="Password" prop="server.relayPassword" v-show="isRelayEnabled">
 
-                            <el-input type="password" v-model="server.relayPassword" :disabled="server.lockedSettings.relayPassword">
+                            <el-input type="password" v-model="server.relayPassword" :disabled="server.lockedSettings.relayPassword" placeholder="Leave blank to keep current password">
                                 <template #prefix>
                                     <el-icon v-if="server.lockedSettings.relayPassword" :title="`Locked: ${server.lockedSettings.relayPassword}`"><Lock /></el-icon>
                                 </template>
@@ -367,7 +367,7 @@
                     <el-tab-pane label="Users">
 
                         <el-form-item>
-                            Web/API, SMTP, IMAP Users:       <el-icon v-if="server.lockedSettings.users" :title="`Locked: ${server.lockedSettings.users}`"><Lock /></el-icon>
+                            SMTP, IMAP, POP3 Users (Web UI accounts: Users tab):       <el-icon v-if="server.lockedSettings.users" :title="`Locked: ${server.lockedSettings.users}`"><Lock /></el-icon>
 
                         </el-form-item>
 
@@ -377,8 +377,8 @@
                                     <el-input v-model="user.username" :disabled="server.lockedSettings.users">
                                     </el-input>
                                 </el-form-item>
-                                <el-form-item label="Password" :prop="'server.users[' + index + '].password'" :rules="{required: true, message: 'Required'}">
-                                    <el-input v-model="user.password" show-password :disabled="server.lockedSettings.users">
+                                <el-form-item label="Password" :prop="'server.users[' + index + '].password'">
+                                    <el-input v-model="user.password" show-password :disabled="server.lockedSettings.users" placeholder="Leave blank to keep current password">
 
                                     </el-input>
                                 </el-form-item>
