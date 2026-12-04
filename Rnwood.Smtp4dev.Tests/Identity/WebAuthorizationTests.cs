@@ -152,8 +152,8 @@ namespace Rnwood.Smtp4dev.Tests.Identity
         [Fact]
         public void AdministrativeEndpoints_RequireAdminOnly_AndMessageActionsRequirePermissions()
         {
-            PolicyOf(typeof(AdminUsersController)).Should().Be(AppAuth.AdminOnlyPolicy);
-            PolicyOf(typeof(AdminAccessRulesController)).Should().Be(AppAuth.AdminOnlyPolicy);
+            PolicyOf(typeof(AdminUsersController)).Should().Be(AppAuth.InteractiveAdminPolicy);
+            PolicyOf(typeof(AdminAccessRulesController)).Should().Be(AppAuth.InteractiveAdminPolicy);
             PolicyOf(typeof(SessionsController)).Should().Be(AppAuth.AdminOnlyPolicy);
             PolicyOf(typeof(ServerLogController)).Should().Be(AppAuth.AdminOnlyPolicy);
             PolicyOf(typeof(ServerController), nameof(ServerController.UpdateServer)).Should().Be(AppAuth.AdminOnlyPolicy);

@@ -76,7 +76,7 @@ namespace Rnwood.Smtp4dev.Tests.Audit
         public void EveryAction_HasKnownCategory()
         {
             AuditActions.All.Should().OnlyHaveUniqueItems();
-            AuditActions.Categories.Should().BeEquivalentTo(new[] { "acl", "audit", "auth", "listener", "message", "settings", "user" });
+            AuditActions.Categories.Should().BeEquivalentTo(new[] { "acl", "api_token", "audit", "auth", "listener", "message", "settings", "user" });
             AuditActions.All.Should().OnlyContain(a => a.Length <= AuditModelConfiguration.ActionMaxLength);
         }
     }

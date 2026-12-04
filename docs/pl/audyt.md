@@ -7,13 +7,14 @@ Tabela `AuditEvents` w bazie. Odczyt tylko dla Administratora: zakładka **Audit
 Nie ma API zapisu ani usuwania.
 
 Każdy wpis: czas UTC, kategoria, akcja, wynik (`Success`/`Failure`/`Denied`), aktor (ID i login), kanał
-(`Web`/`IMAP`/`POP3`/`SMTP`/`CLI`/`System`), IP źródłowe, cel (typ, ID, nazwa), szczegóły JSON.
+(`Web`/`API` (token, ADR-042)/`IMAP`/`POP3`/`SMTP`/`CLI`/`System`), IP źródłowe, cel (typ, ID, nazwa), szczegóły JSON.
 
 | Obszar | Akcje |
 |---|---|
 | Logowanie | `auth.login.succeeded`, `auth.login.failed`, `auth.login.locked`, `auth.lockout`, `auth.logout`, `auth.password.changed`, `auth.password.change_failed`, `auth.bootstrap.admin_created` |
 | Użytkownicy | `user.created`, `user.updated`, `user.password_reset`, `user.unlocked`, `user.deleted` (także odmowy) |
 | ACL | `acl.rules.replaced` (dodane/usunięte `TYP=wartość`) |
+| Tokeny API | `api_token.created`, `api_token.revoked`, `api_token.denied` (powód; tylko znany token, najwyżej raz na godzinę) |
 | Listenery | `listener.created`, `listener.updated`, `listener.deleted` (także nieudane starty) |
 | Ustawienia | `settings.updated` (wartości tylko z białej listy, sekrety jako „zmienione”), `settings.relay.enabled_changed` |
 | Wiadomości | `message.deleted` (Web, IMAP, POP3), `message.deleted_all`, `message.folder_deleted`, `message.relayed`, `message.retention_purged`, `message.storage_limit_exceeded` |

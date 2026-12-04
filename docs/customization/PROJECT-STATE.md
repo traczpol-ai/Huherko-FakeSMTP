@@ -378,6 +378,12 @@ Decyzja właściciela 2026-12-04: najpierw O1–O8 z `docs/pl/raport-bezpieczens
 - Testy: `Server/Listeners/PlaintextMailListenerCheckTests` (13).
 - Wynik (Release): `FullyQualifiedName!~E2E` 986 / 0 / 1 (973 + 13); E2E 75 / 0 / 0.
 
+### O2: tokeny API (ADR-042)
+
+- `Server/Identity/ApiTokenService.cs` (format, SHA-256, ważność, limit, audyt), `ApiTokenAuthenticationHandler.cs`, schemat domyślny `smtp4dev` (policy scheme: Bearer → token, inaczej cookie), polityki `InteractiveUser`/`InteractiveAdmin`, `Controllers/ApiTokensController.cs` (`api/account/tokens`, `api/admin/users/{id}/tokens`), kanał audytu `API`, UI `apitokens.vue` (menu i Users).
+- `AdminUsersController` i `AdminAccessRulesController` tylko z sesji przeglądarki (`InteractiveAdmin`).
+- Wynik (Release): `FullyQualifiedName!~E2E` 1000 / 0 / 1 (986 + 14); E2E 77 / 0 / 0 (+2); lint 3 / 34.
+
 ## Następne zadanie (dokładnie jedno)
 
 **Etap 16: Branding (tylko UI/teksty)** (`GAP-ANALYSIS.md`, mapa etapów): nazwa/logo/teksty w ClientApp i `appsettings.json`, z zachowaniem licencji i atrybucji upstream. Czeka na zgodę właściciela i jego materiały (nazwa, logo, kolory). Otwarte sprawy bezpieczeństwa O1–O8 z `docs/pl/raport-bezpieczenstwa.md` wymagają osobnej decyzji właściciela (mogą wejść przed etapem 16).

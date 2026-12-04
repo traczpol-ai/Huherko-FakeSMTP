@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authentication;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -301,6 +302,7 @@ namespace Rnwood.Smtp4dev
             services.AddScoped<Rnwood.Smtp4dev.Server.Acl.IAccessRuleAdministrationService, Rnwood.Smtp4dev.Server.Acl.AccessRuleAdministrationService>();
             services.AddScoped<AppCookieEvents>();
             services.AddScoped<IWebSessionService, WebSessionService>(); // O8 (ADR-038)
+            services.AddScoped<IApiTokenService, ApiTokenService>(); // O2 (ADR-042)
             // Etap 14 (ADR-033): audit log w bazie (append-only), zapis z własnym DbContext.
             services.AddHttpContextAccessor();
             services.AddSingleton<Rnwood.Smtp4dev.Server.Audit.IAuditLog, Rnwood.Smtp4dev.Server.Audit.AuditLog>();
@@ -369,7 +371,10 @@ namespace Rnwood.Smtp4dev
             // Etap 3c: jedyny schemat Web to cookie oparte o AppUser (ADR-003, ADR-019). Upstreamowy Basic Auth
             // z hasłami plaintext z ServerOptions.Users i handler omijający autoryzację przy
             // WebAuthenticationRequired=false (UserValidationService) nie są już rejestrowane.
-            services.AddAuthentication(AppAuth.Scheme)
+            // O2 (ADR-042): domyślny schemat AnyScheme kieruje żądanie z nagłówkiem Bearer do tokenów API, inne do cookie.
+            services.AddAuthentication(AppAuth.AnyScheme)
+                .AddPolicyScheme(AppAuth.AnyScheme, "Cookie or API token", o => o.ForwardDefaultSelector = AppAuth.SelectScheme)
+                .AddScheme<AuthenticationSchemeOptions, ApiTokenAuthenticationHandler>(AppAuth.TokenScheme, null)
                 .AddCookie(AppAuth.Scheme, o =>
                 {
                     o.Cookie.Name = AppAuth.CookieName;

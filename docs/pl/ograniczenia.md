@@ -9,10 +9,11 @@ Stan po etapie 15 (2026-12-04). Pozycje oznaczone **[otwarte]** mają propozycj�
   z nagłówków To/Cc i własne (ADR-037). Jeśli nadawca sam umieścił nagłówek `Bcc:` w treści (większość klientów go
   usuwa przed wysłaniem), nagłówek ten jest częścią wiadomości i jest widoczny w źródle, IMAP i POP3.
   Wiadomości sprzed aktualizacji są uzupełniane przy starcie; do tego czasu User widzi tylko własne adresy.
-- **[otwarte] Brak tokenów API dla automatyzacji** (decyzja właściciela nr 4). Jest tylko model danych `ApiToken`
-  (hash SHA-256, prefiks, ważność, unieważnienie); brak wydawania, unieważniania, UI i schematu
-  `Authorization: Bearer`. Automatyzacja może dziś używać IMAP/POP3 kontem z bazy albo logowania cookie do API
-  (z nagłówkiem antiforgery), co jest niewygodne dla skryptów.
+- **[naprawione, O2] Tokeny API** (decyzja właściciela nr 4, ADR-042): `Authorization: Bearer smtp4dev_…`, wydawane
+  w menu „API tokens”. Ograniczenia: ważność najwyżej 365 dni (bez tokenów bezterminowych), najwyżej 20 aktywnych na
+  konto, brak zakresów węższych niż konto (token = pełny zakres właściciela), token nie zarządza kontami, regułami
+  ACL, tokenami ani hasłem, nie działa w IMAP/POP3/SMTP. Zmiana hasła nie unieważnia tokenów (unieważnia je
+  wyłączenie konta, usunięcie konta albo „Revoke”).
 - `IsUnread` i usunięcie są globalne (decyzja nr 2): usunięcie przez jednego użytkownika usuwa wiadomość wszystkim.
 - Brak reguły „domena odbiorcy” i wildcardów (ADR-006); edytor UI to jedna grupa OR (pełny model przez API).
 - Wiadomości z importu `.eml` i IMAP APPEND nie mają prawdziwej koperty ani połączenia SMTP, więc reguły koperty,

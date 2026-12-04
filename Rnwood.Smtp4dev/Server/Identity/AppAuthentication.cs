@@ -17,6 +17,18 @@ namespace Rnwood.Smtp4dev.Server.Identity
 
         public const string CookieName = "smtp4dev.auth";
 
+        /// <summary>O2 (ADR-042): schemat tokenów API (<c>Authorization: Bearer smtp4dev_…</c>).</summary>
+        public const string TokenScheme = "ApiToken";
+
+        /// <summary>
+        /// Schemat domyślny: żądanie z nagłówkiem <c>Authorization: Bearer</c> idzie wyłącznie do <see cref="TokenScheme"/>,
+        /// każde inne do cookie. Nigdy oba naraz, więc token nie dziedziczy sesji przeglądarki i odwrotnie.
+        /// </summary>
+        public const string AnyScheme = "smtp4dev";
+
+        /// <summary>Identyfikator tokenu API w principalu uwierzytelnionym tokenem.</summary>
+        public const string TokenIdClaim = "smtp4dev:token_id";
+
         /// <summary>Cookie z tokenem antiforgery czytelne dla SPA (axios odsyła je w nagłówku <see cref="AntiforgeryHeaderName"/>).</summary>
         public const string AntiforgeryRequestCookieName = "XSRF-TOKEN";
 
@@ -47,10 +59,46 @@ namespace Rnwood.Smtp4dev.Server.Identity
         /// <summary>Zalogowany, także z wymuszoną zmianą hasła (tylko endpoint zmiany hasła i wylogowanie).</summary>
         public const string PasswordChangePolicy = "PasswordChange";
 
+        /// <summary>
+        /// Jak <see cref="AuthenticatedUserPolicy"/>, ale tylko sesja przeglądarki (cookie), nigdy token API:
+        /// zarządzanie tokenami (O2, ADR-042).
+        /// </summary>
+        public const string InteractiveUserPolicy = "InteractiveUser";
+
+        /// <summary>Jak <see cref="AdminOnlyPolicy"/>, ale tylko sesja przeglądarki (cookie).</summary>
+        public const string InteractiveAdminPolicy = "InteractiveAdmin";
+
         public static ClaimsPrincipal CreatePrincipal(AppUser user) => CreatePrincipal(user, null);
 
         /// <summary>Principal z identyfikatorem sesji serwera; cookie Web zawsze go ma (O8, ADR-038).</summary>
-        public static ClaimsPrincipal CreatePrincipal(AppUser user, Guid? sessionId)
+        public static ClaimsPrincipal CreatePrincipal(AppUser user, Guid? sessionId) => CreatePrincipal(user, sessionId, Scheme);
+
+        /// <summary>Principal uwierzytelniony tokenem API: ta sama rola i uprawnienia co właściciel, bez sesji Web.</summary>
+        public static ClaimsPrincipal CreateTokenPrincipal(AppUser user, Guid tokenId)
+        {
+            ClaimsPrincipal principal = CreatePrincipal(user, null, TokenScheme);
+            ((ClaimsIdentity)principal.Identity).AddClaim(new Claim(TokenIdClaim, tokenId.ToString("N")));
+            return principal;
+        }
+
+        /// <summary>Czy żądanie uwierzytelniono tokenem API (a nie cookie).</summary>
+        public static bool IsApiToken(ClaimsPrincipal principal) =>
+            principal?.Identity?.IsAuthenticated == true
+            && string.Equals(principal.Identity.AuthenticationType, TokenScheme, StringComparison.Ordinal);
+
+        /// <summary>Czy żądanie pochodzi z sesji przeglądarki (cookie).</summary>
+        public static bool IsInteractive(ClaimsPrincipal principal) =>
+            principal?.Identity?.IsAuthenticated == true
+            && string.Equals(principal.Identity.AuthenticationType, Scheme, StringComparison.Ordinal);
+
+        /// <summary>Wybór schematu dla <see cref="AnyScheme"/>: nagłówek Bearer = token, w przeciwnym razie cookie.</summary>
+        public static string SelectScheme(HttpContext context)
+        {
+            string header = context?.Request.Headers.Authorization;
+            return header != null && header.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase) ? TokenScheme : Scheme;
+        }
+
+        private static ClaimsPrincipal CreatePrincipal(AppUser user, Guid? sessionId, string authenticationType)
         {
             ArgumentNullException.ThrowIfNull(user);
             string roleName = user.Role?.Name ?? (user.IsAdministrator ? Role.AdministratorName : Role.UserName);
@@ -83,7 +131,7 @@ namespace Rnwood.Smtp4dev.Server.Identity
                 claims.Add(new Claim(PermissionClaim, PermissionDeleteMessages));
             }
 
-            return new ClaimsPrincipal(new ClaimsIdentity(claims, Scheme, ClaimTypes.Name, ClaimTypes.Role));
+            return new ClaimsPrincipal(new ClaimsIdentity(claims, authenticationType, ClaimTypes.Name, ClaimTypes.Role));
         }
 
         public static Guid? GetSessionId(ClaimsPrincipal principal)
@@ -107,7 +155,8 @@ namespace Rnwood.Smtp4dev.Server.Identity
 
         public static void AddPolicies(AuthorizationOptions options)
         {
-            AuthorizationPolicy authenticatedUser = new AuthorizationPolicyBuilder(Scheme)
+            // O2 (ADR-042): zwykłe polityki przyjmują cookie albo token (AnyScheme wybiera jeden po nagłówku).
+            AuthorizationPolicy authenticatedUser = new AuthorizationPolicyBuilder(AnyScheme)
                 .RequireAuthenticatedUser()
                 .AddRequirements(new PasswordChangeNotPendingRequirement())
                 .Build();
@@ -124,6 +173,16 @@ namespace Rnwood.Smtp4dev.Server.Identity
                 .Build());
             options.AddPolicy(PasswordChangePolicy, new AuthorizationPolicyBuilder(Scheme)
                 .RequireAuthenticatedUser()
+                .Build());
+
+            // Tylko cookie: token nie może wydawać ani unieważniać tokenów (także cudzych) ani zmieniać hasła.
+            AuthorizationPolicy interactiveUser = new AuthorizationPolicyBuilder(Scheme)
+                .RequireAuthenticatedUser()
+                .AddRequirements(new PasswordChangeNotPendingRequirement())
+                .Build();
+            options.AddPolicy(InteractiveUserPolicy, interactiveUser);
+            options.AddPolicy(InteractiveAdminPolicy, new AuthorizationPolicyBuilder(interactiveUser)
+                .RequireRole(Role.AdministratorName)
                 .Build());
 
             // Endpointy bez atrybutu ([Authorize] lub [AllowAnonymous]) i middleware bez endpointu

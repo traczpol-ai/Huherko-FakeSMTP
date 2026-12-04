@@ -28,11 +28,13 @@
                         <el-dropdown-item icon="QuestionFilled" command="help">Help</el-dropdown-item>
                         <el-dropdown-item icon="Service" command="issues">Issues</el-dropdown-item>
                         <el-dropdown-item v-if="accountName" icon="Lock" command="changepassword" divided>Change password</el-dropdown-item>
+                        <el-dropdown-item v-if="accountName" icon="Key" command="apitokens" id="apitokens-menuitem">API tokens</el-dropdown-item>
                         <el-dropdown-item v-if="accountName" icon="SwitchButton" command="logout" id="logout-menuitem">Sign out ({{ accountName }})</el-dropdown-item>
                     </el-dropdown-menu>
                 </template>
             </el-dropdown>
         </el-header>
+        <apitokens v-if="accountName" v-model="apiTokensVisible" />
         <settingsdialog v-if="isAdministrator" v-model="settingsVisible" :connection="connection" v-on:closed="showSettings(false)" />
         <el-main class="fill vfillpanel">
             <el-tabs id="maintabs" class="fill" v-model="activeTabId" type="border-card">
@@ -149,6 +151,7 @@
     import { getCachedAccount, setAccount } from "@/AccountState";
     import ServerStatus from "@/components/serverstatus.vue";
     import SettingsDialog from "@/components/settingsdialog.vue";
+    import ApiTokens from "@/components/apitokens.vue";
     import HubConnectionStatus from "@/components/hubconnectionstatus.vue";
     import { Splitpanes, Pane } from 'splitpanes';
     import 'splitpanes/dist/splitpanes.css';
@@ -169,6 +172,7 @@
             hubconnstatus: HubConnectionStatus,
             serverstatus: ServerStatus,
             settingsdialog: SettingsDialog,
+            apitokens: ApiTokens,
             splitpanes: Splitpanes,
             pane: Pane,
             VersionInfo,
@@ -185,6 +189,8 @@
 
         settingsVisible: boolean = false;
 
+        apiTokensVisible: boolean = false;
+
         showSettings(visible: boolean) {
             this.settingsVisible = visible;
         }
@@ -193,6 +199,9 @@
             switch (command) {
                 case "changepassword":
                     this.$router.push({ path: "/change-password", query: { redirect: this.$route.fullPath } });
+                    break;
+                case "apitokens":
+                    this.apiTokensVisible = true;
                     break;
                 case "logout":
                     this.logout();

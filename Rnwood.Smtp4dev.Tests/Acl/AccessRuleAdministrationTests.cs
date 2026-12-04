@@ -288,10 +288,10 @@ namespace Rnwood.Smtp4dev.Tests.Acl
         }
 
         [Fact]
-        public void Controller_IsAdminOnly()
+        public void Controller_IsAdminOnly_FromBrowserSession()
         {
             typeof(AdminAccessRulesController).GetCustomAttributes(typeof(Microsoft.AspNetCore.Authorization.AuthorizeAttribute), true)
-                .Cast<Microsoft.AspNetCore.Authorization.AuthorizeAttribute>().Single().Policy.Should().Be(AppAuth.AdminOnlyPolicy);
+                .Cast<Microsoft.AspNetCore.Authorization.AuthorizeAttribute>().Single().Policy.Should().Be(AppAuth.InteractiveAdminPolicy);
         }
 
         // --- Zmiana działa od następnego żądania ---

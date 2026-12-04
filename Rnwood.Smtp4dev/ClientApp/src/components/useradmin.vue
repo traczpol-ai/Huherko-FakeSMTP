@@ -40,10 +40,11 @@
             <el-table-column label="Last login" width="170">
                 <template #default="scope">{{ formatDate(scope.row.lastLoginAt) }}</template>
             </el-table-column>
-            <el-table-column label="" width="420">
+            <el-table-column label="" width="520">
                 <template #default="scope">
                     <el-button size="small" @click="openEdit(scope.row)" class="useradmin-edit">Edit</el-button>
                     <el-button size="small" @click="openRules(scope.row)" class="useradmin-rules">Access rules</el-button>
+                    <el-button size="small" @click="openTokens(scope.row)" class="useradmin-tokens">API tokens</el-button>
                     <el-button size="small" @click="openReset(scope.row)" :disabled="isSelf(scope.row)" class="useradmin-reset">Reset password</el-button>
                     <el-button size="small" v-if="scope.row.isLockedOut" @click="unlock(scope.row)">Unlock</el-button>
                     <el-button size="small" type="danger" @click="remove(scope.row)" :disabled="isSelf(scope.row)">Delete</el-button>
@@ -52,6 +53,7 @@
         </el-table>
 
         <user-access-rules v-model="rulesVisible" :user="rulesUser" @saved="refresh" />
+        <api-tokens v-model="tokensVisible" :user-id="tokensUser?.id ?? null" :user-name="tokensUser?.userName ?? null" />
 
         <el-dialog v-model="dialogVisible" :title="dialogTitle" width="480px" append-to-body destroy-on-close>
             <el-alert v-for="(e, i) in dialogErrors" :key="i" type="error" :closable="false" show-icon class="useradmin-error useradmin-dialog-error" :title="e" />
@@ -106,6 +108,7 @@
     import { getErrorMessages } from "@/ApiClient/AccountController";
     import { getCachedAccount } from "@/AccountState";
     import UserAccessRules from "@/components/useraccessrules.vue";
+    import ApiTokens from "@/components/apitokens.vue";
 
     type Mode = "create" | "edit" | "reset";
 
@@ -127,7 +130,7 @@
     /** Panel administratora: użytkownicy, role i uprawnienia (etap 4), reguły dostępu (etap 10a). Widoczny tylko dla roli Administrator. */
     export default defineComponent({
         name: "UserAdmin",
-        components: { UserAccessRules },
+        components: { UserAccessRules, ApiTokens },
         data() {
             return {
                 users: [] as AdminUser[],
@@ -141,6 +144,8 @@
                 form: emptyForm(),
                 rulesVisible: false,
                 rulesUser: null as AdminUser | null,
+                tokensVisible: false,
+                tokensUser: null as AdminUser | null,
             };
         },
         computed: {
@@ -195,6 +200,10 @@
             openCreate() { this.open("create", null); },
             openEdit(user: AdminUser) { this.open("edit", user); },
             openReset(user: AdminUser) { this.open("reset", user); },
+            openTokens(user: AdminUser) {
+                this.tokensUser = user;
+                this.tokensVisible = true;
+            },
             openRules(user: AdminUser) {
                 this.rulesUser = user;
                 this.rulesVisible = true;

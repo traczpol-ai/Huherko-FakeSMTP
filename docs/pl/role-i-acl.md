@@ -62,7 +62,7 @@ Zasady:
 
 | Kanał | User | Administrator |
 |---|---|---|
-| Web UI / API | listy, liczniki, wyszukiwanie, mailboxy i foldery tylko z wiadomościami w zakresie; wiadomość spoza zakresu na każdym endpoincie `{id}` = **404 jak nieistniejąca** | wszystko |
+| Web UI / API (cookie albo token API) | listy, liczniki, wyszukiwanie, mailboxy i foldery tylko z wiadomościami w zakresie; wiadomość spoza zakresu na każdym endpoincie `{id}` = **404 jak nieistniejąca** | wszystko |
 | IMAP | konto z bazy (`LOGIN`); jeden wirtualny folder `INBOX` ze wszystkimi wiadomościami w zakresie (ze wszystkich mailboxów); APPEND, COPY, CREATE/DELETE/RENAME = `NO [NOPERM]` | mailbox jak w upstream (`Default`), wszystkie foldery i operacje |
 | POP3 | konto z bazy (`USER`/`PASS`); maildrop = zakres w chwili logowania; `DELE` domyślnie wyłączone | INBOX mailboxa `Default` |
 | SignalR (odświeżanie panelu) | zdarzenia o wiadomości tylko do użytkowników, których zakres ją obejmuje; zdarzenia sesji i logu tylko do administratorów | wszystkie |
@@ -74,6 +74,11 @@ przez Web, IMAP, POP3 i SignalR, IDOR na każdym endpoincie).
 ## Dla użytkownika
 
 - Logujesz się do panelu, IMAP i POP3 tym samym loginem i hasłem. Hasło zmieniasz w menu „Change password”.
+- Do skryptów i CI utwórz token w menu „API tokens” (pokazywany raz) i wysyłaj go w nagłówku
+  `Authorization: Bearer <token>`, np. `curl -H "Authorization: Bearer $TOKEN" http://127.0.0.1:5000/api/messages`.
+  Token widzi to samo co Ty (rola, uprawnienia, reguły). Bez cookie nie jest potrzebny nagłówek antiforgery.
+  Nie da się nim zarządzać kontami, regułami, tokenami ani zmienić hasła. Nieużywany token unieważnij („Revoke”);
+  administrator widzi tokeny każdego konta (Users → API tokens) i może je unieważnić.
 - W kliencie pocztowym widzisz jeden folder INBOX. Nie możesz tworzyć folderów ani wrzucać wiadomości.
 - Jeśli nie widzisz wiadomości, której się spodziewasz, poproś administratora o sprawdzenie reguł („Preview”).
 - Kolumna **To**, pole BCC i „Delivered to” pokazują z koperty SMTP tylko adresy, które są w nagłówkach To/Cc

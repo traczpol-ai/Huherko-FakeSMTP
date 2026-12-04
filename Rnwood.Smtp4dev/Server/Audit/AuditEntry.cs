@@ -21,6 +21,9 @@ namespace Rnwood.Smtp4dev.Server.Audit
         public const string Imap = "IMAP";
         public const string Pop3 = "POP3";
         public const string Cli = "CLI";
+
+        /// <summary>O2 (ADR-042): żądanie API uwierzytelnione tokenem (Authorization: Bearer).</summary>
+        public const string Api = "API";
         public const string System = "System";
     }
 
@@ -34,6 +37,7 @@ namespace Rnwood.Smtp4dev.Server.Audit
         public const string Mailbox = "Mailbox";
         public const string Folder = "Folder";
         public const string AuditLog = "AuditLog";
+        public const string ApiToken = "ApiToken";
     }
 
     /// <summary>
@@ -61,6 +65,11 @@ namespace Rnwood.Smtp4dev.Server.Audit
         /// <summary>O7 (ADR-039): odzyskanie dostępu administratora z wiersza poleceń.</summary>
         public const string UserAdminRecovered = "user.admin_recovered";
         public const string UserDeleted = "user.deleted";
+
+        /// <summary>O2 (ADR-042): tokeny API.</summary>
+        public const string ApiTokenCreated = "api_token.created";
+        public const string ApiTokenRevoked = "api_token.revoked";
+        public const string ApiTokenDenied = "api_token.denied";
 
         public const string AccessRulesReplaced = "acl.rules.replaced";
 

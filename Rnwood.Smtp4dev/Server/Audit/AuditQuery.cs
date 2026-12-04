@@ -239,7 +239,7 @@ namespace Rnwood.Smtp4dev.Server.Audit
             Categories = AuditActions.Categories,
             Actions = AuditActions.All,
             Outcomes = Enum.GetNames<AuditOutcome>(),
-            Channels = new[] { AuditChannels.Web, AuditChannels.Imap, AuditChannels.Pop3, AuditChannels.Cli, AuditChannels.System },
+            Channels = new[] { AuditChannels.Web, AuditChannels.Api, AuditChannels.Imap, AuditChannels.Pop3, AuditChannels.Cli, AuditChannels.System },
         };
 
         public async Task<AuditPage> SearchAsync(AuditSearchQuery query, CancellationToken cancellationToken = default)

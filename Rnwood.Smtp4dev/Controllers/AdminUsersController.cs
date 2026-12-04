@@ -19,7 +19,8 @@ namespace Rnwood.Smtp4dev.Controllers
     /// </summary>
     [Route("api/admin/users")]
     [ApiController]
-    [Authorize(Policy = AppAuth.AdminOnlyPolicy)]
+    // O2 (ADR-042): konta i reguły ACL tylko z sesji przeglądarki; wyciek tokenu API nie pozwala utworzyć trwałego konta ani zmienić zakresów.
+    [Authorize(Policy = AppAuth.InteractiveAdminPolicy)]
     public class AdminUsersController : ControllerBase
     {
         private readonly IUserAdministrationService users;

@@ -104,7 +104,9 @@ namespace Rnwood.Smtp4dev.Server.Audit
                 }
             }
 
-            string channel = entry.Channel ?? (http != null ? AuditChannels.Web : AuditChannels.System);
+            string channel = entry.Channel ?? (http == null ? AuditChannels.System
+                : AppAuth.IsApiToken(http.User) ? AuditChannels.Api
+                : AuditChannels.Web);
             string sourceIp = entry.SourceIp ?? (http != null ? FormatIp(http.Connection?.RemoteIpAddress) : null);
 
             return CreateRow(entry, timeProvider.GetUtcNow().UtcDateTime, actorId, actorName, channel, sourceIp);
