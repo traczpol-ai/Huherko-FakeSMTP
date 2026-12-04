@@ -84,6 +84,9 @@ namespace Rnwood.Smtp4dev.Server.Acl
     {
         private const int MaxMessageIdLength = 998;
 
+        /// <summary>Limit długości <see cref="Message.HeaderCc"/> (etap 7).</summary>
+        public const int MaxHeaderCcLength = 4000;
+
         public static void Populate(Message message, MessageAclInput input)
         {
             ArgumentNullException.ThrowIfNull(message);
@@ -129,12 +132,14 @@ namespace Rnwood.Smtp4dev.Server.Acl
                 }
 
                 message.MessageIdHeader = ExtractMessageId(headers);
+                message.HeaderCc = ExtractCc(headers);
             }
             else
             {
                 message.HeaderFrom = null;
                 message.HeaderFromDomain = null;
                 message.MessageIdHeader = null;
+                message.HeaderCc = null;
                 gaps |= MessageAclDataGaps.HeaderFrom;
             }
 
@@ -195,6 +200,7 @@ namespace Rnwood.Smtp4dev.Server.Acl
             target.HeaderFrom = source.HeaderFrom;
             target.HeaderFromDomain = source.HeaderFromDomain;
             target.MessageIdHeader = source.MessageIdHeader;
+            target.HeaderCc = source.HeaderCc;
             target.ClientAddress = source.ClientAddress;
             target.ClientAddressBytes = source.ClientAddressBytes?.ToArray();
             target.ClientName = source.ClientName;
@@ -317,6 +323,37 @@ namespace Rnwood.Smtp4dev.Server.Acl
             }
 
             return id.Length == 0 ? null : Truncate(id, MaxMessageIdLength);
+        }
+
+        /// <summary>
+        /// Nagłówki <c>Cc</c> jako tekst do wyszukiwania (etap 7): <c>nazwa &lt;adres&gt;</c>, adres znormalizowany
+        /// (domena w Unicode), całość małymi literami. Nagłówek, którego nie da się sparsować, jest zapisywany surowo.
+        /// </summary>
+        internal static string ExtractCc(HeaderList headers)
+        {
+            var parts = new List<string>();
+            foreach (Header header in headers.Where(h => h.Id == HeaderId.Cc))
+            {
+                if (InternetAddressList.TryParse(ParserOptions.Default, header.RawValue, out InternetAddressList list))
+                {
+                    foreach (MailboxAddress mailbox in list.Mailboxes)
+                    {
+                        string address = AclAddressNormalizer.Normalize(mailbox.Address)?.Address ?? mailbox.Address;
+                        parts.Add(string.IsNullOrWhiteSpace(mailbox.Name) ? $"<{address}>" : $"{mailbox.Name.Trim()} <{address}>");
+                    }
+                }
+                else if (!string.IsNullOrWhiteSpace(header.Value))
+                {
+                    parts.Add(header.Value.Trim());
+                }
+            }
+
+            if (parts.Count == 0)
+            {
+                return null;
+            }
+
+            return Truncate(string.Join(", ", parts).ToLowerInvariant(), MaxHeaderCcLength);
         }
 
         private static string Truncate(string value, int max) => value.Length <= max ? value : value.Substring(0, max);

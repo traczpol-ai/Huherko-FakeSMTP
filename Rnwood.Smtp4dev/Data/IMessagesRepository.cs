@@ -1,5 +1,7 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Linq;
+using System.Linq.Expressions;
 using System.Threading.Tasks;
 using Rnwood.Smtp4dev.DbModel;
 using Rnwood.Smtp4dev.DbModel.Projections;
@@ -32,8 +34,18 @@ namespace Rnwood.Smtp4dev.Data
         /// <summary>Wszystkie wiadomości w zakresie (scope jako pierwszy <c>Where</c>).</summary>
         IQueryable<Message> GetMessagesInScope(AccessPrincipal principal, bool unTracked = true);
 
-        /// <summary>Kolejność: scope → mailbox/folder → (wyszukiwanie, sortowanie, stronicowanie u wywołującego).</summary>
-        IQueryable<MessageSummaryProjection> GetMessageSummariesInScope(AccessPrincipal principal, string mailboxName, string folderName);
+        /// <summary>
+        /// Kolejność: scope → mailbox/folder → filtr wyszukiwania strukturalnego (etap 7, opcjonalny) →
+        /// (wyszukiwanie tekstowe, sortowanie, stronicowanie u wywołującego).
+        /// </summary>
+        IQueryable<MessageSummaryProjection> GetMessageSummariesInScope(AccessPrincipal principal, string mailboxName, string folderName, Expression<Func<Message, bool>> filter = null);
+
+        /// <summary>
+        /// Liczniki (wszystkie i nieprzeczytane) per mailbox i folder, liczone wyłącznie po zakresie (etap 7, ADR-024).
+        /// Zwraca tylko mailboxy i foldery widoczne dla principala (te same co <see cref="GetMailboxesInScope"/> i
+        /// <see cref="GetFolderNamesInScope"/>).
+        /// </summary>
+        IReadOnlyList<MailboxCountsProjection> GetMessageCountsInScope(AccessPrincipal principal);
 
         /// <summary>Wiadomość po ID w zakresie; brak wiadomości i brak dostępu = <c>null</c>.</summary>
         Task<Message> TryGetMessageInScope(Guid id, AccessPrincipal principal, bool tracked);

@@ -92,7 +92,12 @@ namespace Rnwood.Smtp4dev.Tests
         public IQueryable<Message> GetMessagesInScope(Rnwood.Smtp4dev.Server.Acl.AccessPrincipal principal, bool unTracked = true) =>
             InScope(principal).AsQueryable();
 
-        public IQueryable<MessageSummaryProjection> GetMessageSummariesInScope(Rnwood.Smtp4dev.Server.Acl.AccessPrincipal principal, string mailboxName, string folderName) =>
+        public IReadOnlyList<MailboxCountsProjection> GetMessageCountsInScope(Rnwood.Smtp4dev.Server.Acl.AccessPrincipal principal) =>
+            Array.Empty<MailboxCountsProjection>();
+
+        // Etap 7: filtr wyszukiwania strukturalnego wymaga SQL (AclWorld); to repozytorium go nie obsługuje.
+        public IQueryable<MessageSummaryProjection> GetMessageSummariesInScope(Rnwood.Smtp4dev.Server.Acl.AccessPrincipal principal, string mailboxName, string folderName,
+            System.Linq.Expressions.Expression<Func<Message, bool>> filter = null) => filter != null ? throw new NotSupportedException() :
             principal?.IsAdministrator == true ? GetMessageSummaries(mailboxName, folderName) : Enumerable.Empty<MessageSummaryProjection>().AsQueryable();
 
         public Task<Message> TryGetMessageInScope(Guid id, Rnwood.Smtp4dev.Server.Acl.AccessPrincipal principal, bool tracked) =>

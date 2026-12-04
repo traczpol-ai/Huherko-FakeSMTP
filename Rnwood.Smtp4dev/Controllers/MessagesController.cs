@@ -10,6 +10,7 @@ using Microsoft.EntityFrameworkCore;
 using Message = Rnwood.Smtp4dev.DbModel.Message;
 using Rnwood.Smtp4dev.Server;
 using Rnwood.Smtp4dev.Server.Acl;
+using Rnwood.Smtp4dev.Server.Search;
 using Rnwood.Smtp4dev.Data;
 using Rnwood.Smtp4dev.DbModel;
 using NSwag.Annotations;
@@ -77,7 +78,31 @@ namespace Rnwood.Smtp4dev.Controllers
         }
 
         /// <summary>
+        /// Kolumny, po których wolno sortować listę (etap 7): nazwa z API → właściwość projekcji. Inna wartość = 400,
+        /// zamiast przekazywać dowolny tekst do Dynamic LINQ.
+        /// </summary>
+        private static readonly Dictionary<string, string> SortColumns = new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["receivedDate"] = nameof(DbModel.Projections.MessageSummaryProjection.ReceivedDate),
+            ["from"] = nameof(DbModel.Projections.MessageSummaryProjection.From),
+            ["to"] = nameof(DbModel.Projections.MessageSummaryProjection.To),
+            ["subject"] = nameof(DbModel.Projections.MessageSummaryProjection.Subject),
+            ["attachmentCount"] = nameof(DbModel.Projections.MessageSummaryProjection.AttachmentCount),
+            ["isUnread"] = nameof(DbModel.Projections.MessageSummaryProjection.IsUnread),
+            ["isRelayed"] = nameof(DbModel.Projections.MessageSummaryProjection.IsRelayed),
+            ["deliveredTo"] = nameof(DbModel.Projections.MessageSummaryProjection.DeliveredTo),
+        };
+
+        /// <summary>Największy dozwolony rozmiar strony.</summary>
+        public const int MaxPageSize = 1000;
+
+        /// <summary>
         /// Returns a list of message summaries including basic details but not the content.
+        /// Etap 7 (ADR-024): opcjonalne kryteria strukturalne (Basic: from, to, subject, messageId; Advanced: cc,
+        /// receivedFrom, receivedTo, sourceIp, listener, hasAttachments, mailFrom, rcptTo) łączone przez AND z
+        /// <paramref name="searchTerms"/>. Kolejność: zakres ACL → mailbox/folder → filtry → sortowanie → stronicowanie;
+        /// <c>RowCount</c> i <c>PageCount</c> obejmują wyłącznie wiadomości w zakresie użytkownika.
+        /// Niepoprawne kryterium, kolumna sortowania albo stronicowanie = 400 z listą pól.
         /// </summary>
         /// <param name="searchTerms">Case insensitive term to search for in subject, from, to, cc, body content, and attachment filenames</param>
         /// <param name="mailboxName">Mailbox name. If not specified, defaults to the mailboxName with name 'Default'</param>
@@ -86,15 +111,45 @@ namespace Rnwood.Smtp4dev.Controllers
         /// <param name="sortIsDescending">True if sort should be descending</param>
         /// <param name="page">Page number to retrieve</param>
         /// <param name="pageSize">Max number of items to retrieve</param>
+        /// <param name="search">Structured search criteria (all optional, combined with AND)</param>
         /// <returns></returns>
         [HttpGet]
+        [InvalidSearchQueryFilter]
         [SwaggerResponse(System.Net.HttpStatusCode.OK, typeof(ApiModel.PagedResult<MessageSummary>), Description = "")]
+        [SwaggerResponse(System.Net.HttpStatusCode.BadRequest, typeof(ValidationProblemDetails), Description = "Invalid search, sort or paging parameters")]
         public async Task<ApiModel.PagedResult<MessageSummary>> GetSummaries(string searchTerms, string mailboxName = MailboxOptions.DEFAULTNAME, string folderName = MailboxFolder.INBOX, string sortColumn = "receivedDate",
             bool sortIsDescending = true, int page = 1,
-            int pageSize = 5)
+            int pageSize = 5, [FromQuery] MessageSearchQuery search = null)
         {
+            var errors = new Dictionary<string, string[]>();
+            System.Linq.Expressions.Expression<Func<Message, bool>> filter = null;
+            if (search != null && !search.TryBuildPredicate(out filter, out IDictionary<string, string[]> searchErrors))
+            {
+                foreach (var error in searchErrors) errors[error.Key] = error.Value;
+            }
+
+            if (!SortColumns.TryGetValue(string.IsNullOrWhiteSpace(sortColumn) ? "receivedDate" : sortColumn.Trim(), out string sortProperty))
+            {
+                errors["sortColumn"] = new[] { "Dozwolone kolumny: " + string.Join(", ", SortColumns.Keys) + "." };
+            }
+
+            if (page < 1)
+            {
+                errors["page"] = new[] { "Numer strony zaczyna się od 1." };
+            }
+
+            if (pageSize < 1 || pageSize > MaxPageSize)
+            {
+                errors["pageSize"] = new[] { $"Rozmiar strony od 1 do {MaxPageSize}." };
+            }
+
+            if (errors.Count > 0)
+            {
+                throw new InvalidSearchQueryException(errors);
+            }
+
             // ADR-005: scope → mailbox/folder → wyszukiwanie → sortowanie → stronicowanie; RowCount liczony po zakresie.
-            IQueryable<DbModel.Projections.MessageSummaryProjection> query = messagesRepository.GetMessageSummariesInScope(await GetAccessPrincipal(), mailboxName, folderName);
+            IQueryable<DbModel.Projections.MessageSummaryProjection> query = messagesRepository.GetMessageSummariesInScope(await GetAccessPrincipal(), mailboxName, folderName, filter);
 
             if (!string.IsNullOrEmpty(searchTerms))
             {
@@ -112,11 +167,24 @@ namespace Rnwood.Smtp4dev.Controllers
                 );
             }
 
-            query = query.OrderBy(sortColumn + (sortIsDescending ? " DESC" : ""));
+            // Stabilna kolejność przy równych wartościach (stronicowanie bez duplikatów i dziur między stronami).
+            query = query.OrderBy(sortProperty + (sortIsDescending ? " DESC" : "") + ", Id" + (sortIsDescending ? " DESC" : ""));
 
             return query
                 .Select(m => new MessageSummary(m))
                 .GetPaged(page, pageSize);
+        }
+
+        /// <summary>
+        /// Liczniki wiadomości (wszystkie i nieprzeczytane) per mailbox i folder, liczone wyłącznie w zakresie ACL
+        /// zalogowanego użytkownika (etap 7, ADR-024). Zawiera tylko mailboxy i foldery, które użytkownik widzi
+        /// w <c>GET /api/mailboxes</c> i <c>GET /api/messages/folders</c>.
+        /// </summary>
+        [HttpGet("counts")]
+        [SwaggerResponse(System.Net.HttpStatusCode.OK, typeof(DbModel.Projections.MailboxCountsProjection[]), Description = "")]
+        public async Task<DbModel.Projections.MailboxCountsProjection[]> GetCounts()
+        {
+            return messagesRepository.GetMessageCountsInScope(await GetAccessPrincipal()).ToArray();
         }
 
         private async Task<Message> GetDbMessage(Guid id, bool tracked)

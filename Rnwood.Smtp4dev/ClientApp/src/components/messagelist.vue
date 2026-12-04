@@ -50,7 +50,11 @@
                 <el-option v-for="item in availableMailboxes"
                            :key="item.name"
                            :label="item.name"
-                           :value="item.name" />
+                           :value="item.name">
+                    <span>{{ item.name }}</span>
+                    <el-tag v-if="mailboxUnread(item.name) > 0" class="unreadcount" size="small" round
+                            :title="mailboxUnread(item.name) + ' unread'">{{ mailboxUnread(item.name) }}</el-tag>
+                </el-option>
 
                 <template #prefix>
                     <el-icon><MessageBox /></el-icon>
@@ -62,7 +66,11 @@
                 <el-option v-for="folder in availableFolders"
                            :key="folder"
                            :label="folder"
-                           :value="folder" />
+                           :value="folder">
+                    <span>{{ folder }}</span>
+                    <el-tag v-if="folderUnread(folder) > 0" class="unreadcount" size="small" round
+                            :title="folderUnread(folder) + ' unread'">{{ folderUnread(folder) }}</el-tag>
+                </el-option>
 
                 <template #prefix>
                     <el-icon><Files /></el-icon>
@@ -79,6 +87,63 @@
                       prefix-icon="search"
                       style="flex: 1 0 150px" />
 
+            <el-badge :value="activeCriteriaCount" :hidden="activeCriteriaCount == 0" type="primary">
+                <el-button icon="Filter"
+                           :type="showAdvancedSearch ? 'primary' : 'default'"
+                           class="advancedsearchtoggle"
+                           @click="showAdvancedSearch = !showAdvancedSearch"
+                           title="Search by fields">Filters</el-button>
+            </el-badge>
+
+        </div>
+
+        <div v-if="showAdvancedSearch" class="advancedsearch">
+            <el-form :model="criteria" label-position="top" size="small" @submit.prevent>
+                <div class="advancedsearch-grid">
+                    <el-form-item label="From" :error="criteriaErrors.from">
+                        <el-input v-model="criteria.from" name="from" clearable />
+                    </el-form-item>
+                    <el-form-item label="To" :error="criteriaErrors.to">
+                        <el-input v-model="criteria.to" name="to" clearable />
+                    </el-form-item>
+                    <el-form-item label="Subject" :error="criteriaErrors.subject">
+                        <el-input v-model="criteria.subject" name="subject" clearable />
+                    </el-form-item>
+                    <el-form-item label="Message-ID" :error="criteriaErrors.messageId">
+                        <el-input v-model="criteria.messageId" name="messageId" clearable placeholder="exact value" />
+                    </el-form-item>
+                    <el-form-item label="Cc" :error="criteriaErrors.cc">
+                        <el-input v-model="criteria.cc" name="cc" clearable />
+                    </el-form-item>
+                    <el-form-item label="Received" :error="criteriaErrors.receivedTo || criteriaErrors.receivedFrom" class="advancedsearch-wide">
+                        <el-date-picker v-model="receivedRange"
+                                        type="datetimerange"
+                                        start-placeholder="From"
+                                        end-placeholder="To"
+                                        :default-time="defaultRangeTimes"
+                                        clearable />
+                    </el-form-item>
+                    <el-form-item label="Source IP" :error="criteriaErrors.sourceIp">
+                        <el-input v-model="criteria.sourceIp" name="sourceIp" clearable placeholder="10.0.0.5 or 10.0.0.0/8" />
+                    </el-form-item>
+                    <el-form-item label="SMTP listener" :error="criteriaErrors.listener">
+                        <el-input v-model="criteria.listener" name="listener" clearable placeholder="2525 or 10.0.0.5:2525" />
+                    </el-form-item>
+                    <el-form-item label="Attachments">
+                        <el-select v-model="criteria.hasAttachments" name="hasAttachments" clearable placeholder="Any">
+                            <el-option :value="true" label="With attachments" />
+                            <el-option :value="false" label="Without attachments" />
+                        </el-select>
+                    </el-form-item>
+                    <el-form-item label="MAIL FROM" :error="criteriaErrors.mailFrom">
+                        <el-input v-model="criteria.mailFrom" name="mailFrom" clearable />
+                    </el-form-item>
+                    <el-form-item label="RCPT TO" :error="criteriaErrors.rcptTo">
+                        <el-input v-model="criteria.rcptTo" name="rcptTo" clearable />
+                    </el-form-item>
+                </div>
+                <el-button @click="clearCriteria" :disabled="activeCriteriaCount == 0" class="clearcriteria">Clear filters</el-button>
+            </el-form>
         </div>
 
         <el-alert v-if="error" type="error" title="Error" show-icon>
@@ -182,6 +247,8 @@
     import MailboxesController from "../ApiClient/MailboxesController";
     import MessageCompose from "@/components/messagecompose.vue";
     import { getCachedAccount } from "@/AccountState";
+    import MessageSearchCriteria, { emptySearchCriteria, activeSearchCriteriaCount } from "@/ApiClient/MessageSearchCriteria";
+    import MailboxCounts from "@/ApiClient/MailboxCounts";
 
     @Component({
         components: {
@@ -226,6 +293,80 @@
         }
 
         composeDialogVisible = false;
+
+        // Etap 7 (ADR-024): wyszukiwanie strukturalne i liczniki nieprzeczytanych, oba liczone przez serwer w zakresie ACL.
+        showAdvancedSearch: boolean = false;
+        criteria: MessageSearchCriteria = emptySearchCriteria();
+        criteriaErrors: Record<string, string> = {};
+        receivedRange: Date[] | null = null;
+        defaultRangeTimes = [new Date(2000, 0, 1, 0, 0, 0), new Date(2000, 0, 1, 23, 59, 59)];
+        mailboxCounts: MailboxCounts[] = [];
+
+        get activeCriteriaCount(): number {
+            return activeSearchCriteriaCount(this.criteria);
+        }
+
+        mailboxUnread(name: string): number {
+            return this.mailboxCounts.find(m => m.name === name)?.unread ?? 0;
+        }
+
+        folderUnread(folder: string): number {
+            return this.mailboxCounts.find(m => m.name === this.selectedMailbox)
+                ?.folders.find(f => f.name === folder)?.unread ?? 0;
+        }
+
+        clearCriteria() {
+            this.receivedRange = null;
+            this.criteria = emptySearchCriteria();
+        }
+
+        @Watch("receivedRange")
+        onReceivedRangeChanged() {
+            this.criteria.receivedFrom = this.receivedRange?.[0] ?? null;
+            this.criteria.receivedTo = this.receivedRange?.[1] ?? null;
+        }
+
+        @Watch("criteria", { deep: true })
+        onCriteriaChanged() {
+            this.page = 1;
+            this.criteriaErrors = {};
+            this.debouncedDoSearch();
+        }
+
+        private static readonly CRITERIA_FIELDS = ["from", "to", "subject", "messageId", "cc", "receivedFrom", "receivedTo", "sourceIp", "listener", "hasAttachments", "mailFrom", "rcptTo"];
+
+        /** Błędy 400 dla pól wyszukiwania pokazujemy przy polach zamiast ogólnego błędu listy. */
+        private tryShowCriteriaErrors(e: any): boolean {
+            const errors = e?.response?.status === 400 ? e.response.data?.errors : null;
+            if (!errors) {
+                return false;
+            }
+
+            const result: Record<string, string> = {};
+            for (const [key, messages] of Object.entries(errors)) {
+                const name = key.split(".").pop() ?? key;
+                const field = MessageList.CRITERIA_FIELDS.find(f => f.toLowerCase() === name.toLowerCase());
+                if (!field) {
+                    return false;
+                }
+                result[field] = (messages as string[]).join(" ");
+            }
+
+            this.criteriaErrors = result;
+            this.showAdvancedSearch = true;
+            this.messages.splice(0, this.messages.length);
+            this.pagedServerMessages = EmptyPagedResult<MessageSummary>();
+            return true;
+        }
+
+        private async refreshCounts() {
+            try {
+                this.mailboxCounts = await new MessagesController().getCounts();
+            } catch (e) {
+                console.error("Failed to load message counts:", e);
+                this.mailboxCounts = [];
+            }
+        }
         pendingSelectMessageAfterRefresh: MessageSummary | null = null;
 
         get emptyText() {
@@ -238,6 +379,9 @@
             }
 
             const folderText = this.selectedFolder ? ` in folder '${this.selectedFolder}'` : '';
+            if (this.activeCriteriaCount > 0) {
+                return `No messages matching the search in mailbox '${this.selectedMailbox}'${folderText}`;
+            }
             return this.searchTerm ?
                 `No messages matching '${this.searchTerm}' in mailbox '${this.selectedMailbox}'${folderText}`
                 : `No messages in mailbox '${this.selectedMailbox}'${folderText}`;
@@ -576,6 +720,7 @@
 
         async markAllMessageRead() {
             await new MessagesController().markAllMessageRead(this.selectedMailbox!);
+            await this.refreshCounts();
         }
 
         async refresh(includeNotifications: boolean, silent: boolean = false) {
@@ -656,7 +801,8 @@
                         sortDescending,
                         this.page,
                         pageSize,
-                        this.selectedFolder || null
+                        this.selectedFolder || null,
+                        this.criteria
                     );
                 }
 
@@ -708,8 +854,11 @@
                 this.initialMailboxLoadDone = true;
                 this.lastSort = sortColumn;
                 this.lastSortDescending = this.selectedSortDescending;
+                await this.refreshCounts();
             } catch (e: any) {
-                this.error = e;
+                if (!this.tryShowCriteriaErrors(e)) {
+                    this.error = e;
+                }
             } finally {
                 if (!silent) this.loading = false;
                 unlock();

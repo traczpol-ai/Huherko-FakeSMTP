@@ -185,6 +185,25 @@ pre.source code {
     font-weight: bold;
 }
 
+/* Etap 7: wyszukiwanie strukturalne i liczniki nieprzeczytanych */
+.advancedsearch {
+    padding: 0 12px 12px 0;
+}
+
+.advancedsearch-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+    column-gap: 12px;
+}
+
+.advancedsearch-grid .advancedsearch-wide {
+    grid-column: span 2;
+}
+
+.el-select-dropdown__item .unreadcount {
+    margin-left: 8px;
+}
+
 
 .el-main {
     padding: 3px !important;

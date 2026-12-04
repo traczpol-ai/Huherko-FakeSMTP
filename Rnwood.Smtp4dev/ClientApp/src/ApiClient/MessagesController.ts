@@ -1,4 +1,6 @@
-﻿import MessageSummary from './MessageSummary';
+﻿import MessageSearchCriteria, { searchCriteriaToQuery } from "./MessageSearchCriteria";
+import MailboxCounts from "./MailboxCounts";
+import MessageSummary from './MessageSummary';
 import Message from './Message';
 import FileStreamResult from './FileStreamResult';
 import MessageRelayOptions from './MessageRelayOptions';
@@ -21,17 +23,27 @@ export default class MessagesController {
         return (await axios.get(this.getNewSummaries_url(lastSeenMessageId, mailboxName, pageSize), null || undefined)).data as MessageSummary[];
     }
 
-    public getSummaries_url(mailboxName: string, searchTerms: string, sortColumn: string, sortIsDescending: boolean, page: number = 1, pageSize: number = 25, folderName: string | null = null): string {
+    public getSummaries_url(mailboxName: string, searchTerms: string, sortColumn: string, sortIsDescending: boolean, page: number = 1, pageSize: number = 25, folderName: string | null = null, search: MessageSearchCriteria | null = null): string {
         let url = `${this.apiBaseUrl}?mailboxName=${encodeURIComponent(mailboxName)}&searchTerms=${encodeURIComponent(searchTerms)}&sortColumn=${encodeURIComponent(sortColumn)}&sortIsDescending=${sortIsDescending}&page=${page}&pageSize=${pageSize}`;
         if (folderName) {
             url += `&folderName=${encodeURIComponent(folderName)}`;
         }
+        url += searchCriteriaToQuery(search);
         return url;
     }
 
-    public async getSummaries(mailboxName: string, searchTerms: string, sortColumn: string, sortIsDescending: boolean, page: number = 1, pageSize: number = 25, folderName: string | null = null): Promise<PagedResult<MessageSummary>> {
+    public async getSummaries(mailboxName: string, searchTerms: string, sortColumn: string, sortIsDescending: boolean, page: number = 1, pageSize: number = 25, folderName: string | null = null, search: MessageSearchCriteria | null = null): Promise<PagedResult<MessageSummary>> {
 
-        return (await axios.get(this.getSummaries_url(mailboxName, searchTerms, sortColumn, sortIsDescending, page, pageSize, folderName), null || undefined)).data as PagedResult<MessageSummary>;
+        return (await axios.get(this.getSummaries_url(mailboxName, searchTerms, sortColumn, sortIsDescending, page, pageSize, folderName, search), null || undefined)).data as PagedResult<MessageSummary>;
+    }
+
+    // get: api/Messages/counts (etap 7: liczniki tylko w zakresie ACL)
+    public getCounts_url(): string {
+        return `${this.apiBaseUrl}/counts`;
+    }
+
+    public async getCounts(): Promise<MailboxCounts[]> {
+        return (await axios.get(this.getCounts_url(), null || undefined)).data as MailboxCounts[];
     }
 
     // get: api/Messages/${encodeURIComponent(id)}  

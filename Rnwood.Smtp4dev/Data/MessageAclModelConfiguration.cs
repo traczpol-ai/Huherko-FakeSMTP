@@ -19,6 +19,7 @@ namespace Rnwood.Smtp4dev.Data
                 b.Property(m => m.HeaderFrom).HasMaxLength(AclAddressNormalizer.MaxLength);
                 b.Property(m => m.HeaderFromDomain).HasMaxLength(255);
                 b.Property(m => m.MessageIdHeader).HasMaxLength(998);
+                b.Property(m => m.HeaderCc).HasMaxLength(MessageAclDataBuilder.MaxHeaderCcLength); // etap 7
                 b.Property(m => m.ClientAddress).HasMaxLength(45);
                 b.Property(m => m.ClientAddressBytes).HasMaxLength(16);
                 b.Property(m => m.ClientName).HasMaxLength(255);

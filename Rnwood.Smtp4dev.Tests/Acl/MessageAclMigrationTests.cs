@@ -41,6 +41,12 @@ namespace Rnwood.Smtp4dev.Tests.Acl
 
         private static string G(Guid id) => id.ToString().ToUpperInvariant();
 
+        /// <summary>
+        /// <c>AddMessageAclFields</c> i wszystkie późniejsze migracje: model EF zawiera kolumny z kolejnych etapów
+        /// (np. <c>HeaderCc</c> z etapu 7), więc zapytania przez DbContext wymagają pełnego schematu.
+        /// </summary>
+        private Task MigrateToLatest() => MigrateTo(null);
+
         private async Task MigrateTo(string migration)
         {
             await using var context = NewContext();
@@ -118,7 +124,7 @@ namespace Rnwood.Smtp4dev.Tests.Acl
                 await InsertLegacyMessage(context, id, 1, "s@example.com", "a@one.example", "a@one.example", null, Mime);
             }
 
-            await MigrateTo(AclMigration);
+            await MigrateToLatest();
 
             await using (var context = NewContext())
             {
@@ -145,7 +151,7 @@ namespace Rnwood.Smtp4dev.Tests.Acl
                     "A@One.Example", sessionId, Mime);
             }
 
-            await MigrateTo(AclMigration);
+            await MigrateToLatest();
 
             await using (var context = NewContext())
             {
@@ -186,7 +192,7 @@ namespace Rnwood.Smtp4dev.Tests.Acl
                 await InsertLegacyMessage(context, noSender, 4, null, "a@one.example", "a@one.example", null, Mime);
             }
 
-            await MigrateTo(AclMigration);
+            await MigrateToLatest();
             await using (var context = NewContext())
             {
                 MessageAclBackfillService.Run(context, batchSize: 3).Processed.Should().Be(4);
@@ -229,7 +235,7 @@ namespace Rnwood.Smtp4dev.Tests.Acl
                 await InsertLegacyMessage(context, copyB, 2, "s@example.com", "a@one.example, b@two.example", "b@two.example", null, Mime);
             }
 
-            await MigrateTo(AclMigration);
+            await MigrateToLatest();
             await using (var context = NewContext())
             {
                 MessageAclBackfillService.Run(context);
@@ -287,7 +293,7 @@ namespace Rnwood.Smtp4dev.Tests.Acl
                 await InsertLegacyMessage(context, id, 1, "s@example.com", "a@one.example", "a@one.example", sessionId, Mime);
             }
 
-            await MigrateTo(AclMigration);
+            await MigrateToLatest();
             await using (var context = NewContext())
             {
                 MessageAclBackfillService.Run(context);

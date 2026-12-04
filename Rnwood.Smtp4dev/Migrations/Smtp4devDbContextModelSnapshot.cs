@@ -301,6 +301,10 @@ namespace Rnwood.Smtp4dev.Migrations
                     b.Property<bool>("HasBareLineFeed")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("HeaderCc")
+                        .HasMaxLength(4000)
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("HeaderFrom")
                         .HasMaxLength(998)
                         .HasColumnType("TEXT");

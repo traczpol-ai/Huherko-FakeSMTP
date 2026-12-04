@@ -51,5 +51,38 @@ namespace Rnwood.Smtp4dev.Tests.E2E.WebUI
                 InMemoryDB = true
             });
         }
+
+        /// <summary>Etap 7: panel Filters filtruje listę po polu Subject (zapytanie strukturalne do API).</summary>
+        [Fact]
+        public void FiltersPanelSearchesBySubject()
+        {
+            RunUITestAsync(nameof(FiltersPanelSearchesBySubject), async (page, baseUrl, smtpPortNumber) =>
+            {
+                await page.GotoAsync(baseUrl.ToString());
+                var homePage = new HomePage(page);
+                var messageList = await WaitForAsync(async () => await homePage.GetMessageListAsync());
+
+                string searchSubject = "filter-" + Guid.NewGuid();
+                string otherSubject = "other-" + Guid.NewGuid();
+                await HomePage.SendTestEmailAsync(smtpPortNumber, searchSubject);
+                await HomePage.SendTestEmailAsync(smtpPortNumber, otherSubject);
+
+                var rows = page.Locator(".messagelist table.el-table__body tr");
+                await rows.Filter(new() { HasText = otherSubject }).WaitForAsync();
+
+                await page.Locator(".messagelist button.advancedsearchtoggle").ClickAsync();
+                await page.Locator(".messagelist .advancedsearch input[name='subject']").FillAsync(searchSubject);
+
+                await rows.Filter(new() { HasText = otherSubject }).WaitForAsync(new() { State = WaitForSelectorState.Detached });
+                Assert.Equal(1, await rows.Filter(new() { HasText = searchSubject }).CountAsync());
+                await page.Locator(".messagelist .el-badge sup").Filter(new() { HasText = "1" }).WaitForAsync();
+
+                await page.Locator(".messagelist button.clearcriteria").ClickAsync();
+                await rows.Filter(new() { HasText = otherSubject }).WaitForAsync();
+            }, new UITestOptions
+            {
+                InMemoryDB = true
+            });
+        }
     }
 }

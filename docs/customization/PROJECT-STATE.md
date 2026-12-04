@@ -22,6 +22,7 @@
 | Dane | `Data/Smtp4devDbContext.cs`, `Data/MessagesRepository.cs`, `DbModel/*.cs`, `Migrations/` |
 | API | `Controllers/MessagesController.cs`, `SessionsController.cs`, `MailboxesController.cs`, `ServerLogController.cs` |
 | Realtime | `Hubs/NotificationsHub.cs` (endpoint), `Hubs/NotificationsSender.cs` (wysyłka per użytkownik), `Hubs/ConnectedUsersRegistry.cs` |
+| Wyszukiwanie | `Server/Search/MessageSearchQuery.cs` (kryteria → predykat SQL), `Server/Search/InvalidSearchQueryException.cs` (400) |
 | UI | `Rnwood.Smtp4dev/ClientApp/src/components/*.vue`, `router.ts`, `ApiClient/` |
 | TLS | `Server/CertificateHelper.cs`, `Server/SSCertGenerator.cs` |
 | Windows Service | `WindowsServiceManager.cs`, `Program.cs` (`--install-service`, `--service`) |
@@ -42,8 +43,9 @@
 | 5b. `LocalEndPoint` w sesji biblioteki SMTP | ✅ Zrobiony razem z 5a 2026-12-04 |
 | 5c. Reguły ACL (`AccessRuleGroup`/`AccessRule`) i `MessageAccessService` | ✅ Zakończony 2026-12-04 |
 | 6. Wpięcie ACL w kontrolery wiadomości/mailboxów/sesji i SignalR | ✅ Zakończony 2026-12-04 |
-| 7. Wyszukiwanie z ACL (basic/advanced), liczniki | ⏳ Następny |
-| 8–16 | ⬜ Nie rozpoczęte (mapa w `GAP-ANALYSIS.md`) |
+| 7. Wyszukiwanie z ACL (basic/advanced), liczniki | ✅ Zakończony 2026-12-04 |
+| 8. IMAP: login z bazy, widok wg ACL, FETCH/SEARCH przez zakres | ⏳ Następny |
+| 9–16 | ⬜ Nie rozpoczęte (mapa w `GAP-ANALYSIS.md`) |
 
 ## Krytyczne ustalenia bezpieczeństwa (do naprawy w kolejnych etapach)
 
@@ -53,6 +55,7 @@
 - ~~Web UI/API domyślnie bez logowania~~ — naprawione w etapie 3c (logowanie zawsze wymagane, ADR-019).
 - ~~SignalR wysyła zdarzenia mailboxów do `Clients.All`~~ — naprawione w etapie 6 (ADR-023): zdarzenia wiadomości tylko do użytkowników z wiadomością w zakresie, hub bez metod wywoływalnych przez klienta.
 - ~~Brak ACL wiadomości w Web/API~~ — naprawione w etapie 6 (ADR-023): lista, `{id}`, RAW/EML, części, mailboxy, foldery, oznaczanie i usuwanie tylko w zakresie; cudza wiadomość = 404. **IMAP i POP3 nadal bez ACL** (etapy 8, 9).
+- Kolumna To listy i widok wiadomości pokazują wszystkich odbiorców z koperty (także dostarczonych do innych mailboxów, np. BCC); User z regułą `RECIPIENT_EMAIL` widzi innych adresatów tej samej transakcji SMTP (znalezione w etapie 7, ADR-024; do ograniczenia przy widoku wiadomości, wym. 29).
 - `NumberOfMessagesToKeep=100` domyślnie kasuje starsze wiadomości.
 - `iframe` HTML bez `sandbox`; CSS `url()` może ładować zdalne zasoby.
 
@@ -181,6 +184,19 @@ Szczegóły i uzasadnienia: ADR-023. Pliki: `Data/{IMessagesRepository,MessagesR
 - Wynik po etapie 6 (Release, `SMTP4DEV_E2E_ARGS=--disableipv6`): build 0 błędów; `Rnwood.Smtp4dev.Tests` bez E2E 510 / 0 / 1 (462 + 48 nowych); E2E + MemoryLeak 61 / 0 / 1 (60 + 1 nowy); `SecurityGaps/` zielone. SmtpServer i lint nieuruchamiane (bez zmian w tych projektach i w ClientApp). Kontrola testu E2E: podmiana wysyłki na `Clients.All` daje czerwony test (bob dostaje zdarzenie alice).
 - Logi: `/mnt/project-files/smtp4dev-etap6/`.
 
+## Wyszukiwanie i liczniki w zakresie ACL (etap 7)
+
+Szczegóły i uzasadnienia: ADR-024. Pliki: `Server/Search/{MessageSearchQuery,InvalidSearchQueryException}.cs`, `Controllers/MessagesController.cs` (`GetSummaries` + `[FromQuery] MessageSearchQuery`, biała lista sortowania, walidacja stronicowania, `GET counts`), `Data/{IMessagesRepository,MessagesRepository}.cs` (filtr w `GetMessageSummariesInScope`, `GetMessageCountsInScope`), `DbModel/Projections/MessageCountsProjection.cs`, `Server/Acl/MessageAccessService.cs` (`RulePredicate` publiczne i wspólne z wyszukiwaniem), `DbModel/Message.Acl.cs` + `Server/Acl/MessageAclDataBuilder.cs` (`HeaderCc`), migracja `20261204084428_AddMessageHeaderCc`, SPA: `ApiClient/{MessageSearchCriteria,MailboxCounts,MessagesController}.ts`, `components/messagelist.vue`, `css/site.css`.
+
+- `GET /api/messages` przyjmuje kryteria Basic (`from`, `to`, `subject`, `messageId`) i Advanced (`cc`, `receivedFrom`, `receivedTo`, `sourceIp` adres lub CIDR, `listener` port lub adres:port, `hasAttachments`, `mailFrom`, `rcptTo`), łączone AND, także z `searchTerms`. Kolejność: zakres → mailbox/folder → filtry → sortowanie → stronicowanie, wszystko w SQL.
+- Błędne kryterium, `sortColumn` spoza białej listy, `page < 1`, `pageSize` spoza 1–1000 → 400 z nazwą pola. Sortowanie stabilne (drugi klucz `Id`).
+- `GET /api/messages/counts`: wszystkie i nieprzeczytane per mailbox i folder, tylko w zakresie i tylko dla mailboxów/folderów widocznych w `GET /api/mailboxes` i `.../folders`.
+- UI: przycisk **Filters** z panelem pól, liczba aktywnych kryteriów, błędy przy polach; liczba nieprzeczytanych przy mailboxach i folderach.
+- `rcptTo` dopasowuje tylko odbiorców dostarczonych do tej kopii; `mailFrom` pomija kopertę oznaczoną jako brak danych (import).
+- Testy: `Acl/MessageSearchAclTests.cs` (49: każde kryterium dla alice/bob/admin, zakres dat, AND z `searchTerms`, inne mailboxy/foldery, ukryci odbiorcy, braki danych, znaki specjalne, cały filtr w SQL, stronicowanie i sortowanie po 7 kolumnach/kierunkach, walidacja 400, liczniki zgodne z widocznymi mailboxami/folderami, liczniki po oznaczeniu wspólnej wiadomości, `HeaderCc` z IDN), `Acl/MessageHeaderCcMigrationTests.cs` (1: backfill z `MimeMetadata`, w dół i w górę), E2E `E2ETests_MessageSearchAcl` (prawdziwy proces, dwóch użytkowników, kryteria, liczniki, 400, 401) i `E2ETests_WebUI_SearchMessages.FiltersPanelSearchesBySubject`. `AclWorld.AddMessage(TestMessageSpec)` pozwala ustawić kopertę, Cc, Message-ID, IP, listener i datę. Testy migracji etapu 5a migrują teraz do najnowszej migracji (model EF ma kolumny z kolejnych etapów). Kontrola: liczniki liczone bez zakresu dają czerwone testy.
+- Wynik po etapie 7 (Release, `SMTP4DEV_E2E_ARGS=--disableipv6`): build 0 błędów; `Rnwood.Smtp4dev.Tests` bez E2E 560 / 0 / 1 (510 + 50 nowych); E2E + MemoryLeak 63 / 0 / 1 (61 + 2 nowe); lint 3 errors / 34 warnings (bez zmian); `SecurityGaps/` zielone. SmtpServer nieuruchamiany (bez zmian w bibliotece).
+- Logi: `/mnt/project-files/smtp4dev-etap7/`.
+
 ## Następne zadanie (dokładnie jedno)
 
-**Etap 7: wyszukiwanie z ACL i liczniki** (GAP wym. 25–28, ADR-005, ADR-023): strukturalne Basic Search (From/To/Subject/Message-ID) i Advanced Search (zakres dat, Cc, Source IP, Listener, Has Attachments, MAIL FROM, RCPT TO) w `GET /api/messages` jako obiekt zapytania tłumaczony na SQL **po** `GetMessageSummariesInScope`, z zachowaniem dotychczasowego `searchTerms`; liczniki (np. nieprzeczytane per mailbox/folder) liczone wyłącznie w zakresie; UI wyszukiwania w `messagelist.vue`; testy unit (dwóch użytkowników: wyszukiwanie i liczniki nie ujawniają cudzych wiadomości) i E2E. Bez IMAP/POP3 (etapy 8, 9) i UI reguł (etap 10).
+**Etap 8: IMAP z kontami z bazy i ACL** (GAP wym. IMAP, ADR-009, ADR-023, test luki `ImapFetchIgnoresMailboxTests`): logowanie IMAP przez konta `AppUser` (hash, blokada jak w Web), dla User wirtualny INBOX = `ApplyScope` (FETCH, SEARCH, STATUS, liczniki EXISTS/UNSEEN tylko w zakresie), `STORE \Seen` tylko z `CanMarkMessagesRead`, `STORE \Deleted` + `EXPUNGE` tylko z `CanDeleteMessages`, APPEND/COPY/MOVE i operacje na folderach dla User wyłączone (`NO`), administrator bez zmian; odwrócenie testu luki IMAP FETCH; powiadomienia IMAP z listą ID zamiast całego mailboxa (ADR-023). E2E IMAP na dwóch użytkownikach. Bez POP3 (etap 9) i UI reguł (etap 10).

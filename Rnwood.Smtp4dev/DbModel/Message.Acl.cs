@@ -25,6 +25,12 @@ namespace Rnwood.Smtp4dev.DbModel
         /// <summary>Wartość nagłówka <c>Message-ID</c> bez nawiasów kątowych.</summary>
         public string MessageIdHeader { get; set; }
 
+        /// <summary>
+        /// Adresy z nagłówka <c>Cc</c> pod wyszukiwanie zaawansowane (etap 7, ADR-024): <c>nazwa &lt;adres&gt;</c>
+        /// rozdzielone przecinkami, małymi literami. Nie jest polem ACL (żadna reguła go nie używa).
+        /// </summary>
+        public string HeaderCc { get; set; }
+
         /// <summary>Zdalny adres IP połączenia TCP w postaci tekstowej (IPv4-mapped zamienione na IPv4, bez scope id).</summary>
         public string ClientAddress { get; set; }
 

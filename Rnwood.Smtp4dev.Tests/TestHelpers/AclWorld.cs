@@ -34,6 +34,31 @@ namespace Rnwood.Smtp4dev.Tests.TestHelpers
         }
     }
 
+    /// <summary>Opis wiadomości testowej dla <see cref="AclWorld.AddMessage(TestMessageSpec)"/>.</summary>
+    internal sealed class TestMessageSpec
+    {
+        public string Subject { get; init; } = "subject";
+        /// <summary>Odbiorcy z koperty (RCPT TO).</summary>
+        public string[] Recipients { get; init; } = Array.Empty<string>();
+        /// <summary>Odbiorcy dostarczeni do tej kopii (domyślnie wszyscy z koperty).</summary>
+        public string[] DeliveredTo { get; init; }
+        /// <summary>Nagłówek To (domyślnie jak koperta).</summary>
+        public string[] HeaderTo { get; init; }
+        public string[] Cc { get; init; }
+        public string HeaderFrom { get; init; } = "sender@sender.example";
+        public string EnvelopeFrom { get; init; } = "sender@sender.example";
+        public string MessageId { get; init; }
+        public string ClientIp { get; init; }
+        public string LocalAddress { get; init; }
+        public int? LocalPort { get; init; }
+        public DateTime? ReceivedDate { get; init; }
+        public MessageAclDataGaps ExtraGaps { get; init; }
+        public bool WithAttachment { get; init; }
+        public bool IsUnread { get; init; } = true;
+        public string Mailbox { get; init; } = "Default";
+        public string Folder { get; init; } = MailboxFolder.INBOX;
+    }
+
     /// <summary>
     /// Baza SQLite po migracjach z użytkownikami, regułami ACL, mailboxami i wiadomościami (etap 6). Każde wywołanie
     /// kontrolera dostaje świeży DbContext, jak żądanie HTTP.
@@ -102,59 +127,97 @@ namespace Rnwood.Smtp4dev.Tests.TestHelpers
             context.SaveChanges();
         }
 
-        public async Task<Guid> AddMessage(string subject, string[] recipients, string mailboxName = "Default", string folderName = MailboxFolder.INBOX, bool withAttachment = false)
+        public Task<Guid> AddMessage(string subject, string[] recipients, string mailboxName = "Default", string folderName = MailboxFolder.INBOX, bool withAttachment = false) =>
+            AddMessage(new TestMessageSpec
+            {
+                Subject = subject,
+                Recipients = recipients,
+                Mailbox = mailboxName,
+                Folder = folderName,
+                WithAttachment = withAttachment,
+            });
+
+        /// <summary>Wiadomość z pełną kontrolą nad kopertą, nagłówkami i polami połączenia (etap 7).</summary>
+        public async Task<Guid> AddMessage(TestMessageSpec spec)
         {
             var mime = new MimeMessage();
-            mime.From.Add(MailboxAddress.Parse("sender@sender.example"));
-            foreach (var r in recipients) mime.To.Add(MailboxAddress.Parse(r));
-            mime.Subject = subject;
-            var body = new BodyBuilder { TextBody = "Body of " + subject };
-            if (withAttachment)
+            mime.From.Add(MailboxAddress.Parse(spec.HeaderFrom));
+            foreach (var r in spec.HeaderTo ?? spec.Recipients) mime.To.Add(MailboxAddress.Parse(r));
+            foreach (var c in spec.Cc ?? Array.Empty<string>()) mime.Cc.Add(MailboxAddress.Parse(c));
+            mime.Subject = spec.Subject;
+            if (spec.MessageId != null) mime.MessageId = spec.MessageId;
+            var body = new BodyBuilder { TextBody = "Body of " + spec.Subject };
+            if (spec.WithAttachment)
             {
                 var image = body.LinkedResources.Add("logo.png", new byte[] { 1, 2, 3, 4 }, new ContentType("image", "png"));
                 image.ContentId = "logo";
-                body.HtmlBody = $"<html><body>{subject}<img src=\"cid:logo\"></body></html>";
-                body.Attachments.Add("secret.txt", System.Text.Encoding.UTF8.GetBytes("SECRET-" + subject), new ContentType("text", "plain"));
+                body.HtmlBody = $"<html><body>{spec.Subject}<img src=\"cid:logo\"></body></html>";
+                body.Attachments.Add("secret.txt", System.Text.Encoding.UTF8.GetBytes("SECRET-" + spec.Subject), new ContentType("text", "plain"));
             }
             else
             {
-                body.HtmlBody = $"<html><body>{subject}</body></html>";
+                body.HtmlBody = $"<html><body>{spec.Subject}</body></html>";
             }
 
             mime.Body = body.ToMessageBody();
 
-            var builder = new MemoryMessageBuilder { From = "sender@sender.example", ReceivedDate = DateTime.Now };
-            foreach (var r in recipients) builder.Recipients.Add(r);
+            var builder = new MemoryMessageBuilder { From = spec.EnvelopeFrom, ReceivedDate = DateTime.Now };
+            foreach (var r in spec.Recipients) builder.Recipients.Add(r);
             await using (Stream data = await builder.WriteData())
             {
                 mime.WriteTo(data);
             }
 
-            DbModel.Message message = await new MessageConverter(new MimeProcessingService()).ConvertAsync(await builder.ToMessage(), recipients);
+            DbModel.Message message = await new MessageConverter(new MimeProcessingService()).ConvertAsync(await builder.ToMessage(), spec.DeliveredTo ?? spec.Recipients);
+
+            if (spec.ClientIp != null)
+            {
+                var ip = System.Net.IPAddress.Parse(spec.ClientIp);
+                message.ClientAddress = AclAddressNormalizer.NormalizeIp(ip);
+                message.ClientAddressBytes = AclAddressNormalizer.IpToBytes(ip);
+                message.AclDataGaps &= ~MessageAclDataGaps.ClientAddress;
+            }
+
+            if (spec.LocalPort != null)
+            {
+                message.LocalPort = spec.LocalPort;
+                message.LocalAddress = spec.LocalAddress == null ? null : AclAddressNormalizer.NormalizeIp(System.Net.IPAddress.Parse(spec.LocalAddress));
+                message.AclDataGaps &= ~MessageAclDataGaps.LocalEndpoint;
+            }
+
+            if (spec.ExtraGaps != MessageAclDataGaps.None)
+            {
+                message.AclDataGaps |= spec.ExtraGaps;
+            }
+
+            if (spec.ReceivedDate != null)
+            {
+                message.ReceivedDate = spec.ReceivedDate.Value;
+            }
 
             await using var context = new Smtp4devDbContext(db.ContextOptions);
-            var mailbox = await context.Mailboxes.Include(m => m.MailboxFolders).SingleOrDefaultAsync(m => m.Name == mailboxName);
+            var mailbox = await context.Mailboxes.Include(m => m.MailboxFolders).SingleOrDefaultAsync(m => m.Name == spec.Mailbox);
             if (mailbox == null)
             {
-                mailbox = new Mailbox { Name = mailboxName };
+                mailbox = new Mailbox { Name = spec.Mailbox };
                 context.Mailboxes.Add(mailbox);
             }
 
-            var folder = mailbox.MailboxFolders.SingleOrDefault(f => f.Name == folderName);
+            var folder = mailbox.MailboxFolders.SingleOrDefault(f => f.Name == spec.Folder);
             if (folder == null)
             {
-                folder = new MailboxFolder { Name = folderName, Mailbox = mailbox };
+                folder = new MailboxFolder { Name = spec.Folder, Mailbox = mailbox };
                 mailbox.MailboxFolders.Add(folder);
             }
 
-            if (folderName != MailboxFolder.INBOX && mailbox.MailboxFolders.All(f => f.Name != MailboxFolder.INBOX))
+            if (spec.Folder != MailboxFolder.INBOX && mailbox.MailboxFolders.All(f => f.Name != MailboxFolder.INBOX))
             {
                 mailbox.MailboxFolders.Add(new MailboxFolder { Name = MailboxFolder.INBOX, Mailbox = mailbox });
             }
 
             message.Mailbox = mailbox;
             message.MailboxFolder = folder;
-            message.IsUnread = true;
+            message.IsUnread = spec.IsUnread;
             message.ImapUid = ImapUidAllocator.AllocateNextUid(context);
             context.Messages.Add(message);
             await context.SaveChangesAsync();

@@ -236,7 +236,17 @@ namespace Rnwood.Smtp4dev.Server.Acl
                 return null;
             }
 
-            switch (rule.Type)
+            return RulePredicate(rule.Type, value);
+        }
+
+        /// <summary>
+        /// Predykat jednej reguły dla wartości już znormalizowanej przez <see cref="AccessRuleValueNormalizer"/>,
+        /// tłumaczony w całości na SQL i respektujący <see cref="Message.AclDataGaps"/>. Używany też przez
+        /// wyszukiwanie zaawansowane (etap 7) dla Source IP i listenera, żeby oba miejsca miały tę samą semantykę.
+        /// </summary>
+        public static Expression<Func<Message, bool>> RulePredicate(AccessRuleType type, string value)
+        {
+            switch (type)
             {
                 case AccessRuleType.RECIPIENT_EMAIL:
                     return m => (m.AclDataGaps & MessageAclDataGaps.EnvelopeRecipients) == 0

@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Linq.Expressions;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using Rnwood.Smtp4dev.DbModel;
@@ -118,14 +119,21 @@ namespace Rnwood.Smtp4dev.Data
             return ToSummaries(dbContext.Messages, mailboxName, folderName);
         }
 
-        public IQueryable<MessageSummaryProjection> GetMessageSummariesInScope(AccessPrincipal principal, string mailboxName, string folderName)
+        public IQueryable<MessageSummaryProjection> GetMessageSummariesInScope(AccessPrincipal principal, string mailboxName, string folderName, Expression<Func<Message, bool>> filter = null)
         {
-            return ToSummaries(Scoped(principal), mailboxName, folderName);
+            return ToSummaries(Scoped(principal), mailboxName, folderName, filter);
         }
 
-        private static IQueryable<MessageSummaryProjection> ToSummaries(IQueryable<Message> source, string mailboxName, string folderName)
+        private static IQueryable<MessageSummaryProjection> ToSummaries(IQueryable<Message> source, string mailboxName, string folderName, Expression<Func<Message, bool>> filter = null)
         {
-            return source.Where(m => m.Mailbox.Name == mailboxName && m.MailboxFolder.Name == folderName)
+            IQueryable<Message> query = source.Where(m => m.Mailbox.Name == mailboxName && m.MailboxFolder.Name == folderName);
+            if (filter != null)
+            {
+                // Etap 7: filtr wyszukiwania strukturalnego po zakresie i folderze (ADR-005, ADR-024).
+                query = query.Where(filter);
+            }
+
+            return query
                 .Select(m => new MessageSummaryProjection()
                 {
                     Id = m.Id,
@@ -209,6 +217,44 @@ namespace Rnwood.Smtp4dev.Data
 
             var scoped = Scoped(principal);
             return dbContext.Mailboxes.AsNoTracking().Where(mb => scoped.Any(m => m.Mailbox.Id == mb.Id));
+        }
+
+        public IReadOnlyList<MailboxCountsProjection> GetMessageCountsInScope(AccessPrincipal principal)
+        {
+            // Jedno zapytanie GROUP BY po zakresie; mailboxy i foldery bez wiadomości w zakresie nie są dla User
+            // widoczne (te same reguły co lista mailboxów i folderów), więc liczniki niczego nie ujawniają.
+            var groups = Scoped(principal)
+                .GroupBy(m => new { Mailbox = m.Mailbox.Name, Folder = m.MailboxFolder.Name })
+                .Select(g => new { g.Key.Mailbox, g.Key.Folder, Total = g.Count(), Unread = g.Count(m => m.IsUnread) })
+                .ToList();
+
+            var result = new List<MailboxCountsProjection>();
+            foreach (string mailbox in GetMailboxesInScope(principal).Select(mb => mb.Name).ToList().OrderBy(n => n, StringComparer.Ordinal))
+            {
+                var inMailbox = groups.Where(g => g.Mailbox == mailbox).ToList();
+                var counts = new MailboxCountsProjection
+                {
+                    Name = mailbox,
+                    Total = inMailbox.Sum(g => g.Total),
+                    Unread = inMailbox.Sum(g => g.Unread),
+                };
+
+                foreach (string folder in GetFolderNamesInScope(mailbox, principal).ToList()
+                             .OrderBy(f => f == MailboxFolder.INBOX ? 0 : f == MailboxFolder.SENT ? 1 : 2).ThenBy(f => f, StringComparer.Ordinal))
+                {
+                    var inFolder = inMailbox.Where(g => g.Folder == folder).ToList();
+                    counts.Folders.Add(new FolderCountsProjection
+                    {
+                        Name = folder,
+                        Total = inFolder.Sum(g => g.Total),
+                        Unread = inFolder.Sum(g => g.Unread),
+                    });
+                }
+
+                result.Add(counts);
+            }
+
+            return result;
         }
 
         public IQueryable<string> GetFolderNamesInScope(string mailboxName, AccessPrincipal principal)
