@@ -193,7 +193,10 @@ public class ServerOptions : IServerOptions
 
     /// <inheritdoc />
     public virtual Task<IEditableSession> OnCreateNewSession(IConnectionChannel connectionChannel) =>
-        Task.FromResult<IEditableSession>(new MemorySession(connectionChannel.ClientIPAddress, DateTime.Now));
+        Task.FromResult<IEditableSession>(new MemorySession(connectionChannel.ClientIPAddress, DateTime.Now)
+        {
+            LocalEndPoint = connectionChannel.LocalEndPoint,
+        });
 
     /// <inheritdoc />
     public virtual Task OnMessageCompleted(IConnection connection) =>

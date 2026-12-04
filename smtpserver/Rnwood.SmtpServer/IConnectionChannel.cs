@@ -25,6 +25,15 @@ public interface IConnectionChannel : IDisposable
     IPAddress ClientIPAddress { get; }
 
     /// <summary>
+    ///     Gets the local endpoint (listener address and port) on which the connection was accepted,
+    ///     or <c>null</c> if the channel does not know it.
+    /// </summary>
+    /// <remarks>
+    ///     Default implementation returns <c>null</c> so existing implementations keep compiling.
+    /// </remarks>
+    IPEndPoint LocalEndPoint => null;
+
+    /// <summary>
     ///     Gets a value indicating whether this instance is connected.
     /// </summary>
     /// <value>

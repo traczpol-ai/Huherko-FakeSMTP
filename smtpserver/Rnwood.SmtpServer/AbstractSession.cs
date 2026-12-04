@@ -41,6 +41,11 @@ public abstract class AbstractSession : IEditableSession
     /// <inheritdoc />
     public virtual IPAddress ClientAddress { get; set; }
 
+    /// <summary>
+    ///     Gets or sets the local endpoint (listener address and port) the client connected to, or <c>null</c> if unknown.
+    /// </summary>
+    public virtual IPEndPoint LocalEndPoint { get; set; }
+
     /// <inheritdoc />
     public virtual string ClientName { get; set; }
 

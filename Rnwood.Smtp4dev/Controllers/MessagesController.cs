@@ -595,7 +595,7 @@ namespace Rnwood.Smtp4dev.Controllers
 
                 // Convert using existing MessageConverter
                 var messageConverter = new MessageConverter(mimeProcessingService);
-                var dbMessage = await messageConverter.ConvertAsync(importedMessage, recipients.ToArray());
+                var dbMessage = await messageConverter.ConvertAsync(importedMessage, recipients.ToArray(), DbModel.MessageAclDataSource.Imported);
 
                 // Set the mailbox
                 var dbContext = messagesRepository.DbContext;

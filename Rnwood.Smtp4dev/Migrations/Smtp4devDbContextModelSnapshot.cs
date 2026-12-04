@@ -188,10 +188,32 @@ namespace Rnwood.Smtp4dev.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("TEXT");
 
+                    b.Property<int>("AclDataGaps")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("AclDataSource")
+                        .HasColumnType("INTEGER");
+
                     b.Property<int>("AttachmentCount")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("AuthenticatedUser")
+                        .HasMaxLength(255)
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("BodyText")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ClientAddress")
+                        .HasMaxLength(45)
+                        .HasColumnType("TEXT");
+
+                    b.Property<byte[]>("ClientAddressBytes")
+                        .HasMaxLength(16)
+                        .HasColumnType("BLOB");
+
+                    b.Property<string>("ClientName")
+                        .HasMaxLength(255)
                         .HasColumnType("TEXT");
 
                     b.Property<byte[]>("Data")
@@ -203,11 +225,27 @@ namespace Rnwood.Smtp4dev.Migrations
                     b.Property<bool?>("EightBitTransport")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("EnvelopeFrom")
+                        .HasMaxLength(998)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("EnvelopeFromDomain")
+                        .HasMaxLength(255)
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("From")
                         .HasColumnType("TEXT");
 
                     b.Property<bool>("HasBareLineFeed")
                         .HasColumnType("INTEGER");
+
+                    b.Property<string>("HeaderFrom")
+                        .HasMaxLength(998)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("HeaderFromDomain")
+                        .HasMaxLength(255)
+                        .HasColumnType("TEXT");
 
                     b.Property<long>("ImapUid")
                         .HasColumnType("INTEGER");
@@ -215,10 +253,21 @@ namespace Rnwood.Smtp4dev.Migrations
                     b.Property<bool>("IsUnread")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("LocalAddress")
+                        .HasMaxLength(45)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("LocalPort")
+                        .HasColumnType("INTEGER");
+
                     b.Property<Guid?>("MailboxFolderId")
                         .HasColumnType("TEXT");
 
                     b.Property<Guid?>("MailboxId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("MessageIdHeader")
+                        .HasMaxLength(998)
                         .HasColumnType("TEXT");
 
                     b.Property<string>("MimeMetadata")
@@ -250,6 +299,20 @@ namespace Rnwood.Smtp4dev.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("AclDataSource");
+
+                    b.HasIndex("ClientAddressBytes");
+
+                    b.HasIndex("EnvelopeFrom");
+
+                    b.HasIndex("EnvelopeFromDomain");
+
+                    b.HasIndex("HeaderFrom");
+
+                    b.HasIndex("HeaderFromDomain");
+
+                    b.HasIndex("LocalPort");
+
                     b.HasIndex("MailboxFolderId");
 
                     b.HasIndex("MailboxId");
@@ -257,6 +320,47 @@ namespace Rnwood.Smtp4dev.Migrations
                     b.HasIndex("SessionId");
 
                     b.ToTable("Messages");
+                });
+
+            modelBuilder.Entity("Rnwood.Smtp4dev.DbModel.MessageRecipient", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Address")
+                        .IsRequired()
+                        .HasMaxLength(998)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Domain")
+                        .HasMaxLength(255)
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("IsDelivered")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<Guid>("MessageId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("NormalizedAddress")
+                        .IsRequired()
+                        .HasMaxLength(998)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Domain", "MessageId");
+
+                    b.HasIndex("NormalizedAddress", "MessageId");
+
+                    b.HasIndex("MessageId", "Kind", "NormalizedAddress")
+                        .IsUnique();
+
+                    b.ToTable("MessageRecipients");
                 });
 
             modelBuilder.Entity("Rnwood.Smtp4dev.DbModel.MessageRelay", b =>
@@ -451,6 +555,15 @@ namespace Rnwood.Smtp4dev.Migrations
                     b.Navigation("Session");
                 });
 
+            modelBuilder.Entity("Rnwood.Smtp4dev.DbModel.MessageRecipient", b =>
+                {
+                    b.HasOne("Rnwood.Smtp4dev.DbModel.Message", null)
+                        .WithMany("Recipients")
+                        .HasForeignKey("MessageId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Rnwood.Smtp4dev.DbModel.MessageRelay", b =>
                 {
                     b.HasOne("Rnwood.Smtp4dev.DbModel.Message", "Message")
@@ -479,6 +592,8 @@ namespace Rnwood.Smtp4dev.Migrations
 
             modelBuilder.Entity("Rnwood.Smtp4dev.DbModel.Message", b =>
                 {
+                    b.Navigation("Recipients");
+
                     b.Navigation("Relays");
                 });
 

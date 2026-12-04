@@ -21,7 +21,8 @@ namespace Rnwood.Smtp4dev.Server
         {
             _mimeProcessingService = mimeProcessingService;
         }
-        public async Task<DbModel.Message> ConvertAsync(IMessage message, string[] deliveredTo)
+        public async Task<DbModel.Message> ConvertAsync(IMessage message, string[] deliveredTo,
+            DbModel.MessageAclDataSource aclDataSource = DbModel.MessageAclDataSource.Smtp)
         {
             string subject = "";
             string mimeParseError = null;
@@ -105,6 +106,8 @@ namespace Rnwood.Smtp4dev.Server
                 MimeMetadata = JsonSerializer.Serialize(mimeMetadata),
                 BodyText = bodyText
             };
+
+            Acl.MessageAclDataBuilder.Populate(result, Acl.MessageAclInput.FromSmtpMessage(message, deliveredTo, data, aclDataSource));
 
             var parts = new Message(result).Parts;
             foreach (var part in parts)

@@ -38,8 +38,10 @@
 | 3b. Bootstrap pierwszego administratora | ✅ Zakończony 2026-12-03 |
 | 3c. Logowanie Web (cookie), polityki ról | ✅ Zakończony 2026-12-03 |
 | 4. Użytkownicy i role: API + UI admina, `AdminOnly`, sekrety z `/api/server` | ✅ Zakończony 2026-12-04 |
-| 5a. Denormalizacja pól wiadomości pod ACL (`EnvelopeFrom`, domeny, `MessageRecipient`, backfill) | ⏳ Następny |
-| 5b–16 | ⬜ Nie rozpoczęte (mapa w `GAP-ANALYSIS.md`) |
+| 5a. Denormalizacja pól wiadomości pod ACL (`EnvelopeFrom`, domeny, `MessageRecipient`, backfill) | ✅ Zakończony 2026-12-04 |
+| 5b. `LocalEndPoint` w sesji biblioteki SMTP | ✅ Zrobiony razem z 5a 2026-12-04 |
+| 5c. Reguły ACL (`AccessRuleGroup`/`AccessRule`) i `MessageAccessService` | ⏳ Następny |
+| 6–16 | ⬜ Nie rozpoczęte (mapa w `GAP-ANALYSIS.md`) |
 
 ## Krytyczne ustalenia bezpieczeństwa (do naprawy w kolejnych etapach)
 
@@ -137,6 +139,19 @@ Szczegóły i uzasadnienia: ADR-020. Pliki: `Server/Identity/UserAdministrationS
 - Wynik po etapie 4: build 0 błędów; `Rnwood.Smtp4dev.Tests` bez E2E 339 / 0 / 1 (308 + 31 nowych) (z `SMTP4DEV_E2E_ARGS=--disableipv6`); E2E + MemoryLeak 60 / 0 / 1 (57 + 3 nowe); lint 3 errors / 34 warnings (bez zmian); `SecurityGaps/` zielone. SmtpServer nieuruchamiany ponownie (bez zmian). Logi: `/mnt/project-files/smtp4dev-etap4/`.
 - Uwaga dla E2E: hasło nie może zawierać loginu (polityka), stąd hasła testowe bez imion kont.
 
+## Pola wiadomości pod ACL (etap 5a)
+
+Szczegóły i uzasadnienia: ADR-021. Pliki: `DbModel/{Message.Acl.cs,MessageRecipient.cs}` (`Message.cs` tylko `partial`), `Data/MessageAclModelConfiguration.cs`, migracja `20261204070918_AddMessageAclFields`, `Server/Acl/{AclAddressNormalizer,MessageAclDataBuilder,MessageAclBackfillService}.cs`, wpięcia: `MessageConverter.ConvertAsync` (nowy opcjonalny parametr źródła), import w `MessagesController` (`Imported`), IMAP COPY/APPEND w `Server/Imap/SessionHandler.cs`, backfill w `Startup.cs` po migracjach. Biblioteka SMTP: `LocalEndPoint` w `IConnectionChannel`/`ISession` (domyślne składowe interfejsu), `TcpClientConnectionChannel`, `AbstractSession`, `ServerOptions.OnCreateNewSession`.
+
+- Na każdej kopii wiadomości (per mailbox): nadawca z koperty i z nagłówka From z domenami, `Message-ID`, zdalny IP (tekst + 16 bajtów pod CIDR), HELO, lokalny adres i port listenera, login SMTP AUTH; tabela `MessageRecipients` z RCPT TO (adres znormalizowany, domena, `IsDelivered` dla tej kopii).
+- `AclDataSource` mówi, skąd są dane (`Pending`/`Smtp`/`Backfilled`/`Imported`/`ImapAppend`), `AclDataGaps` jawnie oznacza braki. Wiadomości sprzed etapu po backfillu mają zawsze brak `LocalEndpoint` i `AuthenticatedUser`, a bez zachowanej sesji także brak IP i HELO.
+- Normalizacja: małe litery, domena w Unicode (Punycode zdekodowany), NFC. **Etap 5c musi używać `AclAddressNormalizer` do wartości reguł.**
+- Bez reguł, bez egzekwowania i bez zmian w API/UI.
+- Testy: `Rnwood.Smtp4dev.Tests/Acl/` (49: normalizacja, konwerter, migracja w górę i w dół na bazie ze starymi wierszami, backfill z brakami, kopie per mailbox, idempotencja, IP po przycięciu sesji, zapytanie CIDR w SQL, kaskada), `smtpserver/Rnwood.SmtpServer.Tests/LocalEndPointTests.cs` (4).
+- Wynik po etapie 5a: build 0 błędów; `Rnwood.SmtpServer.Tests` 235 / 6 / 1 (231 + 4 nowe, te same 6 środowiskowych IPv6); `Rnwood.Smtp4dev.Tests` bez E2E 388 / 0 / 1 (339 + 49 nowych, z `SMTP4DEV_E2E_ARGS=--disableipv6`); E2E + MemoryLeak 60 / 0 / 1 (bez zmian); `SecurityGaps/` zielone; lint nieuruchamiany (bez zmian w ClientApp). Smoke test na procesie: wysyłka SMTP z kopertą różną od nagłówka i odbiorcą IDN zapisuje wszystkie pola (`AclDataSource=Smtp`, brak braków, port listenera 2526), a po ręcznym cofnięciu wiersza do `Pending` restart uzupełnia go backfillem z brakami `LocalEndpoint`+`AuthenticatedUser`.
+- Znane ograniczenie: stare wiadomości z domeną IDN z myślnikiem w etykiecie ACE mają adresy zepsute przez upstreamowy `PunyCodeReplacer` i backfill ich nie naprawi (ADR-021).
+- Logi: `/mnt/project-files/smtp4dev-etap5a/`.
+
 ## Następne zadanie (dokładnie jedno)
 
-**Etap 5a: denormalizacja pól wiadomości pod ACL** (mapa w `GAP-ANALYSIS.md`, wiersze 5 i 6 tabeli wymagań, ADR-006 i decyzja właściciela nr 3): na `Message` ustrukturyzowane `EnvelopeFrom` i `HeaderFrom` z domenami (`EnvelopeFromDomain`, `HeaderFromDomain`, znormalizowane, Punycode zdekodowany), `ClientAddress`, `ClientName`, `ListenerId`/`LocalEndpoint` (jeśli dostępne bez etapu 5b), `MessageIdHeader`; tabela `MessageRecipient` (adres, znormalizowany adres, domena, flaga dostarczenia do mailboxa) z indeksami; wypełnianie w `MessageConverter`/`Smtp4devServer.ProcessMessage` i przy imporcie; migracja z backfillem z istniejących pól tekstowych; testy konwertera i migracji (`DBMigrations`, Up/Down). Bez reguł dostępu i bez zmian w API widocznym dla użytkownika (to etap 5c i 6).
+**Etap 5c: reguły ACL i centralny `MessageAccessService`** (ADR-005, ADR-006, ADR-021, decyzje właściciela 1–3): encje `AccessRuleGroup`/`AccessRule` z migracją, typy `RECIPIENT_EMAIL`, `ENVELOPE_SENDER`, `HEADER_FROM`, `SENDER_DOMAIN` (koperta OR nagłówek), `SOURCE_IP`, `SOURCE_IP_SUBNET` (zakres na `ClientAddressBytes`), `SMTP_LISTENER` (na `LocalAddress`/`LocalPort` do czasu etapu 11); wartości normalizowane przez `AclAddressNormalizer`; `MessageAccessService.ApplyScope(IQueryable<Message>, user)` tłumaczony w całości na SQL (Administrator = wszystko, User bez reguł = nic), z zasadą dla wierszy z `AclDataGaps`; testy jednostkowe zakresu na SQLite (każdy typ reguły, OR, braki danych, kopie per mailbox). Bez podpinania pod kontrolery, SignalR, IMAP i POP3 (to etapy 6, 7, 8, 9).

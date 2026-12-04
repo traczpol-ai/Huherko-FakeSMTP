@@ -5,7 +5,7 @@ using System.Data.Entity.Core.Objects.DataClasses;
 
 namespace Rnwood.Smtp4dev.DbModel
 {
-    public class Message
+    public partial class Message
     {
         [Key] public Guid Id { get; set; }
 

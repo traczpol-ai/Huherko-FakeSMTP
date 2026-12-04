@@ -33,6 +33,14 @@ public interface ISession : IDisposable
     IPAddress ClientAddress { get; }
 
     /// <summary>
+    ///     Gets the local endpoint (listener address and port) the client connected to, or <c>null</c> if unknown.
+    /// </summary>
+    /// <remarks>
+    ///     Default implementation returns <c>null</c> so existing implementations keep compiling.
+    /// </remarks>
+    IPEndPoint LocalEndPoint => null;
+
+    /// <summary>
     ///     Gets the ClientName
     ///     Gets or sets the name of the client as reported in its HELO/EHLO command
     ///     or null.

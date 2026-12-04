@@ -55,12 +55,14 @@ namespace Rnwood.Smtp4dev.Data
                 .OnDelete(DeleteBehavior.SetNull);
 
             IdentityModelConfiguration.Apply(modelBuilder);
+            MessageAclModelConfiguration.Apply(modelBuilder);
 
             base.OnModelCreating(modelBuilder);
         }
 
         public DbSet<MessageRelay> MessageRelays { get; set; }
         public DbSet<Message> Messages { get; set; }
+        public DbSet<MessageRecipient> MessageRecipients { get; set; }
         public DbSet<Session> Sessions { get; set; }
 
         public DbSet<ImapState> ImapState { get; set; }

@@ -243,6 +243,7 @@ namespace Rnwood.Smtp4dev.Server
                     var sourceIds = e.MessagesInfo.Select(m => new Guid(m.ID)).ToList();
                     var sourceMessages = dbContext.Messages
                         .Include(m => m.Session)
+                        .Include(m => m.Recipients)
                         .Where(m => sourceIds.Contains(m.Id))
                         .OrderBy(m => m.ImapUid)
                         .ToList();
@@ -273,6 +274,7 @@ namespace Rnwood.Smtp4dev.Server
                             MimeMetadata = source.MimeMetadata,
                             BodyText = source.BodyText
                         };
+                        Acl.MessageAclDataBuilder.CopyTo(source, copiedMessage);
                         dbContext.Messages.Add(copiedMessage);
                     }
 
@@ -340,6 +342,11 @@ namespace Rnwood.Smtp4dev.Server
                                     IsUnread = !e.Flags.Contains("Seen", StringComparer.OrdinalIgnoreCase),
                                     AttachmentCount = mail.Attachments.Count()
                                 };
+                                Acl.MessageAclDataBuilder.Populate(message, new Acl.MessageAclInput
+                                {
+                                    Source = DbModel.MessageAclDataSource.ImapAppend,
+                                    Data = messageData,
+                                });
 
                                 // Find the mailbox and folder
                                 var mailboxName = GetMailboxName();

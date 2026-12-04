@@ -46,6 +46,7 @@ public class TcpClientConnectionChannel : IConnectionChannel
         stream = tcpClient.GetStream();
         IsConnected = true;
         this.fallbackEncoding = fallbackEncoding;
+        LocalEndPoint = tcpClient.Client.LocalEndPoint as IPEndPoint;
         SetupReaderAndWriter();
     }
 
@@ -58,6 +59,9 @@ public class TcpClientConnectionChannel : IConnectionChannel
     ///     Gets the ClientIPAddress.
     /// </summary>
     public IPAddress ClientIPAddress => ((IPEndPoint)tcpClient.Client.RemoteEndPoint).Address;
+
+    /// <inheritdoc />
+    public IPEndPoint LocalEndPoint { get; }
 
     /// <summary>
     ///     Gets a value indicating whether IsConnected.

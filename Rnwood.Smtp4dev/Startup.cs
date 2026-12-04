@@ -249,6 +249,9 @@ namespace Rnwood.Smtp4dev
                             Log.Logger.Information("Successfully populated MIME metadata for all existing messages during startup");
                         }
 
+                        // Etap 5a: pola ACL dla wiadomości sprzed migracji AddMessageAclFields (ADR-021).
+                        Server.Acl.MessageAclBackfillService.Run(context);
+
 
                     }, ServiceLifetime.Scoped, ServiceLifetime.Singleton);
 
