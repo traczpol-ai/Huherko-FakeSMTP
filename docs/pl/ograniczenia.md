@@ -5,10 +5,10 @@ Stan po etapie 15 (2026-12-04). Pozycje oznaczone **[otwarte]** mają propozycj�
 
 ## Dostęp i dane
 
-- **[otwarte] Odbiorcy z koperty widoczni dla User.** Kolumna To listy i pola To/BCC widoku wiadomości pokazują
-  wszystkich odbiorców transakcji SMTP, także ukrytych (BCC) i dostarczonych do innych mailboxów. Treść i nagłówki
-  są poprawne, ale User z regułą `RECIPIENT_EMAIL` dowiaduje się o innych adresatach. Test
-  `SecurityGaps/EnvelopeRecipientsVisibleToUserTests` opisuje obecne zachowanie.
+- **[naprawione, O1] Odbiorcy z koperty.** User bez uprawnienia `CanViewAllRecipients` widzi z koperty tylko adresy
+  z nagłówków To/Cc i własne (ADR-037). Jeśli nadawca sam umieścił nagłówek `Bcc:` w treści (większość klientów go
+  usuwa przed wysłaniem), nagłówek ten jest częścią wiadomości i jest widoczny w źródle, IMAP i POP3.
+  Wiadomości sprzed aktualizacji są uzupełniane przy starcie; do tego czasu User widzi tylko własne adresy.
 - **[otwarte] Brak tokenów API dla automatyzacji** (decyzja właściciela nr 4). Jest tylko model danych `ApiToken`
   (hash SHA-256, prefiks, ważność, unieważnienie); brak wydawania, unieważniania, UI i schematu
   `Authorization: Bearer`. Automatyzacja może dziś używać IMAP/POP3 kontem z bazy albo logowania cookie do API

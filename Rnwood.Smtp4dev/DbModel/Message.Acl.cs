@@ -31,6 +31,15 @@ namespace Rnwood.Smtp4dev.DbModel
         /// </summary>
         public string HeaderCc { get; set; }
 
+        /// <summary>
+        /// O1 (ADR-037): znormalizowane adresy z nagłówków <c>To</c> i <c>Cc</c> w postaci <c>,a@x,b@y,</c> (przecinek na
+        /// początku i końcu pozwala na dokładne dopasowanie w SQL). Adresy koperty, których tu nie ma i które nie są
+        /// własnymi adresami użytkownika, są dla User bez uprawnienia <c>CanViewAllRecipients</c> ukryte (BCC).
+        /// <c>null</c> = jeszcze nie wyliczone (uzupełnia <see cref="Server.Acl.HeaderRecipientsBackfill"/>), pusty
+        /// tekst = nagłówki bez adresów albo nieczytelne.
+        /// </summary>
+        public string HeaderRecipients { get; set; }
+
         /// <summary>Zdalny adres IP połączenia TCP w postaci tekstowej (IPv4-mapped zamienione na IPv4, bez scope id).</summary>
         public string ClientAddress { get; set; }
 

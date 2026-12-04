@@ -72,6 +72,14 @@ namespace Rnwood.Smtp4dev.Server.Search
         /// <c>pole → komunikat</c> (nazwy pól jak w parametrach zapytania). Pusty obiekt daje predykat <c>null</c>.
         /// </summary>
         public bool TryBuildPredicate(out Expression<Func<Message, bool>> predicate, out IDictionary<string, string[]> errors)
+            => TryBuildPredicate(null, out predicate, out errors);
+
+        /// <summary>
+        /// Jak wyżej, ale kryteria po odbiorcach koperty (<c>to</c>, <c>rcptTo</c>) dla principala bez
+        /// <see cref="Rnwood.Smtp4dev.Server.Acl.AccessPrincipal.CanViewAllRecipients"/> obejmują tylko widocznych
+        /// odbiorców (O1, ADR-037), żeby wyszukiwanie nie zdradzało ukrytych adresatów (BCC).
+        /// </summary>
+        public bool TryBuildPredicate(Rnwood.Smtp4dev.Server.Acl.AccessPrincipal principal, out Expression<Func<Message, bool>> predicate, out IDictionary<string, string[]> errors)
         {
             var errorList = new Dictionary<string, string[]>();
             var parts = new List<Expression<Func<Message, bool>>>();
@@ -106,7 +114,9 @@ namespace Rnwood.Smtp4dev.Server.Search
             string to = Term("to", To);
             if (to != null)
             {
-                parts.Add(m => m.To.ToLower().Contains(to));
+                parts.Add(principal == null || principal.CanViewAllRecipients
+                    ? (Expression<Func<Message, bool>>)(m => m.To.ToLower().Contains(to))
+                    : Rnwood.Smtp4dev.Server.Acl.RecipientVisibility.VisibleRecipientContains(principal, to, deliveredOnly: false));
             }
 
             string subject = Term("subject", Subject);
@@ -199,8 +209,17 @@ namespace Rnwood.Smtp4dev.Server.Search
             {
                 // Tylko odbiorcy dostarczeni do tej kopii (to samo, co UI pokazuje jako DeliveredTo), więc wyszukiwanie
                 // nie odpowiada na pytanie o ukrytych odbiorców (np. BCC skierowane do innych mailboxów).
-                parts.Add(m => (m.AclDataGaps & MessageAclDataGaps.EnvelopeRecipients) == 0
-                               && m.Recipients.Any(r => r.IsDelivered && r.NormalizedAddress.Contains(rcptTo)));
+                if (principal == null || principal.CanViewAllRecipients)
+                {
+                    parts.Add(m => (m.AclDataGaps & MessageAclDataGaps.EnvelopeRecipients) == 0
+                                   && m.Recipients.Any(r => r.IsDelivered && r.NormalizedAddress.Contains(rcptTo)));
+                }
+                else
+                {
+                    var visible = Rnwood.Smtp4dev.Server.Acl.RecipientVisibility.VisibleRecipientContains(principal, rcptTo, deliveredOnly: true);
+                    parts.Add(m => (m.AclDataGaps & MessageAclDataGaps.EnvelopeRecipients) == 0);
+                    parts.Add(visible);
+                }
             }
 
             errors = errorList;

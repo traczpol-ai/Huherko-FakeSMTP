@@ -139,6 +139,9 @@ namespace Rnwood.Smtp4dev.Migrations
                     b.Property<bool>("CanMarkMessagesRead")
                         .HasColumnType("INTEGER");
 
+                    b.Property<bool>("CanViewAllRecipients")
+                        .HasColumnType("INTEGER");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("TEXT");
 
@@ -433,6 +436,9 @@ namespace Rnwood.Smtp4dev.Migrations
 
                     b.Property<string>("HeaderFromDomain")
                         .HasMaxLength(255)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("HeaderRecipients")
                         .HasColumnType("TEXT");
 
                     b.Property<long>("ImapUid")

@@ -252,6 +252,9 @@ namespace Rnwood.Smtp4dev
                         // Etap 5a: pola ACL dla wiadomości sprzed migracji AddMessageAclFields (ADR-021).
                         Server.Acl.MessageAclBackfillService.Run(context);
 
+                        // O1 (ADR-037): adresy nagłówków To/Cc dla wiadomości sprzed migracji AddRecipientVisibility.
+                        Server.Acl.HeaderRecipientsBackfill.Run(context);
+
 
                     }, ServiceLifetime.Scoped, ServiceLifetime.Singleton);
 

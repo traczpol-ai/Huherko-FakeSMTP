@@ -25,7 +25,8 @@
                     <template v-else>
                         <el-tag v-if="scope.row.canMarkMessagesRead" size="small">Mark read</el-tag>
                         <el-tag v-if="scope.row.canDeleteMessages" size="small">Delete</el-tag>
-                        <span v-if="!scope.row.canMarkMessagesRead && !scope.row.canDeleteMessages">Read only</span>
+                        <el-tag v-if="scope.row.canViewAllRecipients" size="small" type="warning">All recipients</el-tag>
+                        <span v-if="!scope.row.canMarkMessagesRead && !scope.row.canDeleteMessages && !scope.row.canViewAllRecipients">Read only</span>
                     </template>
                 </template>
             </el-table-column>
@@ -73,6 +74,7 @@
                     <el-form-item label="Permissions (User role)">
                         <el-checkbox id="ua-canread" v-model="form.canMarkMessagesRead">Can mark messages as read</el-checkbox>
                         <el-checkbox id="ua-candelete" v-model="form.canDeleteMessages">Can delete messages</el-checkbox>
+                        <el-checkbox id="ua-canviewallrecipients" v-model="form.canViewAllRecipients">Can see all recipients (incl. BCC)</el-checkbox>
                     </el-form-item>
                     <el-form-item v-if="mode === 'edit'" label="Account">
                         <el-checkbox id="ua-enabled" v-model="form.isEnabled" :disabled="isSelf(editing)">Enabled</el-checkbox>
@@ -116,6 +118,7 @@
             mustChangePassword: false,
             canMarkMessagesRead: false,
             canDeleteMessages: false,
+            canViewAllRecipients: false,
             password: "",
             confirmPassword: "",
         };
@@ -185,6 +188,7 @@
                     this.form.mustChangePassword = user.mustChangePassword;
                     this.form.canMarkMessagesRead = user.canMarkMessagesRead;
                     this.form.canDeleteMessages = user.canDeleteMessages;
+                    this.form.canViewAllRecipients = user.canViewAllRecipients;
                 }
                 this.dialogVisible = true;
             },
@@ -208,6 +212,7 @@
                             confirmPassword: this.form.confirmPassword,
                             canMarkMessagesRead: this.form.canMarkMessagesRead,
                             canDeleteMessages: this.form.canDeleteMessages,
+                            canViewAllRecipients: this.form.canViewAllRecipients,
                         });
                     } else if (this.mode === "edit" && this.editing) {
                         await this.api().update(this.editing.id, {
@@ -217,6 +222,7 @@
                             mustChangePassword: this.form.mustChangePassword,
                             canMarkMessagesRead: this.form.canMarkMessagesRead,
                             canDeleteMessages: this.form.canDeleteMessages,
+                            canViewAllRecipients: this.form.canViewAllRecipients,
                         });
                     } else if (this.mode === "reset" && this.editing) {
                         await this.api().resetPassword(this.editing.id, this.form.password, this.form.confirmPassword);

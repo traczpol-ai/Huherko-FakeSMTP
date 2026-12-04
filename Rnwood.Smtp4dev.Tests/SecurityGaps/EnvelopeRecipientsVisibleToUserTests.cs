@@ -9,14 +9,14 @@ using Xunit;
 namespace Rnwood.Smtp4dev.Tests.SecurityGaps
 {
     /// <summary>
-    /// OTWARTE (znalezione w etapie 7, ADR-024; opisane testem w etapie 15, ADR-035). Kolumna To listy
-    /// (<c>MessageSummary.To</c>) i pola <c>To</c>/<c>Bcc</c> widoku wiadomości pochodzą z koperty SMTP (wszyscy RCPT TO
-    /// transakcji), więc użytkownik z regułą <c>RECIPIENT_EMAIL</c> widzi także innych adresatów tej samej transakcji,
-    /// w tym ukrytych (BCC), których nagłówki nie pokazują. Treść i nagłówki wiadomości są poprawne; problemem jest
-    /// tylko prezentacja koperty zwykłemu użytkownikowi. Test przechodzi dziś celowo.
+    /// NAPRAWIONE w O1 (ADR-037; znalezione w etapie 7, ADR-024; opisane testem w etapie 15, ADR-035). Kolumna To listy
+    /// i pola <c>To</c>/<c>Bcc</c> widoku pochodzą z koperty SMTP (wszyscy RCPT TO transakcji). Wcześniej użytkownik
+    /// z regułą <c>RECIPIENT_EMAIL</c> widział innych adresatów tej samej transakcji, w tym ukrytych (BCC). Teraz User
+    /// bez uprawnienia <c>CanViewAllRecipients</c> widzi z koperty tylko adresy z nagłówków To/Cc i własne.
+    /// Pełne scenariusze: <c>Acl/RecipientVisibilityTests</c>.
     /// </summary>
-    [Trait(SecurityGapTraits.Category, SecurityGapTraits.CharacterizationCategory)]
-    [Trait(SecurityGapTraits.ExpectedToChangeIn, "Otwarte (propozycja w raporcie etapu 15)")]
+    [Trait(SecurityGapTraits.Category, SecurityGapTraits.FixedCategory)]
+    [Trait(SecurityGapTraits.ExpectedToChangeIn, "O1 (po etapie 15)")]
     [Trait(SecurityGapTraits.GapRequirement, "29")]
     public class EnvelopeRecipientsVisibleToUserTests : IDisposable
     {
@@ -25,7 +25,7 @@ namespace Rnwood.Smtp4dev.Tests.SecurityGaps
         public void Dispose() => world.Dispose();
 
         [Fact]
-        public async Task SecurityGap_UserSeesOtherEnvelopeRecipients_IncludingBcc()
+        public async Task User_DoesNotSeeOtherEnvelopeRecipients_IncludingBcc()
         {
             var alice = world.CreateUser("alice", rules: (AccessRuleType.RECIPIENT_EMAIL, "alice@example.com"));
             // Jedna transakcja SMTP: nagłówek To = bob, alice i carol w kopercie (BCC).
@@ -37,12 +37,11 @@ namespace Rnwood.Smtp4dev.Tests.SecurityGaps
             });
 
             var list = await world.MessagesControllerFor(alice).GetSummaries(null, pageSize: 10);
-            // DOCELOWO: list.Results.Single().To nie zawiera "carol@hidden.example" (dla User tylko nagłówek To albo jego adres).
-            list.Results.Single().To.Should().Contain("carol@hidden.example");
+            list.Results.Single().To.Should().NotContain("carol@hidden.example");
+            list.Results.Single().To.Should().Contain("alice@example.com");
 
             var message = await world.MessagesControllerFor(alice).GetMessage(id);
-            // DOCELOWO: message.Bcc dla User = tylko adresy z jego zakresu (alice) albo puste.
-            message.Bcc.Should().Contain("carol@hidden.example");
+            message.Bcc.Should().Equal("alice@example.com");
         }
     }
 }

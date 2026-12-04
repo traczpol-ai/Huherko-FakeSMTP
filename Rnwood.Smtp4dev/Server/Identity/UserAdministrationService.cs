@@ -52,6 +52,7 @@ namespace Rnwood.Smtp4dev.Server.Identity
         public bool MustChangePassword { get; init; }
         public bool CanMarkMessagesRead { get; init; }
         public bool CanDeleteMessages { get; init; }
+        public bool CanViewAllRecipients { get; init; }
         public bool IsLockedOut { get; init; }
         public DateTime? LockoutEnd { get; init; }
         public DateTime CreatedAt { get; init; }
@@ -71,6 +72,7 @@ namespace Rnwood.Smtp4dev.Server.Identity
         public string ConfirmPassword { get; init; }
         public bool CanMarkMessagesRead { get; init; }
         public bool CanDeleteMessages { get; init; }
+        public bool CanViewAllRecipients { get; init; }
     }
 
     /// <summary>Zmiana pól użytkownika; null = bez zmian.</summary>
@@ -82,6 +84,7 @@ namespace Rnwood.Smtp4dev.Server.Identity
         public bool? MustChangePassword { get; init; }
         public bool? CanMarkMessagesRead { get; init; }
         public bool? CanDeleteMessages { get; init; }
+        public bool? CanViewAllRecipients { get; init; }
     }
 
     /// <summary>
@@ -212,6 +215,7 @@ namespace Rnwood.Smtp4dev.Server.Identity
                 MustChangePassword = true,
                 CanMarkMessagesRead = command.CanMarkMessagesRead,
                 CanDeleteMessages = command.CanDeleteMessages,
+                CanViewAllRecipients = command.CanViewAllRecipients,
                 CreatedAt = UtcNow,
             };
             passwordHasher.SetPassword(user, command.Password);
@@ -236,7 +240,8 @@ namespace Rnwood.Smtp4dev.Server.Identity
                 .With("isEnabled", user.IsEnabled)
                 .With("changeRequiredAtLogin", user.MustChangePassword)
                 .With("canMarkMessagesRead", user.CanMarkMessagesRead)
-                .With("canDeleteMessages", user.CanDeleteMessages));
+                .With("canDeleteMessages", user.CanDeleteMessages)
+                .With("canViewAllRecipients", user.CanViewAllRecipients));
             return Success(await GetAsync(user.Id, cancellationToken));
         }
 
@@ -334,6 +339,14 @@ namespace Rnwood.Smtp4dev.Server.Identity
                     securityRelevant = true;
                 }
 
+                if (command.CanViewAllRecipients.HasValue && command.CanViewAllRecipients.Value != user.CanViewAllRecipients)
+                {
+                    // O1 (ADR-037): widoczność wszystkich odbiorców koperty, w tym BCC. Domyślnie wyłączone.
+                    user.CanViewAllRecipients = command.CanViewAllRecipients.Value;
+                    changed.Add(nameof(AppUser.CanViewAllRecipients));
+                    securityRelevant = true;
+                }
+
                 if (changed.Count == 0)
                 {
                     return Success(await GetAsync(id, cancellationToken));
@@ -357,6 +370,7 @@ namespace Rnwood.Smtp4dev.Server.Identity
                 if (changed.Contains(nameof(AppUser.MustChangePassword))) entry.With("changeRequiredAtLogin", user.MustChangePassword);
                 if (changed.Contains(nameof(AppUser.CanMarkMessagesRead))) entry.With("canMarkMessagesRead", user.CanMarkMessagesRead);
                 if (changed.Contains(nameof(AppUser.CanDeleteMessages))) entry.With("canDeleteMessages", user.CanDeleteMessages);
+                if (changed.Contains(nameof(AppUser.CanViewAllRecipients))) entry.With("canViewAllRecipients", user.CanViewAllRecipients);
                 if (changed.Contains(nameof(AppUser.DisplayName))) entry.With("displayName", user.DisplayName);
                 await audit.RecordAsync(entry);
                 return Success(await GetAsync(id, cancellationToken), securityRelevant);
@@ -544,6 +558,7 @@ namespace Rnwood.Smtp4dev.Server.Identity
             MustChangePassword = user.MustChangePassword,
             CanMarkMessagesRead = user.CanMarkMessagesRead,
             CanDeleteMessages = user.CanDeleteMessages,
+            CanViewAllRecipients = user.CanViewAllRecipients,
             IsLockedOut = user.LockoutEnd.HasValue && user.LockoutEnd.Value > now,
             LockoutEnd = user.LockoutEnd,
             CreatedAt = user.CreatedAt,

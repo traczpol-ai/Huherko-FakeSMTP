@@ -9,6 +9,7 @@ export interface AdminUser {
     mustChangePassword: boolean;
     canMarkMessagesRead: boolean;
     canDeleteMessages: boolean;
+    canViewAllRecipients: boolean;
     isLockedOut: boolean;
     lockoutEnd: string | null;
     createdAt: string;
@@ -26,6 +27,7 @@ export interface CreateUserRequest {
     confirmPassword: string;
     canMarkMessagesRead: boolean;
     canDeleteMessages: boolean;
+    canViewAllRecipients: boolean;
 }
 
 export interface UpdateUserRequest {
@@ -35,6 +37,7 @@ export interface UpdateUserRequest {
     mustChangePassword?: boolean;
     canMarkMessagesRead?: boolean;
     canDeleteMessages?: boolean;
+    canViewAllRecipients?: boolean;
 }
 
 /** Klient /api/admin/users (etap 4, tylko Administrator). Hasła są wyłącznie wysyłane, API ich nie zwraca. */

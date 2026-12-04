@@ -67,7 +67,7 @@ namespace Rnwood.Smtp4dev.Server.Acl
         {
             var user = await dbContext.AppUsers.AsNoTracking()
                 .Where(u => u.Id == userId)
-                .Select(u => new { u.Id, u.IsEnabled, u.RoleId })
+                .Select(u => new { u.Id, u.IsEnabled, u.RoleId, u.CanViewAllRecipients })
                 .SingleOrDefaultAsync(cancellationToken);
 
             if (user == null || !user.IsEnabled)
@@ -110,7 +110,7 @@ namespace Rnwood.Smtp4dev.Server.Acl
 
             // Grupa podrzędna wyłączonej grupy nie jest grupą główną: wybieramy tylko te bez rodzica.
             var roots = byParent[null].Select(g => Build(g.Id, new HashSet<long> { g.Id })).ToArray();
-            return AccessPrincipal.User(user.Id, roots);
+            return AccessPrincipal.User(user.Id, roots).WithAllRecipientsVisible(user.CanViewAllRecipients);
         }
 
         public Task<AccessPrincipal> GetPrincipalAsync(ClaimsPrincipal user, CancellationToken cancellationToken = default)

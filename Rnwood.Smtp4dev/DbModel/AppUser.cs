@@ -51,6 +51,13 @@ namespace Rnwood.Smtp4dev.DbModel
         /// </summary>
         public bool CanDeleteMessages { get; set; }
 
+        /// <summary>
+        /// Uprawnienie nadawane przez administratora (O1, ADR-037): widoczność wszystkich odbiorców z koperty SMTP
+        /// (w tym BCC i adresatów dostarczonych do innych osób) w liście, widoku i wyszukiwaniu. Domyślnie wyłączone:
+        /// User widzi tylko adresy z nagłówków To/Cc i własne adresy z reguł <c>RECIPIENT_EMAIL</c>.
+        /// </summary>
+        public bool CanViewAllRecipients { get; set; }
+
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
         public DateTime? UpdatedAt { get; set; }

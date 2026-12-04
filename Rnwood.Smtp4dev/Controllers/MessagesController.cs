@@ -23,6 +23,7 @@ using Microsoft.AspNetCore.Http;
 using MimeKit;
 using HtmlAgilityPack;
 using Serilog;
+using LinqKit;
 
 namespace Rnwood.Smtp4dev.Controllers
 {
@@ -77,12 +78,13 @@ namespace Rnwood.Smtp4dev.Controllers
         [SwaggerResponse(System.Net.HttpStatusCode.OK, typeof(MessageSummary[]), Description = "")]
         public async Task<MessageSummary[]> GetNewSummaries(Guid? lastSeenMessageId, string mailboxName = MailboxOptions.DEFAULTNAME, int pageSize = 50)
         {
-            return messagesRepository.GetMessageSummariesInScope(await GetAccessPrincipal(), mailboxName, MailboxFolder.INBOX)
+            AccessPrincipal principal = await GetAccessPrincipal();
+            return messagesRepository.GetMessageSummariesInScope(principal, mailboxName, MailboxFolder.INBOX)
                 .OrderByDescending(m => m.ReceivedDate)
                 .ThenByDescending(m => m.Id)
                 .AsEnumerable()
                 .TakeWhile(m => m.Id != lastSeenMessageId)
-                .Select(m => new MessageSummary(m))
+                .Select(m => RecipientVisibility.Apply(new MessageSummary(m), principal, m.HeaderRecipients))
                 .Take(pageSize)
                 .ToArray();
         }
@@ -132,8 +134,9 @@ namespace Rnwood.Smtp4dev.Controllers
             int pageSize = 5, [FromQuery] MessageSearchQuery search = null)
         {
             var errors = new Dictionary<string, string[]>();
+            AccessPrincipal principal = await GetAccessPrincipal();
             System.Linq.Expressions.Expression<Func<Message, bool>> filter = null;
-            if (search != null && !search.TryBuildPredicate(out filter, out IDictionary<string, string[]> searchErrors))
+            if (search != null && !search.TryBuildPredicate(principal, out filter, out IDictionary<string, string[]> searchErrors))
             {
                 foreach (var error in searchErrors) errors[error.Key] = error.Value;
             }
@@ -158,8 +161,34 @@ namespace Rnwood.Smtp4dev.Controllers
                 throw new InvalidSearchQueryException(errors);
             }
 
+            if (!principal.CanViewAllRecipients)
+            {
+                // O1 (ADR-037): sortowanie po kolumnach koperty zdradzałoby kolejność ukrytych adresów; dla User bez
+                // uprawnienia sortujemy po adresach z nagłówków To/Cc.
+                if (sortProperty == nameof(DbModel.Projections.MessageSummaryProjection.To)
+                    || sortProperty == nameof(DbModel.Projections.MessageSummaryProjection.DeliveredTo))
+                {
+                    sortProperty = nameof(DbModel.Projections.MessageSummaryProjection.HeaderRecipients);
+                }
+
+                if (!string.IsNullOrEmpty(searchTerms))
+                {
+                    // Wyszukiwanie tekstowe po widocznych odbiorcach zamiast całej koperty (O1, ADR-037).
+                    string termLower = searchTerms.ToLower();
+                    var visibleRecipient = RecipientVisibility.VisibleRecipientContains(principal, termLower, deliveredOnly: false);
+                    System.Linq.Expressions.Expression<Func<Message, bool>> textFilter = m =>
+                        m.Subject.ToLower().Contains(termLower) ||
+                        m.From.ToLower().Contains(termLower) ||
+                        (m.MimeMetadata != null && m.MimeMetadata.ToLower().Contains(termLower)) ||
+                        (m.BodyText != null && m.BodyText.ToLower().Contains(termLower));
+                    textFilter = textFilter.Or(visibleRecipient);
+                    filter = filter == null ? textFilter : filter.And(textFilter);
+                    searchTerms = null;
+                }
+            }
+
             // ADR-005: scope → mailbox/folder → wyszukiwanie → sortowanie → stronicowanie; RowCount liczony po zakresie.
-            IQueryable<DbModel.Projections.MessageSummaryProjection> query = messagesRepository.GetMessageSummariesInScope(await GetAccessPrincipal(), mailboxName, folderName, filter);
+            IQueryable<DbModel.Projections.MessageSummaryProjection> query = messagesRepository.GetMessageSummariesInScope(principal, mailboxName, folderName, filter);
 
             if (!string.IsNullOrEmpty(searchTerms))
             {
@@ -180,8 +209,10 @@ namespace Rnwood.Smtp4dev.Controllers
             // Stabilna kolejność przy równych wartościach (stronicowanie bez duplikatów i dziur między stronami).
             query = query.OrderBy(sortProperty + (sortIsDescending ? " DESC" : "") + ", Id" + (sortIsDescending ? " DESC" : ""));
 
+            // O1 (ADR-037): adresy koperty niewidoczne dla User bez uprawnienia są usuwane z To i DeliveredTo.
             return query
-                .Select(m => new MessageSummary(m))
+                .AsEnumerable()
+                .Select(m => RecipientVisibility.Apply(new MessageSummary(m), principal, m.HeaderRecipients))
                 .GetPaged(page, pageSize);
         }
 
@@ -214,7 +245,8 @@ namespace Rnwood.Smtp4dev.Controllers
         [SwaggerResponse(System.Net.HttpStatusCode.NotFound, typeof(void), Description = "If the message does not exist")]
         public async Task<ApiModel.Message> GetMessage(Guid id)
         {
-            return new ApiModel.Message(await GetDbMessage(id, false));
+            Message dbMessage = await GetDbMessage(id, false);
+            return RecipientVisibility.Apply(new ApiModel.Message(dbMessage), await GetAccessPrincipal(), dbMessage.HeaderRecipients);
         }
 
         private const int MAX_ATTACHMENT_SIZE = 10 * 1024 * 1024; // 10 MB per file

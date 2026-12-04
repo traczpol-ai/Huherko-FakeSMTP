@@ -8,7 +8,7 @@
 - Remote `upstream`: `https://github.com/rnwood/smtp4dev` (gałąź `master`)
 - Baza: commit `efbf4b29` (2026-11-21, „chore(deps): update dependency coverlet.collector to 8.0.1 (#2121)”), `git describe` = `3.17.0-ci20261121105-1-gefbf4b29`, ostatnie stabilne wydanie `3.16.1`
 - Remote `origin` (własny fork): **nieustawiony** — do dodania przez właściciela
-- Stack: .NET 10 (`net10.0`), ASP.NET Core, EF Core 10 + SQLite, Vue 3 + Vite + Element Plus, MailKit/MimeKit 4.15, Serilog, NSwag
+- Stack: .NET 10 (`net10.0`), ASP.NET Core, EF Core 10 + SQLite, Vue 3 + Vite + Element Plus, MailKit/MimeKit 4.18 (od O4), Serilog, NSwag
 
 ## Mapa kodu (skrót dla kolejnych zadań)
 
@@ -25,7 +25,7 @@
 | API | `Controllers/MessagesController.cs`, `SessionsController.cs`, `MailboxesController.cs`, `ServerLogController.cs`, `AdminUsersController.cs`, `AdminAccessRulesController.cs`, `AdminListenersController.cs` |
 | Relay | `Server/Settings/RelayOptions.cs` (`Enabled`, `IsExternalDeliveryAllowed`), `Server/Relay/ExternalDeliveryDisabledException.cs`, `Smtp4devServer.TryRelayMessage`/`Send` |
 | HTML wiadomości | `Server/Html/MessageHtmlSanitizer.cs` (sanitizacja, cid → data:), `Server/Html/ContentSecurityHeaders.cs` (CSP, nosniff, typy inline), `MessagesController.GetMessageHtml`/`GetPartContent`, ClientApp `messageviewhtml.vue`, `messagepartpreview.vue` |
-| ACL | `Server/Acl/MessageAccessService.cs` (zakres), `AccessRuleValueNormalizer.cs`, `AccessRuleAdministrationService.cs` (API reguł, podgląd), `AclAddressNormalizer.cs` |
+| ACL | `Server/Acl/MessageAccessService.cs` (zakres), `RecipientVisibility.cs` (ukrywanie odbiorców koperty, O1), `AccessRuleValueNormalizer.cs`, `AccessRuleAdministrationService.cs` (API reguł, podgląd), `AclAddressNormalizer.cs` |
 | Realtime | `Hubs/NotificationsHub.cs` (endpoint), `Hubs/NotificationsSender.cs` (wysyłka per użytkownik), `Hubs/ConnectedUsersRegistry.cs` |
 | Wyszukiwanie | `Server/Search/MessageSearchQuery.cs` (kryteria → predykat SQL), `Server/Search/InvalidSearchQueryException.cs` (400) |
 | Audyt | `Server/Audit/` (`AuditEntry.cs` akcje i szczegóły bez sekretów, `AuditLog.cs` zapis, `AuditQuery.cs` odczyt/CSV, `SettingsAuditDiff.cs`, `MessageAudit.cs`), `DbModel/AuditEvent.cs`, `Data/AuditModelConfiguration.cs`, `Controllers/AdminAuditController.cs`, ClientApp `auditlog.vue` |
@@ -346,6 +346,16 @@ Szczegóły: ADR-035. Pliki: `Rnwood.Smtp4dev.Tests/Acl/CrossChannelAclMatrixTes
 - Środowisko kontenera: pwsh z `packages.microsoft.com` (apt), Pester 5.9.1 jako nupkg z `api.nuget.org/v3-flatcontainer` rozpakowany i importowany z `tools/Pester.psd1` (PSGallery i `globalcdn.nuget.org` zablokowane), PSScriptAnalyzer z nupkg GitHub releases jako lokalne repo PSResource.
 - Test przekrojowy: jeden świat, każdy typ reguły; Web/IMAP/POP3/SignalR dają ten sam zakres; IDOR na 8 endpointach dla każdej pary; mutacja `SENDER_DOMAIN` wykryta.
 - Logi: `/mnt/project-files/smtp4dev-etap15/`.
+
+## Otwarte sprawy bezpieczeństwa po etapie 15
+
+Decyzja właściciela 2026-12-04: najpierw O1–O8 z `docs/pl/raport-bezpieczenstwa.md`, potem etap 16. Kolejność: O1+O4, O8, O7, O3, O5, O2, O6 (dokumentacja). Każdy podetap = osobny lokalny commit, ADR, testy; logi w `/mnt/project-files/smtp4dev-etap15b/`.
+
+### O1 + O4: ukrycie BCC i podatne zależności (ADR-037)
+
+- `AppUser.CanViewAllRecipients` (domyślnie wyłączone, audytowane, unieważnia sesje), `Message.HeaderRecipients` (`,a,b,` z To/Cc), migracja `AddRecipientVisibility`, `HeaderRecipientsBackfill` przy starcie, `AccessPrincipal.CanViewAllRecipients`/`OwnRecipientAddresses`, `Server/Acl/RecipientVisibility.cs`, filtr w `MessagesController` (lista, `/new`, widok, wyszukiwanie, sortowanie), checkbox w `useradmin.vue`.
+- MailKit/MimeKit 4.18.2, AngleSharp 1.11.0 (bezpośrednio), Pkcs 10.0.13 przechodnio; brak podatnych pakietów.
+- Wynik (Release, `SMTP4DEV_E2E_ARGS=--disableipv6`): build 0 błędów; SmtpServer 235 / 6 / 1 (jak baseline); `FullyQualifiedName!~E2E` 953 / 0 / 1 (941 + 12 nowe); E2E 75 / 0 / 0; lint 3 / 34 (baseline).
 
 ## Następne zadanie (dokładnie jedno)
 

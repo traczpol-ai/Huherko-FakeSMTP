@@ -147,7 +147,8 @@ namespace Rnwood.Smtp4dev.Data
                     IsUnread = m.IsUnread,
                     HasBareLineFeed = m.HasBareLineFeed,
                     MimeMetadata = m.MimeMetadata,
-                    BodyText = m.BodyText
+                    BodyText = m.BodyText,
+                    HeaderRecipients = m.HeaderRecipients
                 }).AsNoTracking();
         }
 

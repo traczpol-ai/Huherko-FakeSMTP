@@ -12,11 +12,61 @@ namespace Rnwood.Smtp4dev.Server.Acl
     /// </summary>
     public sealed class AccessPrincipal
     {
-        private AccessPrincipal(Guid? userId, bool isAdministrator, IReadOnlyList<AccessRuleGroupSnapshot> rootGroups)
+        private AccessPrincipal(Guid? userId, bool isAdministrator, IReadOnlyList<AccessRuleGroupSnapshot> rootGroups,
+            bool canViewAllRecipients = false)
         {
             UserId = userId;
             IsAdministrator = isAdministrator;
             RootGroups = rootGroups;
+            CanViewAllRecipients = isAdministrator || canViewAllRecipients;
+            OwnRecipientAddresses = CollectRecipientAddresses(rootGroups);
+        }
+
+        /// <summary>
+        /// O1 (ADR-037): czy principal widzi wszystkich odbiorców z koperty (w tym BCC). Administrator zawsze,
+        /// User tylko z uprawnieniem <c>AppUser.CanViewAllRecipients</c> nadanym przez administratora.
+        /// </summary>
+        public bool CanViewAllRecipients { get; }
+
+        /// <summary>
+        /// Znormalizowane adresy z włączonych reguł <see cref="AccessRuleType.RECIPIENT_EMAIL"/> (wszystkie grupy):
+        /// „własne” adresy użytkownika, które zawsze może zobaczyć wśród odbiorców koperty.
+        /// </summary>
+        public IReadOnlySet<string> OwnRecipientAddresses { get; }
+
+        /// <summary>Kopia z nadanym uprawnieniem widoczności wszystkich odbiorców.</summary>
+        public AccessPrincipal WithAllRecipientsVisible(bool canViewAllRecipients = true) =>
+            new AccessPrincipal(UserId, IsAdministrator, RootGroups, canViewAllRecipients);
+
+        private static IReadOnlySet<string> CollectRecipientAddresses(IReadOnlyList<AccessRuleGroupSnapshot> groups)
+        {
+            var result = new HashSet<string>(StringComparer.Ordinal);
+            void Visit(AccessRuleGroupSnapshot group)
+            {
+                foreach (var rule in group.Rules ?? Array.Empty<AccessRuleSnapshot>())
+                {
+                    if (rule.Type == AccessRuleType.RECIPIENT_EMAIL)
+                    {
+                        string normalized = AccessRuleValueNormalizer.NormalizeOrNull(rule.Type, rule.Value);
+                        if (normalized != null)
+                        {
+                            result.Add(normalized);
+                        }
+                    }
+                }
+
+                foreach (var child in group.ChildGroups ?? Array.Empty<AccessRuleGroupSnapshot>())
+                {
+                    Visit(child);
+                }
+            }
+
+            foreach (var group in groups ?? Array.Empty<AccessRuleGroupSnapshot>())
+            {
+                Visit(group);
+            }
+
+            return result;
         }
 
         public Guid? UserId { get; }

@@ -42,6 +42,7 @@ namespace Rnwood.Smtp4dev.Controllers
             public string ConfirmPassword { get; set; }
             public bool CanMarkMessagesRead { get; set; }
             public bool CanDeleteMessages { get; set; }
+            public bool CanViewAllRecipients { get; set; }
         }
 
         public class UpdateUserRequest
@@ -52,6 +53,7 @@ namespace Rnwood.Smtp4dev.Controllers
             public bool? MustChangePassword { get; set; }
             public bool? CanMarkMessagesRead { get; set; }
             public bool? CanDeleteMessages { get; set; }
+            public bool? CanViewAllRecipients { get; set; }
         }
 
         public class ResetPasswordRequest
@@ -88,6 +90,7 @@ namespace Rnwood.Smtp4dev.Controllers
                 ConfirmPassword = request.ConfirmPassword,
                 CanMarkMessagesRead = request.CanMarkMessagesRead,
                 CanDeleteMessages = request.CanDeleteMessages,
+                CanViewAllRecipients = request.CanViewAllRecipients,
             }, HttpContext.RequestAborted);
 
             return result.Succeeded
@@ -107,6 +110,7 @@ namespace Rnwood.Smtp4dev.Controllers
                 MustChangePassword = request.MustChangePassword,
                 CanMarkMessagesRead = request.CanMarkMessagesRead,
                 CanDeleteMessages = request.CanDeleteMessages,
+                CanViewAllRecipients = request.CanViewAllRecipients,
             }, HttpContext.RequestAborted);
 
             if (!result.Succeeded)

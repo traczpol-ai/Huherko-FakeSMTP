@@ -34,7 +34,7 @@ i ADR-001…035; nie był to zewnętrzny test penetracyjny.
 | 12 | `--nousersettings`/`--baseappdatapath` ignorowane | ✅ naprawione (etap 10b) | `HostingEnvironmentHelperTests` |
 | 13 | Brak audytu | ✅ dodany (etap 14) | ADR-033, `AuditLogTests` |
 | 14 | Hasła IMAP/POP3 otwartym tekstem | ⚠️ częściowo: TLS na dodatkowych listenerach (etap 11b), domyślne bez TLS | ADR-031 |
-| 15 | Odbiorcy z koperty (BCC) widoczni w liście i widoku | ❌ otwarte | `EnvelopeRecipientsVisibleToUserTests` (charakteryzujący) |
+| 15 | Odbiorcy z koperty (BCC) widoczni w liście i widoku | ✅ naprawione (O1) | ADR-037, `RecipientVisibilityTests`, `EnvelopeRecipientsVisibleToUserTests` |
 
 ## Kontrole, które warto znać
 
@@ -77,10 +77,10 @@ Propozycje do decyzji właściciela; nic z tego nie zostało zaimplementowane w 
 
 | # | Sprawa | Ryzyko | Propozycja |
 |---|---|---|---|
-| O1 | Odbiorcy z koperty (To/BCC) widoczni dla User | średnie (ujawnienie adresatów, w tym BCC) | dla User: lista i widok pokazują nagłówki To/Cc z MIME oraz tylko te adresy z koperty, które są w jego zakresie; pole BCC tylko z adresów w zakresie. Administrator bez zmian. Odwrócić `EnvelopeRecipientsVisibleToUserTests`. Mały etap (API + 1 komponent) |
+| O1 | Odbiorcy z koperty (To/BCC) widoczni dla User | ✅ **naprawione** (ADR-037) | User widzi z koperty tylko adresy z nagłówków To/Cc i własne; uprawnienie `CanViewAllRecipients` nadaje administrator (domyślnie wyłączone, audytowane); wyszukiwanie i sortowanie nie zdradzają ukrytych adresów |
 | O2 | Tokeny API dla automatyzacji (decyzja nr 4) | funkcjonalne; dziś skrypty muszą używać cookie + antiforgery | schemat `Authorization: Bearer smtp4dev_<prefiks>_<sekret>`, token pokazany raz, w bazie SHA-256, w imieniu użytkownika z jego rolą i ACL, ważność i unieważnienie, `LastUsedAt`, audyt wydania/unieważnienia/użycia odmówionego, UI „API tokens” w profilu i u administratora, bez CSRF (brak cookie). Model danych już istnieje (etap 3a) |
 | O3 | SMTP AUTH z `ServerOptions.Users` (hasła jawnym tekstem w pliku) | średnie, gdy SMTP AUTH jest używany | SMTP AUTH kontami z bazy (osobne uprawnienie „może wysyłać przez SMTP AUTH”) albo tokenami z O2; `Users` jako przestarzałe |
-| O4 | Podatne zależności (AngleSharp 1.4.0, MailKit 4.15.1, System.Security.Cryptography.Pkcs 10.0.0) | moderate/high wg GitHub Advisories | aktualizacja do wersji z poprawkami w osobnym commicie + pełna regresja; najlepiej razem z merge z upstream |
+| O4 | Podatne zależności (AngleSharp 1.4.0, MailKit 4.15.1, System.Security.Cryptography.Pkcs 10.0.0) | ✅ **naprawione** (ADR-037) | MailKit/MimeKit 4.18.2 (Pkcs 10.0.13 przechodnio), AngleSharp 1.11.0 przypięty bezpośrednio; `dotnet list package --vulnerable` = brak |
 | O5 | Domyślny IMAP/POP3 bez TLS | średnie w sieci niezaufanej | w instalatorze Windows domyślnie `-DisableImap/-DisablePop3` albo bind na 127.0.0.1 i podpowiedź dodania listenera z TLS |
 | O6 | Weryfikacja na prawdziwym Windows | skrypty sprawdzone tylko poza SCM/ACL/zaporą | dodać remote forka na GitHubie i uruchomić `fork-windows-package.yml` (job `smoke`), albo ręczna instalacja testowa |
 | O7 | Odzyskanie dostępu po utracie wszystkich administratorów | dostępność | komenda CLI `--reset-admin-password --admin-user` (tylko lokalnie, stdin, audytowana) |

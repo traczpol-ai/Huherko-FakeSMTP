@@ -16,4 +16,7 @@ public class MessageSummaryProjection
     public bool HasBareLineFeed { get; set; }
     public string MimeMetadata { get; set; }
     public string BodyText { get; set; }
+
+    /// <summary>O1 (ADR-037): adresy nagłówków To/Cc (<c>,a,b,</c>) do filtrowania widocznych odbiorców koperty.</summary>
+    public string HeaderRecipients { get; set; }
 }

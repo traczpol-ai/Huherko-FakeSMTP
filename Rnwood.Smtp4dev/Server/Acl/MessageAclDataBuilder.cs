@@ -133,6 +133,7 @@ namespace Rnwood.Smtp4dev.Server.Acl
 
                 message.MessageIdHeader = ExtractMessageId(headers);
                 message.HeaderCc = ExtractCc(headers);
+                message.HeaderRecipients = ExtractHeaderRecipients(headers);
             }
             else
             {
@@ -140,6 +141,7 @@ namespace Rnwood.Smtp4dev.Server.Acl
                 message.HeaderFromDomain = null;
                 message.MessageIdHeader = null;
                 message.HeaderCc = null;
+                message.HeaderRecipients = string.Empty;
                 gaps |= MessageAclDataGaps.HeaderFrom;
             }
 
@@ -201,6 +203,7 @@ namespace Rnwood.Smtp4dev.Server.Acl
             target.HeaderFromDomain = source.HeaderFromDomain;
             target.MessageIdHeader = source.MessageIdHeader;
             target.HeaderCc = source.HeaderCc;
+            target.HeaderRecipients = source.HeaderRecipients;
             target.ClientAddress = source.ClientAddress;
             target.ClientAddressBytes = source.ClientAddressBytes?.ToArray();
             target.ClientName = source.ClientName;
@@ -354,6 +357,42 @@ namespace Rnwood.Smtp4dev.Server.Acl
             }
 
             return Truncate(string.Join(", ", parts).ToLowerInvariant(), MaxHeaderCcLength);
+        }
+
+        /// <summary>
+        /// O1 (ADR-037): adresy z nagłówków <c>To</c> i <c>Cc</c> po <see cref="AclAddressNormalizer"/>, w postaci
+        /// <c>,a@x,b@y,</c>. Nagłówek, którego nie da się sparsować, nie dodaje adresów (bezpieczniej ukryć niż ujawnić).
+        /// </summary>
+        public static string ExtractHeaderRecipients(HeaderList headers)
+        {
+            var addresses = new List<string>();
+            foreach (Header header in headers.Where(h => h.Id == HeaderId.To || h.Id == HeaderId.Cc))
+            {
+                if (InternetAddressList.TryParse(ParserOptions.Default, header.RawValue, out InternetAddressList list))
+                {
+                    foreach (MailboxAddress mailbox in list.Mailboxes)
+                    {
+                        string address = AclAddressNormalizer.Normalize(mailbox.Address)?.Address;
+                        if (address != null && !addresses.Contains(address))
+                        {
+                            addresses.Add(address);
+                        }
+                    }
+                }
+            }
+
+            return FormatAddressSet(addresses);
+        }
+
+        /// <summary>Wylicza <see cref="Message.HeaderRecipients"/> z surowej treści (backfill).</summary>
+        public static string ExtractHeaderRecipients(byte[] data) =>
+            TryReadHeaders(data, out HeaderList headers) ? ExtractHeaderRecipients(headers) : string.Empty;
+
+        /// <summary>Zbiór adresów jako <c>,a,b,</c>; pusty zbiór = pusty tekst.</summary>
+        public static string FormatAddressSet(IEnumerable<string> addresses)
+        {
+            var list = addresses.Where(a => !string.IsNullOrEmpty(a)).ToList();
+            return list.Count == 0 ? string.Empty : "," + string.Join(",", list) + ",";
         }
 
         private static string Truncate(string value, int max) => value.Length <= max ? value : value.Substring(0, max);

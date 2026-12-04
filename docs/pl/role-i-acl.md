@@ -10,6 +10,10 @@
 Jedna rola na konto. Szczegółowe uprawnienia User (decyzja właściciela nr 1), domyślnie wyłączone:
 
 - `CanMarkMessagesRead` — oznaczanie jako przeczytane (Web: `markRead`, `markAllRead`; IMAP: `\Seen`).
+- `CanViewAllRecipients` — widoczność wszystkich odbiorców z koperty SMTP (BCC i adresaci dostarczeni do innych
+  osób) w liście, widoku, wyszukiwaniu i sortowaniu. Domyślnie wyłączone: User widzi z koperty tylko adresy
+  z nagłówków To/Cc i własne adresy z reguł `RECIPIENT_EMAIL`. IMAP i POP3 zwracają treść wiadomości, w której koperty
+  nie ma, więc działają tak samo bez względu na uprawnienie. Zmiana jest audytowana (`user.updated`) i unieważnia sesje.
 - `CanDeleteMessages` — usuwanie (Web: `DELETE`, `DELETE *`; IMAP: `\Deleted`; POP3: `DELE`, gdy `Pop3DeleteEnabled`).
 
 Stan „przeczytane” i usunięcie są **globalne** dla wiadomości (decyzja nr 2): usunięcie przez jednego użytkownika
@@ -72,5 +76,6 @@ przez Web, IMAP, POP3 i SignalR, IDOR na każdym endpoincie).
 - Logujesz się do panelu, IMAP i POP3 tym samym loginem i hasłem. Hasło zmieniasz w menu „Change password”.
 - W kliencie pocztowym widzisz jeden folder INBOX. Nie możesz tworzyć folderów ani wrzucać wiadomości.
 - Jeśli nie widzisz wiadomości, której się spodziewasz, poproś administratora o sprawdzenie reguł („Preview”).
-- Kolumna **To** i pole BCC pokazują wszystkich odbiorców z koperty SMTP, także adresy z innych mailboxów
-  (znane ograniczenie, patrz [Znane ograniczenia](ograniczenia.md)).
+- Kolumna **To**, pole BCC i „Delivered to” pokazują z koperty SMTP tylko adresy, które są w nagłówkach To/Cc
+  wiadomości, oraz Twoje własne adresy (z reguł `RECIPIENT_EMAIL`). Pozostali adresaci, w tym ukryci (BCC), są
+  niewidoczni, także w wyszukiwaniu i sortowaniu. Administrator może nadać uprawnienie „Can see all recipients”.
