@@ -29,10 +29,12 @@ namespace Rnwood.Smtp4dev.Controllers
         private readonly IAdminBootstrapService bootstrapService;
         private readonly IAntiforgery antiforgery;
         private readonly Rnwood.Smtp4dev.Server.Audit.IAuditLog audit;
+        private readonly IWebSessionService sessions;
 
         public AccountController(IAccountService accountService, IAdminBootstrapService bootstrapService, IAntiforgery antiforgery,
-            Rnwood.Smtp4dev.Server.Audit.IAuditLog audit = null)
+            Rnwood.Smtp4dev.Server.Audit.IAuditLog audit = null, IWebSessionService sessions = null)
         {
+            this.sessions = sessions ?? throw new ArgumentNullException(nameof(sessions), "O8: sesje Web po stronie serwera są wymagane.");
             this.audit = audit ?? Rnwood.Smtp4dev.Server.Audit.NullAuditLog.Instance;
             this.accountService = accountService;
             this.bootstrapService = bootstrapService;
@@ -109,7 +111,10 @@ namespace Rnwood.Smtp4dev.Controllers
                 return Unauthorized(new ErrorResponse { Errors = new[] { GenericLoginError } });
             }
 
-            ClaimsPrincipal principal = AppAuth.CreatePrincipal(result.User);
+            // O8 (ADR-038): każde logowanie = nowa sesja serwera; cookie niesie tylko jej identyfikator.
+            Guid sessionId = await sessions.CreateAsync(result.User.Id, HttpContext.Connection.RemoteIpAddress?.ToString(),
+                HttpContext.RequestAborted);
+            ClaimsPrincipal principal = AppAuth.CreatePrincipal(result.User, sessionId);
             await HttpContext.SignInAsync(AppAuth.Scheme, principal, new AuthenticationProperties { IsPersistent = false });
 
             // Token antiforgery jest związany z tożsamością, więc po zalogowaniu wydajemy nowy.
@@ -134,6 +139,13 @@ namespace Rnwood.Smtp4dev.Controllers
                 Guid? userId = AppAuth.GetUserId(User);
                 await audit.RecordAsync(new Rnwood.Smtp4dev.Server.Audit.AuditEntry(Rnwood.Smtp4dev.Server.Audit.AuditActions.Logout)
                     .Target(Rnwood.Smtp4dev.Server.Audit.AuditTargets.User, userId, User.Identity.Name));
+            }
+
+            // O8 (ADR-038): unieważnienie po stronie serwera, nie tylko usunięcie cookie z przeglądarki.
+            Guid? currentSession = AppAuth.GetSessionId(User);
+            if (currentSession.HasValue)
+            {
+                await sessions.RevokeAsync(currentSession.Value, HttpContext.RequestAborted);
             }
 
             await HttpContext.SignOutAsync(AppAuth.Scheme);
@@ -167,7 +179,8 @@ namespace Rnwood.Smtp4dev.Controllers
             {
                 case ChangePasswordOutcome.Changed:
                     // Nowy SecurityStamp unieważnia stare cookie, także to, więc logujemy ponownie.
-                    ClaimsPrincipal principal = AppAuth.CreatePrincipal(result.User);
+                    // Ta sama sesja serwera (sid), nowe claimy; inne sesje użytkownika padają na SecurityStamp.
+                    ClaimsPrincipal principal = AppAuth.CreatePrincipal(result.User, AppAuth.GetSessionId(User));
                     await HttpContext.SignInAsync(AppAuth.Scheme, principal, new AuthenticationProperties { IsPersistent = false });
                     HttpContext.User = principal;
                     IssueAntiforgeryToken(principal);

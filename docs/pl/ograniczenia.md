@@ -27,8 +27,9 @@ Stan po etapie 15 (2026-12-04). Pozycje oznaczone **[otwarte]** mają propozycj�
   kont z bazy. Web, IMAP i POP3 używają kont z bazy. SMTP domyślnie przyjmuje pocztę bez uwierzytelnienia.
 - Domyślne listenery IMAP i POP3 są bez TLS (jak upstream), więc hasła kont idą otwartym tekstem, jeśli klient
   łączy się z sieci. Rozwiązanie: dodatkowy listener z TLS i wyłączenie domyślnego albo zapora tylko na zaufaną sieć.
-- Skradzione ciasteczko sesji jest ważne do wygaśnięcia (8 h z przesuwaniem), chyba że zmieni się `SecurityStamp`
-  (hasło, rola, uprawnienia, wyłączenie konta). Wylogowanie nie unieważnia go po stronie serwera.
+- Skradzione ciasteczko sesji jest ważne do wylogowania tej sesji, 8 h bezczynności albo zmiany `SecurityStamp`
+  (hasło, rola, uprawnienia, wyłączenie konta). Od O8 wylogowanie unieważnia sesję po stronie serwera (ADR-038).
+  Po aktualizacji do wersji z O8 każdy musi zalogować się ponownie (stare ciasteczka nie mają identyfikatora sesji).
 - Sesja IMAP konta wyłączonego w trakcie zostaje połączona, ale widzi pusty widok; POP3 rozłącza.
 - Otwarte połączenie SignalR zdegradowanego administratora dostaje zdarzenia sesji/logu do ponownego połączenia.
 - Cache przeglądarki może zawierać treść wiadomości po wylogowaniu (odpowiedzi są `private`, nie `no-store`).

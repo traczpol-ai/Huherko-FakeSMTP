@@ -299,6 +299,7 @@ namespace Rnwood.Smtp4dev
             services.AddScoped<Rnwood.Smtp4dev.Server.Acl.IMessageAccessService, Rnwood.Smtp4dev.Server.Acl.MessageAccessService>();
             services.AddScoped<Rnwood.Smtp4dev.Server.Acl.IAccessRuleAdministrationService, Rnwood.Smtp4dev.Server.Acl.AccessRuleAdministrationService>();
             services.AddScoped<AppCookieEvents>();
+            services.AddScoped<IWebSessionService, WebSessionService>(); // O8 (ADR-038)
             // Etap 14 (ADR-033): audit log w bazie (append-only), zapis z własnym DbContext.
             services.AddHttpContextAccessor();
             services.AddSingleton<Rnwood.Smtp4dev.Server.Audit.IAuditLog, Rnwood.Smtp4dev.Server.Audit.AuditLog>();

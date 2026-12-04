@@ -357,6 +357,11 @@ Decyzja właściciela 2026-12-04: najpierw O1–O8 z `docs/pl/raport-bezpieczens
 - MailKit/MimeKit 4.18.2, AngleSharp 1.11.0 (bezpośrednio), Pkcs 10.0.13 przechodnio; brak podatnych pakietów.
 - Wynik (Release, `SMTP4DEV_E2E_ARGS=--disableipv6`): build 0 błędów; SmtpServer 235 / 6 / 1 (jak baseline); `FullyQualifiedName!~E2E` 953 / 0 / 1 (941 + 12 nowe); E2E 75 / 0 / 0; lint 3 / 34 (baseline).
 
+### O8: wylogowanie unieważnia sesję (ADR-038)
+
+- `DbModel/WebSession`, migracja `AddWebSessions`, `Server/Identity/WebSessionService.cs`, claim `smtp4dev:sid`, walidacja w `AppCookieEvents`, `Login`/`Logout` w `AccountController`. Stare cookie bez `sid` = ponowne logowanie po aktualizacji.
+- Wynik (Release): `FullyQualifiedName!~E2E` 957 / 0 / 1 (953 + 4); E2E 75 / 0 / 0 (test wylogowania rozszerzony o kopię cookie i drugą sesję).
+
 ## Następne zadanie (dokładnie jedno)
 
 **Etap 16: Branding (tylko UI/teksty)** (`GAP-ANALYSIS.md`, mapa etapów): nazwa/logo/teksty w ClientApp i `appsettings.json`, z zachowaniem licencji i atrybucji upstream. Czeka na zgodę właściciela i jego materiały (nazwa, logo, kolory). Otwarte sprawy bezpieczeństwa O1–O8 z `docs/pl/raport-bezpieczenstwa.md` wymagają osobnej decyzji właściciela (mogą wejść przed etapem 16).

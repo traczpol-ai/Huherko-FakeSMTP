@@ -692,6 +692,35 @@ namespace Rnwood.Smtp4dev.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Rnwood.Smtp4dev.DbModel.WebSession", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ClientAddress")
+                        .HasMaxLength(45)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("LastSeenAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("RevokedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("WebSessions");
+                });
+
             modelBuilder.Entity("Rnwood.Smtp4dev.DbModel.AccessRule", b =>
                 {
                     b.HasOne("Rnwood.Smtp4dev.DbModel.AccessRuleGroup", "Group")
@@ -796,6 +825,17 @@ namespace Rnwood.Smtp4dev.Migrations
                         .IsRequired();
 
                     b.Navigation("Message");
+                });
+
+            modelBuilder.Entity("Rnwood.Smtp4dev.DbModel.WebSession", b =>
+                {
+                    b.HasOne("Rnwood.Smtp4dev.DbModel.AppUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
                 });
 
             modelBuilder.Entity("Rnwood.Smtp4dev.DbModel.AccessRuleGroup", b =>

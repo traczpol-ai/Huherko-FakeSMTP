@@ -81,5 +81,6 @@ namespace Rnwood.Smtp4dev.Data
         public DbSet<AccessRule> AccessRules { get; set; }
         public DbSet<Listener> Listeners { get; set; }
         public DbSet<AuditEvent> AuditEvents { get; set; }
+        public DbSet<WebSession> WebSessions { get; set; }
     }
 }

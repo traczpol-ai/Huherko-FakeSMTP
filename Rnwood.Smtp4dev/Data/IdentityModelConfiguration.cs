@@ -61,6 +61,17 @@ namespace Rnwood.Smtp4dev.Data
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
             });
+
+            // O8 (ADR-038): sesje Web po stronie serwera; usunięcie konta usuwa jego sesje.
+            modelBuilder.Entity<WebSession>(b =>
+            {
+                b.HasIndex(s => s.UserId);
+                b.HasOne(s => s.User)
+                    .WithMany()
+                    .HasForeignKey(s => s.UserId)
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
         }
     }
 }

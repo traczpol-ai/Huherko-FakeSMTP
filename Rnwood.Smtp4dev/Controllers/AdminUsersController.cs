@@ -163,7 +163,7 @@ namespace Rnwood.Smtp4dev.Controllers
             AppUser self = await accountService.FindUserForSessionAsync(id, HttpContext.RequestAborted);
             if (self != null)
             {
-                ClaimsPrincipal principal = AppAuth.CreatePrincipal(self);
+                ClaimsPrincipal principal = AppAuth.CreatePrincipal(self, AppAuth.GetSessionId(User));
                 await HttpContext.SignInAsync(AppAuth.Scheme, principal, new AuthenticationProperties { IsPersistent = false });
             }
         }

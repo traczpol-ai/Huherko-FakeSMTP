@@ -26,6 +26,9 @@ namespace Rnwood.Smtp4dev.Server.Identity
         public const string MustChangePasswordClaim = "smtp4dev:must_change_password";
         public const string PermissionClaim = "smtp4dev:permission";
 
+        /// <summary>O8 (ADR-038): identyfikator sesji po stronie serwera (<see cref="DbModel.WebSession"/>).</summary>
+        public const string SessionIdClaim = "smtp4dev:sid";
+
         public const string PermissionMarkMessagesRead = "messages:mark_read";
         public const string PermissionDeleteMessages = "messages:delete";
 
@@ -44,7 +47,10 @@ namespace Rnwood.Smtp4dev.Server.Identity
         /// <summary>Zalogowany, także z wymuszoną zmianą hasła (tylko endpoint zmiany hasła i wylogowanie).</summary>
         public const string PasswordChangePolicy = "PasswordChange";
 
-        public static ClaimsPrincipal CreatePrincipal(AppUser user)
+        public static ClaimsPrincipal CreatePrincipal(AppUser user) => CreatePrincipal(user, null);
+
+        /// <summary>Principal z identyfikatorem sesji serwera; cookie Web zawsze go ma (O8, ADR-038).</summary>
+        public static ClaimsPrincipal CreatePrincipal(AppUser user, Guid? sessionId)
         {
             ArgumentNullException.ThrowIfNull(user);
             string roleName = user.Role?.Name ?? (user.IsAdministrator ? Role.AdministratorName : Role.UserName);
@@ -56,6 +62,11 @@ namespace Rnwood.Smtp4dev.Server.Identity
                 new(ClaimTypes.Role, roleName),
                 new(SecurityStampClaim, user.SecurityStamp),
             };
+
+            if (sessionId.HasValue)
+            {
+                claims.Add(new Claim(SessionIdClaim, sessionId.Value.ToString("N")));
+            }
 
             if (user.MustChangePassword)
             {
@@ -73,6 +84,12 @@ namespace Rnwood.Smtp4dev.Server.Identity
             }
 
             return new ClaimsPrincipal(new ClaimsIdentity(claims, Scheme, ClaimTypes.Name, ClaimTypes.Role));
+        }
+
+        public static Guid? GetSessionId(ClaimsPrincipal principal)
+        {
+            string value = principal?.FindFirstValue(SessionIdClaim);
+            return Guid.TryParse(value, out Guid id) ? id : null;
         }
 
         public static Guid? GetUserId(ClaimsPrincipal principal)
@@ -143,19 +160,30 @@ namespace Rnwood.Smtp4dev.Server.Identity
     public class AppCookieEvents : CookieAuthenticationEvents
     {
         private readonly IAccountService accountService;
+        private readonly IWebSessionService sessions;
 
-        public AppCookieEvents(IAccountService accountService)
+        public AppCookieEvents(IAccountService accountService, IWebSessionService sessions)
         {
             this.accountService = accountService;
+            this.sessions = sessions;
         }
 
         public override async Task ValidatePrincipal(CookieValidatePrincipalContext context)
         {
             Guid? userId = AppAuth.GetUserId(context.Principal);
             string stamp = context.Principal?.FindFirstValue(AppAuth.SecurityStampClaim);
+            Guid? sessionId = AppAuth.GetSessionId(context.Principal);
             AppUser user = userId.HasValue
                 ? await accountService.FindActiveUserAsync(userId.Value, stamp, context.HttpContext.RequestAborted)
                 : null;
+
+            // O8 (ADR-038): cookie musi wskazywać ważną sesję serwera. Wylogowanie ją unieważnia, więc kopia cookie
+            // (np. przechwycona albo z innej karty) przestaje działać. Cookie sprzed O8 (bez sid) = ponowne logowanie.
+            if (user != null && (!sessionId.HasValue
+                    || !await sessions.ValidateAsync(sessionId.Value, user.Id, context.HttpContext.RequestAborted)))
+            {
+                user = null;
+            }
 
             if (user == null)
             {
@@ -164,7 +192,7 @@ namespace Rnwood.Smtp4dev.Server.Identity
                 return;
             }
 
-            context.ReplacePrincipal(AppAuth.CreatePrincipal(user));
+            context.ReplacePrincipal(AppAuth.CreatePrincipal(user, sessionId));
         }
 
         public override Task RedirectToLogin(RedirectContext<CookieAuthenticationOptions> context)

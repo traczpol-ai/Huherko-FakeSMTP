@@ -40,7 +40,8 @@ i ADR-001…035; nie był to zewnętrzny test penetracyjny.
 
 - **Hasła:** PBKDF2-HMAC-SHA512 (Identity v3), polityka 12+ znaków, blokada 5 prób / 15 min wspólna dla Web, IMAP,
   POP3; jeden komunikat dla każdego powodu odmowy; hash zastępczy dla nieznanego loginu (zbliżony czas).
-- **Sesje:** cookie HttpOnly, SameSite=Strict, walidowane z bazą przy każdym żądaniu (`SecurityStamp`).
+- **Sesje:** cookie HttpOnly, SameSite=Strict, walidowane z bazą przy każdym żądaniu (`SecurityStamp` i sesja
+  serwera `WebSessions`; wylogowanie unieważnia sesję, 8 h bezczynności ją kończy).
 - **Bootstrap:** jednorazowy, CLI ze stdin albo `/setup` lokalnie/z tokenem; zamyka się na stałe.
 - **ACL:** jeden filtr SQL dla Web, IMAP, POP3, SignalR, wyszukiwania, liczników i podglądu reguł; reguła nie
   dopasowuje wartości oznaczonej jako brak danych; konto wyłączone/bez reguł nie widzi niczego.
@@ -84,7 +85,7 @@ Propozycje do decyzji właściciela; nic z tego nie zostało zaimplementowane w 
 | O5 | Domyślny IMAP/POP3 bez TLS | średnie w sieci niezaufanej | w instalatorze Windows domyślnie `-DisableImap/-DisablePop3` albo bind na 127.0.0.1 i podpowiedź dodania listenera z TLS |
 | O6 | Weryfikacja na prawdziwym Windows | skrypty sprawdzone tylko poza SCM/ACL/zaporą | dodać remote forka na GitHubie i uruchomić `fork-windows-package.yml` (job `smoke`), albo ręczna instalacja testowa |
 | O7 | Odzyskanie dostępu po utracie wszystkich administratorów | dostępność | komenda CLI `--reset-admin-password --admin-user` (tylko lokalnie, stdin, audytowana) |
-| O8 | Unieważnianie sesji przy wylogowaniu | niskie | zmiana `SecurityStamp` albo lista unieważnionych sesji przy „Sign out” |
+| O8 | Unieważnianie sesji przy wylogowaniu | ✅ **naprawione** (ADR-038) | tabela `WebSessions`, identyfikator sesji w cookie, „Sign out” unieważnia tylko bieżącą sesję (inne urządzenia zostają), kopia cookie po wylogowaniu = 401 |
 
 ## Ryzyka rezydualne (akceptowane)
 

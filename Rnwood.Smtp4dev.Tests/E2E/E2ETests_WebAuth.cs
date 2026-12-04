@@ -103,10 +103,22 @@ namespace Rnwood.Smtp4dev.Tests.E2E
                     hub.State.Should().Be(HubConnectionState.Connected);
                     await hub.DisposeAsync();
 
+                    // O8 (ADR-038): druga, niezależna sesja tego samego konta i kopia cookie pierwszej sesji.
+                    using var other = NewClient(context.BaseUrl, out var otherCookies);
+                    await E2EAuthHelper.LoginAsync(other, otherCookies, context.BaseUrl);
+                    string copiedAuthCookie = cookies.GetAllCookies()["smtp4dev.auth"].Value;
+
                     var logout = new HttpRequestMessage(HttpMethod.Post, "api/account/logout");
                     logout.Headers.Add("X-XSRF-TOKEN", E2EAuthHelper.GetXsrf(cookies, context.BaseUrl));
                     (await client.SendAsync(logout)).StatusCode.Should().Be(HttpStatusCode.OK);
                     (await client.GetAsync("api/messages")).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+
+                    // Kopia cookie sprzed wylogowania nie działa (sesja unieważniona po stronie serwera)...
+                    using var replay = NewClient(context.BaseUrl, out var replayCookies);
+                    replayCookies.Add(E2EAuthHelper.Combine(context.BaseUrl, ""), new Cookie("smtp4dev.auth", copiedAuthCookie));
+                    (await replay.GetAsync("api/messages")).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+                    // ...a druga sesja tego samego konta działa dalej.
+                    (await other.GetAsync("api/messages")).StatusCode.Should().Be(HttpStatusCode.OK);
                     (await client.GetAsync("setup")).StatusCode.Should().Be(HttpStatusCode.NotFound);
                 }).GetAwaiter().GetResult();
             });
