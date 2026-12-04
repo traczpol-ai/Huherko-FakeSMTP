@@ -56,6 +56,9 @@ namespace Rnwood.Smtp4dev.Server.Settings
         public string CommandValidationExpression { get; set; }
         public bool? DisableIPv6 { get; set; }
 
+        /// <summary>Etap 8: anonimowy IMAP tylko do odczytu (domyślnie wyłączony, tylko konfiguracja).</summary>
+        public bool? ImapAllowAnonymous { get; set; }
+
         public UserOptions[] Users { get; set; }
         public bool? WebAuthenticationRequired { get; set; }
 

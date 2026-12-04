@@ -67,6 +67,32 @@ namespace Rnwood.Smtp4dev.Tests.E2E
         /// Creates an IMAP client with protocol logging enabled.
         /// Logs all IMAP protocol communication to test output for debugging.
         /// </summary>
+        /// <summary>
+        /// Etap 8: IMAP wymaga konta z bazy (anonimowy IMAP jest domyślnie wyłączony). Zakłada administratora E2E
+        /// przez /setup (jeśli bootstrap jest otwarty) i loguje klienta IMAP jako administrator, który ma widok
+        /// mailboxa jak w upstream.
+        /// </summary>
+        protected static void AuthenticateImapAsAdmin(MailKit.Net.Imap.ImapClient client, E2ETestContext context)
+        {
+            using (var http = new System.Net.Http.HttpClient())
+            {
+                E2EAuthHelper.EnsureAdminAsync(http, context.BaseUrl).GetAwaiter().GetResult();
+            }
+
+            client.Authenticate(E2EAuthHelper.AdminUser, E2EAuthHelper.AdminPassword);
+        }
+
+        /// <summary>Etap 8: polecenie LOGIN administratora E2E dla testów na surowym protokole IMAP.</summary>
+        protected static string ImapAdminLoginCommand(E2ETestContext context, string tag = "a1")
+        {
+            using (var http = new System.Net.Http.HttpClient())
+            {
+                E2EAuthHelper.EnsureAdminAsync(http, context.BaseUrl).GetAwaiter().GetResult();
+            }
+
+            return $"{tag} LOGIN {E2EAuthHelper.AdminUser} \"{E2EAuthHelper.AdminPassword}\"";
+        }
+
         protected MailKit.Net.Imap.ImapClient CreateImapClientWithLogging()
         {
             var client = new MailKit.Net.Imap.ImapClient(new TestOutputProtocolLogger(output, "IMAP"));

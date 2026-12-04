@@ -46,7 +46,7 @@ Pominięte z założenia upstream: `MessageSearchStressTest_ShouldNotLeakMemory`
 
 ## Obserwacje do dalszych etapów
 
-- Serwer IMAP nie ma fallbacku na IPv4, gdy IPv6 jest niedostępne (POP3 i SMTP go mają): `ImapServer.cs` dodaje `IPv6Any`, a `TCP_Server.StartListen` rzuca `SocketException (97)` i IMAP nie wstaje. Obejście: `--disableipv6`. Kandydat na drobną poprawkę upstream (osobny PR, nie w tym forku bez decyzji właściciela).
+- Serwer IMAP nie ma fallbacku na IPv4, gdy IPv6 jest niedostępne (POP3 i SMTP go mają): `ImapServer.cs` dodaje `IPv6Any`, a `TCP_Server.StartListen` rzuca `SocketException (97)` i IMAP nie wstaje. Obejście: `--disableipv6`. Kandydat na drobną poprawkę upstream (osobny PR, nie w tym forku bez decyzji właściciela). **Forka dotyczy już tylko historycznie:** w etapie 8 IMAP wykrywa brak IPv6 i startuje na IPv4 (ADR-025).
 - Lint frontendu nie jest zielony w upstream (3 błędy w plikach konfiguracyjnych), a jest wymieniony w `AGENTS.md` jako krok walidacji. Baseline: 3 errors / 34 warnings; nasze zmiany nie mogą tego zwiększać.
 - Projekt `New.LumiSoft.Net.Tests` jest martwy w CI (`netcoreapp3.1`).
 

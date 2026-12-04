@@ -64,6 +64,11 @@ namespace Rnwood.Smtp4dev.Server.Identity
         Task<LoginResult> CheckPasswordSignInAsync(string userName, string password, CancellationToken cancellationToken = default);
 
         /// <summary>
+        /// Jak wyżej, z nazwą kanału w logu (etap 8: „IMAP”). Blokada i licznik nieudanych prób są wspólne dla wszystkich kanałów.
+        /// </summary>
+        Task<LoginResult> CheckPasswordSignInAsync(string userName, string password, string channel, CancellationToken cancellationToken = default);
+
+        /// <summary>
         /// Zwraca aktywnego użytkownika, jeśli <paramref name="securityStamp"/> nadal się zgadza
         /// (zmiana hasła/uprawnień unieważnia sesje). W przeciwnym razie null.
         /// </summary>
@@ -106,9 +111,14 @@ namespace Rnwood.Smtp4dev.Server.Identity
 
         private DateTime UtcNow => timeProvider.GetUtcNow().UtcDateTime;
 
-        public async Task<LoginResult> CheckPasswordSignInAsync(string userName, string password,
+        public Task<LoginResult> CheckPasswordSignInAsync(string userName, string password,
+            CancellationToken cancellationToken = default) =>
+            CheckPasswordSignInAsync(userName, password, "Web", cancellationToken);
+
+        public async Task<LoginResult> CheckPasswordSignInAsync(string userName, string password, string channel,
             CancellationToken cancellationToken = default)
         {
+            channel = string.IsNullOrWhiteSpace(channel) ? "Web" : channel;
             string normalized = AppUser.NormalizeUserName(userName);
             AppUser user = string.IsNullOrEmpty(normalized) || string.IsNullOrEmpty(password)
                 ? null
@@ -118,7 +128,7 @@ namespace Rnwood.Smtp4dev.Server.Identity
             if (user == null)
             {
                 passwordHasher.VerifyPassword(TimingDummy.Value, password ?? string.Empty);
-                logger.LogWarning("Web login failed: unknown user");
+                logger.LogWarning("{Channel} login failed: unknown user", channel);
                 return Fail(LoginOutcome.InvalidCredentials);
             }
 
@@ -126,7 +136,7 @@ namespace Rnwood.Smtp4dev.Server.Identity
             if (user.LockoutEnd.HasValue && user.LockoutEnd.Value > now)
             {
                 // W czasie blokady hasła nie sprawdzamy (brak wyroczni) i nie przedłużamy blokady.
-                logger.LogWarning("Web login refused: account {UserId} is locked out until {LockoutEnd:o}", user.Id, user.LockoutEnd);
+                logger.LogWarning("{Channel} login refused: account {UserId} is locked out until {LockoutEnd:o}", channel, user.Id, user.LockoutEnd);
                 return Fail(LoginOutcome.LockedOut);
             }
 
@@ -138,7 +148,7 @@ namespace Rnwood.Smtp4dev.Server.Identity
                     await RegisterFailureAsync(user, now, cancellationToken);
                 }
 
-                logger.LogWarning("Web login failed for account {UserId} ({Reason})", user.Id,
+                logger.LogWarning("{Channel} login failed for account {UserId} ({Reason})", channel, user.Id,
                     check == PasswordCheckResult.Failed ? "bad password" : "account disabled");
                 return Fail(LoginOutcome.InvalidCredentials);
             }
@@ -156,7 +166,7 @@ namespace Rnwood.Smtp4dev.Server.Identity
             user.LastLoginAt = now;
             await dbContext.SaveChangesAsync(cancellationToken);
 
-            logger.LogInformation("Web login succeeded for account {UserId}", user.Id);
+            logger.LogInformation("{Channel} login succeeded for account {UserId}", channel, user.Id);
             return new LoginResult { Outcome = LoginOutcome.Succeeded, User = user };
         }
 

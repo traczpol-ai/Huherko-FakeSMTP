@@ -55,7 +55,7 @@ namespace Rnwood.Smtp4dev.Tests.E2E.Imap
                 using (ImapClient imapClient = CreateImapClientWithLogging())
                 {
                     imapClient.Connect("localhost", context.ImapPortNumber);
-                    imapClient.Authenticate("user", "password");
+                    AuthenticateImapAsAdmin(imapClient, context);
                     imapClient.Inbox.Open(MailKit.FolderAccess.ReadWrite);
 
                     var imapMessageSummary = imapClient.Inbox.Fetch(0, 0, MessageSummaryItems.UniqueId|MessageSummaryItems.Full);
@@ -71,7 +71,7 @@ namespace Rnwood.Smtp4dev.Tests.E2E.Imap
                 using (ImapClient imapClient = CreateImapClientWithLogging())
                 {
                     imapClient.Connect("localhost", context.ImapPortNumber);
-                    imapClient.Authenticate("user", "password");
+                    AuthenticateImapAsAdmin(imapClient, context);
                     imapClient.Inbox.Open(MailKit.FolderAccess.ReadWrite);
 
                     var imapMessageSummary = imapClient.Inbox.Fetch(0, 0, MessageSummaryItems.All);
@@ -160,7 +160,7 @@ namespace Rnwood.Smtp4dev.Tests.E2E.Imap
                 using (ImapClient imapClient = new ImapClient())
                 {
                     imapClient.Connect("localhost", context.ImapPortNumber);
-                    imapClient.Authenticate("user", "password");
+                    AuthenticateImapAsAdmin(imapClient, context);
                     imapClient.Inbox.Open(MailKit.FolderAccess.ReadOnly);
 
                     // Test OLDER functionality using raw IMAP command

@@ -16,6 +16,8 @@ using Microsoft.Data.Sqlite;
 using System.IO;
 using Rnwood.Smtp4dev.DbModel;
 using Rnwood.Smtp4dev.Hubs;
+using Rnwood.Smtp4dev.Server.Acl;
+using Rnwood.Smtp4dev.Server.Identity;
 
 namespace Rnwood.Smtp4dev.Server
 {
@@ -49,6 +51,47 @@ namespace Rnwood.Smtp4dev.Server
                 this.serviceScopeFactory = serviceScopeFactory;
             }
 
+            /// <summary>Tożsamość z LOGIN (etap 8). Null = sesja bez logowania: widok <see cref="ImapView.None"/>.</summary>
+            private ImapIdentity identity;
+
+            /// <summary>
+            /// Zakres DI jednego polecenia IMAP z widokiem wyliczonym z bazy w tej chwili (etap 8, ADR-025): wyłączenie konta,
+            /// zmiana hasła, roli, uprawnień albo reguł działa od następnego polecenia, jak w Web.
+            /// </summary>
+            private sealed class CommandScope : IDisposable
+            {
+                public CommandScope(IServiceScope scope, ImapIdentity identity, ServerOptions options)
+                {
+                    Scope = scope;
+                    Repository = scope.ServiceProvider.GetRequiredService<IMessagesRepository>();
+                    DbContext = Repository.DbContext;
+                    Access = scope.ServiceProvider.GetService<IMessageAccessService>() ?? new MessageAccessService(DbContext);
+                    View = ImapAccessResolver.ResolveAsync(DbContext, Access, identity, options).GetAwaiter().GetResult();
+                }
+
+                public IServiceScope Scope { get; }
+
+                public IMessagesRepository Repository { get; }
+
+                public Smtp4devDbContext DbContext { get; }
+
+                public IMessageAccessService Access { get; }
+
+                public ImapView View { get; }
+
+                public INotificationsSender Notifications => Scope.ServiceProvider.GetService<INotificationsSender>();
+
+                public void Dispose() => Scope.Dispose();
+            }
+
+            private CommandScope OpenCommandScope() =>
+                new CommandScope(this.serviceScopeFactory.CreateScope(), this.identity, this.serverOptions.CurrentValue);
+
+            private static IMAP_r_ServerStatus NoPermission(string tag, string text) =>
+                new IMAP_r_ServerStatus(tag, "NO", new IMAP_t_orc_Unknown("NOPERM"), text);
+
+            private const string ModifyDenied = "Permission denied: only administrators can change folders or add messages over IMAP";
+
 
             private void Session_Create(object sender, IMAP_e_Folder e)
             {
@@ -59,11 +102,17 @@ namespace Rnwood.Smtp4dev.Server
                     return;
                 }
 
-                using (var scope = this.serviceScopeFactory.CreateScope())
+                using (var command = OpenCommandScope())
                 {
-                    var messagesRepository = scope.ServiceProvider.GetService<IMessagesRepository>();
-                    var dbContext = messagesRepository.DbContext;
-                    var mailbox = GetMailbox(dbContext);
+                    if (!command.View.CanModifyMailbox)
+                    {
+                        e.Response = NoPermission(e.Response.CommandTag, ModifyDenied);
+                        return;
+                    }
+
+                    var scope = command.Scope;
+                    var dbContext = command.DbContext;
+                    var mailbox = GetMailbox(dbContext, command.View);
 
                     if (mailbox.MailboxFolders.Any(f => f.Name == folderName))
                     {
@@ -109,11 +158,16 @@ namespace Rnwood.Smtp4dev.Server
                     return;
                 }
 
-                using (var scope = this.serviceScopeFactory.CreateScope())
+                using (var command = OpenCommandScope())
                 {
-                    var messagesRepository = scope.ServiceProvider.GetService<IMessagesRepository>();
-                    var dbContext = messagesRepository.DbContext;
-                    var mailbox = GetMailbox(dbContext);
+                    if (!command.View.CanModifyMailbox)
+                    {
+                        e.Response = NoPermission(e.Response.CommandTag, ModifyDenied);
+                        return;
+                    }
+
+                    var dbContext = command.DbContext;
+                    var mailbox = GetMailbox(dbContext, command.View);
 
                     var folder = mailbox.MailboxFolders.FirstOrDefault(f => f.Name == folderName);
                     if (folder == null)
@@ -135,11 +189,25 @@ namespace Rnwood.Smtp4dev.Server
                     }
 
                     log.Information("Deleting folder {folder} in mailbox {mailboxName}", folderName, mailbox.Name);
-                    dbContext.Messages.RemoveRange(dbContext.Messages.Where(m => m.MailboxFolderId == folder.Id));
+                    var removed = dbContext.Messages.Where(m => m.MailboxFolderId == folder.Id).ToList();
+
+                    // Etap 8: odbiorcy liczeni przed usunięciem (jak w Web), więc zdarzenie dostaje też użytkownik,
+                    // któremu usunięcie zabrało ostatnią widoczną wiadomość mailboxa.
+                    var notifications = command.Notifications;
+                    var audienceBefore = notifications?.GetAudienceAsync(dbContext, removed.Select(m => m.Id).ToArray()).GetAwaiter().GetResult()
+                        ?? Array.Empty<Guid>();
+
+                    dbContext.Messages.RemoveRange(removed);
                     dbContext.MailboxFolders.Remove(folder);
                     dbContext.SaveChanges();
-                    NotifyMessagesChanged(scope, mailbox.Name);
-                    NotifyFoldersChanged(scope, mailbox.Name);
+
+                    if (notifications != null)
+                    {
+                        var audienceAfter = notifications.GetMailboxAudienceAsync(dbContext, mailbox.Name).GetAwaiter().GetResult();
+                        var audience = audienceBefore.Union(audienceAfter).ToArray();
+                        notifications.SendMessagesChangedAsync(mailbox.Name, audience).Wait();
+                        notifications.SendFoldersChangedAsync(mailbox.Name, audience).Wait();
+                    }
                 }
             }
 
@@ -160,17 +228,23 @@ namespace Rnwood.Smtp4dev.Server
                     return;
                 }
 
-                if (HasSelectedFolderInRenameScope(GetMailboxName(), currentName))
+                using (var command = OpenCommandScope())
                 {
-                    e.Response = new IMAP_r_ServerStatus(e.CmdTag, "NO", $"Folder '{currentName}' or one of its descendants is currently selected");
-                    return;
-                }
+                    if (!command.View.CanModifyMailbox)
+                    {
+                        e.Response = NoPermission(e.CmdTag, ModifyDenied);
+                        return;
+                    }
 
-                using (var scope = this.serviceScopeFactory.CreateScope())
-                {
-                    var messagesRepository = scope.ServiceProvider.GetService<IMessagesRepository>();
-                    var dbContext = messagesRepository.DbContext;
-                    var mailbox = GetMailbox(dbContext);
+                    if (HasSelectedFolderInRenameScope(command.View.MailboxName, currentName))
+                    {
+                        e.Response = new IMAP_r_ServerStatus(e.CmdTag, "NO", $"Folder '{currentName}' or one of its descendants is currently selected");
+                        return;
+                    }
+
+                    var scope = command.Scope;
+                    var dbContext = command.DbContext;
+                    var mailbox = GetMailbox(dbContext, command.View);
 
                     var folder = mailbox.MailboxFolders.FirstOrDefault(f => f.Name == currentName);
                     if (folder == null)
@@ -228,11 +302,16 @@ namespace Rnwood.Smtp4dev.Server
             {
                 var targetFolderName = ImapFolderNames.Normalize(e.TargetFolder);
 
-                using (var scope = this.serviceScopeFactory.CreateScope())
+                using (var command = OpenCommandScope())
                 {
-                    var messagesRepository = scope.ServiceProvider.GetService<IMessagesRepository>();
-                    var dbContext = messagesRepository.DbContext;
-                    var mailbox = GetMailbox(dbContext);
+                    if (!command.View.CanModifyMailbox)
+                    {
+                        e.Response = NoPermission(e.Response.CommandTag, ModifyDenied);
+                        return;
+                    }
+
+                    var dbContext = command.DbContext;
+                    var mailbox = GetMailbox(dbContext, command.View);
                     var targetFolder = mailbox.MailboxFolders.FirstOrDefault(f => f.Name == targetFolderName);
                     if (targetFolder == null)
                     {
@@ -241,12 +320,16 @@ namespace Rnwood.Smtp4dev.Server
                     }
 
                     var sourceIds = e.MessagesInfo.Select(m => new Guid(m.ID)).ToList();
+                    // Źródło tylko z widoku sesji (wybrany folder), nie z całej bazy.
+                    var visibleSourceIds = command.View.GetMessages(dbContext, ImapFolderNames.Normalize(e.SourceFolder))
+                        .Where(m => sourceIds.Contains(m.Id)).Select(m => m.Id).ToList();
                     var sourceMessages = dbContext.Messages
                         .Include(m => m.Session)
                         .Include(m => m.Recipients)
-                        .Where(m => sourceIds.Contains(m.Id))
+                        .Where(m => visibleSourceIds.Contains(m.Id))
                         .OrderBy(m => m.ImapUid)
                         .ToList();
+                    var copiedIds = new List<Guid>();
                     foreach (var source in sourceMessages)
                     {
                         var copiedMessage = new DbModel.Message
@@ -276,10 +359,11 @@ namespace Rnwood.Smtp4dev.Server
                         };
                         Acl.MessageAclDataBuilder.CopyTo(source, copiedMessage);
                         dbContext.Messages.Add(copiedMessage);
+                        copiedIds.Add(copiedMessage.Id);
                     }
 
                     dbContext.SaveChanges();
-                    NotifyMessagesChanged(scope, mailbox.Name);
+                    command.Notifications?.NotifyMessagesChangedAsync(dbContext, mailbox.Name, copiedIds).Wait();
                     log.Information("Copied {count} message(s) from folder {sourceFolder} to folder {targetFolder}", sourceMessages.Count, e.SourceFolder, targetFolderName);
                 }
             }
@@ -287,7 +371,23 @@ namespace Rnwood.Smtp4dev.Server
             private void Session_Append(object sender, IMAP_e_Append e)
             {
                 var folderName = ImapFolderNames.Normalize(e.Folder);
-                if (FolderExists(folderName))
+                string appendMailboxName;
+                using (var command = OpenCommandScope())
+                {
+                    if (!command.View.CanModifyMailbox)
+                    {
+                        e.Response = NoPermission(e.Response.CommandTag, ModifyDenied);
+                        return;
+                    }
+
+                    appendMailboxName = command.View.MailboxName;
+                    if (!command.View.FolderExists(command.DbContext, folderName))
+                    {
+                        appendMailboxName = null;
+                    }
+                }
+
+                if (appendMailboxName != null)
                 {
                     // Provide a memory stream for the IMAP server to write message data to
                     var messageStream = new MemoryStream();
@@ -349,7 +449,7 @@ namespace Rnwood.Smtp4dev.Server
                                 });
 
                                 // Find the mailbox and folder
-                                var mailboxName = GetMailboxName();
+                                var mailboxName = appendMailboxName;
                                 var mailbox = dbContext.Mailboxes.Include(m => m.MailboxFolders)
                                     .FirstOrDefault(m => m.Name == mailboxName);
 
@@ -405,13 +505,14 @@ namespace Rnwood.Smtp4dev.Server
                 {
                     var condition = new ImapSearchTranslator().Translate(e.Criteria);
 
-                    using (var scope = this.serviceScopeFactory.CreateScope())
+                    using (var command = OpenCommandScope())
                     {
-                        var messagesRepository = scope.ServiceProvider.GetService<IMessagesRepository>();
                         var folderName = ImapFolderNames.Normalize(this.session.SelectedFolderName ?? MailboxFolder.INBOX);
-                        foreach (var unseenMessage in messagesRepository.GetMessages(GetMailboxName(), folderName, true).Where(condition))
+                        // Zakres ACL (User) albo mailbox/folder sesji jest pierwszym warunkiem, kryteria SEARCH dopiero po nim.
+                        foreach (long uid in command.View.GetMessages(command.DbContext, folderName).Where(condition)
+                            .OrderBy(m => m.ImapUid).Select(m => m.ImapUid).ToList())
                         {
-                            e.AddMessage(unseenMessage.ImapUid);
+                            e.AddMessage(uid);
                         }
                     }
                 }
@@ -428,14 +529,16 @@ namespace Rnwood.Smtp4dev.Server
             private void Session_Select(object sender, IMAP_e_Select e)
             {
                 var folderName = ImapFolderNames.Normalize(e.Folder);
-                MailboxFolder folder;
-                using (var scope = this.serviceScopeFactory.CreateScope())
+                ImapView view;
+                bool exists;
+                using (var command = OpenCommandScope())
                 {
-                    var messagesRepository = scope.ServiceProvider.GetService<IMessagesRepository>();
-                    folder = GetMailbox(messagesRepository.DbContext).MailboxFolders.FirstOrDefault(f => f.Name == folderName);
+                    view = command.View;
+                    exists = view.FolderExists(command.DbContext, folderName);
                 }
 
-                if (folder == null)
+                // Folder spoza widoku (np. folder mailboxa dla User) = ta sama odpowiedź co folder nieistniejący.
+                if (!exists)
                 {
                     e.ErrorResponse = new IMAP_r_ServerStatus(e.CmdTag, "NO", $"Folder '{folderName}' does not exist");
                     return;
@@ -445,31 +548,73 @@ namespace Rnwood.Smtp4dev.Server
                 e.Flags.Add("\\Deleted");
                 e.Flags.Add("\\Seen");
 
+                // PERMANENTFLAGS tylko to, co sesja może zmienić (uprawnienia nadane przez administratora).
                 e.PermanentFlags.Clear();
-                e.PermanentFlags.Add("\\Deleted");
-                e.PermanentFlags.Add("\\Seen");
+                if (view.CanDelete)
+                {
+                    e.PermanentFlags.Add("\\Deleted");
+                }
 
-                // UIDVALIDITY. IMAP UIDs come from a global counter and are never reused, so a constant is sufficient.
-                e.FolderUID = folderName == "INBOX" ? 1234 : 5678;
+                if (view.CanMarkRead)
+                {
+                    e.PermanentFlags.Add("\\Seen");
+                }
+
+                e.IsReadOnly = view.IsReadOnly;
+
+                // UIDVALIDITY. IMAP UIDs come from a global counter and are never reused, so a constant is sufficient
+                // for mailbox folders; the virtual INBOX of a User changes with the user's rules (ADR-025).
+                e.FolderUID = view.GetUidValidity(folderName);
             }
 
             private void Session_Store(object sender, IMAP_e_Store e)
             {
-                using (var scope = this.serviceScopeFactory.CreateScope())
+                if (e.FlagsSetType != IMAP_Flags_SetType.Add && e.FlagsSetType != IMAP_Flags_SetType.Replace)
                 {
-                    var messagesRepository = scope.ServiceProvider.GetService<IMessagesRepository>();
+                    // Zdejmowanie flag nie jest zapisywane (jak w upstream).
+                    return;
+                }
 
-                    if (e.FlagsSetType == IMAP_Flags_SetType.Add || e.FlagsSetType == IMAP_Flags_SetType.Replace)
+                bool markRead = e.Flags.Contains("Seen", StringComparer.OrdinalIgnoreCase);
+                bool delete = e.Flags.Contains("Deleted", StringComparer.OrdinalIgnoreCase);
+                if (!markRead && !delete)
+                {
+                    return;
+                }
+
+                using (var command = OpenCommandScope())
+                {
+                    var view = command.View;
+
+                    // Uprawnienia od administratora (decyzja właściciela nr 1) egzekwowane także w IMAP.
+                    // FETCH BODY[] bez PEEK też trafia tutaj (niejawne \Seen); odmowa jest wtedy cicha.
+                    if ((markRead && !view.CanMarkRead) || (delete && !view.CanDelete))
                     {
-                        if (e.Flags.Contains("Seen", StringComparer.OrdinalIgnoreCase))
-                        {
-                            messagesRepository.MarkMessageRead(new Guid(e.MessageInfo.ID)).Wait();
-                        }
+                        e.Response = NoPermission(e.Response.CommandTag,
+                            delete && !view.CanDelete ? "Permission denied: deleting messages is not allowed for this account"
+                                : "Permission denied: marking messages as read is not allowed for this account");
+                        return;
+                    }
 
-                        if (e.Flags.Contains("Deleted", StringComparer.OrdinalIgnoreCase))
-                        {
-                            messagesRepository.DeleteMessage(new Guid(e.MessageInfo.ID)).Wait();
-                        }
+                    Guid id = new Guid(e.MessageInfo.ID);
+                    string folderName = ImapFolderNames.Normalize(this.session.SelectedFolderName ?? MailboxFolder.INBOX);
+                    if (!view.GetMessages(command.DbContext, folderName).Any(m => m.Id == id))
+                    {
+                        // Wiadomość zniknęła z widoku (usunięta albo poza zakresem po zmianie reguł): nic nie zmieniamy.
+                        return;
+                    }
+
+                    // Operacje przez warianty *InScope: zakres jest sprawdzany drugi raz w tym samym zapytaniu,
+                    // a powiadomienia SignalR idą po ID (odbiorcy liczeni przed usunięciem).
+                    if (markRead)
+                    {
+                        command.Repository.MarkMessageReadInScope(id, view.Principal).Wait();
+                    }
+
+                    if (delete)
+                    {
+                        // Jak w upstream: \Deleted usuwa od razu, EXPUNGE tylko zdejmuje wiadomość z sesji.
+                        command.Repository.DeleteMessageInScope(id, view.Principal).Wait();
                     }
                 }
             }
@@ -482,12 +627,14 @@ namespace Rnwood.Smtp4dev.Server
 
             private void Session_GetMessagesInfo(object sender, IMAP_e_MessagesInfo e)
             {
-                using (var scope = this.serviceScopeFactory.CreateScope())
+                using (var command = OpenCommandScope())
                 {
-                    var messagesRepository = scope.ServiceProvider.GetService<IMessagesRepository>();
-
-                    e.UidNext = ImapUidAllocator.GetNextUid(messagesRepository.DbContext);
-                    foreach (var message in messagesRepository.GetMessages(GetMailboxName(), ImapFolderNames.Normalize(e.Folder), true).OrderBy(m => m.ImapUid))
+                    e.UidNext = ImapUidAllocator.GetNextUid(command.DbContext);
+                    var messages = command.View.GetMessages(command.DbContext, ImapFolderNames.Normalize(e.Folder))
+                        .OrderBy(m => m.ImapUid)
+                        .Select(m => new { m.Id, m.ImapUid, m.IsUnread, Size = m.Data.Length, m.ReceivedDate })
+                        .ToList();
+                    foreach (var message in messages)
                     {
                         List<string> flags = new List<string>();
                         if (!message.IsUnread)
@@ -495,25 +642,15 @@ namespace Rnwood.Smtp4dev.Server
                             flags.Add("Seen");
                         }
 
-                        e.MessagesInfo.Add(new IMAP_MessageInfo(message.Id.ToString(), message.ImapUid, flags.ToArray(), message.Data.Length, message.ReceivedDate));
+                        e.MessagesInfo.Add(new IMAP_MessageInfo(message.Id.ToString(), message.ImapUid, flags.ToArray(), message.Size, message.ReceivedDate));
                     }
                 }
             }
 
-            private Mailbox GetMailbox(Smtp4devDbContext dbContext)
+            private static Mailbox GetMailbox(Smtp4devDbContext dbContext, ImapView view)
             {
-                var mailboxName = GetMailboxName();
+                var mailboxName = view.MailboxName;
                 return dbContext.Mailboxes.Include(m => m.MailboxFolders).Single(m => m.Name == mailboxName);
-            }
-
-            private bool FolderExists(string folderName)
-            {
-                using (var scope = this.serviceScopeFactory.CreateScope())
-                {
-                    var messagesRepository = scope.ServiceProvider.GetService<IMessagesRepository>();
-                    var mailboxName = GetMailboxName();
-                    return messagesRepository.DbContext.MailboxFolders.Any(f => f.Mailbox.Name == mailboxName && f.Name == folderName);
-                }
             }
 
             private List<(string Name, string[] Attributes)> GetMatchingFolders(string referenceName, string pattern)
@@ -526,14 +663,10 @@ namespace Rnwood.Smtp4dev.Server
                     };
                 }
 
-                using (var scope = this.serviceScopeFactory.CreateScope())
+                using (var command = OpenCommandScope())
                 {
-                    var messagesRepository = scope.ServiceProvider.GetService<IMessagesRepository>();
-                    var mailboxName = GetMailboxName();
-                    var folderNames = messagesRepository.DbContext.MailboxFolders
-                        .Where(f => f.Mailbox.Name == mailboxName)
-                        .Select(f => f.Name)
-                        .ToList()
+                    // User widzi tylko wirtualny INBOX; brak dostępu = pusta lista.
+                    var folderNames = command.View.GetFolderNames(command.DbContext)
                         .OrderBy(SortDefaultFoldersFirst).ThenBy(f => f, StringComparer.Ordinal)
                         .ToList();
                     var foldersWithChildren = folderNames
@@ -564,7 +697,8 @@ namespace Rnwood.Smtp4dev.Server
 
             private static void NotifyMessagesChanged(IServiceScope scope, string mailboxName)
             {
-                // Etap 6: bez listy ID; odbiorcy = użytkownicy widzący cokolwiek w mailboxie (ADR-023, doprecyzuje etap 8).
+                // Tylko operacje administratora na folderach (CREATE/RENAME), które nie usuwają wiadomości: odbiorcy =
+                // widzący cokolwiek w mailboxie. Usuwanie, flagi i COPY/APPEND powiadamiają po ID (etap 8, ADR-025).
                 scope.ServiceProvider.GetService<INotificationsSender>()?.NotifyMailboxMessagesChangedAsync(
                     scope.ServiceProvider.GetRequiredService<Smtp4devDbContext>(), mailboxName).Wait();
             }
@@ -616,29 +750,28 @@ namespace Rnwood.Smtp4dev.Server
                     && sqliteException.SqliteExtendedErrorCode == 2067;
             }
 
-            private string GetMailboxName()
-            {
-                return GetMailboxName(this.session);
-            }
-
             private string GetMailboxName(IMAP_Session session)
             {
-                var userName = session.AuthenticatedUserIdentity?.Name;
-                var configUser = this.serverOptions.CurrentValue.Users?.FirstOrDefault(u => string.Equals(userName, u.Username, StringComparison.OrdinalIgnoreCase));
-                return configUser?.DefaultMailbox ?? "Default";
+                // Mailbox innej sesji (blokada RENAME wybranego folderu): Administrator i anonimowy jak w upstream;
+                // wirtualny INBOX User nie może być celem RENAME (folder domyślny).
+                return ImapAccessResolver.GetLegacyMailboxName(session.AuthenticatedUserIdentity?.Name, this.serverOptions.CurrentValue);
             }
 
             private void Session_Fetch(object sender, IMAP_e_Fetch e)
             {
-                using (var scope = this.serviceScopeFactory.CreateScope())
+                using (var command = OpenCommandScope())
                 {
-                    var messagesRepository = scope.ServiceProvider.GetService<IMessagesRepository>();
+                    // ID pochodzą z listy sesji (SELECT), ale FETCH sprawdza je ponownie w widoku: zakres ACL dla User,
+                    // mailbox i folder sesji dla Administratora. Wiadomość spoza widoku nie zwraca danych (etap 8, wym. 24).
+                    var ids = e.MessagesInfo.Select(m => new Guid(m.ID)).ToList();
+                    string folderName = ImapFolderNames.Normalize(this.session.SelectedFolderName ?? MailboxFolder.INBOX);
+                    var visible = command.View.GetMessages(command.DbContext, folderName)
+                        .Where(m => ids.Contains(m.Id))
+                        .ToDictionary(m => m.Id.ToString());
 
                     foreach (var msgInfo in e.MessagesInfo)
                     {
-                        var dbMessage = messagesRepository.GetAllMessages().SingleOrDefault(m => m.Id == new Guid(msgInfo.ID));
-
-                        if (dbMessage != null)
+                        if (visible.TryGetValue(msgInfo.ID, out var dbMessage))
                         {
                             ApiModel.Message apiMessage = new ApiModel.Message(dbMessage);
                             Mail_Message message = Mail_Message.ParseFromByte(apiMessage.Data);
@@ -646,29 +779,38 @@ namespace Rnwood.Smtp4dev.Server
                         }
                     }
                 }
-
             }
 
             private void Session_Login(object sender, IMAP_e_Login e)
             {
-                if (!serverOptions.CurrentValue.AuthenticationRequired)
+                // Etap 8 (ADR-025): zawsze konto z bazy (hasher i blokada jak w Web); AuthenticationRequired i hasła
+                // z ServerOptions.Users nie dotyczą IMAP. Anonimowo tylko przy jawnym ImapAllowAnonymous.
+                this.identity = null;
+                try
                 {
-                    e.IsAuthenticated = true;
-                    return;
-                }
+                    using (var scope = this.serviceScopeFactory.CreateScope())
+                    {
+                        var accountService = scope.ServiceProvider.GetRequiredService<IAccountService>();
+                        var dbContext = scope.ServiceProvider.GetRequiredService<IMessagesRepository>().DbContext;
+                        var (outcome, loggedIn) = ImapAuthenticator.LoginAsync(accountService, dbContext, e.UserName, e.Password,
+                            this.serverOptions.CurrentValue).GetAwaiter().GetResult();
 
-                var user = serverOptions.CurrentValue.Users?.FirstOrDefault(u => e.UserName.Equals(u.Username, StringComparison.CurrentCultureIgnoreCase));
+                        if (outcome == ImapLoginOutcome.Failed)
+                        {
+                            log.Warning("IMAP authentication failed. RemoteEndpoint: {remoteEndpoint}", session.RemoteEndPoint);
+                            e.IsAuthenticated = false;
+                            return;
+                        }
 
-                if (user != null && e.Password.Equals(user.Password))
-                {
-                    log.Information("IMAP authentication successful. Username: {username}, RemoteEndpoint: {remoteEndpoint}",
-                        e.UserName, session.RemoteEndPoint);
-                    e.IsAuthenticated = true;
+                        this.identity = loggedIn;
+                        log.Information("IMAP authentication successful. Account: {userId}, Anonymous: {anonymous}, RemoteEndpoint: {remoteEndpoint}",
+                            loggedIn.UserId, loggedIn.IsAnonymous, session.RemoteEndPoint);
+                        e.IsAuthenticated = true;
+                    }
                 }
-                else
+                catch (Exception ex)
                 {
-                    log.Warning("IMAP authentication failed. Username: {username}, RemoteEndpoint: {remoteEndpoint}",
-                        e.UserName, session.RemoteEndPoint);
+                    log.Error(ex, "IMAP authentication error. RemoteEndpoint: {remoteEndpoint}", session.RemoteEndPoint);
                     e.IsAuthenticated = false;
                 }
             }

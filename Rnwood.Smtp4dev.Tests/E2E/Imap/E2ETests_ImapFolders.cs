@@ -31,7 +31,7 @@ namespace Rnwood.Smtp4dev.Tests.E2E.Imap
                 using (ImapClient imapClient = CreateImapClientWithLogging())
                 {
                     imapClient.Connect("localhost", context.ImapPortNumber);
-                    imapClient.Authenticate("user", "password");
+                    AuthenticateImapAsAdmin(imapClient, context);
 
                     imapClient.Inbox.Append(CreateMessage(messageSubject), MessageFlags.None);
 
@@ -74,7 +74,7 @@ namespace Rnwood.Smtp4dev.Tests.E2E.Imap
                 using (ImapClient imapClient = CreateImapClientWithLogging())
                 {
                     imapClient.Connect("localhost", context.ImapPortNumber);
-                    imapClient.Authenticate("user", "password");
+                    AuthenticateImapAsAdmin(imapClient, context);
 
                     var root = imapClient.GetFolder(imapClient.PersonalNamespaces[0]);
                     var archiveFolder = root.Create("Archive", true);
@@ -96,7 +96,7 @@ namespace Rnwood.Smtp4dev.Tests.E2E.Imap
             {
                 using var deletingClient = CreateImapClientWithLogging();
                 deletingClient.Connect("localhost", context.ImapPortNumber);
-                deletingClient.Authenticate("user", "password");
+                AuthenticateImapAsAdmin(deletingClient, context);
                 var root = deletingClient.GetFolder(deletingClient.PersonalNamespaces[0]);
                 root.Create("AppendRace", true);
 
@@ -112,7 +112,7 @@ namespace Rnwood.Smtp4dev.Tests.E2E.Imap
                 };
 
                 Assert.StartsWith("* OK", reader.ReadLine());
-                writer.WriteLine("a1 LOGIN user password");
+                writer.WriteLine(ImapAdminLoginCommand(context));
                 ReadTaggedResponse(reader, "a1");
 
                 using var messageStream = new MemoryStream();
@@ -154,7 +154,7 @@ namespace Rnwood.Smtp4dev.Tests.E2E.Imap
 
                 Assert.StartsWith("* OK", reader.ReadLine());
 
-                writer.WriteLine("a1 LOGIN user password");
+                writer.WriteLine(ImapAdminLoginCommand(context));
                 ReadTaggedResponse(reader, "a1");
 
                 writer.WriteLine("a2 LIST \"\" \"\"");
@@ -184,9 +184,9 @@ namespace Rnwood.Smtp4dev.Tests.E2E.Imap
                 using var firstClient = CreateImapClientWithLogging();
                 using var secondClient = CreateImapClientWithLogging();
                 firstClient.Connect("localhost", context.ImapPortNumber);
-                firstClient.Authenticate("user", "password");
+                AuthenticateImapAsAdmin(firstClient, context);
                 secondClient.Connect("localhost", context.ImapPortNumber);
-                secondClient.Authenticate("user", "password");
+                AuthenticateImapAsAdmin(secondClient, context);
 
                 var roots = new[]
                 {
@@ -231,7 +231,7 @@ namespace Rnwood.Smtp4dev.Tests.E2E.Imap
                 using (ImapClient imapClient = CreateImapClientWithLogging())
                 {
                     imapClient.Connect("localhost", context.ImapPortNumber);
-                    imapClient.Authenticate("user", "password");
+                    AuthenticateImapAsAdmin(imapClient, context);
 
                     var root = imapClient.GetFolder(imapClient.PersonalNamespaces[0]);
                     root.Create("Processed", true).Create("2024", true);
@@ -252,7 +252,7 @@ namespace Rnwood.Smtp4dev.Tests.E2E.Imap
                 using (ImapClient imapClient = CreateImapClientWithLogging())
                 {
                     imapClient.Connect("localhost", context.ImapPortNumber);
-                    imapClient.Authenticate("user", "password");
+                    AuthenticateImapAsAdmin(imapClient, context);
 
                     var root = imapClient.GetFolder(imapClient.PersonalNamespaces[0]);
                     var folder = root.Create("ToRename", true);
@@ -286,9 +286,9 @@ namespace Rnwood.Smtp4dev.Tests.E2E.Imap
                 using var selectedClient = CreateImapClientWithLogging();
                 using var renamingClient = CreateImapClientWithLogging();
                 selectedClient.Connect("localhost", context.ImapPortNumber);
-                selectedClient.Authenticate("user", "password");
+                AuthenticateImapAsAdmin(selectedClient, context);
                 renamingClient.Connect("localhost", context.ImapPortNumber);
-                renamingClient.Authenticate("user", "password");
+                AuthenticateImapAsAdmin(renamingClient, context);
 
                 var selectedRoot = selectedClient.GetFolder(selectedClient.PersonalNamespaces[0]);
                 selectedRoot.Create("Parent", true).Create("Child", true);
@@ -313,7 +313,7 @@ namespace Rnwood.Smtp4dev.Tests.E2E.Imap
             {
                 using var imapClient = CreateImapClientWithLogging();
                 imapClient.Connect("localhost", context.ImapPortNumber);
-                imapClient.Authenticate("user", "password");
+                AuthenticateImapAsAdmin(imapClient, context);
 
                 imapClient.Inbox.Append(CreateMessage("UID seed " + Guid.NewGuid()), MessageFlags.None);
 

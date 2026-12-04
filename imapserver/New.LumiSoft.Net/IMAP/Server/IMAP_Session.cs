@@ -967,9 +967,8 @@ namespace LumiSoft.Net.IMAP.Server
                     EXAMINE(cmdTag,args);
                 }
                 else if(cmd == "APPEND"){
-                    APPEND(cmdTag,args);
-
-                    return false;
+                    // APPEND reads next command itself only when it started reading literal data.
+                    return !APPEND(cmdTag,args);
                 }
                 else if(cmd == "GETQUOTAROOT"){
                     GETQUOTAROOT(cmdTag,args);
@@ -2561,7 +2560,7 @@ namespace LumiSoft.Net.IMAP.Server
 
         #region method APPEND
 
-        private void APPEND(string cmdTag,string cmdText)
+        private bool APPEND(string cmdTag,string cmdText)
         {
             /* RFC 3501 6.3.11. APPEND Command.
                 Arguments:  mailbox name
@@ -2639,7 +2638,7 @@ namespace LumiSoft.Net.IMAP.Server
             if(!this.IsAuthenticated){
                 m_pResponseSender.SendResponseAsync(new IMAP_r_ServerStatus(cmdTag,"NO","Authentication required."));
 
-                return;
+                return false;
             }
 
             // Store start time
@@ -2674,7 +2673,7 @@ namespace LumiSoft.Net.IMAP.Server
             if(r.Available > 0){
                 m_pResponseSender.SendResponseAsync(new IMAP_r_ServerStatus(cmdTag,"BAD","Error in arguments."));
 
-                return;
+                return false;
             }
 
             #endregion
@@ -2722,7 +2721,11 @@ namespace LumiSoft.Net.IMAP.Server
                 };
 
                 this.TcpStream.BeginReadFixedCount(e.Stream,size,readLiteralCompletedCallback,null);
+
+                return true;
             }
+
+            return false;
         }
 
         #endregion

@@ -120,6 +120,21 @@ namespace Rnwood.Smtp4dev.Tests.TestHelpers
             context.SaveChanges();
         }
 
+        /// <summary>Opcje bazy dla usług budowanych poza światem (etap 8: serwer IMAP w procesie testu).</summary>
+        public DbContextOptions<Smtp4devDbContext> ContextOptions => db.ContextOptions;
+
+        /// <summary>Zmiana konta wprost w bazie (hasło, uprawnienia, flagi).</summary>
+        public void UpdateUser(Guid userId, Action<AppUser> update)
+        {
+            using var context = new Smtp4devDbContext(db.ContextOptions);
+            update(context.AppUsers.Single(u => u.Id == userId));
+            context.SaveChanges();
+        }
+
+        /// <summary>Ustawia hasło hasherem aplikacji (nowy SecurityStamp).</summary>
+        public void SetPassword(Guid userId, string password) =>
+            UpdateUser(userId, u => new AppPasswordHasher().SetPassword(u, password));
+
         public void SetEnabled(Guid userId, bool enabled)
         {
             using var context = new Smtp4devDbContext(db.ContextOptions);
@@ -165,7 +180,8 @@ namespace Rnwood.Smtp4dev.Tests.TestHelpers
             foreach (var r in spec.Recipients) builder.Recipients.Add(r);
             await using (Stream data = await builder.WriteData())
             {
-                mime.WriteTo(data);
+                // CRLF jak w prawdziwym SMTP (domyślny format MimeKit na Linuksie to LF, a parser IMAP LumiSoft wymaga CRLF).
+                mime.WriteTo(new FormatOptions { NewLineFormat = NewLineFormat.Dos }, data);
             }
 
             DbModel.Message message = await new MessageConverter(new MimeProcessingService()).ConvertAsync(await builder.ToMessage(), spec.DeliveredTo ?? spec.Recipients);

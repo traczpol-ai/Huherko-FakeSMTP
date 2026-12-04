@@ -24,7 +24,7 @@ namespace Rnwood.Smtp4dev.Tests.E2E.Imap
                 using (ImapClient imapClient = CreateImapClientWithLogging())
                 {
                     imapClient.Connect("localhost", context.ImapPortNumber);
-                    imapClient.Authenticate("user", "password");
+                    AuthenticateImapAsAdmin(imapClient, context);
                     
                     // This should not throw an error even if the folder is empty
                     imapClient.Inbox.Open(MailKit.FolderAccess.ReadWrite);
@@ -46,7 +46,7 @@ namespace Rnwood.Smtp4dev.Tests.E2E.Imap
                 using (ImapClient imapClient = CreateImapClientWithLogging())
                 {
                     imapClient.Connect("localhost", context.ImapPortNumber);
-                    imapClient.Authenticate("user", "password");
+                    AuthenticateImapAsAdmin(imapClient, context);
                     
                     // Get the Sent folder
                     var sentFolder = imapClient.GetFolder(imapClient.PersonalNamespaces[0]).GetSubfolder("Sent");

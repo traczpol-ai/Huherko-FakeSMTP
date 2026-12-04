@@ -83,6 +83,14 @@ namespace Rnwood.Smtp4dev.Server
                 }
             }
 
+            // Etap 8: bez IPv6 w systemie (kontener, jądro bez IPv6) LumiSoft rzuca SocketException (97) przy bindowaniu
+            // [::] i cały IMAP nie wstaje. Wtedy tylko IPv4, jak SMTP i POP3 (BASELINE.md).
+            bool useIPv6 = !serverOptions.CurrentValue.DisableIPv6 && IsIPv6Available();
+            if (!serverOptions.CurrentValue.DisableIPv6 && !useIPv6)
+            {
+                log.Warning("IPv6 is not available on this system - IMAP server will listen on IPv4 only");
+            }
+
             if (bindAddress != null)
             {
                 // Use the specific bind address when configured
@@ -90,7 +98,7 @@ namespace Rnwood.Smtp4dev.Server
             }
             else if (serverOptions.CurrentValue.AllowRemoteConnections)
             {
-                if (!serverOptions.CurrentValue.DisableIPv6)
+                if (useIPv6)
                 {
                     // Add IPv6 binding first, IPv4 fallback will be handled by the LumiSoft TCP_Server error handling
                     bindings.Add(new IPBindInfo(serverOptions.CurrentValue.HostName, BindInfoProtocol.TCP, System.Net.IPAddress.IPv6Any, serverOptions.CurrentValue.ImapPort.Value));
@@ -107,7 +115,7 @@ namespace Rnwood.Smtp4dev.Server
             {
                 bindings.Add(new IPBindInfo(serverOptions.CurrentValue.HostName, BindInfoProtocol.TCP, System.Net.IPAddress.Loopback, serverOptions.CurrentValue.ImapPort.Value));
 
-                if (!serverOptions.CurrentValue.DisableIPv6)
+                if (useIPv6)
                 {
                     // Add IPv6 loopback first, IPv4 loopback already added above as fallback
                     bindings.Add(new IPBindInfo(serverOptions.CurrentValue.HostName, BindInfoProtocol.TCP, System.Net.IPAddress.IPv6Loopback, serverOptions.CurrentValue.ImapPort.Value));
@@ -184,6 +192,27 @@ namespace Rnwood.Smtp4dev.Server
                     log.Information("IMAP Server is listening on port {port} ({address})", port, ep.Address);
                 }
 
+            }
+        }
+
+        /// <summary>Czy można utworzyć i zbindować gniazdo IPv6 (samo <see cref="System.Net.Sockets.Socket.OSSupportsIPv6"/> nie wystarcza w kontenerach).</summary>
+        internal static bool IsIPv6Available()
+        {
+            if (!System.Net.Sockets.Socket.OSSupportsIPv6)
+            {
+                return false;
+            }
+
+            try
+            {
+                using var probe = new System.Net.Sockets.Socket(System.Net.Sockets.AddressFamily.InterNetworkV6,
+                    System.Net.Sockets.SocketType.Stream, System.Net.Sockets.ProtocolType.Tcp);
+                probe.Bind(new IPEndPoint(System.Net.IPAddress.IPv6Loopback, 0));
+                return true;
+            }
+            catch (System.Net.Sockets.SocketException)
+            {
+                return false;
             }
         }
 

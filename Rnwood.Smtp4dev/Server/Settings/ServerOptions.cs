@@ -65,6 +65,12 @@ namespace Rnwood.Smtp4dev.Server.Settings
         public string CommandValidationExpression { get; set; }
         public bool DisableIPv6 { get; set; } = false;
 
+        /// <summary>
+        /// Etap 8 (ADR-025): anonimowy IMAP (dowolny login spoza kont z bazy) dostaje widok mailboxa jak w upstream,
+        /// tylko do odczytu. Domyślnie wyłączone; włączenie wyłącznie przez konfigurację (nie przez API/UI).
+        /// </summary>
+        public bool ImapAllowAnonymous { get; set; } = false;
+
         public UserOptions[] Users { get; set; } = [];
 
         public bool WebAuthenticationRequired { get; set; } = false;

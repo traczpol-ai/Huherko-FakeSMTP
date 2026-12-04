@@ -28,7 +28,7 @@ namespace Rnwood.Smtp4dev.Tests.E2E.Imap
                 using (var imapClient = new ImapClient())
                 {
                     imapClient.Connect("localhost", context.ImapPortNumber);
-                    imapClient.Authenticate("user", "password");
+                    AuthenticateImapAsAdmin(imapClient, context);
                     
                     // Create a test message
                     var message = new MimeMessage();
@@ -74,7 +74,7 @@ namespace Rnwood.Smtp4dev.Tests.E2E.Imap
                 using (var imapClient = new ImapClient())
                 {
                     imapClient.Connect("localhost", context.ImapPortNumber);
-                    imapClient.Authenticate("user", "password");
+                    AuthenticateImapAsAdmin(imapClient, context);
 
                     // Get the INBOX folder
                     var inboxFolder = imapClient.Inbox;
@@ -110,7 +110,7 @@ namespace Rnwood.Smtp4dev.Tests.E2E.Imap
                 using (var imapClient = new ImapClient())
                 {
                     imapClient.Connect("localhost", context.ImapPortNumber);
-                    imapClient.Authenticate("user", "password");
+                    AuthenticateImapAsAdmin(imapClient, context);
 
                     // Try to get a folder that doesn't exist/isn't supported
                     Assert.Throws<FolderNotFoundException>(() => 
