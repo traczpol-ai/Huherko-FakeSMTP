@@ -3,6 +3,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using Rnwood.Smtp4dev.DbModel;
 using Rnwood.Smtp4dev.DbModel.Projections;
+using Rnwood.Smtp4dev.Server.Acl;
 
 namespace Rnwood.Smtp4dev.Data
 {
@@ -10,6 +11,8 @@ namespace Rnwood.Smtp4dev.Data
     {
         Task AddMessage(Message message);
 
+        // Metody bez principala: tylko procesy wewnętrzne (odbiór SMTP, IMAP/POP3 do etapów 8–9, retencja).
+        // Kontrolery Web/API używają wyłącznie wariantów *InScope (ADR-005, test architektoniczny ControllersUseOnlyScopedAccessTests).
         Task MarkAllMessagesRead(string mailbox);
         Task MarkMessageRead(Guid id);
 
@@ -23,6 +26,38 @@ namespace Rnwood.Smtp4dev.Data
         Task DeleteAllMessages(string mailbox);
 
         Task<Message> TryGetMessageById(Guid id, bool tracked);
+
+        // --- Etap 6 (ADR-023): dostęp w zakresie ACL principala. Zakres jest zawsze pierwszym filtrem zapytania. ---
+
+        /// <summary>Wszystkie wiadomości w zakresie (scope jako pierwszy <c>Where</c>).</summary>
+        IQueryable<Message> GetMessagesInScope(AccessPrincipal principal, bool unTracked = true);
+
+        /// <summary>Kolejność: scope → mailbox/folder → (wyszukiwanie, sortowanie, stronicowanie u wywołującego).</summary>
+        IQueryable<MessageSummaryProjection> GetMessageSummariesInScope(AccessPrincipal principal, string mailboxName, string folderName);
+
+        /// <summary>Wiadomość po ID w zakresie; brak wiadomości i brak dostępu = <c>null</c>.</summary>
+        Task<Message> TryGetMessageInScope(Guid id, AccessPrincipal principal, bool tracked);
+
+        /// <summary><c>false</c>, gdy wiadomości nie ma albo jest poza zakresem (→ 404).</summary>
+        Task<bool> MarkMessageReadInScope(Guid id, AccessPrincipal principal);
+
+        /// <summary>Oznacza tylko wiadomości mailboxa z zakresu principala.</summary>
+        Task MarkAllMessagesReadInScope(string mailbox, AccessPrincipal principal);
+
+        /// <summary><c>false</c>, gdy wiadomości nie ma albo jest poza zakresem (→ 404).</summary>
+        Task<bool> DeleteMessageInScope(Guid id, AccessPrincipal principal);
+
+        /// <summary>Usuwa tylko wiadomości mailboxa z zakresu principala.</summary>
+        Task DeleteAllMessagesInScope(string mailbox, AccessPrincipal principal);
+
+        /// <summary>Administrator: wszystkie mailboxy; User: tylko te z co najmniej jedną wiadomością w zakresie.</summary>
+        IQueryable<Mailbox> GetMailboxesInScope(AccessPrincipal principal);
+
+        /// <summary>
+        /// Administrator: wszystkie foldery mailboxa; User: foldery z wiadomościami w zakresie plus INBOX, o ile mailbox
+        /// jest dla niego widoczny (inaczej pusta lista, jak dla nieistniejącego mailboxa).
+        /// </summary>
+        IQueryable<string> GetFolderNamesInScope(string mailboxName, AccessPrincipal principal);
 
         Smtp4devDbContext DbContext { get; }
     }

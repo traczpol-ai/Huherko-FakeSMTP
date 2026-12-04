@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
@@ -6,38 +7,57 @@ using Rnwood.Smtp4dev.DbModel;
 using Rnwood.Smtp4dev.DbModel.Projections;
 using Rnwood.Smtp4dev.Hubs;
 using Rnwood.Smtp4dev.Server;
+using Rnwood.Smtp4dev.Server.Acl;
 
 namespace Rnwood.Smtp4dev.Data
 {
     public class MessagesRepository : IMessagesRepository
     {
         private readonly ITaskQueue taskQueue;
-        private readonly NotificationsHub notificationsHub;
+        private readonly INotificationsSender notificationsSender;
         private readonly Smtp4devDbContext dbContext;
+        private readonly IMessageAccessService accessService;
 
-        public MessagesRepository(ITaskQueue taskQueue, NotificationsHub notificationsHub, Smtp4devDbContext dbContext)
+        public MessagesRepository(ITaskQueue taskQueue, INotificationsSender notificationsSender, Smtp4devDbContext dbContext, IMessageAccessService accessService)
         {
             this.taskQueue = taskQueue;
-            this.notificationsHub = notificationsHub;
+            this.notificationsSender = notificationsSender;
             this.dbContext = dbContext;
+            this.accessService = accessService;
         }
 
         public Smtp4devDbContext DbContext => this.dbContext;
 
+        private IQueryable<Message> Scoped(AccessPrincipal principal) =>
+            accessService.ApplyScope(dbContext.Messages, principal);
+
+        private void Notify(string mailbox, IReadOnlyCollection<Guid> audience) =>
+            notificationsSender?.SendMessagesChangedAsync(mailbox, audience).Wait();
+
+        private IReadOnlyCollection<Guid> Audience(IReadOnlyCollection<Guid> messageIds) =>
+            notificationsSender?.GetAudienceAsync(dbContext, messageIds).GetAwaiter().GetResult() ?? Array.Empty<Guid>();
+
+        private void MarkRead(IQueryable<Message> query, string mailbox)
+        {
+            // More performant to bulk update but will need to test platform compat of SQLitePCLRaw.bundle_e_sqlite3 https://github.com/borisdj/EFCore.BulkExtensions
+            var unReadMessages = query.Where(m => m.Mailbox.Name == mailbox && m.IsUnread).ToList();
+            foreach (var msg in unReadMessages)
+            {
+                msg.IsUnread = false;
+            }
+
+            dbContext.SaveChanges();
+            Notify(mailbox, Audience(unReadMessages.Select(m => m.Id).ToArray()));
+        }
+
         public Task MarkAllMessagesRead(string mailbox)
         {
-            return taskQueue.QueueTask(() =>
-            {
-                // More performant to bulk update but will need to test platform compat of SQLitePCLRaw.bundle_e_sqlite3 https://github.com/borisdj/EFCore.BulkExtensions
-                var unReadMessages = dbContext.Messages.Where(m => m.Mailbox.Name == mailbox && m.IsUnread);
-                foreach (var msg in unReadMessages)
-                {
-                    msg.IsUnread = false;
-                }
+            return taskQueue.QueueTask(() => MarkRead(dbContext.Messages, mailbox), true);
+        }
 
-                dbContext.SaveChanges();
-                notificationsHub.OnMessagesChanged(mailbox).Wait();
-            }, true);
+        public Task MarkAllMessagesReadInScope(string mailbox, AccessPrincipal principal)
+        {
+            return taskQueue.QueueTask(() => MarkRead(Scoped(principal), mailbox), true);
         }
 
         public Task AddMessage(Message message)
@@ -46,20 +66,31 @@ namespace Rnwood.Smtp4dev.Data
             {
                 dbContext.Messages.Add(message);
                 dbContext.SaveChanges();
-                notificationsHub.OnMessagesChanged(message.Mailbox.Name).Wait();
+                Notify(message.Mailbox.Name, Audience(new[] { message.Id }));
             }, false);
+        }
+
+        private bool MarkOneRead(IQueryable<Message> query, Guid id)
+        {
+            var message = query.Include(m => m.Mailbox).FirstOrDefault(m => m.Id == id);
+            if (message == null) return false;
+            if (!message.IsUnread) return true;
+            message.IsUnread = false;
+            dbContext.SaveChanges();
+            Notify(message.Mailbox.Name, Audience(new[] { message.Id }));
+            return true;
         }
 
         public Task MarkMessageRead(Guid id)
         {
-            return taskQueue.QueueTask(() =>
-            {
-                var message = dbContext.Messages.Include(m => m.Mailbox).FirstOrDefault(m => m.Id == id);
-                if (message?.IsUnread != true) return;
-                message.IsUnread = false;
-                dbContext.SaveChanges();
-                notificationsHub.OnMessagesChanged(message.Mailbox.Name).Wait();
-            }, true);
+            return taskQueue.QueueTask(() => MarkOneRead(dbContext.Messages, id), true);
+        }
+
+        public async Task<bool> MarkMessageReadInScope(Guid id, AccessPrincipal principal)
+        {
+            bool found = false;
+            await taskQueue.QueueTask(() => found = MarkOneRead(Scoped(principal), id), true);
+            return found;
         }
 
         public IQueryable<Message> GetAllMessages(bool unTracked = true)
@@ -68,6 +99,11 @@ namespace Rnwood.Smtp4dev.Data
             return unTracked ? query.AsNoTracking() : query;
         }
 
+        public IQueryable<Message> GetMessagesInScope(AccessPrincipal principal, bool unTracked = true)
+        {
+            var query = Scoped(principal);
+            return unTracked ? query.AsNoTracking() : query;
+        }
 
         public IQueryable<Message> GetMessages(string mailboxName, string folderName, bool unTracked = true)
         {
@@ -79,7 +115,17 @@ namespace Rnwood.Smtp4dev.Data
 
         public IQueryable<MessageSummaryProjection> GetMessageSummaries(string mailboxName, string folderName)
         {
-            return dbContext.Messages.Where(m => m.Mailbox.Name == mailboxName && m.MailboxFolder.Name == folderName)
+            return ToSummaries(dbContext.Messages, mailboxName, folderName);
+        }
+
+        public IQueryable<MessageSummaryProjection> GetMessageSummariesInScope(AccessPrincipal principal, string mailboxName, string folderName)
+        {
+            return ToSummaries(Scoped(principal), mailboxName, folderName);
+        }
+
+        private static IQueryable<MessageSummaryProjection> ToSummaries(IQueryable<Message> source, string mailboxName, string folderName)
+        {
+            return source.Where(m => m.Mailbox.Name == mailboxName && m.MailboxFolder.Name == folderName)
                 .Select(m => new MessageSummaryProjection()
                 {
                     Id = m.Id,
@@ -97,36 +143,87 @@ namespace Rnwood.Smtp4dev.Data
                 }).AsNoTracking();
         }
 
+        private bool DeleteOne(IQueryable<Message> query, Guid id)
+        {
+            var message = query.Include(m => m.Mailbox).FirstOrDefault(m => m.Id == id);
+            if (message == null)
+            {
+                return false;
+            }
+
+            // Odbiorcy zdarzenia liczeni przed usunięciem: po nim wiersza już nie ma w niczyim zakresie.
+            var audience = Audience(new[] { message.Id });
+            dbContext.Messages.Remove(message);
+            dbContext.SaveChanges();
+            Notify(message.Mailbox.Name, audience);
+            return true;
+        }
 
         public Task DeleteMessage(Guid id)
         {
-            return taskQueue.QueueTask(() =>
-            {
-                var message = dbContext.Messages.Include(m => m.Mailbox).FirstOrDefault(m => m.Id == id);
+            return taskQueue.QueueTask(() => DeleteOne(dbContext.Messages, id), true);
+        }
 
-                if (message != null)
-                {
-                    dbContext.Messages.Remove(message);
-                    dbContext.SaveChanges();
-                    notificationsHub.OnMessagesChanged(message.Mailbox.Name).Wait();
-                }
-            }, true);
+        public async Task<bool> DeleteMessageInScope(Guid id, AccessPrincipal principal)
+        {
+            bool found = false;
+            await taskQueue.QueueTask(() => found = DeleteOne(Scoped(principal), id), true);
+            return found;
+        }
+
+        private void DeleteAll(IQueryable<Message> query, string mailbox)
+        {
+            var messages = query.Where(m => m.Mailbox.Name == mailbox).ToList();
+            var audience = Audience(messages.Select(m => m.Id).ToArray());
+            dbContext.Messages.RemoveRange(messages);
+            dbContext.SaveChanges();
+            Notify(mailbox, audience);
         }
 
         public Task DeleteAllMessages(string mailbox)
         {
-            return taskQueue.QueueTask(() =>
-            {
-                dbContext.Messages.RemoveRange(dbContext.Messages.Where(m=> m.Mailbox.Name == mailbox));
-                dbContext.SaveChanges();
-                notificationsHub.OnMessagesChanged(mailbox).Wait();
-            }, true);
+            return taskQueue.QueueTask(() => DeleteAll(dbContext.Messages, mailbox), true);
+        }
+
+        public Task DeleteAllMessagesInScope(string mailbox, AccessPrincipal principal)
+        {
+            return taskQueue.QueueTask(() => DeleteAll(Scoped(principal), mailbox), true);
         }
 
         public Task<Message> TryGetMessageById(Guid id, bool tracked)
         {
             return this.GetAllMessages(!tracked).SingleOrDefaultAsync(m => m.Id == id);
         }
-        
+
+        public Task<Message> TryGetMessageInScope(Guid id, AccessPrincipal principal, bool tracked)
+        {
+            return GetMessagesInScope(principal, !tracked).SingleOrDefaultAsync(m => m.Id == id);
+        }
+
+        public IQueryable<Mailbox> GetMailboxesInScope(AccessPrincipal principal)
+        {
+            if (principal?.IsAdministrator == true)
+            {
+                return dbContext.Mailboxes.AsNoTracking();
+            }
+
+            var scoped = Scoped(principal);
+            return dbContext.Mailboxes.AsNoTracking().Where(mb => scoped.Any(m => m.Mailbox.Id == mb.Id));
+        }
+
+        public IQueryable<string> GetFolderNamesInScope(string mailboxName, AccessPrincipal principal)
+        {
+            if (principal?.IsAdministrator == true)
+            {
+                return dbContext.MailboxFolders.Where(f => f.Mailbox.Name == mailboxName).Select(f => f.Name);
+            }
+
+            var inMailbox = Scoped(principal).Where(m => m.Mailbox.Name == mailboxName);
+            return dbContext.MailboxFolders
+                .Where(f => f.Mailbox.Name == mailboxName)
+                .Where(f => inMailbox.Any(m => m.MailboxFolderId == f.Id)
+                            || (f.Name == MailboxFolder.INBOX && inMailbox.Any()))
+                .Select(f => f.Name);
+        }
     }
 }

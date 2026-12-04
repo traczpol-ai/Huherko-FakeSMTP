@@ -53,5 +53,43 @@ namespace Rnwood.Smtp4dev.Tests.TestHelpers
             if (m != null) m.IsUnread = false;
             return Task.CompletedTask;
         }
+            // Etap 6: testowe repozytorium nie liczy reguł ACL; Administrator widzi wszystko, każdy inny principal nic.
+        private IEnumerable<Message> InScope(Rnwood.Smtp4dev.Server.Acl.AccessPrincipal principal) =>
+            principal?.IsAdministrator == true ? messages : Enumerable.Empty<Message>();
+
+        public IQueryable<Message> GetMessagesInScope(Rnwood.Smtp4dev.Server.Acl.AccessPrincipal principal, bool unTracked = true) =>
+            InScope(principal).AsQueryable();
+
+        public IQueryable<MessageSummaryProjection> GetMessageSummariesInScope(Rnwood.Smtp4dev.Server.Acl.AccessPrincipal principal, string mailboxName, string folderName) =>
+            principal?.IsAdministrator == true ? GetMessageSummaries(mailboxName, folderName) : Enumerable.Empty<MessageSummaryProjection>().AsQueryable();
+
+        public Task<Message> TryGetMessageInScope(Guid id, Rnwood.Smtp4dev.Server.Acl.AccessPrincipal principal, bool tracked) =>
+            Task.FromResult(InScope(principal).SingleOrDefault(m => m.Id == id));
+
+        public async Task<bool> MarkMessageReadInScope(Guid id, Rnwood.Smtp4dev.Server.Acl.AccessPrincipal principal)
+        {
+            if (!InScope(principal).Any(m => m.Id == id)) return false;
+            await MarkMessageRead(id);
+            return true;
+        }
+
+        public Task MarkAllMessagesReadInScope(string mailbox, Rnwood.Smtp4dev.Server.Acl.AccessPrincipal principal) =>
+            principal?.IsAdministrator == true ? MarkAllMessagesRead(mailbox) : Task.CompletedTask;
+
+        public async Task<bool> DeleteMessageInScope(Guid id, Rnwood.Smtp4dev.Server.Acl.AccessPrincipal principal)
+        {
+            if (!InScope(principal).Any(m => m.Id == id)) return false;
+            await DeleteMessage(id);
+            return true;
+        }
+
+        public Task DeleteAllMessagesInScope(string mailbox, Rnwood.Smtp4dev.Server.Acl.AccessPrincipal principal) =>
+            principal?.IsAdministrator == true ? DeleteAllMessages(mailbox) : Task.CompletedTask;
+
+        public IQueryable<Mailbox> GetMailboxesInScope(Rnwood.Smtp4dev.Server.Acl.AccessPrincipal principal) =>
+            Enumerable.Empty<Mailbox>().AsQueryable();
+
+        public IQueryable<string> GetFolderNamesInScope(string mailboxName, Rnwood.Smtp4dev.Server.Acl.AccessPrincipal principal) =>
+            Enumerable.Empty<string>().AsQueryable();
     }
 }

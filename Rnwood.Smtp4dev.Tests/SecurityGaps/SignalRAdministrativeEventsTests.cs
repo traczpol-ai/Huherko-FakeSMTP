@@ -2,8 +2,6 @@ using System;
 using System.Security.Claims;
 using System.Threading;
 using System.Threading.Tasks;
-using Microsoft.AspNetCore.Connections.Features;
-using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.SignalR;
 using NSubstitute;
 using Rnwood.Smtp4dev.DbModel;
@@ -17,31 +15,34 @@ namespace Rnwood.Smtp4dev.Tests.SecurityGaps
     /// NAPRAWIONE w etapie 4 (ADR-020): zdarzenia sesji SMTP i wpisy logu serwera idą tylko do grupy
     /// administratorów, a do grupy trafiają wyłącznie połączenia z rolą Administrator.
     /// Wcześniej (etap 2) `sessionupdated` szło do Clients.All.
+    /// Etap 6 (ADR-023): wysyłka przeniesiona z huba do <see cref="NotificationsSender"/> (IHubContext).
     /// </summary>
     [Trait(SecurityGapTraits.Category, SecurityGapTraits.FixedCategory)]
     [Trait(SecurityGapTraits.ExpectedToChangeIn, "Etap 4")]
     [Trait(SecurityGapTraits.GapRequirement, "28")]
     public class SignalRAdministrativeEventsTests
     {
-        private static (NotificationsHub hub, IClientProxy all, IClientProxy admins) CreateHub()
+        private static (NotificationsSender sender, IClientProxy all, IClientProxy admins) CreateSender()
         {
             var all = Substitute.For<IClientProxy>();
             var admins = Substitute.For<IClientProxy>();
-            var clients = Substitute.For<IHubCallerClients>();
+            var clients = Substitute.For<IHubClients>();
             clients.All.Returns(all);
             clients.Group(NotificationsHub.AdministratorsGroup).Returns(admins);
-            return (new NotificationsHub { Clients = clients }, all, admins);
+            var hubContext = Substitute.For<IHubContext<NotificationsHub>>();
+            hubContext.Clients.Returns(clients);
+            return (new NotificationsSender(hubContext, new ConnectedUsersRegistry()), all, admins);
         }
 
         [Fact]
         public async Task SessionAndServerLogEvents_GoOnlyToAdministratorsGroup()
         {
-            var (hub, all, admins) = CreateHub();
+            var (sender, all, admins) = CreateSender();
             var sessionId = Guid.NewGuid();
 
-            await hub.OnSessionUpdated(sessionId);
-            await hub.OnSessionsChanged();
-            await hub.OnServerLogReceived(new Service.LogEntry());
+            await sender.OnSessionUpdated(sessionId);
+            await sender.OnSessionsChanged();
+            await sender.OnServerLogReceived(new Service.LogEntry());
 
             await admins.Received(1).SendCoreAsync("sessionupdated",
                 Arg.Is<object[]>(a => a.Length == 1 && (Guid)a[0] == sessionId), Arg.Any<CancellationToken>());
@@ -53,16 +54,15 @@ namespace Rnwood.Smtp4dev.Tests.SecurityGaps
         [Theory]
         [InlineData(Role.AdministratorId, true)]
         [InlineData(Role.UserId, false)]
-        public async Task OnConnected_AddsOnlyAdministratorsToGroup(int roleId, bool expected)
+        public async Task OnConnected_AddsOnlyAdministratorsToGroup_AndRegistersEveryUser(int roleId, bool expected)
         {
-            var hub = new NotificationsHub();
+            var registry = new ConnectedUsersRegistry();
+            var hub = new NotificationsHub(registry);
             var groups = Substitute.For<IGroupManager>();
             var context = Substitute.For<HubCallerContext>();
             context.ConnectionId.Returns("conn-1");
-            context.User.Returns(AppAuth.CreatePrincipal(new AppUser { UserName = "u", NormalizedUserName = "U", RoleId = roleId }));
-            var features = new FeatureCollection();
-            features.Set(Substitute.For<IConnectionHeartbeatFeature>());
-            context.Features.Returns(features);
+            var user = new AppUser { UserName = "u", NormalizedUserName = "U", RoleId = roleId };
+            context.User.Returns(AppAuth.CreatePrincipal(user));
             hub.Context = context;
             hub.Groups = groups;
 
@@ -76,6 +76,10 @@ namespace Rnwood.Smtp4dev.Tests.SecurityGaps
             {
                 await groups.DidNotReceiveWithAnyArgs().AddToGroupAsync(default, default, default);
             }
+
+            Assert.Equal(new[] { user.Id }, registry.GetConnectedUserIds());
+            await hub.OnDisconnectedAsync(null);
+            Assert.Empty(registry.GetConnectedUserIds());
         }
     }
 }

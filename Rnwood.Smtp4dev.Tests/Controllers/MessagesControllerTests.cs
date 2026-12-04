@@ -31,7 +31,7 @@ namespace Rnwood.Smtp4dev.Tests.Controllers
             DbModel.Message testMessage1 = await GetTestMessage1();
 
             TestMessagesRepository messagesRepository = new TestMessagesRepository(testMessage1);
-            MessagesController messagesController = new MessagesController(messagesRepository, null, new MimeProcessingService());
+            MessagesController messagesController = new MessagesController(messagesRepository, null, new MimeProcessingService(), Rnwood.Smtp4dev.Tests.TestHelpers.TestAccess.Administrator);
 
             ApiModel.Message result = await messagesController.GetMessage(testMessage1.Id);
 
@@ -190,9 +190,9 @@ namespace Rnwood.Smtp4dev.Tests.Controllers
             DbModel.Message testMessage2 = await GetTestMessage("Message subject2");
             DbModel.Message testMessage3 = await GetTestMessage("Message subject3");
             TestMessagesRepository messagesRepository = new TestMessagesRepository(testMessage1, testMessage2, testMessage3);
-            MessagesController messagesController = new MessagesController(messagesRepository, null, new MimeProcessingService());
+            MessagesController messagesController = new MessagesController(messagesRepository, null, new MimeProcessingService(), Rnwood.Smtp4dev.Tests.TestHelpers.TestAccess.Administrator);
 
-            var result = messagesController.GetSummaries(null);
+            var result = await messagesController.GetSummaries(null);
             result.Results.Select(m => m.Id).Should().BeEquivalentTo(new[] { testMessage1.Id, testMessage2.Id, testMessage3.Id });
         }
 
@@ -205,12 +205,12 @@ namespace Rnwood.Smtp4dev.Tests.Controllers
             var sqlLiteForTesting = new SqliteInMemory();
             var context = new Smtp4devDbContext(sqlLiteForTesting.ContextOptions);
             MessagesRepository messagesRepository =
-                new MessagesRepository(Substitute.For<ITaskQueue>(), Substitute.For<NotificationsHub>(), context);
+                new MessagesRepository(Substitute.For<ITaskQueue>(), Substitute.For<INotificationsSender>(), context, new Rnwood.Smtp4dev.Server.Acl.MessageAccessService(context));
             messagesRepository.DbContext.Messages.AddRange(testMessage1, testMessage2, testMessage3);
             await messagesRepository.DbContext.SaveChangesAsync();
-            MessagesController messagesController = new MessagesController(messagesRepository, null, new MimeProcessingService());
+            MessagesController messagesController = new MessagesController(messagesRepository, null, new MimeProcessingService(), Rnwood.Smtp4dev.Tests.TestHelpers.TestAccess.Administrator);
 
-            var result = messagesController.GetSummaries("sUbJect2");
+            var result = await messagesController.GetSummaries("sUbJect2");
             result.Results.Select(m => m.Id).Should().BeEquivalentTo(new[] { testMessage2.Id });
         }
 
@@ -223,12 +223,12 @@ namespace Rnwood.Smtp4dev.Tests.Controllers
             var sqlLiteForTesting = new SqliteInMemory();
             var context = new Smtp4devDbContext(sqlLiteForTesting.ContextOptions);
             MessagesRepository messagesRepository =
-                new MessagesRepository(Substitute.For<ITaskQueue>(), Substitute.For<NotificationsHub>(), context);
+                new MessagesRepository(Substitute.For<ITaskQueue>(), Substitute.For<INotificationsSender>(), context, new Rnwood.Smtp4dev.Server.Acl.MessageAccessService(context));
             messagesRepository.DbContext.Messages.AddRange(testMessage1, testMessage2, testMessage3);
             await messagesRepository.DbContext.SaveChangesAsync();
-            MessagesController messagesController = new MessagesController(messagesRepository, null, new MimeProcessingService());
+            MessagesController messagesController = new MessagesController(messagesRepository, null, new MimeProcessingService(), Rnwood.Smtp4dev.Tests.TestHelpers.TestAccess.Administrator);
 
-            var result = messagesController.GetSummaries("ccuser");
+            var result = await messagesController.GetSummaries("ccuser");
             result.Results.Select(m => m.Id).Should().BeEquivalentTo(new[] { testMessage1.Id });
         }
 
@@ -241,12 +241,12 @@ namespace Rnwood.Smtp4dev.Tests.Controllers
             var sqlLiteForTesting = new SqliteInMemory();
             var context = new Smtp4devDbContext(sqlLiteForTesting.ContextOptions);
             MessagesRepository messagesRepository =
-                new MessagesRepository(Substitute.For<ITaskQueue>(), Substitute.For<NotificationsHub>(), context);
+                new MessagesRepository(Substitute.For<ITaskQueue>(), Substitute.For<INotificationsSender>(), context, new Rnwood.Smtp4dev.Server.Acl.MessageAccessService(context));
             messagesRepository.DbContext.Messages.AddRange(testMessage1, testMessage2, testMessage3);
             await messagesRepository.DbContext.SaveChangesAsync();
-            MessagesController messagesController = new MessagesController(messagesRepository, null, new MimeProcessingService());
+            MessagesController messagesController = new MessagesController(messagesRepository, null, new MimeProcessingService(), Rnwood.Smtp4dev.Tests.TestHelpers.TestAccess.Administrator);
 
-            var result = messagesController.GetSummaries("Unique search content");
+            var result = await messagesController.GetSummaries("Unique search content");
             result.Results.Select(m => m.Id).Should().BeEquivalentTo(new[] { testMessage1.Id, testMessage3.Id });
         }
 
@@ -259,17 +259,17 @@ namespace Rnwood.Smtp4dev.Tests.Controllers
             var sqlLiteForTesting = new SqliteInMemory();
             var context = new Smtp4devDbContext(sqlLiteForTesting.ContextOptions);
             MessagesRepository messagesRepository =
-                new MessagesRepository(Substitute.For<ITaskQueue>(), Substitute.For<NotificationsHub>(), context);
+                new MessagesRepository(Substitute.For<ITaskQueue>(), Substitute.For<INotificationsSender>(), context, new Rnwood.Smtp4dev.Server.Acl.MessageAccessService(context));
             messagesRepository.DbContext.Messages.AddRange(testMessage1, testMessage2, testMessage3);
             await messagesRepository.DbContext.SaveChangesAsync();
-            MessagesController messagesController = new MessagesController(messagesRepository, null, new MimeProcessingService());
+            MessagesController messagesController = new MessagesController(messagesRepository, null, new MimeProcessingService(), Rnwood.Smtp4dev.Tests.TestHelpers.TestAccess.Administrator);
 
-            var result = messagesController.GetSummaries("important-document");
+            var result = await messagesController.GetSummaries("important-document");
             result.Results.Select(m => m.Id).Should().BeEquivalentTo(new[] { testMessage1.Id });
         }
 
         [Fact]
-        public void GetSummaries_MessageWithNullToField_DoesNotThrow()
+        public async Task GetSummaries_MessageWithNullToField_DoesNotThrow()
         {
             // Arrange - create a message with null To field to simulate edge cases
             var mailbox = new DbModel.Mailbox { Name = MailboxOptions.DEFAULTNAME };
@@ -285,10 +285,10 @@ namespace Rnwood.Smtp4dev.Tests.Controllers
             };
             
             TestMessagesRepository messagesRepository = new TestMessagesRepository(messageWithNullTo);
-            MessagesController messagesController = new MessagesController(messagesRepository, null, new MimeProcessingService());
+            MessagesController messagesController = new MessagesController(messagesRepository, null, new MimeProcessingService(), Rnwood.Smtp4dev.Tests.TestHelpers.TestAccess.Administrator);
 
             // Act & Assert - should not throw NullReferenceException
-            var result = messagesController.GetSummaries(null);
+            var result = await messagesController.GetSummaries(null);
             result.Results.Should().HaveCount(1);
             result.Results[0].To.Should().BeEmpty();
         }
@@ -298,7 +298,7 @@ namespace Rnwood.Smtp4dev.Tests.Controllers
         {
             DbModel.Message testMessage1 = await GetTestMessage1();
             TestMessagesRepository messagesRepository = new TestMessagesRepository(testMessage1);
-            MessagesController messagesController = new MessagesController(messagesRepository, null, new MimeProcessingService());
+            MessagesController messagesController = new MessagesController(messagesRepository, null, new MimeProcessingService(), Rnwood.Smtp4dev.Tests.TestHelpers.TestAccess.Administrator);
 
             var result = await messagesController.GetMessageHtml(testMessage1.Id);
             Assert.Equal(message1HtmlBody, result.Value);
@@ -309,7 +309,7 @@ namespace Rnwood.Smtp4dev.Tests.Controllers
         {
             DbModel.Message testMessage1 = await GetTestMessage1();
             TestMessagesRepository messagesRepository = new TestMessagesRepository(testMessage1);
-            MessagesController messagesController = new MessagesController(messagesRepository, null, new MimeProcessingService());
+            MessagesController messagesController = new MessagesController(messagesRepository, null, new MimeProcessingService(), Rnwood.Smtp4dev.Tests.TestHelpers.TestAccess.Administrator);
 
             string text = (await messagesController.GetMessagePlainText(testMessage1.Id)).Value;
             Assert.Equal(message1TextBody, text);
@@ -320,7 +320,7 @@ namespace Rnwood.Smtp4dev.Tests.Controllers
         {
             DbModel.Message testMessage1 = await GetTestMessage1(includeHtmlBody:false);
             TestMessagesRepository messagesRepository = new TestMessagesRepository(testMessage1);
-            MessagesController messagesController = new MessagesController(messagesRepository, null, new MimeProcessingService());
+            MessagesController messagesController = new MessagesController(messagesRepository, null, new MimeProcessingService(), Rnwood.Smtp4dev.Tests.TestHelpers.TestAccess.Administrator);
 
             var result = await messagesController.GetMessageHtml(testMessage1.Id);
             Assert.IsType<NotFoundObjectResult>(result.Result);
@@ -331,7 +331,7 @@ namespace Rnwood.Smtp4dev.Tests.Controllers
         {
             DbModel.Message testMessage1 = await GetTestMessage1(includeTextBody:false);
             TestMessagesRepository messagesRepository = new TestMessagesRepository(testMessage1);
-            MessagesController messagesController = new MessagesController(messagesRepository, null, new MimeProcessingService());
+            MessagesController messagesController = new MessagesController(messagesRepository, null, new MimeProcessingService(), Rnwood.Smtp4dev.Tests.TestHelpers.TestAccess.Administrator);
 
             var result= await messagesController.GetMessagePlainText(testMessage1.Id);
             Assert.IsType<NotFoundObjectResult>(result.Result);
@@ -344,9 +344,9 @@ namespace Rnwood.Smtp4dev.Tests.Controllers
             DbModel.Message testMessage3 = await GetTestMessage1();
             TestMessagesRepository messagesRepository = new TestMessagesRepository(testMessage1, testMessage2, testMessage3);
             
-            MessagesController messagesController = new MessagesController(messagesRepository, null, new MimeProcessingService());
+            MessagesController messagesController = new MessagesController(messagesRepository, null, new MimeProcessingService(), Rnwood.Smtp4dev.Tests.TestHelpers.TestAccess.Administrator);
 
-            var result = messagesController.GetNewSummaries(null);
+            var result = await messagesController.GetNewSummaries(null);
             result.Select(m => m.Id).Should().BeEquivalentTo(new[] { testMessage1.Id, testMessage2.Id, testMessage3.Id });
         }
 
@@ -357,9 +357,9 @@ namespace Rnwood.Smtp4dev.Tests.Controllers
             DbModel.Message testMessage2 = await GetTestMessage1();
             DbModel.Message testMessage3 = await GetTestMessage1();
             TestMessagesRepository messagesRepository = new TestMessagesRepository(testMessage1, testMessage2, testMessage3);
-            MessagesController messagesController = new MessagesController(messagesRepository, null, new MimeProcessingService());
+            MessagesController messagesController = new MessagesController(messagesRepository, null, new MimeProcessingService(), Rnwood.Smtp4dev.Tests.TestHelpers.TestAccess.Administrator);
 
-            var result = messagesController.GetNewSummaries(testMessage2.Id);
+            var result = await messagesController.GetNewSummaries(testMessage2.Id);
             result.Select(m => m.Id).Should().BeEquivalentTo(new[] { testMessage3.Id });
         }
 
@@ -368,7 +368,7 @@ namespace Rnwood.Smtp4dev.Tests.Controllers
         {
             DbModel.Message testMessage1 = await GetTestMessage1();
             TestMessagesRepository messagesRepository = new TestMessagesRepository(testMessage1);
-            MessagesController messagesController = new MessagesController(messagesRepository, null, new MimeProcessingService());
+            MessagesController messagesController = new MessagesController(messagesRepository, null, new MimeProcessingService(), Rnwood.Smtp4dev.Tests.TestHelpers.TestAccess.Administrator);
 
             var parts = (await messagesController.GetMessage(testMessage1.Id)).Parts.Flatten(p => p.ChildParts).SelectMany(p => p.Attachments);
 
@@ -387,7 +387,7 @@ namespace Rnwood.Smtp4dev.Tests.Controllers
         {
             DbModel.Message testMessage2 = await GetTestMessage_QuotedPrintable(Encoding.GetEncoding(encodingName));
             TestMessagesRepository messagesRepository = new TestMessagesRepository(testMessage2);
-            MessagesController messagesController = new MessagesController(messagesRepository, null, new MimeProcessingService());
+            MessagesController messagesController = new MessagesController(messagesRepository, null, new MimeProcessingService(), Rnwood.Smtp4dev.Tests.TestHelpers.TestAccess.Administrator);
 
 
             string result = await messagesController.GetMessageSource(testMessage2.Id);
@@ -403,7 +403,7 @@ namespace Rnwood.Smtp4dev.Tests.Controllers
             var encoding = Encoding.GetEncoding(encodingName);
             DbModel.Message testMessage2 = await GetTestMessage_QuotedPrintable(encoding);
             TestMessagesRepository messagesRepository = new TestMessagesRepository(testMessage2);
-            MessagesController messagesController = new MessagesController(messagesRepository, null, new MimeProcessingService());
+            MessagesController messagesController = new MessagesController(messagesRepository, null, new MimeProcessingService(), Rnwood.Smtp4dev.Tests.TestHelpers.TestAccess.Administrator);
 
 
             string result = await messagesController.GetMessageSourceRaw(testMessage2.Id);
@@ -466,10 +466,10 @@ namespace Rnwood.Smtp4dev.Tests.Controllers
             dbMessage.MailboxFolder = new DbModel.MailboxFolder { Name = MailboxFolder.INBOX, Mailbox = dbMessage.Mailbox };
 
             TestMessagesRepository messagesRepository = new TestMessagesRepository(dbMessage);
-            MessagesController messagesController = new MessagesController(messagesRepository, null, new MimeProcessingService());
+            MessagesController messagesController = new MessagesController(messagesRepository, null, new MimeProcessingService(), Rnwood.Smtp4dev.Tests.TestHelpers.TestAccess.Administrator);
 
             // Act
-            var result = messagesController.GetSummaries(null);
+            var result = await messagesController.GetSummaries(null);
 
             // Assert
             Assert.Single(result.Results);
@@ -487,8 +487,8 @@ namespace Rnwood.Smtp4dev.Tests.Controllers
             var context = new Smtp4devDbContext(sqliteForTesting.ContextOptions);
             context.Database.Migrate();
 
-            var messagesRepository = new MessagesRepository(Substitute.For<ITaskQueue>(), Substitute.For<NotificationsHub>(), context);
-            var messagesController = new MessagesController(messagesRepository, null, new MimeProcessingService());
+            var messagesRepository = new MessagesRepository(Substitute.For<ITaskQueue>(), Substitute.For<INotificationsSender>(), context, new Rnwood.Smtp4dev.Server.Acl.MessageAccessService(context));
+            var messagesController = new MessagesController(messagesRepository, null, new MimeProcessingService(), Rnwood.Smtp4dev.Tests.TestHelpers.TestAccess.Administrator);
 
             string emlContent = @"From: sender@example.com
 To: recipient@example.com

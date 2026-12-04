@@ -2,12 +2,14 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Linq.Expressions;
+using System.Security.Claims;
 using System.Threading;
 using System.Threading.Tasks;
 using LinqKit;
 using Microsoft.EntityFrameworkCore;
 using Rnwood.Smtp4dev.Data;
 using Rnwood.Smtp4dev.DbModel;
+using Rnwood.Smtp4dev.Server.Identity;
 using Serilog;
 
 namespace Rnwood.Smtp4dev.Server.Acl
@@ -27,6 +29,18 @@ namespace Rnwood.Smtp4dev.Server.Acl
 
         /// <summary>Zawęża zapytanie do zakresu principala. Kolejność wg ADR-005: scope → folder → wyszukiwanie → sort → stronicowanie.</summary>
         IQueryable<Message> ApplyScope(IQueryable<Message> query, AccessPrincipal principal);
+
+        /// <summary>
+        /// Principal zalogowanego użytkownika Web (claim NameIdentifier, etap 6). Brak tożsamości albo nieznany,
+        /// wyłączony użytkownik = <see cref="AccessPrincipal.None"/>.
+        /// </summary>
+        Task<AccessPrincipal> GetPrincipalAsync(ClaimsPrincipal user, CancellationToken cancellationToken = default);
+
+        /// <summary>
+        /// Wiadomość po ID tylko w zakresie principala (ADR-005). Brak wiadomości i brak dostępu dają ten sam wynik
+        /// (<c>null</c> → 404), więc wywołujący nie ujawnia istnienia cudzej wiadomości.
+        /// </summary>
+        Task<Message> GetAuthorizedMessageAsync(Guid id, AccessPrincipal principal, bool tracked = false, CancellationToken cancellationToken = default);
     }
 
     /// <summary>
@@ -97,6 +111,20 @@ namespace Rnwood.Smtp4dev.Server.Acl
             // Grupa podrzędna wyłączonej grupy nie jest grupą główną: wybieramy tylko te bez rodzica.
             var roots = byParent[null].Select(g => Build(g.Id, new HashSet<long> { g.Id })).ToArray();
             return AccessPrincipal.User(user.Id, roots);
+        }
+
+        public Task<AccessPrincipal> GetPrincipalAsync(ClaimsPrincipal user, CancellationToken cancellationToken = default)
+        {
+            Guid? userId = AppAuth.GetUserId(user);
+            return userId.HasValue && user.Identity?.IsAuthenticated == true
+                ? GetPrincipalAsync(userId.Value, cancellationToken)
+                : Task.FromResult(AccessPrincipal.None);
+        }
+
+        public Task<Message> GetAuthorizedMessageAsync(Guid id, AccessPrincipal principal, bool tracked = false, CancellationToken cancellationToken = default)
+        {
+            IQueryable<Message> source = tracked ? dbContext.Messages : dbContext.Messages.AsNoTracking();
+            return ApplyScope(source, principal).SingleOrDefaultAsync(m => m.Id == id, cancellationToken);
         }
 
         public IQueryable<Message> ApplyScope(IQueryable<Message> query, AccessPrincipal principal)

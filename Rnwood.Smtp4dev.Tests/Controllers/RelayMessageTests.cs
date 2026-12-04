@@ -28,13 +28,13 @@ namespace Rnwood.Smtp4dev.Tests.Controllers
         {
             messagesRepository = Substitute.For<IMessagesRepository>();
             server = Substitute.For<ISmtp4devServer>();
-            controller = new MessagesController(messagesRepository, server, new MimeProcessingService());
+            controller = new MessagesController(messagesRepository, server, new MimeProcessingService(), Rnwood.Smtp4dev.Tests.TestHelpers.TestAccess.Administrator);
             var sqlLiteForTesting = new SqliteInMemory();
             context = new Smtp4devDbContext(sqlLiteForTesting.ContextOptions);
             InitRepo();
             messagesRepository.GetMessages(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<bool>())
                 .Returns(context.Messages);
-                            messagesRepository.TryGetMessageById(Arg.Any<Guid>(), Arg.Any<bool>())
+                            messagesRepository.TryGetMessageInScope(Arg.Any<Guid>(), Arg.Any<Rnwood.Smtp4dev.Server.Acl.AccessPrincipal>(), Arg.Any<bool>())
   
                 .ReturnsForAnyArgs((call) => context.Messages.SingleOrDefaultAsync(m => m.Id == call.Arg<Guid>()));
             messagesRepository.DbContext.Returns(context);

@@ -564,12 +564,15 @@ namespace Rnwood.Smtp4dev.Server
 
             private static void NotifyMessagesChanged(IServiceScope scope, string mailboxName)
             {
-                scope.ServiceProvider.GetService<NotificationsHub>()?.OnMessagesChanged(mailboxName).Wait();
+                // Etap 6: bez listy ID; odbiorcy = użytkownicy widzący cokolwiek w mailboxie (ADR-023, doprecyzuje etap 8).
+                scope.ServiceProvider.GetService<INotificationsSender>()?.NotifyMailboxMessagesChangedAsync(
+                    scope.ServiceProvider.GetRequiredService<Smtp4devDbContext>(), mailboxName).Wait();
             }
 
             private static void NotifyFoldersChanged(IServiceScope scope, string mailboxName)
             {
-                scope.ServiceProvider.GetService<NotificationsHub>()?.OnFoldersChanged(mailboxName).Wait();
+                scope.ServiceProvider.GetService<INotificationsSender>()?.NotifyFoldersChangedAsync(
+                    scope.ServiceProvider.GetRequiredService<Smtp4devDbContext>(), mailboxName).Wait();
             }
 
             private bool HasSelectedFolderInRenameScope(string mailboxName, string folderName)

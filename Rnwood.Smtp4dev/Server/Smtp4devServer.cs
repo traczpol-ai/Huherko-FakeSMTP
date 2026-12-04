@@ -49,7 +49,7 @@ namespace Rnwood.Smtp4dev.Server
         private readonly MailboxRouter mailboxRouter;
 
         public Smtp4devServer(IServiceScopeFactory serviceScopeFactory, IOptionsMonitor<Settings.ServerOptions> serverOptions,
-            IOptionsMonitor<RelayOptions> relayOptions, NotificationsHub notificationsHub, Func<RelayOptions, SmtpClient> relaySmtpClientFactory,
+            IOptionsMonitor<RelayOptions> relayOptions, INotificationsSender notificationsHub, Func<RelayOptions, SmtpClient> relaySmtpClientFactory,
             ITaskQueue taskQueue, ScriptingHost scriptingHost)
         {
             this.notificationsHub = notificationsHub;
@@ -205,7 +205,7 @@ namespace Rnwood.Smtp4dev.Server
         {
             if (this.smtpServer.IsRunning) return;
             log.Information("SMTP server stopped.");
-            this.notificationsHub.onServerChanged().Wait();
+            this.notificationsHub.OnServerChanged().Wait();
         }
 
         private async Task OnMessageCompleted(object sender, ConnectionEventArgs e)
@@ -336,7 +336,7 @@ namespace Rnwood.Smtp4dev.Server
             TrimSessions(dbContext);
             dbContext.SaveChanges();
 
-            this.notificationsHub.OnMessagesChanged("*").Wait();
+            this.notificationsHub.OnAllMessagesChanged().Wait();
             this.notificationsHub.OnSessionsChanged().Wait();
             this.notificationsHub.OnMailboxesChanged().Wait();
 
@@ -742,9 +742,16 @@ namespace Rnwood.Smtp4dev.Server
             
             dbContext.SaveChanges();
             
-            TrimMessages(dbContext, new List<Mailbox>() {message.Mailbox});
+            // Etap 6 (ADR-023): zdarzenie tylko do użytkowników, którzy widzą nową wiadomość albo wiadomości
+            // usuwane przez retencję (odbiorcy liczeni przed usunięciem).
+            var trimmedIds = GetMessageIdsToTrim(dbContext, message.Mailbox);
+            var audience = notificationsHub.GetAudienceAsync(dbContext, trimmedIds.Append(message.Id).ToArray()).GetAwaiter().GetResult();
+            if (trimmedIds.Count > 0)
+            {
+                dbContext.Messages.Where(m => trimmedIds.Contains(m.Id)).ExecuteDelete();
+            }
             dbContext.SaveChanges();
-            notificationsHub.OnMessagesChanged(targetMailboxWithRecipients.Key.Name).Wait();
+            notificationsHub.SendMessagesChangedAsync(targetMailboxWithRecipients.Key.Name, audience).Wait();
             log.Information("Message processing completed. MessageId: {messageId}, Mailbox: {mailbox}, ImapUid: {imapUid}", 
                 message.Id, message.Mailbox.Name, message.ImapUid);
 
@@ -867,6 +874,16 @@ namespace Rnwood.Smtp4dev.Server
             return result;
         }
 
+        private List<Guid> GetMessageIdsToTrim(Smtp4devDbContext dbContext, Mailbox mailbox)
+        {
+            return dbContext.Messages
+                .Where(m => m.Mailbox == mailbox)
+                .OrderByDescending(m => m.ReceivedDate)
+                .Skip(serverOptions.CurrentValue.NumberOfMessagesToKeep)
+                .Select(m => m.Id)
+                .ToList();
+        }
+
         private void TrimMessages(Smtp4devDbContext dbContext, IEnumerable<Mailbox> mailboxes)
         {
             foreach (var mailbox in mailboxes)
@@ -889,7 +906,7 @@ namespace Rnwood.Smtp4dev.Server
         private readonly ITaskQueue taskQueue;
         private Rnwood.SmtpServer.SmtpServer smtpServer;
         private readonly Func<RelayOptions, SmtpClient> relaySmtpClientFactory;
-        private readonly NotificationsHub notificationsHub;
+        private readonly INotificationsSender notificationsHub;
         private readonly IServiceScopeFactory serviceScopeFactory;
         private Settings.ServerOptions lastStartOptions;
         private int messagesDeliveredToStdoutCount = 0;
@@ -929,7 +946,7 @@ namespace Rnwood.Smtp4dev.Server
             }
             finally
             {
-                this.notificationsHub.onServerChanged().Wait();
+                this.notificationsHub.OnServerChanged().Wait();
             }
         }
 

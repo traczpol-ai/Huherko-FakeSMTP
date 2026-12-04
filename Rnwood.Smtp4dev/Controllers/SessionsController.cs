@@ -48,9 +48,11 @@ namespace Rnwood.Smtp4dev.Controllers
         [HttpGet("{id}")]
         [SwaggerResponse(System.Net.HttpStatusCode.OK, typeof(ApiModel.Session), Description = "")]
         [SwaggerResponse(System.Net.HttpStatusCode.NotFound, typeof(void), Description = "If the session does not exist")]
-        public ApiModel.Session GetSession(Guid id)
+        public ActionResult<ApiModel.Session> GetSession(Guid id)
         {
             Session result = dbContext.Sessions.AsNoTracking().SingleOrDefault(m => m.Id == id);
+            // Etap 6: brak sesji = 404 zamiast wyjątku 500.
+            if (result == null) return NotFound();
             return new ApiModel.Session(result);
         }
 
@@ -63,9 +65,10 @@ namespace Rnwood.Smtp4dev.Controllers
         [SwaggerResponse(System.Net.HttpStatusCode.OK, typeof(string), Description = "")]
         [SwaggerResponse(System.Net.HttpStatusCode.NotFound, typeof(void), Description = "If the session does not exist")]
         [HttpGet("{id}/log")]
-        public string GetSessionLog(Guid id)
+        public ActionResult<string> GetSessionLog(Guid id)
         {
             Session result = dbContext.Sessions.AsNoTracking().SingleOrDefault(m => m.Id == id);
+            if (result == null) return NotFound();
             return result.Log;
         }
 

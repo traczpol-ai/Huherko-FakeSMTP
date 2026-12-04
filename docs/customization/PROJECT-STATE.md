@@ -21,7 +21,7 @@
 | POP3 | `Server/Pop3/Pop3Server.cs`, `Server/Pop3/CommandHandlers/*.cs` |
 | Dane | `Data/Smtp4devDbContext.cs`, `Data/MessagesRepository.cs`, `DbModel/*.cs`, `Migrations/` |
 | API | `Controllers/MessagesController.cs`, `SessionsController.cs`, `MailboxesController.cs`, `ServerLogController.cs` |
-| Realtime | `Hubs/NotificationsHub.cs` |
+| Realtime | `Hubs/NotificationsHub.cs` (endpoint), `Hubs/NotificationsSender.cs` (wysyłka per użytkownik), `Hubs/ConnectedUsersRegistry.cs` |
 | UI | `Rnwood.Smtp4dev/ClientApp/src/components/*.vue`, `router.ts`, `ApiClient/` |
 | TLS | `Server/CertificateHelper.cs`, `Server/SSCertGenerator.cs` |
 | Windows Service | `WindowsServiceManager.cs`, `Program.cs` (`--install-service`, `--service`) |
@@ -41,8 +41,9 @@
 | 5a. Denormalizacja pól wiadomości pod ACL (`EnvelopeFrom`, domeny, `MessageRecipient`, backfill) | ✅ Zakończony 2026-12-04 |
 | 5b. `LocalEndPoint` w sesji biblioteki SMTP | ✅ Zrobiony razem z 5a 2026-12-04 |
 | 5c. Reguły ACL (`AccessRuleGroup`/`AccessRule`) i `MessageAccessService` | ✅ Zakończony 2026-12-04 |
-| 6. Wpięcie ACL w kontrolery wiadomości/mailboxów/sesji i SignalR | ⏳ Następny |
-| 7–16 | ⬜ Nie rozpoczęte (mapa w `GAP-ANALYSIS.md`) |
+| 6. Wpięcie ACL w kontrolery wiadomości/mailboxów/sesji i SignalR | ✅ Zakończony 2026-12-04 |
+| 7. Wyszukiwanie z ACL (basic/advanced), liczniki | ⏳ Następny |
+| 8–16 | ⬜ Nie rozpoczęte (mapa w `GAP-ANALYSIS.md`) |
 
 ## Krytyczne ustalenia bezpieczeństwa (do naprawy w kolejnych etapach)
 
@@ -50,8 +51,8 @@
 - ~~`GET /api/server` zwraca hasła użytkowników i `RelayPassword`~~ — naprawione w etapie 4 (ADR-020).
 - IMAP `FETCH` pobiera wiadomość po ID bez sprawdzenia mailboxa.
 - ~~Web UI/API domyślnie bez logowania~~ — naprawione w etapie 3c (logowanie zawsze wymagane, ADR-019).
-- SignalR wysyła zdarzenia mailboxów do `Clients.All` (od etapu 3c tylko zalogowanym; od etapu 4 sesje i log serwera tylko administratorom; podział per użytkownik w etapie 6).
-- Od etapu 4 endpointy administracyjne mają `AdminOnly`, ale **brak ACL wiadomości**: każdy zalogowany User widzi wszystkie wiadomości i mailboxy, a z uprawnieniem usuwania może usuwać wszędzie. Od etapu 5c istnieje `MessageAccessService` (zakres w SQL), ale nic go jeszcze nie używa; wpięcie w etapie 6.
+- ~~SignalR wysyła zdarzenia mailboxów do `Clients.All`~~ — naprawione w etapie 6 (ADR-023): zdarzenia wiadomości tylko do użytkowników z wiadomością w zakresie, hub bez metod wywoływalnych przez klienta.
+- ~~Brak ACL wiadomości w Web/API~~ — naprawione w etapie 6 (ADR-023): lista, `{id}`, RAW/EML, części, mailboxy, foldery, oznaczanie i usuwanie tylko w zakresie; cudza wiadomość = 404. **IMAP i POP3 nadal bez ACL** (etapy 8, 9).
 - `NumberOfMessagesToKeep=100` domyślnie kasuje starsze wiadomości.
 - `iframe` HTML bez `sandbox`; CSS `url()` może ładować zdalne zasoby.
 
@@ -78,7 +79,7 @@ Katalog `Rnwood.Smtp4dev.Tests/SecurityGaps/`. Każda klasa ma `[Trait("Category
 | `Pop3PassAcceptsAnyPasswordTests` (3) | POP3 `PASS` przyjmuje złe hasło i nieznanego użytkownika; po złym haśle `RETR` czyta mailbox ofiary | Etap 9 |
 | `ImapFetchIgnoresMailboxTests` (1) | `Session_Fetch` zwraca wiadomość z cudzego mailboxa po samym ID (`GetAllMessages()`); test woła prywatny handler przez refleksję, bo klient IMAP nie poda GUID-a | Etap 8 |
 | ~~`ServerApiExposesSecretsTests` (3)~~ → `ServerApiHidesSecretsTests` (12, `SecurityGapFixed`) | `GetServer()` zwracał `Users[].Password` i `RelayPassword` | ✅ Odwrócony w etapie 4 |
-| `SignalRBroadcastsToAllClientsTests` (2; trzeci przeniesiony do `SignalRAdministrativeEventsTests`, `SecurityGapFixed`, etap 4) | `NotificationsHub` wysyła `messageschanged`/`folderschanged` (z nazwą mailboxa) i `sessionupdated` do `Clients.All` | Etap 3c/6 |
+| ~~`SignalRBroadcastsToAllClientsTests` (2)~~ → `SignalRPerUserMessageEventsTests` (7, `SecurityGapFixed`); sesje/log w `SignalRAdministrativeEventsTests` (etap 4) | `NotificationsHub` wysyłał `messageschanged`/`folderschanged` (z nazwą mailboxa) do `Clients.All`, a jego publiczne metody wysyłające mógł wywołać każdy klient | ✅ Odwrócony w etapie 6 |
 | `HtmlIframeWithoutSandboxTests` (2) | `<iframe>` w `messageviewhtml.vue` i `messagepartpreview.vue` bez `sandbox` (test statyczny na plikach `.vue`) | Nieprzypisany w mapie (wym. 30) |
 
 Wynik po etapie 2 (2026-12-03, kod aplikacji bez zmian): nowe testy 12/12 zielone; `Rnwood.Smtp4dev.Tests` bez E2E 186 / 1 / 1 (baseline 174 + 12 nowych, ten sam środowiskowy czerwony `MemoryLeak...QuickCI`); E2E + MemoryLeak z `--disableipv6` 53 / 0 / 1; lint 3 errors / 34 warnings (bez zmian). `Rnwood.SmtpServer.Tests` nieuruchamiane ponownie (projekt i jego zależności bez zmian).
@@ -166,6 +167,20 @@ Szczegóły i uzasadnienia: ADR-022. Pliki: `DbModel/AccessRule.cs` (`AccessRule
 - Wynik po etapie 5c: build 0 błędów; `Rnwood.Smtp4dev.Tests` bez E2E 462 / 0 / 1 (388 + 74 nowe, z `SMTP4DEV_E2E_ARGS=--disableipv6`); E2E + MemoryLeak 60 / 0 / 1 (bez zmian); `SecurityGaps/` zielone (bez zmian, żadna luka jeszcze nie zamknięta). SmtpServer i lint nieuruchamiane (bez zmian w tych projektach i w ClientApp).
 - Logi: `/mnt/project-files/smtp4dev-etap5c/`.
 
+## ACL w Web API i SignalR (etap 6)
+
+Szczegóły i uzasadnienia: ADR-023. Pliki: `Data/{IMessagesRepository,MessagesRepository}.cs` (metody `*InScope`), `Server/Acl/MessageAccessService.cs` (`GetPrincipalAsync(ClaimsPrincipal)`, `GetAuthorizedMessageAsync`), `Controllers/{MessagesController,MailboxesController,SessionsController}.cs`, `Hubs/{NotificationsHub,NotificationsSender,ConnectedUsersRegistry}.cs`, wpięcia: `Startup.cs` (DI), `Server/Smtp4devServer.cs` (odbiór + retencja), `Server/Imap/SessionHandler.cs` (powiadomienia).
+
+- Każdy odczyt i zmiana wiadomości w Web/API idzie przez zakres principala z cookie, ładowany z bazy przy każdym żądaniu. Kolejność: scope → mailbox/folder → wyszukiwanie → sortowanie → stronicowanie; `RowCount` po zakresie.
+- Wszystkie endpointy `{id}` (treść, RAW, źródło, EML, plaintext, HTML, części/załączniki, `markRead`, `DELETE`): wiadomość spoza zakresu = 404 identyczne jak dla nieistniejącej. `markAllRead` i `DELETE /*` tylko w zakresie. Uprawnienia z etapu 4 nadal wymagane.
+- `GET /api/mailboxes` i `GET /api/messages/folders` dla User pokazują tylko mailboxy/foldery z wiadomościami w zakresie.
+- `ResponseCache` treści: `Client` zamiast `Any` (bez współdzielonego cache między użytkownikami).
+- Sesje SMTP zostają `AdminOnly`; brak sesji = 404 zamiast 500.
+- SignalR: hub bez publicznych metod; `messageschanged`/`folderschanged` tylko do podłączonych użytkowników z wiadomością w zakresie (`Clients.Users`), odbiorcy przy usuwaniu liczeni przed usunięciem. IMAP powiadamia po mailboxie (ograniczenie do etapu 8).
+- Testy: `Acl/MessageAccessControllerTests.cs` (31: dwóch użytkowników, każdy endpoint `{id}` cudzy vs nieistniejący vs własny, wyszukiwanie, stronicowanie, mailboxy, foldery, markRead/delete/markAll/deleteAll, użytkownik bez reguł, wyłączony, anonimowy, zmiana reguł), `Acl/ControllersUseOnlyScopedAccessTests.cs` (test architektoniczny na źródłach kontrolerów), `SecurityGaps/SignalRPerUserMessageEventsTests.cs` (7, odwrócony test luki), `SignalRAdministrativeEventsTests` przepisany na `NotificationsSender`, E2E `E2ETests_MessageAcl` (prawdziwy proces: reguły w pliku bazy, API po ID/RAW/załącznik, SignalR alice vs bob, próba wywołania metody huba). `E2ETestContext.DbPath` dodany dla testów zakładających reguły w bazie. Stare testy kontrolerów dostają `TestAccess.Administrator`.
+- Wynik po etapie 6 (Release, `SMTP4DEV_E2E_ARGS=--disableipv6`): build 0 błędów; `Rnwood.Smtp4dev.Tests` bez E2E 510 / 0 / 1 (462 + 48 nowych); E2E + MemoryLeak 61 / 0 / 1 (60 + 1 nowy); `SecurityGaps/` zielone. SmtpServer i lint nieuruchamiane (bez zmian w tych projektach i w ClientApp). Kontrola testu E2E: podmiana wysyłki na `Clients.All` daje czerwony test (bob dostaje zdarzenie alice).
+- Logi: `/mnt/project-files/smtp4dev-etap6/`.
+
 ## Następne zadanie (dokładnie jedno)
 
-**Etap 6: wpięcie ACL w Web API i SignalR** (ADR-005, ADR-022, decyzja właściciela nr 1): `MessagesController` (lista, każdy endpoint `{id}`: treść, HTML, części, nagłówki, źródło, pobieranie, `markRead`, usuwanie, `markAllRead`/`deleteAll` tylko w zakresie), `MailboxesController` i `SessionsController` przez `IMessageAccessService` z principalem z sesji cookie (`GetAuthorizedMessageAsync`, brak dostępu po ID = 404), zakres przed folderem/wyszukiwaniem/sortowaniem/stronicowaniem, powiadomienia SignalR per użytkownik (odwrócić `SignalRBroadcastsToAllClientsTests`); testy IDOR dla dwóch użytkowników z regułami założonymi w bazie. Bez wyszukiwania zaawansowanego i liczników (etap 7), IMAP i POP3 (etapy 8, 9) oraz UI reguł (etap 10).
+**Etap 7: wyszukiwanie z ACL i liczniki** (GAP wym. 25–28, ADR-005, ADR-023): strukturalne Basic Search (From/To/Subject/Message-ID) i Advanced Search (zakres dat, Cc, Source IP, Listener, Has Attachments, MAIL FROM, RCPT TO) w `GET /api/messages` jako obiekt zapytania tłumaczony na SQL **po** `GetMessageSummariesInScope`, z zachowaniem dotychczasowego `searchTerms`; liczniki (np. nieprzeczytane per mailbox/folder) liczone wyłącznie w zakresie; UI wyszukiwania w `messagelist.vue`; testy unit (dwóch użytkowników: wyszukiwanie i liczniki nie ujawniają cudzych wiadomości) i E2E. Bez IMAP/POP3 (etapy 8, 9) i UI reguł (etap 10).

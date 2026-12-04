@@ -47,6 +47,9 @@ namespace Rnwood.Smtp4dev.Tests.E2E
             public int ImapPortNumber { get; set; }
             public int Pop3PortNumber { get; set; }
             public string Pop3Host { get; set; } = "localhost";
+
+            /// <summary>Plik bazy SQLite procesu (null w Dockerze, przy bazie w pamięci i domyślnej ścieżce). Etap 6: testy ACL zakładają reguły bezpośrednio w bazie.</summary>
+            public string DbPath { get; set; }
         }
 
         /// <summary>
@@ -554,7 +557,8 @@ namespace Rnwood.Smtp4dev.Tests.E2E
                         SmtpPortNumber = smtpPortNumber.Value,
                         ImapPortNumber = imapPortNumber.Value,
                         Pop3PortNumber = pop3PortNumber.Value,
-                        Pop3Host = pop3Host
+                        Pop3Host = pop3Host,
+                        DbPath = isDockerMode || options.InMemoryDB || useDefaultDBPath ? null : dbPath
                     });
                     
                     var testCompleteTime = DateTime.UtcNow;

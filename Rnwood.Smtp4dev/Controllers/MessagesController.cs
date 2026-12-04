@@ -9,6 +9,7 @@ using System.Linq.Dynamic.Core;
 using Microsoft.EntityFrameworkCore;
 using Message = Rnwood.Smtp4dev.DbModel.Message;
 using Rnwood.Smtp4dev.Server;
+using Rnwood.Smtp4dev.Server.Acl;
 using Rnwood.Smtp4dev.Data;
 using Rnwood.Smtp4dev.DbModel;
 using NSwag.Annotations;
@@ -31,12 +32,23 @@ namespace Rnwood.Smtp4dev.Controllers
     {
         private readonly ILogger log = Log.ForContext<MessagesController>();
         
-        public MessagesController(IMessagesRepository messagesRepository, ISmtp4devServer server, MimeProcessingService mimeProcessingService)
+        public MessagesController(IMessagesRepository messagesRepository, ISmtp4devServer server, MimeProcessingService mimeProcessingService, IMessageAccessService accessService)
         {
             this.messagesRepository = messagesRepository;
             this.server = server;
             this.mimeProcessingService = mimeProcessingService;
+            this.accessService = accessService;
         }
+
+        private readonly IMessageAccessService accessService;
+        private AccessPrincipal accessPrincipal;
+
+        /// <summary>
+        /// Zakres ACL zalogowanego użytkownika (etap 6, ADR-023), ładowany raz na żądanie. Każdy odczyt i zmiana
+        /// wiadomości w tym kontrolerze idzie przez metody repozytorium <c>*InScope</c> z tym principalem.
+        /// </summary>
+        private async Task<AccessPrincipal> GetAccessPrincipal() =>
+            accessPrincipal ??= await accessService.GetPrincipalAsync(User);
 
         private const int CACHE_DURATION = 31556926;
         private readonly IMessagesRepository messagesRepository;
@@ -52,9 +64,9 @@ namespace Rnwood.Smtp4dev.Controllers
         /// <returns></returns>
         [HttpGet("new")]
         [SwaggerResponse(System.Net.HttpStatusCode.OK, typeof(MessageSummary[]), Description = "")]
-        public MessageSummary[] GetNewSummaries(Guid? lastSeenMessageId, string mailboxName = MailboxOptions.DEFAULTNAME, int pageSize = 50)
+        public async Task<MessageSummary[]> GetNewSummaries(Guid? lastSeenMessageId, string mailboxName = MailboxOptions.DEFAULTNAME, int pageSize = 50)
         {
-            return messagesRepository.GetMessageSummaries(mailboxName, MailboxFolder.INBOX)
+            return messagesRepository.GetMessageSummariesInScope(await GetAccessPrincipal(), mailboxName, MailboxFolder.INBOX)
                 .OrderByDescending(m => m.ReceivedDate)
                 .ThenByDescending(m => m.Id)
                 .AsEnumerable()
@@ -77,13 +89,12 @@ namespace Rnwood.Smtp4dev.Controllers
         /// <returns></returns>
         [HttpGet]
         [SwaggerResponse(System.Net.HttpStatusCode.OK, typeof(ApiModel.PagedResult<MessageSummary>), Description = "")]
-        public ApiModel.PagedResult<MessageSummary> GetSummaries(string searchTerms, string mailboxName = MailboxOptions.DEFAULTNAME, string folderName = MailboxFolder.INBOX, string sortColumn = "receivedDate",
+        public async Task<ApiModel.PagedResult<MessageSummary>> GetSummaries(string searchTerms, string mailboxName = MailboxOptions.DEFAULTNAME, string folderName = MailboxFolder.INBOX, string sortColumn = "receivedDate",
             bool sortIsDescending = true, int page = 1,
             int pageSize = 5)
         {
-            IQueryable<DbModel.Projections.MessageSummaryProjection> query = messagesRepository.GetMessageSummaries(mailboxName, folderName);
-             
-            query = query.OrderBy(sortColumn + (sortIsDescending ? " DESC" : ""));
+            // ADR-005: scope → mailbox/folder → wyszukiwanie → sortowanie → stronicowanie; RowCount liczony po zakresie.
+            IQueryable<DbModel.Projections.MessageSummaryProjection> query = messagesRepository.GetMessageSummariesInScope(await GetAccessPrincipal(), mailboxName, folderName);
 
             if (!string.IsNullOrEmpty(searchTerms))
             {
@@ -101,6 +112,8 @@ namespace Rnwood.Smtp4dev.Controllers
                 );
             }
 
+            query = query.OrderBy(sortColumn + (sortIsDescending ? " DESC" : ""));
+
             return query
                 .Select(m => new MessageSummary(m))
                 .GetPaged(page, pageSize);
@@ -108,7 +121,8 @@ namespace Rnwood.Smtp4dev.Controllers
 
         private async Task<Message> GetDbMessage(Guid id, bool tracked)
         {
-            return (await this.messagesRepository.TryGetMessageById(id, tracked)) ??
+            // Brak wiadomości i wiadomość spoza zakresu dają tę samą odpowiedź 404 (ADR-005).
+            return (await this.messagesRepository.TryGetMessageInScope(id, await GetAccessPrincipal(), tracked)) ??
                    throw new FileNotFoundException($"Message with id {id} was not found.");
         }
 
@@ -301,9 +315,15 @@ namespace Rnwood.Smtp4dev.Controllers
         [HttpPost("{id}/markRead")]
         [Microsoft.AspNetCore.Authorization.Authorize(Policy = Rnwood.Smtp4dev.Server.Identity.AppAuth.CanMarkMessagesReadPolicy)] // etap 4
         [SwaggerResponse(System.Net.HttpStatusCode.OK, typeof(void), Description = "")]
-        public Task MarkMessageRead(Guid id)
+        [SwaggerResponse(System.Net.HttpStatusCode.NotFound, typeof(void), Description = "If the message does not exist")]
+        public async Task<IActionResult> MarkMessageRead(Guid id)
         {
-            return messagesRepository.MarkMessageRead(id);
+            if (!await messagesRepository.MarkMessageReadInScope(id, await GetAccessPrincipal()))
+            {
+                throw new FileNotFoundException($"Message with id {id} was not found.");
+            }
+
+            return Ok();
         }
 
         /// <summary>
@@ -313,9 +333,9 @@ namespace Rnwood.Smtp4dev.Controllers
         [HttpPost("markAllRead")]
         [Microsoft.AspNetCore.Authorization.Authorize(Policy = Rnwood.Smtp4dev.Server.Identity.AppAuth.CanMarkMessagesReadPolicy)] // etap 4
         [SwaggerResponse(System.Net.HttpStatusCode.OK, typeof(void), Description = "")]
-        public Task MarkAllRead(string mailboxName = MailboxOptions.DEFAULTNAME)
+        public async Task MarkAllRead(string mailboxName = MailboxOptions.DEFAULTNAME)
         {
-            return messagesRepository.MarkAllMessagesRead(mailboxName);
+            await messagesRepository.MarkAllMessagesReadInScope(mailboxName, await GetAccessPrincipal());
         }
 
         /// <summary>
@@ -326,7 +346,7 @@ namespace Rnwood.Smtp4dev.Controllers
         [HttpGet("{id}/download")]
         [SwaggerResponse(System.Net.HttpStatusCode.OK, typeof(FileStreamResult), Description = "")]
         [SwaggerResponse(System.Net.HttpStatusCode.NotFound, typeof(void), Description = "If the message does not exist")]
-        [ResponseCache(Location = ResponseCacheLocation.Any, Duration = CACHE_DURATION)]
+        [ResponseCache(Location = ResponseCacheLocation.Client, Duration = CACHE_DURATION)]
 
         public async Task<FileStreamResult> DownloadMessage(Guid id)
         {
@@ -377,7 +397,7 @@ namespace Rnwood.Smtp4dev.Controllers
         [HttpGet("{id}/part/{partid}/content")]
         [SwaggerResponse(System.Net.HttpStatusCode.OK, typeof(string), Description = "")]
         [SwaggerResponse(System.Net.HttpStatusCode.NotFound, typeof(void), Description = "If the message or part does not exist")]
-        [ResponseCache(Location = ResponseCacheLocation.Any, Duration = CACHE_DURATION)]
+        [ResponseCache(Location = ResponseCacheLocation.Client, Duration = CACHE_DURATION)]
         public async Task<FileStreamResult> GetPartContent(Guid id, string partid, bool download=false)
         {
             return ApiModel.Message.GetPartContent(await GetMessage(id), partid, download);
@@ -392,7 +412,7 @@ namespace Rnwood.Smtp4dev.Controllers
         [HttpGet("{id}/part/{partid}/source")]
         [SwaggerResponse(System.Net.HttpStatusCode.OK, typeof(string), Description = "")]
         [SwaggerResponse(System.Net.HttpStatusCode.NotFound, typeof(void), Description = "If the message or part does not exist")]
-        [ResponseCache(Location = ResponseCacheLocation.Any, Duration = CACHE_DURATION)]
+        [ResponseCache(Location = ResponseCacheLocation.Client, Duration = CACHE_DURATION)]
         public async Task<string> GetPartSource(Guid id, string partid)
         {
             return ApiModel.Message.GetPartContentAsText(await GetMessage(id), partid);
@@ -408,7 +428,7 @@ namespace Rnwood.Smtp4dev.Controllers
         [HttpGet("{id}/part/{partid}/raw")]
         [SwaggerResponse(System.Net.HttpStatusCode.OK, typeof(string), Description = "")]
         [SwaggerResponse(System.Net.HttpStatusCode.NotFound, typeof(void), Description = "If the message or part does not exist")]
-        [ResponseCache(Location = ResponseCacheLocation.Any, Duration = CACHE_DURATION)]
+        [ResponseCache(Location = ResponseCacheLocation.Client, Duration = CACHE_DURATION)]
         public async Task<string> GetPartSourceRaw(Guid id, string partid)
         {
             return ApiModel.Message.GetPartSource(await GetMessage(id), partid);
@@ -421,7 +441,7 @@ namespace Rnwood.Smtp4dev.Controllers
         /// <param name="id">Message ID</param>
         /// <returns></returns>
         [HttpGet("{id}/raw")]
-        [ResponseCache(Location = ResponseCacheLocation.Any, Duration = CACHE_DURATION)]
+        [ResponseCache(Location = ResponseCacheLocation.Client, Duration = CACHE_DURATION)]
         [SwaggerResponse(System.Net.HttpStatusCode.OK, typeof(string), Description = "")]
         [SwaggerResponse(System.Net.HttpStatusCode.NotFound, typeof(void), Description = "If the message does not exist")]
         public async Task<string> GetMessageSourceRaw(Guid id)
@@ -439,7 +459,7 @@ namespace Rnwood.Smtp4dev.Controllers
         [HttpGet("{id}/source")]
         [SwaggerResponse(System.Net.HttpStatusCode.OK, typeof(string), Description = "")]
         [SwaggerResponse(System.Net.HttpStatusCode.NotFound, typeof(void), Description = "If the message does not exist")]
-        [ResponseCache(Location = ResponseCacheLocation.Any, Duration = CACHE_DURATION)]
+        [ResponseCache(Location = ResponseCacheLocation.Client, Duration = CACHE_DURATION)]
         public async Task<string> GetMessageSource(Guid id)
         {
             ApiModel.Message message = await GetMessage(id);
@@ -455,7 +475,7 @@ namespace Rnwood.Smtp4dev.Controllers
         [HttpGet("{id}/plaintext")]
         [SwaggerResponse(System.Net.HttpStatusCode.OK, typeof(string), Description = "")]
         [SwaggerResponse(System.Net.HttpStatusCode.NotFound, typeof(void), Description = "If the message or part does not exist")]
-        [ResponseCache(Location = ResponseCacheLocation.Any, Duration = CACHE_DURATION)]
+        [ResponseCache(Location = ResponseCacheLocation.Client, Duration = CACHE_DURATION)]
         public async Task<ActionResult<string>> GetMessagePlainText(Guid id)
         {
             ApiModel.Message message = await GetMessage(id);
@@ -484,7 +504,7 @@ namespace Rnwood.Smtp4dev.Controllers
 
         [SwaggerResponse(System.Net.HttpStatusCode.OK, typeof(string), Description = "")]
         [SwaggerResponse(System.Net.HttpStatusCode.NotFound, typeof(void), Description = "If the message or part does not exist")]
-        [ResponseCache(Location = ResponseCacheLocation.Any, Duration = CACHE_DURATION)]
+        [ResponseCache(Location = ResponseCacheLocation.Client, Duration = CACHE_DURATION)]
         public async Task<ActionResult<string>> GetMessageHtml(Guid id)
         {
             ApiModel.Message message = await GetMessage(id);
@@ -525,10 +545,16 @@ namespace Rnwood.Smtp4dev.Controllers
         [HttpDelete("{id}")]
         [Microsoft.AspNetCore.Authorization.Authorize(Policy = Rnwood.Smtp4dev.Server.Identity.AppAuth.CanDeleteMessagesPolicy)] // etap 4
         [SwaggerResponse(System.Net.HttpStatusCode.OK, typeof(void), Description = "")]
-        public async Task Delete(Guid id)
+        [SwaggerResponse(System.Net.HttpStatusCode.NotFound, typeof(void), Description = "If the message does not exist")]
+        public async Task<IActionResult> Delete(Guid id)
         {
             log.Information("Deleting message. MessageId: {messageId}", id);
-            await messagesRepository.DeleteMessage(id);
+            if (!await messagesRepository.DeleteMessageInScope(id, await GetAccessPrincipal()))
+            {
+                throw new FileNotFoundException($"Message with id {id} was not found.");
+            }
+
+            return Ok();
         }
 
         /// <summary>
@@ -637,7 +663,7 @@ namespace Rnwood.Smtp4dev.Controllers
         public async Task DeleteAll(string mailboxName = MailboxOptions.DEFAULTNAME)
         {
             log.Information("Deleting all messages. Mailbox: {mailboxName}", mailboxName);
-            await messagesRepository.DeleteAllMessages(mailboxName);
+            await messagesRepository.DeleteAllMessagesInScope(mailboxName, await GetAccessPrincipal());
         }
 
         /// <summary>
@@ -647,12 +673,9 @@ namespace Rnwood.Smtp4dev.Controllers
         /// <returns></returns>
         [HttpGet("folders")]
         [SwaggerResponse(System.Net.HttpStatusCode.OK, typeof(string[]), Description = "")]
-        public string[] GetFolders(string mailboxName = MailboxOptions.DEFAULTNAME)
+        public async Task<string[]> GetFolders(string mailboxName = MailboxOptions.DEFAULTNAME)
         {
-            using var dbContext = messagesRepository.DbContext;
-            return dbContext.MailboxFolders
-                .Where(f => f.Mailbox.Name == mailboxName)
-                .Select(f => f.Name)
+            return messagesRepository.GetFolderNamesInScope(mailboxName, await GetAccessPrincipal())
                 .OrderBy(f => f == MailboxFolder.INBOX ? 0 : f == MailboxFolder.SENT ? 1 : 2).ThenBy(f => f)
                 .ToArray();
         }

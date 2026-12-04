@@ -1,96 +1,50 @@
-﻿using Microsoft.AspNetCore.Connections.Features;
-using Microsoft.AspNetCore.SignalR;
+﻿using Microsoft.AspNetCore.SignalR;
 using Rnwood.Smtp4dev.DbModel;
+using Rnwood.Smtp4dev.Server.Identity;
 using System;
-using System.Collections.Generic;
-using System.Linq;
 using System.Threading.Tasks;
 
 namespace Rnwood.Smtp4dev.Hubs
 {
+    /// <summary>
+    /// Punkt końcowy SignalR <c>/hubs/notifications</c>. Od etapu 6 (ADR-023) hub nie ma żadnych publicznych metod
+    /// wywoływalnych przez klienta: zdarzenia wysyła <see cref="INotificationsSender"/> przez <c>IHubContext</c>.
+    /// Wcześniej (upstream) metody wysyłające były publiczne, więc każdy zalogowany klient mógł je wywołać
+    /// i rozesłać fałszywe zdarzenia innym połączeniom.
+    /// </summary>
     public class NotificationsHub : Hub
     {
         /// <summary>Grupa połączeń administratorów: zdarzenia sesji SMTP i log serwera (etap 4, ADR-020).</summary>
         public const string AdministratorsGroup = "administrators";
 
+        private readonly ConnectedUsersRegistry connectedUsers;
+
+        public NotificationsHub(ConnectedUsersRegistry connectedUsers)
+        {
+            this.connectedUsers = connectedUsers ?? throw new ArgumentNullException(nameof(connectedUsers));
+        }
+
         public override async Task OnConnectedAsync()
         {
-            // Hub jest singletonem (upstream), a SignalR ustawia Context/Groups per wywołanie, więc kopiujemy je od razu.
-            var context = Context;
-            var groups = Groups;
-            if (context.User?.IsInRole(Role.AdministratorName) == true)
+            Guid? userId = AppAuth.GetUserId(Context.User);
+            if (userId.HasValue)
             {
-                await groups.AddToGroupAsync(context.ConnectionId, AdministratorsGroup);
+                // Zdarzenia wiadomości trafiają do konkretnych użytkowników (Clients.Users) według ich zakresu ACL.
+                connectedUsers.Add(Context.ConnectionId, userId.Value);
             }
 
-            var heartbeat = context.Features.Get<IConnectionHeartbeatFeature>();
-            
-           
-
-            heartbeat.OnHeartbeat(a =>
+            if (Context.User?.IsInRole(Role.AdministratorName) == true)
             {
-
-            }, null);
+                await Groups.AddToGroupAsync(Context.ConnectionId, AdministratorsGroup);
+            }
 
             await base.OnConnectedAsync();
         }
 
-        
-
-        public async Task OnMessagesChanged(string mailbox)
+        public override Task OnDisconnectedAsync(Exception exception)
         {
-            if (Clients != null)
-            {
-                await Clients.All.SendAsync("messageschanged", mailbox);
-            }
-        }
-
-        public async Task OnFoldersChanged(string mailbox)
-        {
-            if (Clients != null)
-            {
-                await Clients.All.SendAsync("folderschanged", mailbox);
-            }
-        }
-
-        public async Task onServerChanged()
-        {
-            if (Clients != null)
-            {
-                await Clients.All.SendAsync("serverchanged");
-            }
-        }
-
-        public async Task OnSessionsChanged()
-        {
-            if (Clients != null)
-            {
-                await Clients.Group(AdministratorsGroup).SendAsync("sessionschanged");
-            }
-        }
-
-        public async Task OnSessionUpdated(Guid sessionId)
-        {
-            if (Clients != null)
-            {
-                await Clients.Group(AdministratorsGroup).SendAsync("sessionupdated", sessionId);
-            }
-        }
-
-        public async Task OnMailboxesChanged()
-        {
-            if (Clients != null)
-            {
-                await Clients.All.SendAsync("mailboxeschanged");
-            }
-        }
-
-        public async Task OnServerLogReceived(Service.LogEntry logEntry)
-        {
-            if (Clients != null)
-            {
-                await Clients.Group(AdministratorsGroup).SendAsync("serverlogreceived", logEntry);
-            }
+            connectedUsers.Remove(Context.ConnectionId);
+            return base.OnDisconnectedAsync(exception);
         }
     }
 }

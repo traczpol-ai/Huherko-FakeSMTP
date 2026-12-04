@@ -330,7 +330,9 @@ namespace Rnwood.Smtp4dev
 
 
             services.AddSignalR();
-            services.AddSingleton<NotificationsHub>();
+            // Etap 6 (ADR-023): hub bez metod wywoływalnych przez klienta; wysyłka przez INotificationsSender (IHubContext).
+            services.AddSingleton<ConnectedUsersRegistry>();
+            services.AddSingleton<INotificationsSender, NotificationsSender>();
 
 
 
@@ -370,7 +372,7 @@ namespace Rnwood.Smtp4dev
 
             // Wire up server log notifications
             var serverLogService = app.ApplicationServices.GetRequiredService<ServerLogService>();
-            var notificationsHub = app.ApplicationServices.GetRequiredService<NotificationsHub>();
+            var notificationsHub = app.ApplicationServices.GetRequiredService<INotificationsSender>();
             serverLogService.LogReceived += async (sender, logEntry) =>
             {
                 await notificationsHub.OnServerLogReceived(logEntry);

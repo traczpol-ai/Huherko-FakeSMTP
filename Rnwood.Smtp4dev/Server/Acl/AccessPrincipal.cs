@@ -7,7 +7,7 @@ namespace Rnwood.Smtp4dev.Server.Acl
 {
     /// <summary>
     /// Niezmienna migawka tożsamości i reguł użytkownika, na podstawie której <see cref="IMessageAccessService"/>
-    /// buduje filtr zakresu (etap 5c, ADR-005, ADR-022). Budowana z bazy (<see cref="IMessageAccessService.GetPrincipalAsync"/>);
+    /// buduje filtr zakresu (etap 5c, ADR-005, ADR-022). Budowana z bazy (<see cref="IMessageAccessService.GetPrincipalAsync(System.Guid, System.Threading.CancellationToken)"/>);
     /// w etapach 6–9 źródłem identyfikatora będzie sesja Web, token API, IMAP albo POP3.
     /// </summary>
     public sealed class AccessPrincipal

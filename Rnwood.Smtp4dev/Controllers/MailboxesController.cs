@@ -1,10 +1,10 @@
 ﻿using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
 using Rnwood.Smtp4dev.Data;
 using Rnwood.Smtp4dev.DbModel;
-using Rnwood.Smtp4dev.Server.Settings;
+using Rnwood.Smtp4dev.Server.Acl;
 
 namespace Rnwood.Smtp4dev.Controllers
 {
@@ -16,21 +16,26 @@ namespace Rnwood.Smtp4dev.Controllers
     [UseEtagFilter]
     public class MailboxesController : Controller
     {
-        private Smtp4devDbContext dbContext;
+        private readonly IMessagesRepository messagesRepository;
+        private readonly IMessageAccessService accessService;
 
-        public MailboxesController(Smtp4devDbContext dbContext)
+        public MailboxesController(IMessagesRepository messagesRepository, IMessageAccessService accessService)
         {
-            this.dbContext = dbContext;
+            this.messagesRepository = messagesRepository;
+            this.accessService = accessService;
         }
 
         /// <summary>
         /// Gets list of mailboxes.
+        /// Etap 6 (ADR-023): administrator dostaje wszystkie mailboxy, User tylko te, w których ma co najmniej
+        /// jedną wiadomość w swoim zakresie ACL (nazwy innych mailboxów nie są ujawniane).
         /// </summary>
         /// <returns></returns>
         [HttpGet]
-        public ActionResult<IList<Mailbox>> GetAll()
+        public async Task<ActionResult<IList<Mailbox>>> GetAll()
         {
-            return this.dbContext.Mailboxes.ToList();
+            AccessPrincipal principal = await accessService.GetPrincipalAsync(User);
+            return messagesRepository.GetMailboxesInScope(principal).ToList();
         }
     }
 }
