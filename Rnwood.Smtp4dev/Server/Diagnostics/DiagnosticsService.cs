@@ -290,6 +290,13 @@ namespace Rnwood.Smtp4dev.Server.Diagnostics
                 warnings.Add("Anonymous POP3 access is enabled (Pop3AllowAnonymous).");
             }
 
+            int legacySmtpPasswords = options.Users?.Count(u => !string.IsNullOrEmpty(u?.Password)) ?? 0;
+            if (legacySmtpPasswords > 0)
+            {
+                // O3 (ADR-040): hasła z ServerOptions.Users leżą jawnym tekstem w pliku ustawień.
+                warnings.Add($"{legacySmtpPasswords} legacy SMTP AUTH user(s) in ServerOptions.Users have plaintext passwords in the settings file; use database accounts (PLAIN/LOGIN) and remove these entries.");
+            }
+
             if (RetentionSettings.EffectiveAuditDays(options) == 0)
             {
                 warnings.Add("Audit log retention is disabled; the audit log grows without limit.");

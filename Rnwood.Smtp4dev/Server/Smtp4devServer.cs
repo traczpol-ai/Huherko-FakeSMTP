@@ -452,9 +452,8 @@ namespace Rnwood.Smtp4dev.Server
                             // Check if subject matches username (case-insensitive)
                             if (subject.Equals(tokenCreds.Username, StringComparison.OrdinalIgnoreCase))
                             {
-                                // Check if username exists in configured users list
-                                var user = serverOptions.CurrentValue.Users.FirstOrDefault(u => u.Username.Equals(tokenCreds.Username, StringComparison.OrdinalIgnoreCase));
-                                if (user != null)
+                                // O3 (ADR-040): login musi być włączonym kontem z bazy albo wpisem przestarzałej listy Users.
+                                if (await Server.SmtpAuth.SmtpPasswordAuthenticator.IsKnownUserAsync(dbContext, tokenCreds.Username, serverOptions.CurrentValue.Users))
                                 {
                                     result = AuthenticationResult.Success;
                                     this.log.Information("SMTP OAuth2 authentication successful. Username: {username}, Subject: {subject}, ClientAddress: {clientAddress}", 
@@ -491,13 +490,16 @@ namespace Rnwood.Smtp4dev.Server
                 }
                 else if (e.Credentials is IAuthenticationCredentialsCanValidateWithPassword val)
                 {
-                    // Password-based validation (PLAIN, LOGIN, CRAM-MD5)
-                    var user = serverOptions.CurrentValue.Users.FirstOrDefault(u => u.Username.Equals(val.Username, StringComparison.CurrentCultureIgnoreCase));
-                    if (user != null && val.ValidateResponse(user.Password))
+                    // Password-based validation (PLAIN, LOGIN, CRAM-MD5). O3 (ADR-040): najpierw konta z bazy, potem
+                    // przestarzała lista ServerOptions.Users (tylko dla loginów spoza bazy).
+                    var source = await Server.SmtpAuth.SmtpPasswordAuthenticator.ValidateAsync(
+                        scope.ServiceProvider.GetService<Server.Identity.IAccountService>(), dbContext, val, serverOptions.CurrentValue.Users,
+                        e.Session.ClientAddress?.ToString());
+                    if (source != Server.SmtpAuth.SmtpAuthSource.None)
                     {
                         result = AuthenticationResult.Success;
-                        this.log.Information("SMTP authentication successful. Username: {username}, ClientAddress: {clientAddress}", 
-                            val.Username, e.Session.ClientAddress);
+                        this.log.Information("SMTP authentication successful. Username: {username}, Source: {source}, ClientAddress: {clientAddress}", 
+                            val.Username, source, e.Session.ClientAddress);
 
                     }
                     else

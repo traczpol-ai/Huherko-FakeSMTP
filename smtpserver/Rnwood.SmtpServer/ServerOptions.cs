@@ -241,7 +241,10 @@ public class ServerOptions : IServerOptions
                     AuthenticationCredentialsValidationEventArgs args =
                         new AuthenticationCredentialsValidationEventArgs(connection.Session, authenticationRequest, connection);
                     return new { Args = args, Task = h(this, args) };
-                });
+                })
+                // O3 (ADR-040): materializacja. Bez ToList() leniwe zapytanie było wyliczane drugi raz przy odczycie
+                // wyników, więc każdy handler walidował dane logowania dwa razy (podwójne liczenie nieudanych prób).
+                .ToList();
 
             await Task.WhenAll(tasks.Select(t => t.Task).ToArray()).ConfigureAwait(false);
 

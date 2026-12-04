@@ -46,7 +46,7 @@ tworzy reguły tylko dla `LocalSubnet` albo podanych adresów) i listenery z TLS
 | `NumberOfMessagesToKeep`, `MessageRetentionDays`, `MessageRetentionMaxStorageMb`, `MessageRetentionOverflowAction`, `AuditRetentionDays`, `RetentionCheckIntervalMinutes` | `--messagestokeep=`, `--messageretentiondays=`, `--auditretentiondays=` | patrz [Audyt i retencja](audyt.md) |
 | `DisableMessageSanitisation` | `--disablemessagesanitisation` | działa tylko dla Administratora |
 | `LockSettings` | `--locksettings` | panel Settings tylko do odczytu |
-| `Users` | `--user=login=hasło` | **tylko SMTP AUTH** (legacy, hasła w pliku jawnym tekstem); IMAP/POP3/Web używają kont z bazy |
+| `Users` | `--user=login=hasło` | **przestarzałe**, tylko SMTP AUTH dla loginów spoza bazy (hasła w pliku jawnym tekstem, ostrzeżenie w diagnostyce). SMTP AUTH, IMAP, POP3 i Web używają kont z bazy (O3, ADR-040) |
 
 | Opcja (`RelayOptions`) | CLI | Znaczenie |
 |---|---|---|

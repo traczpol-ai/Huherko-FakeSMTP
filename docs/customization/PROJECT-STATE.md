@@ -367,6 +367,11 @@ Decyzja właściciela 2026-12-04: najpierw O1–O8 z `docs/pl/raport-bezpieczens
 - `--reset-admin-password --admin-user <login>` (hasło ze stdin), `Server/Identity/AdminRecoveryService.cs`, `AdminRecoveryCli.cs`, `Program.RunAdminCliAsync` (wspólne z bootstrapem), audyt `user.admin_recovered`.
 - Wynik (Release): `FullyQualifiedName!~E2E` 965 / 0 / 1 (957 + 8); E2E 75 / 0 / 0; smoke CLI na zbudowanym programie.
 
+### O3: SMTP AUTH kontami z bazy (ADR-040)
+
+- `Server/SmtpAuth/SmtpPasswordAuthenticator.cs` (konto z bazy decyduje samo; `Users` tylko dla loginów spoza bazy, ostrzeżenie w diagnostyce), poprawka podwójnej walidacji w `smtpserver/Rnwood.SmtpServer/ServerOptions.cs`.
+- Wynik (Release): SmtpServer 237 / 6 / 1 (+2); `FullyQualifiedName!~E2E` 973 / 0 / 1 (965 + 8); E2E 74 / 1 / 0, jedyny błąd to timeout UI `E2ETests_WebUI_SearchMessages.SearchResetsPagination`, po powtórzeniu zielony (niezwiązany ze zmianą).
+
 ## Następne zadanie (dokładnie jedno)
 
 **Etap 16: Branding (tylko UI/teksty)** (`GAP-ANALYSIS.md`, mapa etapów): nazwa/logo/teksty w ClientApp i `appsettings.json`, z zachowaniem licencji i atrybucji upstream. Czeka na zgodę właściciela i jego materiały (nazwa, logo, kolory). Otwarte sprawy bezpieczeństwa O1–O8 z `docs/pl/raport-bezpieczenstwa.md` wymagają osobnej decyzji właściciela (mogą wejść przed etapem 16).

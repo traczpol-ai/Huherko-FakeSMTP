@@ -23,8 +23,10 @@ Stan po etapie 15 (2026-12-04). Pozycje oznaczone **[otwarte]** mają propozycj�
 
 ## Uwierzytelnianie i sesje
 
-- **[otwarte] SMTP AUTH używa listy `ServerOptions.Users`** (upstream, hasła w pliku ustawień jawnym tekstem), nie
-  kont z bazy. Web, IMAP i POP3 używają kont z bazy. SMTP domyślnie przyjmuje pocztę bez uwierzytelnienia.
+- **[częściowo, O3] SMTP AUTH:** konta z bazy działają (PLAIN i LOGIN, ta sama blokada co Web/IMAP/POP3; ADR-040).
+  Przestarzała lista `ServerOptions.Users` (hasła jawnym tekstem w pliku) nadal działa dla loginów, których nie ma
+  w bazie, a diagnostyka ostrzega, dopóki zawiera hasła. CRAM-MD5 działa tylko dla tej listy (wymaga hasła jawnym
+  tekstem). SMTP domyślnie przyjmuje pocztę bez uwierzytelnienia (`AuthenticationRequired=false`).
 - Domyślne listenery IMAP i POP3 są bez TLS (jak upstream), więc hasła kont idą otwartym tekstem, jeśli klient
   łączy się z sieci. Rozwiązanie: dodatkowy listener z TLS i wyłączenie domyślnego albo zapora tylko na zaufaną sieć.
 - Skradzione ciasteczko sesji jest ważne do wylogowania tej sesji, 8 h bezczynności albo zmiany `SecurityStamp`
