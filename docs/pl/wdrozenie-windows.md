@@ -1,0 +1,67 @@
+# Wdrożenie Windows (PowerShell 7+)
+
+Pełna instrukcja krok po kroku: [`deploy/windows/README.md`](../../deploy/windows/README.md). Decyzje: ADR-032.
+Tu skrót i zasady.
+
+## Wymagania
+
+- Windows Server 2016+ / Windows 10+, x64.
+- **PowerShell 7+ (`pwsh`)**, konsola jako administrator. Windows PowerShell 5.1 nie jest obsługiwany (decyzja
+  właściciela); skrypty mają `#Requires -Version 7.0` i `#Requires -RunAsAdministrator`.
+- Paczka `smtp4dev-fork-win-x64-<wersja>.zip` (self-contained, bez instalacji .NET) z sumą `.sha256`.
+
+## Instalacja
+
+```powershell
+Get-FileHash .\smtp4dev-fork-win-x64-*.zip -Algorithm SHA256     # porównaj z .sha256
+Expand-Archive .\smtp4dev-fork-win-x64-*.zip -DestinationPath .\smtp4dev; cd .\smtp4dev
+Get-ChildItem -Recurse | Unblock-File
+.\install-service.ps1 -AdminUser admin                            # pyta o hasło bez echa
+```
+
+Efekt:
+
+| Element | Wartość |
+|---|---|
+| Program | `C:\Program Files\smtp4dev` (Users tylko odczyt), skrypty w `deploy\` |
+| Usługa | `Smtp4dev`, start automatyczny, restart po awarii |
+| Konto usługi | wirtualne `NT SERVICE\Smtp4dev` (LocalSystem odrzucane) |
+| Dane | `C:\ProgramData\smtp4dev` (ACL: SYSTEM, Administrators, konto usługi) |
+| Pierwszy administrator | przez stdin `--bootstrap-admin`, hasło nie trafia do plików, logów ani historii |
+| Zapora | grupa `smtp4dev`, jedna reguła na port, tylko program smtp4dev, domyślnie `LocalSubnet`, profile Domain/Private; Any odrzucane |
+| Panel WWW | `http://127.0.0.1:5000` (bez reguły zapory) |
+
+Instalacja nienadzorowana: `-AdminCredential $cred` (np. z SecretManagement), porty: `-SmtpPort`, `-ImapPort`,
+`-DisableImap`, `-Pop3Port`, `-DisablePop3`, `-BindAddress`, `-WebUrls`, zapora: `-FirewallRemoteAddress`,
+`-FirewallProfile`.
+
+## Po instalacji
+
+1. Zaloguj się na `http://127.0.0.1:5000` kontem administratora.
+2. Utwórz użytkowników (Users) i nadaj reguły (Access rules), sprawdź „Preview”.
+3. Jeśli klienci IMAP/POP3 łączą się z sieci: dodaj listener IMAP/POP3 z TLS (Listeners), wyłącz albo ogranicz
+   domyślny bez TLS, potem `update-firewall-rules.ps1`.
+4. `verify-installation.ps1` — wszystko powinno być PASS (WARN dla relay, jeśli włączony świadomie).
+
+## Utrzymanie
+
+| Zadanie | Polecenie |
+|---|---|
+| Zmiana listenerów/portów | `& "$env:ProgramFiles\smtp4dev\deploy\update-firewall-rules.ps1"` (`-WhatIf` = podgląd) |
+| Kontrola | `& "$env:ProgramFiles\smtp4dev\deploy\verify-installation.ps1"` (kod 1 przy FAIL) |
+| Aktualizacja | `install-service.ps1` z nowej paczki, te same parametry; dane i konta zostają |
+| Deinstalacja | `uninstall-service.ps1` (dane zostają), `-RemoveData` z potwierdzeniem |
+| Kopia zapasowa | zatrzymaj usługę, skopiuj `C:\ProgramData\smtp4dev` (baza + ustawienia) |
+
+## Panel zdalnie
+
+Domyślnie panel jest tylko lokalny. Zdalnie: `-WebUrls "https://*:5443"` z certyfikatem Kestrel albo reverse proxy
+z TLS (IIS/ARR, nginx). Zdalny `http://` przesyła hasła i ciasteczko sesji otwartym tekstem; instalator ostrzega.
+
+## Co zostało zweryfikowane
+
+Skrypty przeszły PSScriptAnalyzer (profil PowerShell 7 na Windows, 0 uwag) i 85 testów Pester w pwsh na Linuksie,
+w tym przebieg instalacji z prawdziwym programem (atrapy tylko dla SCM, ACL i zapory). **Nie zostało uruchomione na
+prawdziwym Windows:** rejestracja usługi, ACL NTFS, reguły zapory, `verify-installation.ps1`, `uninstall-service.ps1`.
+Pokrywa to zadanie `smoke` w workflow `fork-windows-package.yml`, które ruszy po dodaniu remote forka na GitHubie,
+albo ręczna instalacja testowa.

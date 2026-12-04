@@ -1,0 +1,68 @@
+# Instalacja i pierwsze uruchomienie
+
+## Wymagania
+
+- Paczka win-x64 z CI (`smtp4dev-fork-win-x64-<wersja>.zip`) jest self-contained: nie wymaga instalacji .NET.
+  Na Windows to zalecana droga, opisana w [Wdrożenie Windows](wdrozenie-windows.md).
+- Uruchomienie ze źródeł albo na Linuksie: .NET SDK 10 (`net10.0`) i Node.js 22 (build SPA przez Vite).
+- Przeglądarka z obsługą `iframe sandbox` i CSP (każda aktualna).
+
+## Build ze źródeł
+
+```bash
+dotnet build Rnwood.Smtp4dev -c Release          # buduje też ClientApp (npm install + vite build)
+cd Rnwood.Smtp4dev && dotnet bin/Release/net10.0/Rnwood.Smtp4dev.dll
+```
+
+Program uruchamiany z `bin` musi mieć katalog roboczy `Rnwood.Smtp4dev` (tam jest `wwwroot`). Po przebudowie SPA
+pierwszy `dotnet build` może zgłosić nieaktualne statyczne zasoby; drugi build przechodzi.
+
+Paczka Windows: `dotnet publish Rnwood.Smtp4dev -c Release -r win-x64 --self-contained -p:PublishSingleFile=true`.
+
+## Katalog danych
+
+Domyślnie `%APPDATA%\smtp4dev` (Windows) albo `~/.config/smtp4dev` (Linux); zmiana: `--baseappdatapath=<katalog>`.
+Usługa Windows instalowana skryptem używa `C:\ProgramData\smtp4dev`. W katalogu są:
+
+| Plik | Zawartość | Ochrona |
+|---|---|---|
+| `database.db` | wiadomości, konta (hash PBKDF2, bez haseł), reguły ACL, listenery, audyt | ACL katalogu |
+| `appsettings.json` | ustawienia zapisane z panelu (Settings) | ACL katalogu |
+| `bootstrap-token.txt` | jednorazowy token zakładania administratora, tylko gdy go jeszcze nie ma | `0600` / ACL bez dziedziczenia |
+
+## Pierwszy administrator (bootstrap)
+
+Dopóki w bazie nie ma administratora, bootstrap jest otwarty. Po utworzeniu pierwszego administratora zamyka się
+na stałe (także gdy administratora później usunięto). Trzy drogi:
+
+1. **CLI (zalecane na serwerze):** `Rnwood.Smtp4dev --bootstrap-admin --admin-user admin`. Hasło i potwierdzenie
+   tylko ze stdin (interaktywnie bez echa albo dwie linie przekierowane). Argumenty typu `--admin-password` są
+   odrzucane. Kody wyjścia: 0 utworzono, 1 błędne dane, 2 bootstrap zamknięty, 64 błąd użycia.
+2. **Strona `/setup` z tego samego komputera:** `http://localhost:5000/setup`. Żądanie musi być lokalne (loopback,
+   nagłówek `Host` = localhost/IP loopback, bez nagłówków proxy).
+3. **Strona `/setup` zdalnie z tokenem:** token z `bootstrap-token.txt` wpisany w formularz (nie w URL).
+
+Polityka haseł: 12–256 znaków, bez spacji na brzegach, bez haseł trywialnych, prostych sekwencji, powtórzeń
+i bez loginu w haśle.
+
+Instalator Windows (`install-service.ps1 -AdminUser admin`) robi krok 1 sam.
+
+## Logowanie
+
+Web UI i całe API wymagają logowania zawsze (`WebAuthenticationRequired` jest ignorowane). Sesja to ciasteczko
+`smtp4dev.auth` (HttpOnly, SameSite=Strict, Secure przy HTTPS), ważne 8 h z przesuwaniem. Pięć nieudanych prób
+z rzędu blokuje konto na 15 minut (licznik wspólny dla Web, IMAP i POP3). Konto z hasłem tymczasowym musi je
+zmienić przy pierwszym logowaniu; do tego czasu nie zaloguje się też przez IMAP/POP3.
+
+## Aktualizacja
+
+Migracje bazy uruchamiają się przy starcie. Przy pierwszym starcie po aktualizacji z upstream istniejące wiadomości
+dostają pola ACL w tle (`MessageAclBackfillService`); do tego czasu są niewidoczne dla zwykłych użytkowników.
+Na Windows aktualizacja = ponowne uruchomienie `install-service.ps1` z nowej paczki (dane i konta zostają).
+Przed aktualizacją zrób kopię `database.db` (najlepiej przy zatrzymanej usłudze).
+
+## Docker
+
+Obraz upstream nadal się buduje (`Dockerfile.linux`), ale fork nie był w nim testowany jako wdrożenie
+wieloużytkownikowe. Przy Dockerze: wolumen na katalog danych, `--bootstrap-admin` przez `docker run -i` ze stdin,
+a panel za reverse proxy z TLS. Szczegóły w [Znane ograniczenia](ograniczenia.md).

@@ -1,0 +1,65 @@
+# Znane ograniczenia
+
+Stan po etapie 15 (2026-12-04). Pozycje oznaczone **[otwarte]** mają propozycję w
+[Raporcie bezpieczeństwa](raport-bezpieczenstwa.md#otwarte-sprawy).
+
+## Dostęp i dane
+
+- **[otwarte] Odbiorcy z koperty widoczni dla User.** Kolumna To listy i pola To/BCC widoku wiadomości pokazują
+  wszystkich odbiorców transakcji SMTP, także ukrytych (BCC) i dostarczonych do innych mailboxów. Treść i nagłówki
+  są poprawne, ale User z regułą `RECIPIENT_EMAIL` dowiaduje się o innych adresatach. Test
+  `SecurityGaps/EnvelopeRecipientsVisibleToUserTests` opisuje obecne zachowanie.
+- **[otwarte] Brak tokenów API dla automatyzacji** (decyzja właściciela nr 4). Jest tylko model danych `ApiToken`
+  (hash SHA-256, prefiks, ważność, unieważnienie); brak wydawania, unieważniania, UI i schematu
+  `Authorization: Bearer`. Automatyzacja może dziś używać IMAP/POP3 kontem z bazy albo logowania cookie do API
+  (z nagłówkiem antiforgery), co jest niewygodne dla skryptów.
+- `IsUnread` i usunięcie są globalne (decyzja nr 2): usunięcie przez jednego użytkownika usuwa wiadomość wszystkim.
+- Brak reguły „domena odbiorcy” i wildcardów (ADR-006); edytor UI to jedna grupa OR (pełny model przez API).
+- Wiadomości z importu `.eml` i IMAP APPEND nie mają prawdziwej koperty ani połączenia SMTP, więc reguły koperty,
+  IP i listenera ich nie widzą.
+- Upstreamowy `PunyCodeReplacer` psuje domeny IDN z myślnikiem w etykiecie ACE w starych wiadomościach
+  (sprzed forka); nowe wiadomości mają poprawne pola ACL.
+- Sesje SMTP i log serwera widzi tylko Administrator (log sesji obejmuje całe połączenie, także cudze wiadomości).
+
+## Uwierzytelnianie i sesje
+
+- **[otwarte] SMTP AUTH używa listy `ServerOptions.Users`** (upstream, hasła w pliku ustawień jawnym tekstem), nie
+  kont z bazy. Web, IMAP i POP3 używają kont z bazy. SMTP domyślnie przyjmuje pocztę bez uwierzytelnienia.
+- Domyślne listenery IMAP i POP3 są bez TLS (jak upstream), więc hasła kont idą otwartym tekstem, jeśli klient
+  łączy się z sieci. Rozwiązanie: dodatkowy listener z TLS i wyłączenie domyślnego albo zapora tylko na zaufaną sieć.
+- Skradzione ciasteczko sesji jest ważne do wygaśnięcia (8 h z przesuwaniem), chyba że zmieni się `SecurityStamp`
+  (hasło, rola, uprawnienia, wyłączenie konta). Wylogowanie nie unieważnia go po stronie serwera.
+- Sesja IMAP konta wyłączonego w trakcie zostaje połączona, ale widzi pusty widok; POP3 rozłącza.
+- Otwarte połączenie SignalR zdegradowanego administratora dostaje zdarzenia sesji/logu do ponownego połączenia.
+- Cache przeglądarki może zawierać treść wiadomości po wylogowaniu (odpowiedzi są `private`, nie `no-store`).
+- Brak odzyskania dostępu, gdy wszyscy administratorzy zostali utraceni: bootstrap zamyka się na stałe. Ochrona
+  przed tym: nie da się usunąć ani wyłączyć ostatniego aktywnego administratora; drugi administrator jako zapas.
+- Brak MFA i SSO.
+
+## Audyt
+
+- Append-only chroni przed kodem aplikacji, nie przed osobą z dostępem do pliku bazy (brak łańcucha hashy).
+- Odczyt wiadomości nie jest audytowany.
+
+## Wdrożenie i platformy
+
+- Skrypty Windows nie były uruchomione na prawdziwym Windows (usługa, ACL, zapora); workflow CI z testem `smoke`
+  nie był uruchomiony, bo fork nie ma remote na GitHubie.
+- Tylko PowerShell 7+.
+- Jeden certyfikat TLS dla wszystkich listenerów; brak wyboru certyfikatu ze Store w panelu (etap 13 pominięty).
+- Zapora nie śledzi listenerów automatycznie (`update-firewall-rules.ps1` po zmianie).
+- Aplikacja Desktop (Windows, WebView), TUI (`--tui`, pełny dostęp lokalny) i obrazy Docker nie były testowane
+  w trybie wieloużytkownikowym. TUI nie ma kontroli ról (lokalny operator).
+- Brak instalatora MSI (zip + PowerShell).
+
+## Testy
+
+- `New.LumiSoft.Net.Tests` (`netcoreapp3.1`) i `Rnwood.Smtp4dev.Desktop.Tests` (Windows) nie są uruchamiane.
+- 6 testów `Rnwood.SmtpServer.Tests` wymaga IPv6 i drugiego interfejsu sieciowego; w kontenerze bez IPv6 są czerwone
+  (stan bazowy upstream, nie regresja).
+- `npm run lint` ma 3 błędy w plikach konfiguracyjnych upstream (stan bazowy).
+
+## Zależności
+
+- **[otwarte]** Build zgłasza znane podatności w zależnościach upstream: AngleSharp 1.4.0 (moderate),
+  MailKit 4.15.1 (moderate), System.Security.Cryptography.Pkcs 10.0.0 (moderate i high). Wymaga aktualizacji pakietów.

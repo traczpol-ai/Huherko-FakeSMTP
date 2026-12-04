@@ -337,3 +337,25 @@ Zmiana: `validate → start nowego (bind test) → stop starego → persist`; pr
 - Diagnostyka `api/admin/diagnostics` (tylko Administrator): wersja, baza (rozmiar, oczekujące migracje), dane (liczby wiadomości, rozmiar, użytkownicy, zablokowane konta), retencja (ustawienia, ostatni przebieg, licznik `NumberOfMessagesToKeep`), audyt (liczba, najstarszy wpis, błędy zapisu), listenery (stan, błędy), relay, ostrzeżenia (np. relay włączony, anonimowy IMAP/POP3, brak retencji audytu, przekroczony limit miejsca). `POST integrity-check` (`PRAGMA quick_check`), `POST retention/run` (ręczny przebieg). UI: zakładka „Diagnostics” (`diagnostics.vue`, `#/diagnostics`).
 **Odstępstwo od ADR-014/015:** polityka retencji jest w ustawieniach (`appsettings.json` użytkownika przez `api/server`), nie w tabeli bazy: jest to jedna globalna polityka, mechanizm zapisu, blokady (`LockSettings`) i przeładowania już istnieje, a zmiana i tak jest audytowana (`settings.updated` z wartościami). Domyślne `NumberOfMessagesToKeep` zmienione wprost w `appsettings.json` (jak w ADR-028).
 **Testy:** `RetentionRunnerTests` (domyślnie nic nie jest usuwane, wiek z jednym zdarzeniem audytu, rozmiar `WarnOnly`/`DeleteOldest`, zbiorcze zdarzenie dla limitu liczby, retencja audytu przez bramkę i minimum 30 dni, walidacja ustawień), `DiagnosticsServiceTests` (liczby, retencja, ostrzeżenia, brak sekretów w raporcie); `PRAGMA quick_check`, ręczny przebieg i 403 dla User sprawdzają E2E.
+
+## ADR-035: Pełna regresja, test przekrojowy ACL i dokumentacja po polsku (etap 15)
+
+**Kontekst:** Etap 15 z mapy (`GAP-ANALYSIS.md`): wszystkie testy zielone względem baseline, przegląd otwartych luk, dokumentacja.
+**Decyzja:**
+- **Regresja:** wszystkie suity uruchamiane w Release (`SMTP4DEV_E2E_ARGS=--disableipv6`): SmtpServer 235/6/1 (6 środowiskowych IPv6 jak w baseline), Smtp4dev bez E2E 941/0/1, E2E 75/0/0, Pester 85/0, PSScriptAnalyzer 0, lint 3/34 (baseline upstream). Brak nowych czerwonych testów.
+- **Test przekrojowy zamiast kolejnych testów per kanał:** `Acl/CrossChannelAclMatrixTests` buduje jeden świat (jedna baza, `ImapAclHarness` + `Pop3AclHarness` na wspólnym `AclWorld`; `Pop3AclHarness` dostał parametr `sharedWorld`) z użytkownikiem na każdy typ reguły, regułami OR, kontem bez reguł, wyłączonym i administratorem. Oczekiwany zakres jest wpisany ręcznie (nie liczony kodem produkcyjnym), a Web API, IMAP, POP3 i odbiorcy SignalR (`NotificationsSender.GetAudienceAsync`) muszą dać dokładnie ten sam zbiór. IDOR: każda para użytkownik–wiadomość spoza zakresu na 8 endpointach `{id}` (w tym `markRead` i `DELETE`) = ten sam 404 co nieistniejąca i brak zmian w bazie; IMAP `UID FETCH` zakresu zgadniętych UID i POP3 `RETR`/`TOP` poza widokiem. Relay OFF i sanitizacja HTML mają już pełne testy (`Relay/*`, `MessageHtmlSanitizerTests`, `MessageHtmlSecurityTests`, E2E), więc nie są duplikowane. Kontrola mutacyjna: wyłączenie dopasowania `SENDER_DOMAIN` po nagłówku = 2 czerwone testy.
+- **Otwarta luka opisana testem:** `SecurityGaps/EnvelopeRecipientsVisibleToUserTests` (`SecurityGapCharacterization`, wym. 29) utrwala obecne zachowanie: User widzi w `To` listy i `Bcc` widoku wszystkich odbiorców koperty (znalezione w etapie 7). Naprawa po decyzji właściciela odwraca test.
+- **Dokumentacja:** `docs/pl/` (instalacja, konfiguracja, role i ACL, listenery, relay, audyt i retencja, wdrożenie Windows, znane ograniczenia, raport bezpieczeństwa z otwartymi sprawami O1–O8). Dokumentacja upstream (`docs/*.md`, angielska) bez zmian, żeby nie generować konfliktów przy merge; `deploy/windows/README.md` zostaje szczegółową instrukcją, `docs/pl/wdrozenie-windows.md` ją streszcza.
+- **Nie implementowane bez zgody właściciela:** tokeny API (decyzja nr 4; jest tylko encja `ApiToken` z etapu 3a), ograniczenie widoczności odbiorców koperty, SMTP AUTH kontami z bazy, aktualizacja podatnych zależności (AngleSharp 1.4.0, MailKit 4.15.1, System.Security.Cryptography.Pkcs 10.0.0). Propozycje w `docs/pl/raport-bezpieczenstwa.md`.
+**Zestawienie odstępstw od wcześniejszych ADR (stan na etap 15):**
+| ADR | Plan | Realizacja | Gdzie opisane |
+|---|---|---|---|
+| ADR-003 | Basic Auth jako drugi schemat dla API | brak Basic Auth; automatyzacja przez tokeny API (decyzja nr 4), jeszcze niezrealizowane | ADR-019 |
+| ADR-009 | odmowa IMAP „NOACCESS” | `NO [NOPERM]` (RFC 5530) | ADR-025 |
+| ADR-010 | seed listenerów domyślnych w bazie | domyślne wyliczane z ustawień, w bazie tylko dodatkowe | ADR-030 |
+| ADR-011 | `sandbox=""` | `allow-popups allow-popups-to-escape-sandbox` (linki), PDF bez sandbox | ADR-029 |
+| ADR-014/015 | retencja w tabeli, profil `appsettings.Secure.json` | retencja w ustawieniach, domyślne wprost w `appsettings.json` | ADR-028, ADR-034 |
+| ADR-013 | audit log z wykrywaniem manipulacji (opcjonalnie) | append-only triggerami, bez łańcucha hashy | ADR-033 |
+| ADR-006 | edytor wielu grup | UI = jedna grupa OR, pełny model przez API | ADR-027 |
+| Mapa etapów | etap 13: certyfikaty ze Store | pominięty decyzją właściciela | PROJECT-STATE |
+| GAP wym. 29 | widok wiadomości ograniczony dla User | otwarte (BCC/koperta), test charakteryzujący | ten ADR |

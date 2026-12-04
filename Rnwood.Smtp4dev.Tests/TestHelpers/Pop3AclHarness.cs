@@ -25,8 +25,11 @@ namespace Rnwood.Smtp4dev.Tests.TestHelpers
         private readonly Rnwood.Smtp4dev.Server.Pop3.Pop3Server server;
         private readonly List<Pop3Client> clients = new();
 
-        public Pop3AclHarness(Action<ServerOptions> configure = null, TimeProvider timeProvider = null)
+        public Pop3AclHarness(Action<ServerOptions> configure = null, TimeProvider timeProvider = null, AclWorld sharedWorld = null)
         {
+            // Etap 15: wspólny świat z innym harnessem (macierz ACL przez wszystkie kanały); wtedy świat nie jest zwalniany tutaj.
+            ownsWorld = sharedWorld == null;
+            World = sharedWorld ?? new AclWorld();
             Options = new ServerOptions
             {
                 Pop3Port = 0,
@@ -61,7 +64,9 @@ namespace Rnwood.Smtp4dev.Tests.TestHelpers
             Port = server.ListeningPorts.First();
         }
 
-        public AclWorld World { get; } = new AclWorld();
+        private readonly bool ownsWorld;
+
+        public AclWorld World { get; }
 
         /// <summary>Menedżer listenerów serwera (etap 11b): dodatkowe instancje na innych portach.</summary>
         public Rnwood.Smtp4dev.Server.Listeners.ListenerManager Listeners { get; }
@@ -117,7 +122,10 @@ namespace Rnwood.Smtp4dev.Tests.TestHelpers
             server.Stop();
             server.Dispose();
             services.Dispose();
-            World.Dispose();
+            if (ownsWorld)
+            {
+                World.Dispose();
+            }
         }
     }
 

@@ -61,8 +61,8 @@
 | 12. Skrypty PowerShell, firewall, bootstrap w instalatorze (`deploy/windows/`), paczka win-x64 z CI | ✅ Zakończony 2026-12-04 (skrypty Windows bez uruchomienia na Windows, patrz niżej) |
 | 13. Windows Certificate Store / TLS w panelu | ⏭️ Pominięty (decyzja właściciela 2026-12-04) |
 | 14. Dziennik audytu w bazie, retencja, diagnostyka | ✅ Zakończony 2026-12-04 |
-| 15. Pełna regresja + dokumentacja | ⏳ Następny |
-| 16 | ⬜ Nie rozpoczęty (mapa w `GAP-ANALYSIS.md`) |
+| 15. Pełna regresja + dokumentacja | ✅ Zakończony 2026-12-04 (`docs/pl/`, ADR-035) |
+| 16. Branding (tylko UI/teksty) | ⏳ Następny, czeka na zgodę właściciela |
 
 ## Krytyczne ustalenia bezpieczeństwa (do naprawy w kolejnych etapach)
 
@@ -74,7 +74,8 @@
 - ~~Web UI/API domyślnie bez logowania~~ — naprawione w etapie 3c (logowanie zawsze wymagane, ADR-019).
 - ~~SignalR wysyła zdarzenia mailboxów do `Clients.All`~~ — naprawione w etapie 6 (ADR-023): zdarzenia wiadomości tylko do użytkowników z wiadomością w zakresie, hub bez metod wywoływalnych przez klienta.
 - ~~Brak ACL wiadomości w Web/API~~ — naprawione w etapie 6 (ADR-023): lista, `{id}`, RAW/EML, części, mailboxy, foldery, oznaczanie i usuwanie tylko w zakresie; cudza wiadomość = 404. IMAP z ACL od etapu 8, POP3 od etapu 9.
-- Kolumna To listy i widok wiadomości pokazują wszystkich odbiorców z koperty (także dostarczonych do innych mailboxów, np. BCC); User z regułą `RECIPIENT_EMAIL` widzi innych adresatów tej samej transakcji SMTP (znalezione w etapie 7, ADR-024; do ograniczenia przy widoku wiadomości, wym. 29).
+- Kolumna To listy i widok wiadomości pokazują wszystkich odbiorców z koperty (także dostarczonych do innych mailboxów, np. BCC); User z regułą `RECIPIENT_EMAIL` widzi innych adresatów tej samej transakcji SMTP (znalezione w etapie 7, ADR-024; wym. 29). **Nadal otwarte**, od etapu 15 opisane testem `SecurityGaps/EnvelopeRecipientsVisibleToUserTests`; propozycja O1 w `docs/pl/raport-bezpieczenstwa.md`.
+- Otwarte po etapie 15 (propozycje O2–O8 w `docs/pl/raport-bezpieczenstwa.md`, niezaimplementowane bez zgody właściciela): tokeny API (decyzja nr 4, jest tylko encja `ApiToken`), SMTP AUTH z `ServerOptions.Users` (hasła jawnym tekstem), podatne zależności upstream (AngleSharp 1.4.0, MailKit 4.15.1, System.Security.Cryptography.Pkcs 10.0.0), domyślny IMAP/POP3 bez TLS, brak weryfikacji skryptów na prawdziwym Windows, brak odzyskania dostępu po utracie administratorów, wylogowanie nie unieważnia cookie po stronie serwera.
 - ~~`NumberOfMessagesToKeep=100` domyślnie kasuje starsze wiadomości~~ — naprawione w etapie 14 (ADR-034): domyślnie 0 = bez limitu, retencja wg wieku/rozmiaru jawnie w ustawieniach i audytowana.
 - ~~`iframe` HTML bez `sandbox`; CSS `url()` może ładować zdalne zasoby~~ — naprawione w etapie 10c (ADR-029): sandbox bez skryptów, CSP, sanitizacja na serwerze, wyłączenie tylko dla Administratora.
 
@@ -337,6 +338,15 @@ Etap 13 (certyfikaty ze Store) pominięty decyzją właściciela 2026-12-04. Szc
 - Wynik (Release, `SMTP4DEV_E2E_ARGS=--disableipv6`): build 0 błędów; `FullyQualifiedName!~E2E` 919 / 0 / 1 (866 + 53 nowe); E2E 75 / 0 / 0 (73 + 2); lint ClientApp 3 błędy / 34 ostrzeżenia (jak baseline upstream).
 - Logi i zrzuty: `/mnt/project-files/smtp4dev-etap14/`.
 
+## Pełna regresja i dokumentacja (etap 15)
+
+Szczegóły: ADR-035. Pliki: `Rnwood.Smtp4dev.Tests/Acl/CrossChannelAclMatrixTests.cs`, `Rnwood.Smtp4dev.Tests/SecurityGaps/EnvelopeRecipientsVisibleToUserTests.cs`, `Rnwood.Smtp4dev.Tests/TestHelpers/Pop3AclHarness.cs` (parametr `sharedWorld`), `docs/pl/` (9 dokumentów: README, instalacja, konfiguracja, role-i-acl, listenery, relay, audyt, wdrozenie-windows, ograniczenia, raport-bezpieczenstwa). Kod aplikacji bez zmian.
+
+- Regresja (Release, `SMTP4DEV_E2E_ARGS=--disableipv6`): build 0 błędów; SmtpServer 235 / 6 / 1 (6 środowiskowych IPv6 jak baseline); `FullyQualifiedName!~E2E` 941 / 0 / 1 (919 + 22 nowe); E2E 75 / 0 / 0; Pester 85 / 0; PSScriptAnalyzer 0 uwag; lint 3 / 34 (baseline upstream). LumiSoft i Desktop nieuruchamiane (jak baseline).
+- Środowisko kontenera: pwsh z `packages.microsoft.com` (apt), Pester 5.9.1 jako nupkg z `api.nuget.org/v3-flatcontainer` rozpakowany i importowany z `tools/Pester.psd1` (PSGallery i `globalcdn.nuget.org` zablokowane), PSScriptAnalyzer z nupkg GitHub releases jako lokalne repo PSResource.
+- Test przekrojowy: jeden świat, każdy typ reguły; Web/IMAP/POP3/SignalR dają ten sam zakres; IDOR na 8 endpointach dla każdej pary; mutacja `SENDER_DOMAIN` wykryta.
+- Logi: `/mnt/project-files/smtp4dev-etap15/`.
+
 ## Następne zadanie (dokładnie jedno)
 
-**Etap 15: Pełna regresja + dokumentacja** (`GAP-ANALYSIS.md`, mapa etapów): pełny przebieg wszystkich testów (SmtpServer, `Rnwood.Smtp4dev.Tests` z E2E, Pester), przegląd luk z `SecurityGaps/` i listy „Krytyczne ustalenia” (otwarte: hasła IMAP/POP3 bez TLS na domyślnych listenerach, kolumna To z odbiorcami BCC), aktualizacja dokumentacji użytkownika i administratora (`docs/customization/`, `deploy/windows/README.md`) oraz zestawienie odstępstw od ADR.
+**Etap 16: Branding (tylko UI/teksty)** (`GAP-ANALYSIS.md`, mapa etapów): nazwa/logo/teksty w ClientApp i `appsettings.json`, z zachowaniem licencji i atrybucji upstream. Czeka na zgodę właściciela i jego materiały (nazwa, logo, kolory). Otwarte sprawy bezpieczeństwa O1–O8 z `docs/pl/raport-bezpieczenstwa.md` wymagają osobnej decyzji właściciela (mogą wejść przed etapem 16).
