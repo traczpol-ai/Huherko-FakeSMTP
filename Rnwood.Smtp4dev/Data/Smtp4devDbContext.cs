@@ -56,6 +56,7 @@ namespace Rnwood.Smtp4dev.Data
 
             IdentityModelConfiguration.Apply(modelBuilder);
             MessageAclModelConfiguration.Apply(modelBuilder);
+            AccessRuleModelConfiguration.Apply(modelBuilder);
 
             base.OnModelCreating(modelBuilder);
         }
@@ -74,5 +75,7 @@ namespace Rnwood.Smtp4dev.Data
         public DbSet<Role> Roles { get; set; }
         public DbSet<ApiToken> ApiTokens { get; set; }
         public DbSet<SystemState> SystemState { get; set; }
+        public DbSet<AccessRuleGroup> AccessRuleGroups { get; set; }
+        public DbSet<AccessRule> AccessRules { get; set; }
     }
 }

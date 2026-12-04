@@ -17,6 +17,68 @@ namespace Rnwood.Smtp4dev.Migrations
 #pragma warning disable 612, 618
             modelBuilder.HasAnnotation("ProductVersion", "10.0.14");
 
+            modelBuilder.Entity("Rnwood.Smtp4dev.DbModel.AccessRule", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("GroupId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("IsEnabled")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Value")
+                        .IsRequired()
+                        .HasMaxLength(998)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("GroupId");
+
+                    b.ToTable("AccessRules");
+                });
+
+            modelBuilder.Entity("Rnwood.Smtp4dev.DbModel.AccessRuleGroup", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("IsEnabled")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("Operator")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long?>("ParentGroupId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ParentGroupId");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("AccessRuleGroups");
+                });
+
             modelBuilder.Entity("Rnwood.Smtp4dev.DbModel.ApiToken", b =>
                 {
                     b.Property<Guid>("Id")
@@ -498,6 +560,35 @@ namespace Rnwood.Smtp4dev.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Rnwood.Smtp4dev.DbModel.AccessRule", b =>
+                {
+                    b.HasOne("Rnwood.Smtp4dev.DbModel.AccessRuleGroup", "Group")
+                        .WithMany("Rules")
+                        .HasForeignKey("GroupId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Group");
+                });
+
+            modelBuilder.Entity("Rnwood.Smtp4dev.DbModel.AccessRuleGroup", b =>
+                {
+                    b.HasOne("Rnwood.Smtp4dev.DbModel.AccessRuleGroup", "ParentGroup")
+                        .WithMany("ChildGroups")
+                        .HasForeignKey("ParentGroupId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.HasOne("Rnwood.Smtp4dev.DbModel.AppUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("ParentGroup");
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("Rnwood.Smtp4dev.DbModel.ApiToken", b =>
                 {
                     b.HasOne("Rnwood.Smtp4dev.DbModel.AppUser", "User")
@@ -573,6 +664,13 @@ namespace Rnwood.Smtp4dev.Migrations
                         .IsRequired();
 
                     b.Navigation("Message");
+                });
+
+            modelBuilder.Entity("Rnwood.Smtp4dev.DbModel.AccessRuleGroup", b =>
+                {
+                    b.Navigation("ChildGroups");
+
+                    b.Navigation("Rules");
                 });
 
             modelBuilder.Entity("Rnwood.Smtp4dev.DbModel.AppUser", b =>

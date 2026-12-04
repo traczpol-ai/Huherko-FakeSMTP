@@ -40,8 +40,9 @@
 | 4. Użytkownicy i role: API + UI admina, `AdminOnly`, sekrety z `/api/server` | ✅ Zakończony 2026-12-04 |
 | 5a. Denormalizacja pól wiadomości pod ACL (`EnvelopeFrom`, domeny, `MessageRecipient`, backfill) | ✅ Zakończony 2026-12-04 |
 | 5b. `LocalEndPoint` w sesji biblioteki SMTP | ✅ Zrobiony razem z 5a 2026-12-04 |
-| 5c. Reguły ACL (`AccessRuleGroup`/`AccessRule`) i `MessageAccessService` | ⏳ Następny |
-| 6–16 | ⬜ Nie rozpoczęte (mapa w `GAP-ANALYSIS.md`) |
+| 5c. Reguły ACL (`AccessRuleGroup`/`AccessRule`) i `MessageAccessService` | ✅ Zakończony 2026-12-04 |
+| 6. Wpięcie ACL w kontrolery wiadomości/mailboxów/sesji i SignalR | ⏳ Następny |
+| 7–16 | ⬜ Nie rozpoczęte (mapa w `GAP-ANALYSIS.md`) |
 
 ## Krytyczne ustalenia bezpieczeństwa (do naprawy w kolejnych etapach)
 
@@ -50,7 +51,7 @@
 - IMAP `FETCH` pobiera wiadomość po ID bez sprawdzenia mailboxa.
 - ~~Web UI/API domyślnie bez logowania~~ — naprawione w etapie 3c (logowanie zawsze wymagane, ADR-019).
 - SignalR wysyła zdarzenia mailboxów do `Clients.All` (od etapu 3c tylko zalogowanym; od etapu 4 sesje i log serwera tylko administratorom; podział per użytkownik w etapie 6).
-- Od etapu 4 endpointy administracyjne mają `AdminOnly`, ale **brak ACL wiadomości**: każdy zalogowany User widzi wszystkie wiadomości i mailboxy, a z uprawnieniem usuwania może usuwać wszędzie. Zakres użytkownika to etap 5+.
+- Od etapu 4 endpointy administracyjne mają `AdminOnly`, ale **brak ACL wiadomości**: każdy zalogowany User widzi wszystkie wiadomości i mailboxy, a z uprawnieniem usuwania może usuwać wszędzie. Od etapu 5c istnieje `MessageAccessService` (zakres w SQL), ale nic go jeszcze nie używa; wpięcie w etapie 6.
 - `NumberOfMessagesToKeep=100` domyślnie kasuje starsze wiadomości.
 - `iframe` HTML bez `sandbox`; CSS `url()` może ładować zdalne zasoby.
 
@@ -152,6 +153,19 @@ Szczegóły i uzasadnienia: ADR-021. Pliki: `DbModel/{Message.Acl.cs,MessageReci
 - Znane ograniczenie: stare wiadomości z domeną IDN z myślnikiem w etykiecie ACE mają adresy zepsute przez upstreamowy `PunyCodeReplacer` i backfill ich nie naprawi (ADR-021).
 - Logi: `/mnt/project-files/smtp4dev-etap5a/`.
 
+## Reguły ACL i zakres wiadomości (etap 5c)
+
+Szczegóły i uzasadnienia: ADR-022. Pliki: `DbModel/AccessRule.cs` (`AccessRuleGroup`, `AccessRule`, `AccessRuleType`, `AccessRuleGroupOperator`), `Data/AccessRuleModelConfiguration.cs`, `Data/AclDbFunctions.cs` (`BytesBetween` → porównanie BLOB w SQL), migracja `20261204073046_AddAccessRules`, `Server/Acl/{AccessRuleValueNormalizer,AccessPrincipal,MessageAccessService}.cs`, wpięcia: jedna linia w `Smtp4devDbContext` (+2 `DbSet`), rejestracja `IMessageAccessService` (scoped) w `Startup.cs`.
+
+- Typy: `RECIPIENT_EMAIL` (odbiorca z koperty dostarczony do tej kopii, `EXISTS` na `MessageRecipients`), `ENVELOPE_SENDER`, `HEADER_FROM`, `SENDER_DOMAIN` (koperta OR nagłówek), `SOURCE_IP`, `SOURCE_IP_SUBNET` (zakres na `ClientAddressBytes`), `SMTP_LISTENER` (`port` albo `adres:port`). Dopasowanie dokładne po normalizacji `AclAddressNormalizer`, bez wildcardów.
+- `IMessageAccessService`: `GetPrincipalAsync(userId)` → `AccessPrincipal` (Administrator / User z drzewem grup / `None`), `GetScopePredicate`, `ApplyScope(IQueryable<Message>, principal)`. Administrator = wszystko; User bez reguł, wyłączony albo nieznany = nic; reguły w grupie głównej łączone OR; model ma grupy zagnieżdżone i AND (UI v1 pokaże tylko OR).
+- Braki danych: flaga w `AclDataGaps` wyłącza dopasowanie reguł danego typu dla tego wiersza; wiersze `Pending` niewidoczne dla User; niepoprawna wartość reguły nie dopasowuje niczego.
+- Predykat jest tłumaczony w całości na SQL (test `ToQueryString` + `Count`/`Skip`/`Take` na SQLite).
+- **Granica etapu:** nic jeszcze nie woła `ApplyScope`; brak API/UI do zarządzania regułami (UI admina to etap 10; testy etapu 6 mogą zakładać reguły bezpośrednio w bazie). `GetAuthorizedMessageAsync` z ADR-005 dojdzie w etapie 6.
+- Testy: `Rnwood.Smtp4dev.Tests/Acl/AccessRuleValueNormalizerTests.cs` (44) i `MessageAccessServiceTests.cs` (30): każdy typ reguły, OR, AND i grupy zagnieżdżone, braki danych (import, backfill, flagi), `Pending`, kopie per mailbox, reguły innego użytkownika, ładowanie z bazy, kaskada przy usunięciu użytkownika, typ zapisany jako tekst, migracja w dół i w górę.
+- Wynik po etapie 5c: build 0 błędów; `Rnwood.Smtp4dev.Tests` bez E2E 462 / 0 / 1 (388 + 74 nowe, z `SMTP4DEV_E2E_ARGS=--disableipv6`); E2E + MemoryLeak 60 / 0 / 1 (bez zmian); `SecurityGaps/` zielone (bez zmian, żadna luka jeszcze nie zamknięta). SmtpServer i lint nieuruchamiane (bez zmian w tych projektach i w ClientApp).
+- Logi: `/mnt/project-files/smtp4dev-etap5c/`.
+
 ## Następne zadanie (dokładnie jedno)
 
-**Etap 5c: reguły ACL i centralny `MessageAccessService`** (ADR-005, ADR-006, ADR-021, decyzje właściciela 1–3): encje `AccessRuleGroup`/`AccessRule` z migracją, typy `RECIPIENT_EMAIL`, `ENVELOPE_SENDER`, `HEADER_FROM`, `SENDER_DOMAIN` (koperta OR nagłówek), `SOURCE_IP`, `SOURCE_IP_SUBNET` (zakres na `ClientAddressBytes`), `SMTP_LISTENER` (na `LocalAddress`/`LocalPort` do czasu etapu 11); wartości normalizowane przez `AclAddressNormalizer`; `MessageAccessService.ApplyScope(IQueryable<Message>, user)` tłumaczony w całości na SQL (Administrator = wszystko, User bez reguł = nic), z zasadą dla wierszy z `AclDataGaps`; testy jednostkowe zakresu na SQLite (każdy typ reguły, OR, braki danych, kopie per mailbox). Bez podpinania pod kontrolery, SignalR, IMAP i POP3 (to etapy 6, 7, 8, 9).
+**Etap 6: wpięcie ACL w Web API i SignalR** (ADR-005, ADR-022, decyzja właściciela nr 1): `MessagesController` (lista, każdy endpoint `{id}`: treść, HTML, części, nagłówki, źródło, pobieranie, `markRead`, usuwanie, `markAllRead`/`deleteAll` tylko w zakresie), `MailboxesController` i `SessionsController` przez `IMessageAccessService` z principalem z sesji cookie (`GetAuthorizedMessageAsync`, brak dostępu po ID = 404), zakres przed folderem/wyszukiwaniem/sortowaniem/stronicowaniem, powiadomienia SignalR per użytkownik (odwrócić `SignalRBroadcastsToAllClientsTests`); testy IDOR dla dwóch użytkowników z regułami założonymi w bazie. Bez wyszukiwania zaawansowanego i liczników (etap 7), IMAP i POP3 (etapy 8, 9) oraz UI reguł (etap 10).

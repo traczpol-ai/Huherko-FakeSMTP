@@ -1,0 +1,51 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Rnwood.Smtp4dev.DbModel;
+
+namespace Rnwood.Smtp4dev.Server.Acl
+{
+    /// <summary>
+    /// Niezmienna migawka tożsamości i reguł użytkownika, na podstawie której <see cref="IMessageAccessService"/>
+    /// buduje filtr zakresu (etap 5c, ADR-005, ADR-022). Budowana z bazy (<see cref="IMessageAccessService.GetPrincipalAsync"/>);
+    /// w etapach 6–9 źródłem identyfikatora będzie sesja Web, token API, IMAP albo POP3.
+    /// </summary>
+    public sealed class AccessPrincipal
+    {
+        private AccessPrincipal(Guid? userId, bool isAdministrator, IReadOnlyList<AccessRuleGroupSnapshot> rootGroups)
+        {
+            UserId = userId;
+            IsAdministrator = isAdministrator;
+            RootGroups = rootGroups;
+        }
+
+        public Guid? UserId { get; }
+
+        public bool IsAdministrator { get; }
+
+        /// <summary>Grupy główne użytkownika (łączone przez OR). Puste = brak dostępu.</summary>
+        public IReadOnlyList<AccessRuleGroupSnapshot> RootGroups { get; }
+
+        /// <summary>Principal bez żadnego dostępu (nieznany, wyłączony albo bez roli).</summary>
+        public static AccessPrincipal None { get; } = new AccessPrincipal(null, false, Array.Empty<AccessRuleGroupSnapshot>());
+
+        public static AccessPrincipal Administrator(Guid userId) =>
+            new AccessPrincipal(userId, true, Array.Empty<AccessRuleGroupSnapshot>());
+
+        public static AccessPrincipal User(Guid userId, IEnumerable<AccessRuleGroupSnapshot> rootGroups) =>
+            new AccessPrincipal(userId, false, (rootGroups ?? Enumerable.Empty<AccessRuleGroupSnapshot>()).ToArray());
+
+        /// <summary>Wygodny konstruktor dla jednej grupy OR (model v1).</summary>
+        public static AccessPrincipal User(Guid userId, params AccessRuleSnapshot[] rules) =>
+            User(userId, new[] { new AccessRuleGroupSnapshot(AccessRuleGroupOperator.Or, rules, Array.Empty<AccessRuleGroupSnapshot>()) });
+    }
+
+    /// <summary>Migawka grupy reguł (tylko włączone reguły i grupy).</summary>
+    public sealed record AccessRuleGroupSnapshot(
+        AccessRuleGroupOperator Operator,
+        IReadOnlyList<AccessRuleSnapshot> Rules,
+        IReadOnlyList<AccessRuleGroupSnapshot> ChildGroups);
+
+    /// <summary>Migawka reguły; <see cref="Value"/> jest normalizowana ponownie przy budowie filtra.</summary>
+    public sealed record AccessRuleSnapshot(AccessRuleType Type, string Value);
+}
