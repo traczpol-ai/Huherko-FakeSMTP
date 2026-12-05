@@ -36,8 +36,10 @@ namespace Huherko.FakeSmtp.Tests.E2E.WebUI
                     smtpClient.CheckCertificateRevocation = false;
                     MimeMessage message = new MimeMessage();
 
-                    message.To.Add(MailboxAddress.Parse("ñఛ@example.com"));
-                    message.From.Add(MailboxAddress.Parse("ñఛ@example.com"));
+                    // MailKit 5 odrzuca adresy SMTPUTF8 mieszające pisma (np. łacińskie z telugu),
+                    // więc każdy adres ma jedno pismo, a razem nadal pokrywają dwa różne.
+                    message.To.Add(MailboxAddress.Parse("ఛాయ@example.com"));
+                    message.From.Add(MailboxAddress.Parse("ñandú@example.com"));
 
                     message.Subject = messageSubject;
                     message.Body = new TextPart()
@@ -62,7 +64,8 @@ namespace Huherko.FakeSmtp.Tests.E2E.WebUI
                 });
 
                 Assert.NotNull(messageRow);
-                Assert.True(await messageRow.ContainsTextAsync("ñఛ@example.com"));
+                Assert.True(await messageRow.ContainsTextAsync("ñandú@example.com"));
+                Assert.True(await messageRow.ContainsTextAsync("ఛాయ@example.com"));
             });
         }
     }
