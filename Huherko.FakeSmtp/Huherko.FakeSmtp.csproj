@@ -10,7 +10,8 @@
     <RuntimeIdentifiers>win-x64;linux-x64;linux-musl-x64;win-arm64;linux-arm;any</RuntimeIdentifiers>
     <IsPackable>true</IsPackable>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
-    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <!-- Kompresja pakietu jednoplikowego działa tylko dla publikacji self-contained (NETSDK1176); paczka Windows i MSI są zależne od frameworka (ADR-046). -->
+    <EnableCompressionInSingleFile Condition="'$(SelfContained)' == 'true'">true</EnableCompressionInSingleFile>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <NoWarn>$(NoWarn);1591</NoWarn>
   </PropertyGroup>
