@@ -292,7 +292,7 @@ public partial class ClientTests
         MemoryStream stream = new MemoryStream();
         store.Save(stream, "".ToCharArray(), random);
 
-        return new X509Certificate2(
+        return X509CertificateLoader.LoadPkcs12(
             stream.ToArray(), "",
             X509KeyStorageFlags.PersistKeySet | X509KeyStorageFlags.Exportable);
     }

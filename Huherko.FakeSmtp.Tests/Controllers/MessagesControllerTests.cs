@@ -436,7 +436,8 @@ namespace Huherko.FakeSmtp.Tests.Controllers
             Assert.NotNull(attachment);
             Assert.Contains("download=true", attachment.Url);
         }
-      
+
+        [Fact]
         public async Task GetSummaries_MultipleRecipients_EmailsShouldNotHaveLeadingSpaces()
         {
             // Arrange - create a message with multiple recipients that will be joined with ", "

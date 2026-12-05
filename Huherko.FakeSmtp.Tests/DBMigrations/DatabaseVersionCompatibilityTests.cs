@@ -60,8 +60,8 @@ namespace Huherko.FakeSmtp.Tests.DBMigrations
             
             // Add a fake migration to the __EFMigrationsHistory table
             var fakeMigrationId = "99999999999999_FutureVersionMigration";
-            context.Database.ExecuteSqlRaw(
-                $"INSERT INTO __EFMigrationsHistory (MigrationId, ProductVersion) VALUES ('{fakeMigrationId}', '999.0.0')");
+            context.Database.ExecuteSql(
+                $"INSERT INTO __EFMigrationsHistory (MigrationId, ProductVersion) VALUES ({fakeMigrationId}, '999.0.0')");
 
             // Act & Assert
             var validateMethod = typeof(Huherko.FakeSmtp.Startup).GetMethod(

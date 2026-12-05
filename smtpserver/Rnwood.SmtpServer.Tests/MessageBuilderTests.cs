@@ -52,7 +52,7 @@ public abstract class MessageBuilderTests
         using (Stream stream = await builder.GetData())
         {
             readBytes = new byte[stream.Length];
-            stream.Read(readBytes, 0, readBytes.Length);
+            stream.ReadExactly(readBytes, 0, readBytes.Length);
         }
 
         Assert.Equal(writtenBytes, readBytes);

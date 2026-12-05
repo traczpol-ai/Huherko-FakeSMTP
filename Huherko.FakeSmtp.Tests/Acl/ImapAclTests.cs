@@ -545,7 +545,7 @@ namespace Huherko.FakeSmtp.Tests.Acl
     public class ImapViewUidValidityTests
     {
         [Fact]
-        public void SameRules_SameValue_DifferentRules_DifferentValue()
+        public async System.Threading.Tasks.Task SameRules_SameValue_DifferentRules_DifferentValue()
         {
             using var world = new AclWorld();
             var alice = world.CreateUser("alice", rules: (AccessRuleType.RECIPIENT_EMAIL, "alice@example.com"));
@@ -554,10 +554,10 @@ namespace Huherko.FakeSmtp.Tests.Acl
             int Value() => MailAccessResolver.ResolveAsync(world.NewContext(), access, null, new ServerOptions()).Result.GetUidValidity("INBOX");
             Value().Should().Be(1234, "sesja bez logowania ma widok None ze stałą wartością");
 
-            var principal1 = access.GetPrincipalAsync(alice.Id).Result;
-            var principal2 = access.GetPrincipalAsync(alice.Id).Result;
+            var principal1 = await access.GetPrincipalAsync(alice.Id);
+            var principal2 = await access.GetPrincipalAsync(alice.Id);
             world.AddRule(alice.Id, AccessRuleType.RECIPIENT_EMAIL, "carol@example.com");
-            var principal3 = access.GetPrincipalAsync(alice.Id).Result;
+            var principal3 = await access.GetPrincipalAsync(alice.Id);
 
             int V(Huherko.FakeSmtp.Server.Acl.AccessPrincipal p) =>
                 new MailView(MailViewKind.User, p, null, false, false, access).GetUidValidity("INBOX");

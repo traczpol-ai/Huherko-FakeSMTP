@@ -51,6 +51,7 @@ namespace Huherko.FakeSmtp.Tests.Identity
             Skip.If(OperatingSystem.IsWindows());
             store.Generate();
 
+            if (OperatingSystem.IsWindows()) return; // dla analizatora CA1416; test i tak pominięty wyżej
             File.GetUnixFileMode(store.FilePath).Should().Be(UnixFileMode.UserRead | UnixFileMode.UserWrite);
         }
 
