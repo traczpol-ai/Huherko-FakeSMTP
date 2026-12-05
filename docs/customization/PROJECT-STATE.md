@@ -394,6 +394,7 @@ Szczegóły: ADR-036. Pierwszy przebieg CI na prawdziwym Windows (run 4740159090
 
 - Zmiany tylko w `deploy/windows/` (moduł, `install-service.ps1`, `uninstall-service.ps1`, `verify-installation.ps1`, testy) i w kroku diagnostycznym workflow: konto wirtualne/gMSA przez `sc.exe config obj=` bez hasła, kontrola konta po zmianie, rejestracja źródła dziennika zdarzeń `smtp4dev`, czekanie na koniec procesu przy stop/deinstalacji i na usunięcie wpisu z SCM, `verify-installation.ps1` czeka na otwarcie portów po starcie (`-StartupTimeoutSeconds`, domyślnie 60).
 - Zweryfikowane w kontenerze: Pester 99 / 0 (85 + 14: atrapa SCM zgodna z dokumentacją i logiem CI), PSScriptAnalyzer 0 uwag, odtworzenie kroków aplikacyjnych smoke testu z prawdziwym programem (bootstrap stdin, SMTP → IMAP administratora EXISTS=1, 3 reguły zapory, API 401). **Niezweryfikowane bez Windows:** SCM, `sc.exe`, ACL NTFS, zapora, dziennik zdarzeń; potwierdzi to ponowny przebieg workflow na GitHubie.
+- 2026-12-05: CIM przez funkcje pomocnicze (testy działają też na Windows); decyzja właściciela: IMAP i POP3 domyślnie wyłączone w instalatorze (`-EnableImap`/`-EnablePop3`). Pester 107 / 0, PSScriptAnalyzer 0 uwag.
 - Logi: `/mnt/project-files/smtp4dev-etap12b/`.
 
 ## Następne zadanie (dokładnie jedno)

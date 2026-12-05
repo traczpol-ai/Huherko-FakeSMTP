@@ -70,10 +70,10 @@ Describe 'install-service.ps1 (Linux, atrapy poleceń Windows)' -Skip:$skip {
         { & $installScript -SourcePath $sourceDir -InstallDir $installDir -DataDir $dataDir -ServiceAccount LocalSystem -NoStart } | Should -Throw '*LocalSystem*'
     }
 
-    It 'pierwsza instalacja: program, usługa, ustawienia, administrator przez stdin, zapora, deployment.json' {
+    It 'pierwsza instalacja: program, usługa, ustawienia (IMAP i POP3 wyłączone), administrator przez stdin, zapora, deployment.json' {
         Set-WindowsMock
         & $installScript -SourcePath $sourceDir -InstallDir $installDir -DataDir $dataDir -AdminCredential $cred `
-            -SmtpPort 2525 -DisablePop3 -FirewallRemoteAddress '10.0.0.0/8' -NoStart 6>&1 | Out-Null
+            -SmtpPort 2525 -FirewallRemoteAddress '10.0.0.0/8' -NoStart 6>&1 | Out-Null
 
         Test-Path -LiteralPath $exe | Should -BeTrue
         Test-Path -LiteralPath (Join-Path $installDir 'deploy/verify-installation.ps1') | Should -BeTrue
@@ -88,13 +88,15 @@ Describe 'install-service.ps1 (Linux, atrapy poleceń Windows)' -Skip:$skip {
         $settings.ServerOptions.Port | Should -Be 2525
         $settings.ServerOptions.PSObject.Properties.Name | Should -Contain 'Pop3Port'
         $settings.ServerOptions.Pop3Port | Should -BeNullOrEmpty
+        $settings.ServerOptions.PSObject.Properties.Name | Should -Contain 'ImapPort'
+        $settings.ServerOptions.ImapPort | Should -BeNullOrEmpty
 
         $info = Get-Smtp4devDeploymentInfo -ExePath $exe -DataDir $dataDir
         $info.bootstrapOpen | Should -BeFalse
-        $info.listeners.protocol | Should -Be @('SMTP', 'IMAP')
+        @($info.listeners | Where-Object enabled).protocol | Should -Be @('SMTP')
 
         Should -Invoke Sync-Smtp4devFirewallRule -Times 1 -ParameterFilter {
-            ($Rule.LocalPort -join ',') -eq '2525,143' -and
+            ($Rule.LocalPort -join ',') -eq '2525' -and
             @($Rule | Where-Object { ($_.RemoteAddress -join ',') -ne '10.0.0.0/8' }).Count -eq 0 -and
             @($Rule | Where-Object { $_.Program -ne $exe }).Count -eq 0
         }
@@ -119,7 +121,18 @@ Describe 'install-service.ps1 (Linux, atrapy poleceń Windows)' -Skip:$skip {
         Mock Read-Host { throw 'nie powinno pytać' }
         & $installScript -SourcePath $sourceDir -InstallDir $installDir -DataDir $dataDir -FirewallRemoteAddress '10.0.0.0/8' -NoStart 6>&1 | Out-Null
         Should -Invoke Read-Host -Times 0
-        (Get-Content -LiteralPath (Join-Path $dataDir 'appsettings.json') -Raw | ConvertFrom-Json).ServerOptions.Port | Should -Be 2525
+        $settings = (Get-Content -LiteralPath (Join-Path $dataDir 'appsettings.json') -Raw | ConvertFrom-Json).ServerOptions
+        $settings.Port | Should -Be 2525
+        $settings.ImapPort | Should -BeNullOrEmpty
+    }
+
+    It 'aktualizacja z -EnableImap włącza IMAP na 143, POP3 zostaje wyłączony' {
+        Set-WindowsMock
+        & $installScript -SourcePath $sourceDir -InstallDir $installDir -DataDir $dataDir -EnableImap -FirewallRemoteAddress '10.0.0.0/8' -NoStart 6>&1 | Out-Null
+        $settings = (Get-Content -LiteralPath (Join-Path $dataDir 'appsettings.json') -Raw | ConvertFrom-Json).ServerOptions
+        $settings.ImapPort | Should -Be 143
+        $settings.Pop3Port | Should -BeNullOrEmpty
+        Should -Invoke Sync-Smtp4devFirewallRule -Times 1 -ParameterFilter { ($Rule.LocalPort -join ',') -eq '2525,143' }
     }
 
     It 'update-firewall-rules.ps1 bierze nową listę adresów i zapisuje ją w deployment.json' {

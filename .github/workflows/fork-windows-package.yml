@@ -2,8 +2,8 @@
 # Trzy zadania na windows-latest:
 #   scripts - PSScriptAnalyzer + testy Pester logiki w PowerShell 7 (Windows PowerShell 5.1 nieobslugiwany),
 #   package - dotnet publish win-x64 self-contained, testy integracyjne Pester z prawdziwym exe, zip + SHA256,
-#   smoke   - instalacja uslugi z paczki (install-service.ps1), verify-installation.ps1, poczta SMTP -> IMAP
-#             administratora, restart uslugi, aktualizacja zapory, deinstalacja z usunieciem danych.
+#   smoke   - instalacja uslugi z paczki (install-service.ps1, domyslnie bez IMAP/POP3), aktualizacja z -EnableImap,
+#             verify-installation.ps1, poczta SMTP -> IMAP administratora, restart uslugi, aktualizacja zapory, deinstalacja z usunieciem danych.
 name: fork - Windows package (win-x64)
 
 on:
@@ -169,8 +169,21 @@ jobs:
 
           $svc = Get-CimInstance Win32_Service -Filter "Name='Smtp4dev'"
           if ($svc.StartName -ne 'NT SERVICE\Smtp4dev') { throw "Konto uslugi: $($svc.StartName)" }
+          # Domyslnie IMAP i POP3 wylaczone (decyzja wlasciciela 2026-12-05): tylko SMTP nasluchuje i ma regule zapory.
+          $listen = @(Get-NetTCPConnection -State Listen -OwningProcess $svc.ProcessId -ErrorAction SilentlyContinue).LocalPort
+          foreach ($p in 143, 110) { if ($listen -contains $p) { throw "Port $p nasluchuje mimo domyslnego wylaczenia IMAP/POP3" } }
           $rules = @(Get-NetFirewallRule -Group smtp4dev)
-          if ($rules.Count -lt 3) { throw "Za malo regul zapory: $($rules.Count)" }
+          if ($rules.Count -ne 1) { throw "Oczekiwano 1 reguly zapory (SMTP), jest $($rules.Count)" }
+
+          # Aktualizacja istniejacej instalacji: swiadome wlaczenie IMAP (POP3 zostaje wylaczony).
+          .\install-service.ps1 -EnableImap -FirewallRemoteAddress '10.0.0.0/8'
+          if ($LASTEXITCODE -ne 0) { throw "install-service -EnableImap/verify: $LASTEXITCODE" }
+          $svc = Get-CimInstance Win32_Service -Filter "Name='Smtp4dev'"
+          $listen = @(Get-NetTCPConnection -State Listen -OwningProcess $svc.ProcessId -ErrorAction SilentlyContinue).LocalPort
+          if ($listen -notcontains 143) { throw 'IMAP nie nasluchuje po -EnableImap' }
+          if ($listen -contains 110) { throw 'POP3 nasluchuje, a mial zostac wylaczony' }
+          $rules = @(Get-NetFirewallRule -Group smtp4dev)
+          if ($rules.Count -ne 2) { throw "Oczekiwano 2 regul zapory (SMTP, IMAP), jest $($rules.Count)" }
           foreach ($r in $rules) { if (@(($r | Get-NetFirewallAddressFilter).RemoteAddress) -contains 'Any') { throw "Regula Any: $($r.Name)" } }
 
           $smtp = New-Object System.Net.Mail.SmtpClient('127.0.0.1', 2525)

@@ -11,7 +11,9 @@
          restart po awarii), wiersz poleceń: "<exe>" --service "--baseappdatapath=<DataDir>",
          i rejestruje źródło "smtp4dev" w dzienniku zdarzeń Application (konto usługi nie może zrobić tego samo),
       3. tworzy -DataDir z ACL bez dziedziczenia (SYSTEM, Administrators, konto usługi),
-      4. zapisuje podane porty/adresy do <DataDir>\appsettings.json (tylko jawnie podane parametry),
+      4. zapisuje podane porty/adresy do <DataDir>\appsettings.json (tylko jawnie podane parametry);
+         IMAP i POP3 są domyślnie WYŁĄCZONE (pierwsza instalacja zapisuje ImapPort/Pop3Port = null); włącz je
+         świadomie: -EnableImap / -EnablePop3 (porty 143 / 110) albo -ImapPort / -Pop3Port,
       5. tworzy pierwszego administratora, jeśli jeszcze go nie ma: hasło z Read-Host -AsSecureString
          (albo z -AdminCredential) trafia do smtp4dev wyłącznie przez stdin,
       6. synchronizuje reguły zapory (grupa "smtp4dev", tylko TCP, tylko program smtp4dev, tylko -FirewallRemoteAddress),
@@ -33,6 +35,17 @@
     Do instalacji nienadzorowanej: login i hasło pierwszego administratora jako PSCredential (np. z Get-Credential
     albo z sejfu sekretów). Nigdy nie podawaj hasła jawnym tekstem w wierszu poleceń.
 
+.PARAMETER EnableImap
+    Włącza IMAP (domyślnie wyłączony) na porcie 143 albo na porcie już zapisanym w ustawieniach.
+    -ImapPort <port> też włącza IMAP. Ponowna instalacja bez tych parametrów nie zmienia stanu IMAP.
+
+.PARAMETER EnablePop3
+    Włącza POP3 (domyślnie wyłączony) na porcie 110 albo na porcie już zapisanym w ustawieniach.
+    -Pop3Port <port> też włącza POP3. Ponowna instalacja bez tych parametrów nie zmienia stanu POP3.
+
+.PARAMETER DisableImap
+    Wyłącza IMAP także wtedy, gdy był włączony (np. w panelu). Analogicznie -DisablePop3.
+
 .PARAMETER FirewallRemoteAddress
     Skąd wolno łączyć się z listenerami: LocalSubnet (domyślnie), Intranet, adresy IP, podsieci CIDR, zakresy a-b.
     Any, Internet i 0.0.0.0/0 są odrzucane.
@@ -42,7 +55,8 @@
     Instalacja z domyślnymi ustawieniami; hasło administratora zostanie odczytane bez echa.
 
 .EXAMPLE
-    .\install-service.ps1 -SmtpPort 25 -DisablePop3 -FirewallRemoteAddress 10.20.0.0/16 -AdminCredential (Get-Credential)
+    .\install-service.ps1 -SmtpPort 25 -EnableImap -FirewallRemoteAddress 10.20.0.0/16 -AdminCredential (Get-Credential)
+    SMTP na porcie 25 i IMAP na 143; POP3 zostaje wyłączony.
 #>
 [CmdletBinding()]
 param(
@@ -59,6 +73,8 @@ param(
     [ValidateRange(0, 65535)] [int] $SmtpPort,
     [ValidateRange(1, 65535)] [int] $ImapPort,
     [ValidateRange(1, 65535)] [int] $Pop3Port,
+    [switch] $EnableImap,
+    [switch] $EnablePop3,
     [switch] $DisableImap,
     [switch] $DisablePop3,
     [string] $BindAddress,
@@ -83,8 +99,8 @@ if ($account.NeedsPassword -and $null -eq $ServiceCredential) {
 }
 $remote = @()
 if (-not $SkipFirewall) { $remote = Assert-Smtp4devFirewallRemoteAddress -RemoteAddress $FirewallRemoteAddress }
-if ($DisableImap -and $PSBoundParameters.ContainsKey('ImapPort')) { throw 'Podaj -ImapPort albo -DisableImap, nie oba.' }
-if ($DisablePop3 -and $PSBoundParameters.ContainsKey('Pop3Port')) { throw 'Podaj -Pop3Port albo -DisablePop3, nie oba.' }
+if ($DisableImap -and ($EnableImap -or $PSBoundParameters.ContainsKey('ImapPort'))) { throw 'Podaj -EnableImap/-ImapPort albo -DisableImap, nie oba.' }
+if ($DisablePop3 -and ($EnablePop3 -or $PSBoundParameters.ContainsKey('Pop3Port'))) { throw 'Podaj -EnablePop3/-Pop3Port albo -DisablePop3, nie oba.' }
 if ($BindAddress) {
     $parsed = $null
     if (-not [System.Net.IPAddress]::TryParse($BindAddress, [ref] $parsed)) { throw "-BindAddress musi być adresem IP ('$BindAddress')." }
@@ -139,19 +155,20 @@ Write-Step "Katalog danych $DataDir (ACL: SYSTEM, Administrators, $($account.Sta
 Set-Smtp4devDataDirAcl -Path $DataDir -ServiceIdentity $account.AclIdentity
 
 # --- 4. Ustawienia --------------------------------------------------------------------------------------
+$settingsFile = Join-Path $DataDir 'appsettings.json'
+$current = ''
+if (Test-Path -LiteralPath $settingsFile) { $current = Get-Content -LiteralPath $settingsFile -Raw }
 $settings = @{}
 if ($PSBoundParameters.ContainsKey('WebUrls')) { $settings['Urls'] = $WebUrls }
 if ($PSBoundParameters.ContainsKey('SmtpPort')) { $settings['Port'] = $SmtpPort }
-if ($PSBoundParameters.ContainsKey('ImapPort')) { $settings['ImapPort'] = $ImapPort }
-if ($DisableImap) { $settings['ImapPort'] = $null }
-if ($PSBoundParameters.ContainsKey('Pop3Port')) { $settings['Pop3Port'] = $Pop3Port }
-if ($DisablePop3) { $settings['Pop3Port'] = $null }
+# IMAP i POP3 domyślnie wyłączone (decyzja właściciela 2026-12-05); włączenie tylko jawnym parametrem.
+$imap = Get-Smtp4devMailProtocolSetting -ExistingJson $current -Key ImapPort -DefaultPort 143 -Port $(if ($PSBoundParameters.ContainsKey('ImapPort')) { $ImapPort } else { 0 }) -Enable:$EnableImap -Disable:$DisableImap
+if ($imap.Change) { $settings['ImapPort'] = $imap.Value }
+$pop3 = Get-Smtp4devMailProtocolSetting -ExistingJson $current -Key Pop3Port -DefaultPort 110 -Port $(if ($PSBoundParameters.ContainsKey('Pop3Port')) { $Pop3Port } else { 0 }) -Enable:$EnablePop3 -Disable:$DisablePop3
+if ($pop3.Change) { $settings['Pop3Port'] = $pop3.Value }
 if ($PSBoundParameters.ContainsKey('BindAddress')) { $settings['BindAddress'] = $BindAddress }
 if ($settings.Count -gt 0) {
-    $settingsFile = Join-Path $DataDir 'appsettings.json'
-    Write-Step "Zapis ustawień ($($settings.Keys -join ', ')) do $settingsFile"
-    $current = ''
-    if (Test-Path -LiteralPath $settingsFile) { $current = Get-Content -LiteralPath $settingsFile -Raw }
+    Write-Step "Zapis ustawień ($(($settings.Keys | Sort-Object | ForEach-Object { '{0}={1}' -f $_, $(if ($null -eq $settings[$_]) { 'wyłączony' } else { $settings[$_] }) }) -join ', ')) do $settingsFile"
     $json = Merge-Smtp4devSettingsJson -ExistingJson $current -ServerOptions $settings
     [System.IO.File]::WriteAllText($settingsFile, $json, (New-Object System.Text.UTF8Encoding($false)))
 }

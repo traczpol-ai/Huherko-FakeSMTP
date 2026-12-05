@@ -42,7 +42,8 @@ Co robi instalator:
 | Usługa | nazwa `Smtp4dev`, start automatyczny, restart po awarii (1 min, 1 min, 5 min), wiersz poleceń `"<exe>" --service "--baseappdatapath=<DataDir>"` |
 | Konto usługi | domyślnie wirtualne `NT SERVICE\Smtp4dev` (bez hasła, bez uprawnień administratora). Inne: `-ServiceAccount LocalService`, `NetworkService`, gMSA `DOMENA\konto$`, albo `DOMENA\konto -ServiceCredential (Get-Credential)` (konto musi mieć prawo „Log on as a service”). LocalSystem jest odrzucane |
 | Dane | `-DataDir` (domyślnie `C:\ProgramData\smtp4dev`): baza SQLite (konta z hashami haseł, reguły, listenery, wiadomości), `appsettings.json` użytkownika, token bootstrapu. ACL bez dziedziczenia: SYSTEM, Administrators, konto usługi (Modify) |
-| Ustawienia | tylko jawnie podane: `-WebUrls`, `-SmtpPort`, `-ImapPort`/`-DisableImap`, `-Pop3Port`/`-DisablePop3`, `-BindAddress`; zapis do `<DataDir>\appsettings.json` (tego samego pliku, który zmienia panel Settings) |
+| Ustawienia | tylko jawnie podane: `-WebUrls`, `-SmtpPort`, `-BindAddress`; zapis do `<DataDir>\appsettings.json` (tego samego pliku, który zmienia panel Settings) |
+| IMAP i POP3 | **domyślnie wyłączone** (pierwsza instalacja zapisuje `ImapPort`/`Pop3Port` = `null`). Włączenie świadomie: `-EnableImap` (143), `-EnablePop3` (110) albo `-ImapPort`/`-Pop3Port <port>`; wyłączenie: `-DisableImap`/`-DisablePop3`. Ponowna instalacja bez tych parametrów nie zmienia ich stanu (np. włączonego w panelu) |
 | Administrator | tylko gdy bootstrap jest otwarty (brak administratora). Ponowna instalacja nie zmienia kont |
 | Zapora | grupa `smtp4dev`: jedna reguła na port, tylko TCP, tylko program smtp4dev, tylko `-FirewallRemoteAddress` (domyślnie `LocalSubnet`) i profile `-FirewallProfile` (domyślnie Domain, Private). Any, Internet, `0.0.0.0/0` są odrzucane. Listenery na loopbacku nie dostają reguły |
 | Kontrola | start usługi i `verify-installation.ps1` |
@@ -51,7 +52,8 @@ Instalacja nienadzorowana (np. z sejfu sekretów), bez hasła w wierszu poleceń
 
 ```powershell
 $cred = Get-Credential admin          # albo PSCredential z SecretManagement
-.\install-service.ps1 -AdminCredential $cred -SmtpPort 25 -DisablePop3 -FirewallRemoteAddress 10.20.0.0/16,10.30.5.10
+.\install-service.ps1 -AdminCredential $cred -SmtpPort 25 -FirewallRemoteAddress 10.20.0.0/16,10.30.5.10   # tylko SMTP
+.\install-service.ps1 -EnableImap -FirewallRemoteAddress 10.20.0.0/16,10.30.5.10                       # później: włączenie IMAP
 ```
 
 Aktualizacja: uruchom `install-service.ps1` z nowej paczki z tymi samymi parametrami. Usługa jest zatrzymywana,

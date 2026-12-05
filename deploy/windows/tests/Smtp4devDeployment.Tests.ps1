@@ -12,12 +12,10 @@ BeforeAll {
 
     function Add-WindowsCommandStub {
         $stubs = @{
-            'Get-Service'      = { [CmdletBinding()] param([string] $Name) $null = $Name }
+            'Get-Service'      = { [CmdletBinding()] param([string[]] $Name) $null = $Name }
             'New-Service'      = { [CmdletBinding()] param([string] $Name, [string] $BinaryPathName, [string] $DisplayName, [string] $Description, [string] $StartupType) $null = $Name }
             'Set-Service'      = { [CmdletBinding()] param([string] $Name, [string] $Description) $null = $Name }
             'Stop-Service'     = { [CmdletBinding()] param([string] $Name, [switch] $Force) $null = $Name }
-            'Get-CimInstance'  = { [CmdletBinding()] param([string] $ClassName, [string] $Filter) $null = $ClassName }
-            'Invoke-CimMethod' = { [CmdletBinding()] param($InputObject, [string] $MethodName, [hashtable] $Arguments) $null = $InputObject }
         }
         foreach ($name in $stubs.Keys) {
             # Prawdziwe polecenie (Windows) zostaje; zaślepkę z innego pliku testów (np. bez parametrów) nadpisujemy.
@@ -247,6 +245,40 @@ Describe 'Merge-Smtp4devSettingsJson' {
     }
 }
 
+Describe 'Get-Smtp4devMailProtocolSetting (IMAP/POP3 domyślnie wyłączone)' {
+    It 'pierwsza instalacja bez parametrów: wyłącza (null)' {
+        $r = Get-Smtp4devMailProtocolSetting -ExistingJson '' -Key ImapPort -DefaultPort 143
+        $r.Change | Should -BeTrue
+        $r.Value | Should -BeNullOrEmpty
+        (Get-Smtp4devMailProtocolSetting -ExistingJson '{"ServerOptions":{"Port":25}}' -Key Pop3Port -DefaultPort 110).Value | Should -BeNullOrEmpty
+    }
+    It '-Enable włącza na porcie domyślnym' {
+        $r = Get-Smtp4devMailProtocolSetting -ExistingJson '{"ServerOptions":{"ImapPort":null}}' -Key ImapPort -DefaultPort 143 -Enable
+        $r.Change | Should -BeTrue
+        $r.Value | Should -Be 143
+    }
+    It '-Enable zachowuje port już zapisany w ustawieniach' {
+        $r = Get-Smtp4devMailProtocolSetting -ExistingJson '{"ServerOptions":{"ImapPort":1143}}' -Key ImapPort -DefaultPort 143 -Enable
+        $r.Change | Should -BeFalse
+        $r.Value | Should -Be 1143
+    }
+    It 'jawny port włącza i ma pierwszeństwo' {
+        (Get-Smtp4devMailProtocolSetting -ExistingJson '' -Key Pop3Port -DefaultPort 110 -Port 1110).Value | Should -Be 1110
+    }
+    It 'ponowna instalacja bez parametrów nie rusza stanu ustawionego wcześniej (np. w panelu)' {
+        (Get-Smtp4devMailProtocolSetting -ExistingJson '{"ServerOptions":{"ImapPort":143}}' -Key ImapPort -DefaultPort 143).Change | Should -BeFalse
+        (Get-Smtp4devMailProtocolSetting -ExistingJson '{"ServerOptions":{"ImapPort":null}}' -Key ImapPort -DefaultPort 143).Change | Should -BeFalse
+    }
+    It '-Disable wyłącza włączony protokół' {
+        $r = Get-Smtp4devMailProtocolSetting -ExistingJson '{"ServerOptions":{"Pop3Port":110}}' -Key Pop3Port -DefaultPort 110 -Disable
+        $r.Change | Should -BeTrue
+        $r.Value | Should -BeNullOrEmpty
+    }
+    It 'odrzuca włączenie i wyłączenie naraz' {
+        { Get-Smtp4devMailProtocolSetting -ExistingJson '' -Key ImapPort -DefaultPort 143 -Enable -Disable } | Should -Throw
+    }
+}
+
 Describe 'Test-Smtp4devDataDirAclRule' {
     BeforeAll { $svc = 'S-1-5-80-1111' }
     It 'akceptuje SYSTEM, Administrators i konto usługi z Modify przy wyłączonym dziedziczeniu' {
@@ -378,14 +410,14 @@ Describe 'Set-Smtp4devService (atrapa SCM zgodna z dokumentacją ChangeServiceCo
 
         function Set-FakeScmMock {
             Mock -ModuleName Smtp4devDeployment Assert-Smtp4devWindows {}
-            Mock -ModuleName Smtp4devDeployment Get-Service { if ($script:scm.ContainsKey($Name)) { [pscustomobject]@{ Name = $Name; Status = 'Stopped' } } }
+            # Prawdziwe Get-Service ma -Name typu string[].
+            Mock -ModuleName Smtp4devDeployment Get-Service { $n = [string] @($Name)[0]; if ($script:scm.ContainsKey($n)) { [pscustomobject]@{ Name = $n; Status = 'Stopped' } } }
             Mock -ModuleName Smtp4devDeployment New-Service { $script:scm[$Name] = @{ StartName = 'LocalSystem'; SidType = 'none'; PathName = $BinaryPathName } }
             Mock -ModuleName Smtp4devDeployment Set-Service {}
-            Mock -ModuleName Smtp4devDeployment Get-CimInstance {
-                $n = ([regex]::Match($Filter, "Name='([^']+)'")).Groups[1].Value
-                if ($script:scm.ContainsKey($n)) { [pscustomobject]@{ Name = $n; StartName = $script:scm[$n].StartName; ProcessId = 0 } }
+            Mock -ModuleName Smtp4devDeployment Get-Smtp4devServiceCim {
+                if ($script:scm.ContainsKey($Name)) { [pscustomobject]@{ Name = $Name; StartName = $script:scm[$Name].StartName; ProcessId = 0 } }
             }
-            Mock -ModuleName Smtp4devDeployment Invoke-CimMethod { Invoke-FakeCimChange -Name $InputObject.Name -Arguments $Arguments }
+            Mock -ModuleName Smtp4devDeployment Invoke-Smtp4devServiceCimMethod { Invoke-FakeCimChange -Name $Name -Arguments $Arguments }
             Mock -ModuleName Smtp4devDeployment Invoke-Smtp4devScExe { Invoke-FakeSc -Argument $Argument }
         }
     }
@@ -499,15 +531,15 @@ Describe 'Remove-Smtp4devService' {
         # Przed usunięciem: usługa jest; po Delete jeszcze dwa odczyty "oznaczona do usunięcia", potem znika.
         Mock -ModuleName Smtp4devDeployment Get-Service { $script:getServiceCount++; if ($script:getServiceCount -le 4) { $fakeService } }
         Mock -ModuleName Smtp4devDeployment Stop-Service {}
-        Mock -ModuleName Smtp4devDeployment Get-CimInstance { [pscustomobject]@{ Name = 'Smtp4dev'; ProcessId = 4242 } }
-        Mock -ModuleName Smtp4devDeployment Invoke-CimMethod { [pscustomobject]@{ ReturnValue = 0 } }
+        Mock -ModuleName Smtp4devDeployment Get-Smtp4devServiceCim { [pscustomobject]@{ Name = 'Smtp4dev'; ProcessId = 4242 } }
+        Mock -ModuleName Smtp4devDeployment Invoke-Smtp4devServiceCimMethod { [pscustomobject]@{ ReturnValue = 0 } }
         Mock -ModuleName Smtp4devDeployment Wait-Process {}
         Mock -ModuleName Smtp4devDeployment Get-Process {}
         Mock -ModuleName Smtp4devDeployment Start-Sleep {}
 
         Remove-Smtp4devService -Name 'Smtp4dev' -Confirm:$false | Should -BeTrue
         Should -Invoke -ModuleName Smtp4devDeployment Wait-Process -Times 1 -ParameterFilter { $Id -eq 4242 }
-        Should -Invoke -ModuleName Smtp4devDeployment Invoke-CimMethod -Times 1 -ParameterFilter { $MethodName -eq 'Delete' }
+        Should -Invoke -ModuleName Smtp4devDeployment Invoke-Smtp4devServiceCimMethod -Times 1 -ParameterFilter { $MethodName -eq 'Delete' }
         $script:getServiceCount | Should -Be 5
     }
     It 'zgłasza błąd, gdy proces usługi nie kończy się' {
@@ -516,7 +548,7 @@ Describe 'Remove-Smtp4devService' {
         Mock -ModuleName Smtp4devDeployment Assert-Smtp4devWindows {}
         Mock -ModuleName Smtp4devDeployment Get-Service { $fakeService }
         Mock -ModuleName Smtp4devDeployment Stop-Service {}
-        Mock -ModuleName Smtp4devDeployment Get-CimInstance { [pscustomobject]@{ Name = 'Smtp4dev'; ProcessId = 4242 } }
+        Mock -ModuleName Smtp4devDeployment Get-Smtp4devServiceCim { [pscustomobject]@{ Name = 'Smtp4dev'; ProcessId = 4242 } }
         Mock -ModuleName Smtp4devDeployment Wait-Process {}
         Mock -ModuleName Smtp4devDeployment Get-Process { [pscustomobject]@{ Id = 4242 } }
         { Stop-Smtp4devService -Name 'Smtp4dev' -TimeoutSeconds 1 -Confirm:$false } | Should -Throw '*4242*'

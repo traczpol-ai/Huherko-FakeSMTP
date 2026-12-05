@@ -30,9 +30,10 @@ Efekt:
 | Pierwszy administrator | przez stdin `--bootstrap-admin`, hasło nie trafia do plików, logów ani historii |
 | Zapora | grupa `smtp4dev`, jedna reguła na port, tylko program smtp4dev, domyślnie `LocalSubnet`, profile Domain/Private; Any odrzucane |
 | Panel WWW | `http://127.0.0.1:5000` (bez reguły zapory) |
+| IMAP i POP3 | **wyłączone** (decyzja właściciela); włączenie: `-EnableImap` / `-EnablePop3` albo `-ImapPort` / `-Pop3Port` |
 
-Instalacja nienadzorowana: `-AdminCredential $cred` (np. z SecretManagement), porty: `-SmtpPort`, `-ImapPort`,
-`-DisableImap`, `-Pop3Port`, `-DisablePop3`, `-BindAddress`, `-WebUrls`, zapora: `-FirewallRemoteAddress`,
+Instalacja nienadzorowana: `-AdminCredential $cred` (np. z SecretManagement), porty: `-SmtpPort`, `-EnableImap`,
+`-ImapPort`, `-DisableImap`, `-EnablePop3`, `-Pop3Port`, `-DisablePop3`, `-BindAddress`, `-WebUrls`, zapora: `-FirewallRemoteAddress`,
 `-FirewallProfile`.
 
 ## Po instalacji

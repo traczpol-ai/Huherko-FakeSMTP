@@ -7,7 +7,7 @@
     Funkcje "czyste" (bez efektów ubocznych, testowane Pesterem także na Linuksie):
       Assert-Smtp4devFirewallRemoteAddress, Resolve-Smtp4devServiceAccount, Get-Smtp4devServiceBinaryPath,
       ConvertTo-Smtp4devCommandLine, Get-Smtp4devFirewallPlan, Compare-Smtp4devFirewallRule,
-      Merge-Smtp4devSettingsJson, Test-Smtp4devDataDirAclRule, Get-Smtp4devCheckSummary, ConvertTo-Smtp4devCheck.
+      Merge-Smtp4devSettingsJson, Get-Smtp4devMailProtocolSetting, Test-Smtp4devDataDirAclRule, Get-Smtp4devCheckSummary, ConvertTo-Smtp4devCheck.
     Funkcje uruchamiające smtp4dev (działają na Windows i Linuksie):
       Invoke-Smtp4devCli, Get-Smtp4devDeploymentInfo, Invoke-Smtp4devBootstrapAdmin, Test-Smtp4devSmtpBanner,
       Get-Smtp4devHttpStatus.
@@ -438,6 +438,50 @@ function Merge-Smtp4devSettingsJson {
     return ([pscustomobject] $root | ConvertTo-Json -Depth 20)
 }
 
+function Get-Smtp4devMailProtocolSetting {
+    <#
+    .SYNOPSIS
+        Ustala, co instalator zapisuje w ServerOptions dla IMAP albo POP3 (ImapPort / Pop3Port).
+    .DESCRIPTION
+        Decyzja właściciela 2026-12-05: IMAP i POP3 są domyślnie wyłączone; administrator włącza je świadomie.
+        Kolejność: jawny port (-ImapPort) > -Enable (port domyślny, chyba że w ustawieniach jest już port) >
+        -Disable (wyłączenie) > brak klucza w ustawieniach użytkownika (pierwsza instalacja: wyłączenie).
+        Gdy klucz już jest (np. administrator włączył protokół w panelu), ponowna instalacja bez parametrów go nie rusza.
+    .OUTPUTS
+        Obiekt z polami Change (czy zapisać) i Value (port albo $null = wyłączony).
+    #>
+    [CmdletBinding()]
+    [OutputType([pscustomobject])]
+    param(
+        [AllowEmptyString()] [AllowNull()] [string] $ExistingJson,
+        [Parameter(Mandatory)] [ValidateSet('ImapPort', 'Pop3Port')] [string] $Key,
+        [Parameter(Mandatory)] [int] $DefaultPort,
+        [int] $Port = 0,
+        [switch] $Enable,
+        [switch] $Disable
+    )
+
+    if ($Disable -and ($Enable -or $Port -gt 0)) { throw "Sprzeczne parametry dla ${Key}: włączenie i wyłączenie jednocześnie." }
+
+    $hasKey = $false
+    $current = $null
+    if (-not [string]::IsNullOrWhiteSpace($ExistingJson)) {
+        $parsed = $ExistingJson | ConvertFrom-Json -ErrorAction Stop
+        if ($null -ne $parsed.PSObject.Properties['ServerOptions'] -and $null -ne $parsed.ServerOptions -and $null -ne $parsed.ServerOptions.PSObject.Properties[$Key]) {
+            $hasKey = $true
+            $current = $parsed.ServerOptions.$Key
+        }
+    }
+
+    if ($Port -gt 0) { return [pscustomobject]@{ Change = $true; Value = $Port } }
+    if ($Enable) {
+        if ($hasKey -and $null -ne $current -and [int] $current -gt 0) { return [pscustomobject]@{ Change = $false; Value = [int] $current } }
+        return [pscustomobject]@{ Change = $true; Value = $DefaultPort }
+    }
+    if ($Disable -or -not $hasKey) { return [pscustomobject]@{ Change = $true; Value = $null } }
+    return [pscustomobject]@{ Change = $false; Value = $current }
+}
+
 function Test-Smtp4devDataDirAclRule {
     <#
     .SYNOPSIS
@@ -796,6 +840,34 @@ function Invoke-Smtp4devScExe {
     return [pscustomobject]@{ ExitCode = [int] $LASTEXITCODE; Output = $output.Trim() }
 }
 
+function Get-Smtp4devServiceCim {
+    <#
+    .SYNOPSIS
+        Obiekt Win32_Service usługi albo $null. Osobna funkcja, żeby testy mogły ją podmienić na każdej platformie
+        (prawdziwy Invoke-CimMethod wymaga typu CimInstance, którego atrapa nie zapewni).
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)] [string] $Name)
+    return Get-CimInstance -ClassName Win32_Service -Filter "Name='$Name'" -ErrorAction SilentlyContinue
+}
+
+function Invoke-Smtp4devServiceCimMethod {
+    <#
+    .SYNOPSIS
+        Wywołuje metodę Win32_Service (Change, Delete) i zwraca obiekt z ReturnValue (15 = usługa nie istnieje).
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)] [string] $Name,
+        [Parameter(Mandatory)] [string] $MethodName,
+        [hashtable] $Arguments = @{}
+    )
+    $svc = Get-CimInstance -ClassName Win32_Service -Filter "Name='$Name'" -ErrorAction SilentlyContinue
+    if ($null -eq $svc) { return [pscustomobject]@{ ReturnValue = 15 } }
+    if ($Arguments.Count -gt 0) { return Invoke-CimMethod -InputObject $svc -MethodName $MethodName -Arguments $Arguments }
+    return Invoke-CimMethod -InputObject $svc -MethodName $MethodName
+}
+
 function Get-Smtp4devServiceChangeError {
     <#
     .SYNOPSIS
@@ -842,14 +914,13 @@ function Set-Smtp4devServiceAccount {
         }
     }
     else {
-        $svc = Get-CimInstance -ClassName Win32_Service -Filter "Name='$Name'"
         $arguments = @{ StartName = $Account.StartName; StartPassword = '' }
         if ($Account.NeedsPassword) {
             if ($null -eq $Credential) { throw "Konto $($Account.StartName) wymaga -ServiceCredential." }
             $arguments.StartPassword = $Credential.GetNetworkCredential().Password
         }
         try {
-            $r = Invoke-CimMethod -InputObject $svc -MethodName Change -Arguments $arguments
+            $r = Invoke-Smtp4devServiceCimMethod -Name $Name -MethodName Change -Arguments $arguments
         }
         finally {
             $arguments.StartPassword = $null
@@ -859,7 +930,7 @@ function Set-Smtp4devServiceAccount {
         }
     }
 
-    $actual = (Get-CimInstance -ClassName Win32_Service -Filter "Name='$Name'").StartName
+    $actual = (Get-Smtp4devServiceCim -Name $Name).StartName
     if ([string] $actual -ine [string] $Account.StartName) {
         throw "Usługa $Name ma konto '$actual' zamiast '$($Account.StartName)' po zmianie konfiguracji."
     }
@@ -892,8 +963,7 @@ function Set-Smtp4devService {
         }
     }
     elseif ($PSCmdlet.ShouldProcess($Name, 'Aktualizacja konfiguracji usługi')) {
-        $svc = Get-CimInstance -ClassName Win32_Service -Filter "Name='$Name'"
-        $r = Invoke-CimMethod -InputObject $svc -MethodName Change -Arguments @{ PathName = $BinaryPath; DisplayName = $DisplayName; StartMode = 'Automatic' }
+        $r = Invoke-Smtp4devServiceCimMethod -Name $Name -MethodName Change -Arguments @{ PathName = $BinaryPath; DisplayName = $DisplayName; StartMode = 'Automatic' }
         if ($r.ReturnValue -ne 0) { throw "Nie udało się zmienić usługi $Name (Win32_Service.Change = $($r.ReturnValue): $(Get-Smtp4devServiceChangeError -ReturnValue $r.ReturnValue))." }
         Set-Service -Name $Name -Description $Description
     }
@@ -928,7 +998,7 @@ function Stop-Smtp4devService {
     if (-not $PSCmdlet.ShouldProcess($Name, 'Zatrzymanie usługi')) { return }
 
     $servicePid = 0
-    $cim = Get-CimInstance -ClassName Win32_Service -Filter "Name='$Name'" -ErrorAction SilentlyContinue
+    $cim = Get-Smtp4devServiceCim -Name $Name
     if ($null -ne $cim) { $servicePid = [int] $cim.ProcessId }
 
     Stop-Service -Name $Name -Force
@@ -959,8 +1029,7 @@ function Remove-Smtp4devService {
 
     Stop-Smtp4devService -Name $Name -TimeoutSeconds $StopTimeoutSeconds -Confirm:$false
     $service.Dispose()
-    $svc = Get-CimInstance -ClassName Win32_Service -Filter "Name='$Name'"
-    $r = Invoke-CimMethod -InputObject $svc -MethodName Delete
+    $r = Invoke-Smtp4devServiceCimMethod -Name $Name -MethodName Delete
     if ($r.ReturnValue -ne 0) { throw "Nie udało się usunąć usługi $Name (Win32_Service.Delete = $($r.ReturnValue): $(Get-Smtp4devServiceChangeError -ReturnValue $r.ReturnValue))." }
 
     $deadline = [DateTime]::UtcNow.AddSeconds($DeleteTimeoutSeconds)
@@ -1204,10 +1273,10 @@ function Save-Smtp4devInstallConfig {
 Export-ModuleMember -Function @(
     'Assert-Smtp4devFirewallRemoteAddress', 'Resolve-Smtp4devServiceAccount', 'ConvertTo-Smtp4devCommandLine',
     'Get-Smtp4devDataDirArgument', 'Get-Smtp4devServiceBinaryPath', 'Get-Smtp4devFirewallRuleName', 'Get-Smtp4devFirewallPlan',
-    'Compare-Smtp4devFirewallRule', 'Merge-Smtp4devSettingsJson', 'Test-Smtp4devDataDirAclRule', 'ConvertTo-Smtp4devCheck',
+    'Compare-Smtp4devFirewallRule', 'Merge-Smtp4devSettingsJson', 'Get-Smtp4devMailProtocolSetting', 'Test-Smtp4devDataDirAclRule', 'ConvertTo-Smtp4devCheck',
     'Get-Smtp4devCheckSummary', 'Invoke-Smtp4devCli', 'Get-Smtp4devDeploymentInfo', 'ConvertFrom-Smtp4devSecureString',
     'Invoke-Smtp4devBootstrapAdmin', 'Test-Smtp4devSmtpBanner', 'Get-Smtp4devHttpStatus', 'Get-Smtp4devLocalProbeAddress',
-    'Assert-Smtp4devWindows', 'Get-Smtp4devSid', 'Invoke-Smtp4devScExe', 'Get-Smtp4devServiceChangeError', 'Set-Smtp4devServiceAccount',
+    'Assert-Smtp4devWindows', 'Get-Smtp4devSid', 'Invoke-Smtp4devScExe', 'Get-Smtp4devServiceCim', 'Invoke-Smtp4devServiceCimMethod', 'Get-Smtp4devServiceChangeError', 'Set-Smtp4devServiceAccount',
     'Set-Smtp4devService', 'Stop-Smtp4devService', 'Remove-Smtp4devService', 'Register-Smtp4devEventSource', 'Unregister-Smtp4devEventSource', 'Set-Smtp4devDataDirAcl',
     'Get-Smtp4devDataDirAclRule', 'Set-Smtp4devInstallDirAcl', 'Test-Smtp4devInstallDirAclRule', 'Get-Smtp4devFirewallRule', 'Sync-Smtp4devFirewallRule', 'Remove-Smtp4devFirewallRule',
     'Read-Smtp4devInstallConfig', 'Save-Smtp4devInstallConfig'
