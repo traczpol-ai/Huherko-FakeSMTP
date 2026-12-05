@@ -4,14 +4,14 @@
 
 - Paczka win-x64 z CI (`huherko-fakesmtp-win-x64-<wersja>.zip`) jest self-contained: nie wymaga instalacji .NET.
   Na Windows to zalecana droga, opisana w [Wdrożenie Windows](wdrozenie-windows.md).
-- Uruchomienie ze źródeł albo na Linuksie: .NET SDK 10 (`net10.0`) i Node.js 22 (build SPA przez Vite).
+- Uruchomienie ze źródeł albo na Linuksie: .NET SDK 11 (`net11.0`) i Node.js 22 (build SPA przez Vite).
 - Przeglądarka z obsługą `iframe sandbox` i CSP (każda aktualna).
 
 ## Build ze źródeł
 
 ```bash
 dotnet build Huherko.FakeSmtp -c Release          # buduje też ClientApp (npm install + vite build)
-cd Huherko.FakeSmtp && dotnet bin/Release/net10.0/Huherko.FakeSmtp.dll
+cd Huherko.FakeSmtp && dotnet bin/Release/net11.0/Huherko.FakeSmtp.dll
 ```
 
 Program uruchamiany z `bin` musi mieć katalog roboczy `Huherko.FakeSmtp` (tam jest `wwwroot`). Po przebudowie SPA

@@ -36,12 +36,12 @@ Expand-Archive .\huherko-fakesmtp-win-x64-*.zip -DestinationPath .\HuherkoFakeSM
 .\deploy\install-service.ps1 -AdminUser admin
 ```
 
-Uruchomienie ze źródeł (.NET SDK 10, Node.js):
+Uruchomienie ze źródeł (.NET SDK 11, Node.js):
 
 ```bash
 dotnet build Huherko.FakeSmtp -c Release
-cd Huherko.FakeSmtp && dotnet bin/Release/net10.0/Huherko.FakeSmtp.dll
-printf '%s\n%s\n' "$HASLO" "$HASLO" | dotnet bin/Release/net10.0/Huherko.FakeSmtp.dll --bootstrap-admin --admin-user admin
+cd Huherko.FakeSmtp && dotnet bin/Release/net11.0/Huherko.FakeSmtp.dll
+printf '%s\n%s\n' "$HASLO" "$HASLO" | dotnet bin/Release/net11.0/Huherko.FakeSmtp.dll --bootstrap-admin --admin-user admin
 ```
 
 Domyślnie panel słucha na `http://127.0.0.1:5000`, SMTP na porcie 25. Na Windows usługa trzyma dane

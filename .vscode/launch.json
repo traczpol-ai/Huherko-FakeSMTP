@@ -9,7 +9,7 @@
             "type": "coreclr",
             "request": "launch",
             // If you have changed target frameworks, make sure to update the program path.
-            "program": "${workspaceFolder}/Huherko.FakeSmtp/bin/Debug/net10.0/Huherko.FakeSmtp.dll",
+            "program": "${workspaceFolder}/Huherko.FakeSmtp/bin/Debug/net11.0/Huherko.FakeSmtp.dll",
             "cwd": "${workspaceFolder}/Huherko.FakeSmtp",
             "args": ["--recreatedb", "--urls", "http://localhost:5000", "--debugsettings"],
             "stopAtEntry": false,
@@ -25,7 +25,7 @@
             "type": "coreclr",
             "request": "launch",
             // If you have changed target frameworks, make sure to update the program path.
-            "program": "${workspaceFolder}/Huherko.FakeSmtp/bin/Debug/net10.0/Huherko.FakeSmtp.dll",
+            "program": "${workspaceFolder}/Huherko.FakeSmtp/bin/Debug/net11.0/Huherko.FakeSmtp.dll",
             "cwd": "${workspaceFolder}/Huherko.FakeSmtp",
             "args": ["--recreatedb", "--urls", "http://localhost:5000", "--debugsettings", "--tui"],
             "stopAtEntry": false,
