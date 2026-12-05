@@ -1,6 +1,10 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk.Web">
 
   <PropertyGroup>
+    <!-- Testy uruchamiają aplikację jako osobny proces z jej własnego katalogu bin, więc projekt testowy
+         nie potrzebuje statycznych zasobów webowych. Bez tego build Debug na SDK 11.0.100 kończy się błędem
+         "scoped css bundles do not have matching endpoints: ...BlazorWeb.HotReload...". -->
+    <StaticWebAssetsEnabled>false</StaticWebAssetsEnabled>
     <OutputType>Exe</OutputType>
     <!-- xunit v3: xUnit1051 (TestContext.Current.CancellationToken) to podpowiedź stylu; testy celowo używają domyślnych tokenów. -->
     <NoWarn>$(NoWarn);xUnit1051</NoWarn>
