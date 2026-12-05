@@ -5,7 +5,12 @@ using System.Linq;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
-using Terminal.Gui;
+using Terminal.Gui.App;
+using Terminal.Gui.Drawing;
+using Terminal.Gui.Input;
+using Terminal.Gui.ViewBase;
+using Terminal.Gui.Views;
+using TextEditor = Terminal.Gui.Editor.Editor;
 using Huherko.FakeSmtp.Data;
 using Huherko.FakeSmtp.DbModel;
 using Huherko.FakeSmtp.Server;
@@ -21,9 +26,9 @@ namespace Huherko.FakeSmtp.TUI
         private View container;
         private TableView messageTableView;
         private View detailsPanel;
-        private TextView overviewBodyTextView;
+        private TextEditor overviewBodyTextView;
         private TableView headersTableView;
-        private TextView rawTextView;
+        private TextEditor rawTextView;
         private ListView partsListView;
         private ListView attachmentsListView;
         private Label statusLabel;
@@ -52,8 +57,9 @@ namespace Huherko.FakeSmtp.TUI
             };
 
             // Status label at top
-            statusLabel = new Label("Loading messages...")
+            statusLabel = new Label
             {
+                Text = "Loading messages...",
                 X = 0,
                 Y = 0,
                 Width = Dim.Fill()
@@ -77,60 +83,56 @@ namespace Huherko.FakeSmtp.TUI
             table.Columns.Add("Date", typeof(string));
             table.Columns.Add("From", typeof(string));
             table.Columns.Add("Subject", typeof(string));
-            messageTableView.Table = table;
+            messageTableView.SetTable(table);
             
-            messageTableView.SelectedCellChanged += OnMessageSelected;
-            messageTableView.KeyPress += (e) => {
-                if (e.KeyEvent.Key == Key.DeleteChar || e.KeyEvent.Key == Key.Backspace)
-                {
-                    DeleteSelected();
-                    e.Handled = true;
-                }
-            };
+            messageTableView.OnSelectedRowChanged(OnMessageSelected);
+            messageTableView.OnDeleteKey(DeleteSelected);
 
             container.Add(messageTableView);
 
             // Search box below the list
-            var searchLabel = new Label("Search:")
+            var searchLabel = new Label
             {
+                Text = "Search:",
                 X = 0,
                 Y = Pos.Bottom(messageTableView)
             };
             
-            searchField = new TextField("")
+            searchField = new TextField
             {
+                Text = "",
                 X = Pos.Right(searchLabel) + 1,
                 Y = Pos.Bottom(messageTableView),
                 Width = Dim.Fill() - 10
             };
-            searchField.TextChanged += (old) => ApplyFilter();
+            searchField.TextChanged += (_, _) => ApplyFilter();
 
             container.Add(searchLabel, searchField);
 
             // Action buttons below search
-            var deleteButton = new Button("Delete")
+            var deleteButton = new Button
             {
+                Text = "Delete",
                 X = 0,
-                Y = Pos.Bottom(searchField),
-                Width = 10
+                Y = Pos.Bottom(searchField)
             };
-            deleteButton.Clicked += () => DeleteSelected();
+            deleteButton.OnClick(() => DeleteSelected());
 
-            var deleteAllButton = new Button("Delete All")
+            var deleteAllButton = new Button
             {
+                Text = "Delete All",
                 X = Pos.Right(deleteButton) + 1,
-                Y = Pos.Bottom(searchField),
-                Width = 12
+                Y = Pos.Bottom(searchField)
             };
-            deleteAllButton.Clicked += () => DeleteAll();
+            deleteAllButton.OnClick(() => DeleteAll());
             
-            var composeButton = new Button("Compose")
+            var composeButton = new Button
             {
+                Text = "Compose",
                 X = Pos.Right(deleteAllButton) + 1,
-                Y = Pos.Bottom(searchField),
-                Width = 10
+                Y = Pos.Bottom(searchField)
             };
-            composeButton.Clicked += () => ComposeMessage();
+            composeButton.OnClick(() => ComposeMessage());
 
             container.Add(deleteButton, deleteAllButton, composeButton);
 
@@ -143,7 +145,7 @@ namespace Huherko.FakeSmtp.TUI
                 Height = Dim.Fill() - 1
             };
 
-            var tabView = new TabView()
+            var tabView = new Tabs()
             {
                 X = 0,
                 Y = 0,
@@ -153,23 +155,28 @@ namespace Huherko.FakeSmtp.TUI
 
             // Overview/Body combined tab
             var overviewBodyView = CreateOverviewBodyView();
-            tabView.AddTab(new TabView.Tab("Message", overviewBodyView), false);
+            overviewBodyView.Title = "Message";
+            tabView.Add(overviewBodyView);
 
             // Headers tab (table view)
             var headersView = CreateHeadersTableView();
-            tabView.AddTab(new TabView.Tab("Headers", headersView), false);
+            headersView.Title = "Headers";
+            tabView.Add(headersView);
 
             // Parts tab
             var partsView = CreatePartsView();
-            tabView.AddTab(new TabView.Tab("Parts", partsView), false);
+            partsView.Title = "Parts";
+            tabView.Add(partsView);
 
             // Attachments tab
             var attachmentsView = CreateAttachmentsView();
-            tabView.AddTab(new TabView.Tab("Attachments", attachmentsView), false);
+            attachmentsView.Title = "Attachments";
+            tabView.Add(attachmentsView);
 
             // Raw tab
             var rawView = CreateRawView();
-            tabView.AddTab(new TabView.Tab("Raw Source", rawView), false);
+            rawView.Title = "Raw Source";
+            tabView.Add(rawView);
 
             detailsPanel.Add(tabView);
             container.Add(detailsPanel);
@@ -180,7 +187,7 @@ namespace Huherko.FakeSmtp.TUI
 
         private View CreateOverviewBodyView()
         {
-            overviewBodyTextView = new TextView()
+            overviewBodyTextView = new TextEditor()
             {
                 X = 0,
                 Y = 0,
@@ -205,7 +212,7 @@ namespace Huherko.FakeSmtp.TUI
             var table = new DataTable();
             table.Columns.Add("Header");
             table.Columns.Add("Value");
-            headersTableView.Table = table;
+            headersTableView.SetTable(table);
             
             return headersTableView;
         }
@@ -240,12 +247,13 @@ namespace Huherko.FakeSmtp.TUI
                 Height = Dim.Fill() - 2
             };
             
-            var saveButton = new Button("Save Selected")
+            var saveButton = new Button
             {
+                Text = "Save Selected",
                 X = 0,
                 Y = Pos.Bottom(attachmentsListView)
             };
-            saveButton.Clicked += () => SaveAttachment();
+            saveButton.OnClick(() => SaveAttachment());
             
             view.Add(attachmentsListView, saveButton);
             return view;
@@ -253,7 +261,7 @@ namespace Huherko.FakeSmtp.TUI
 
         private View CreateRawView()
         {
-            rawTextView = new TextView()
+            rawTextView = new TextEditor()
             {
                 X = 0,
                 Y = 0,
@@ -273,9 +281,9 @@ namespace Huherko.FakeSmtp.TUI
         public void Refresh()
         {
             // Save current selection
-            if (messageTableView.Table != null && messageTableView.SelectedRow >= 0)
+            if (messageTableView.Table != null && messageTableView.SelectedRow() >= 0)
             {
-                lastSelectedRow = messageTableView.SelectedRow;
+                lastSelectedRow = messageTableView.SelectedRow();
             }
             
             var dbContext = host.Services.GetRequiredService<FakeSmtpDbContext>();
@@ -321,23 +329,29 @@ namespace Huherko.FakeSmtp.TUI
                 );
             }
 
-            messageTableView.Table = table;
+            messageTableView.SetTable(table);
             
             statusLabel.Text = $"Messages: {filteredMessages.Count}/{messages.Count}";
             
             // Restore selection if possible
             if (lastSelectedRow >= 0 && lastSelectedRow < filteredMessages.Count)
             {
-                messageTableView.SelectedRow = lastSelectedRow;
+                messageTableView.SelectRow(lastSelectedRow);
             }
         }
 
-        private void OnMessageSelected(TableView.SelectedCellChangedEventArgs args)
+        private void OnMessageSelected(int row)
         {
-            if (args.NewRow >= 0 && args.NewRow < filteredMessages.Count)
+            if (row >= 0 && row < filteredMessages.Count)
             {
-                lastSelectedRow = args.NewRow;
-                selectedMessage = filteredMessages[args.NewRow];
+                lastSelectedRow = row;
+                var message = filteredMessages[row];
+                if (selectedMessage != null && selectedMessage.Id == message.Id)
+                {
+                    // Automatyczne odświeżanie przywraca ten sam wiersz: nie przerysowuj szczegółów.
+                    return;
+                }
+                selectedMessage = message;
                 ShowMessageDetails();
             }
         }
@@ -419,7 +433,7 @@ namespace Huherko.FakeSmtp.TUI
                         table.Rows.Add("Error", "Failed to parse headers");
                     }
                 }
-                headersTableView.Table = table;
+                headersTableView.SetTable(table);
 
                 // Parts list
                 var partsList = new List<string>();
@@ -452,7 +466,7 @@ namespace Huherko.FakeSmtp.TUI
                 {
                     partsList.Add("No MIME parts information available");
                 }
-                partsListView.SetSource(partsList);
+                partsListView.SetList(partsList);
 
                 // Attachments list
                 var attachmentsList = new List<string>();
@@ -499,7 +513,7 @@ namespace Huherko.FakeSmtp.TUI
                 {
                     attachmentsList.Add("No attachments");
                 }
-                attachmentsListView.SetSource(attachmentsList);
+                attachmentsListView.SetList(attachmentsList);
 
                 // Raw source tab
                 if (selectedMessage.Data != null)
@@ -521,7 +535,7 @@ namespace Huherko.FakeSmtp.TUI
         {
             if (selectedMessage == null || selectedMessage.AttachmentCount == 0) return;
             
-            MessageBox.Query("Save Attachment", 
+            Tui.Query("Save Attachment", 
                 "Attachment saving functionality requires access to the message repository.\n\n" +
                 "Currently only viewing is supported in TUI mode.\n" +
                 "Please use the web UI to save attachments.", 
@@ -532,7 +546,7 @@ namespace Huherko.FakeSmtp.TUI
         {
             if (selectedMessage != null)
             {
-                var result = MessageBox.Query("Delete Message", 
+                var result = Tui.Query("Delete Message", 
                     $"Delete message '{selectedMessage.Subject}'?", 
                     "Yes", "No");
                 
@@ -547,7 +561,7 @@ namespace Huherko.FakeSmtp.TUI
 
         private void DeleteAll()
         {
-            var result = MessageBox.Query("Delete All Messages", 
+            var result = Tui.Query("Delete All Messages", 
                 "Delete ALL messages? This cannot be undone.", 
                 "Yes", "No");
             
@@ -563,32 +577,35 @@ namespace Huherko.FakeSmtp.TUI
 
         private void ComposeMessage()
         {
-            var fromLabel = new Label("From:") { X = 1, Y = 1 };
-            var fromField = new TextField("test@example.com")
+            var fromLabel = new Label { Text = "From:", X = 1, Y = 1 };
+            var fromField = new TextField
             {
+                Text = "test@example.com",
                 X = 8,
                 Y = 1,
                 Width = Dim.Fill() - 2
             };
             
-            var toLabel = new Label("To:") { X = 1, Y = 3 };
-            var toField = new TextField("")
+            var toLabel = new Label { Text = "To:", X = 1, Y = 3 };
+            var toField = new TextField
             {
+                Text = "",
                 X = 8,
                 Y = 3,
                 Width = Dim.Fill() - 2
             };
             
-            var subjectLabel = new Label("Subject:") { X = 1, Y = 5 };
-            var subjectField = new TextField("")
+            var subjectLabel = new Label { Text = "Subject:", X = 1, Y = 5 };
+            var subjectField = new TextField
             {
+                Text = "",
                 X = 8,
                 Y = 5,
                 Width = Dim.Fill() - 2
             };
             
-            var bodyLabel = new Label("Body:") { X = 1, Y = 7 };
-            var bodyView = new TextView()
+            var bodyLabel = new Label { Text = "Body:", X = 1, Y = 7 };
+            var bodyView = new TextEditor()
             {
                 X = 8,
                 Y = 7,
@@ -596,11 +613,11 @@ namespace Huherko.FakeSmtp.TUI
                 Height = Dim.Fill() - 10
             };
 
-            var dialog = new Dialog("Compose Message", 80, 25);
+            var dialog = Tui.Dialog("Compose Message", 80, 25);
             dialog.Add(fromLabel, fromField, toLabel, toField, subjectLabel, subjectField, bodyLabel, bodyView);
 
-            var sendButton = new Button("Send");
-            sendButton.Clicked += () => {
+            var sendButton = Tui.Button("Send");
+            sendButton.OnClick(() => {
                 try
                 {
                     var server = host.Services.GetRequiredService<IFakeSmtpServer>();
@@ -616,23 +633,23 @@ namespace Huherko.FakeSmtp.TUI
                         bodyView.Text.ToString()
                     );
                     
-                    Application.RequestStop();
-                    MessageBox.Query("Success", "Message sent successfully!", "OK");
+                    Tui.Stop();
+                    Tui.Query("Success", "Message sent successfully!", "OK");
                     Refresh();
                 }
                 catch (Exception ex)
                 {
-                    MessageBox.ErrorQuery("Error", $"Failed to send message: {ex.Message}", "OK");
+                    Tui.ErrorQuery("Error", $"Failed to send message: {ex.Message}", "OK");
                 }
-            };
+            });
 
-            var cancelButton = new Button("Cancel");
-            cancelButton.Clicked += () => Application.RequestStop();
+            var cancelButton = Tui.Button("Cancel");
+            cancelButton.OnClick(() => Tui.Stop());
 
             dialog.AddButton(sendButton);
             dialog.AddButton(cancelButton);
 
-            Application.Run(dialog);
+            Tui.RunModal(dialog);
         }
 
         private string TruncateString(string value, int maxLength)

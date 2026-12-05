@@ -7,9 +7,14 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
-using System.Threading;
 using System.Threading.Tasks;
-using Terminal.Gui;
+using Terminal.Gui.App;
+using Terminal.Gui.Drawing;
+using Terminal.Gui.Input;
+using Terminal.Gui.ViewBase;
+using Terminal.Gui.Views;
+using Attribute = Terminal.Gui.Drawing.Attribute;
+using Color = Terminal.Gui.Drawing.Color;
 
 namespace Huherko.FakeSmtp.TUI
 {
@@ -20,7 +25,9 @@ namespace Huherko.FakeSmtp.TUI
     {
         private readonly IHost host;
         private readonly string dataDir;
-        private TabView tabView;
+        private Tabs tabView;
+        private View messagesView;
+        private View sessionsView;
         private MessagesTab messagesTab;
         private SessionsTab sessionsTab;
         private StatusBar statusBar;
@@ -34,90 +41,88 @@ namespace Huherko.FakeSmtp.TUI
 
         public void Run()
         {
+            using IApplication app = Application.Create().Init();
+            Tui.App = app;
 
             try
             {
-                Application.Init();
+                // Okno główne bez ramki: zakładki na całą wysokość, pasek stanu na dole.
+                using var top = new Runnable
+                {
+                    Width = Dim.Fill(),
+                    Height = Dim.Fill()
+                };
+                top.SetScheme(new Scheme
+                {
+                    Normal = new Attribute(Color.White, Color.Black),
+                    Focus = new Attribute(Color.Black, Color.BrightCyan),
+                    HotNormal = new Attribute(Color.BrightCyan, Color.Black),
+                    HotFocus = new Attribute(Color.BrightYellow, Color.BrightCyan)
+                });
 
-                Colors.Base.Normal = Application.Driver.MakeAttribute(Color.White, Color.Black);
-                Colors.Base.Focus = Application.Driver.MakeAttribute(Color.Black, Color.BrightCyan);
-                Colors.Base.HotNormal = Application.Driver.MakeAttribute(Color.BrightCyan, Color.Black);
-                Colors.Base.HotFocus = Application.Driver.MakeAttribute(Color.BrightYellow, Color.BrightCyan);
-                Colors.TopLevel.Normal = Application.Driver.MakeAttribute(Color.White, Color.Black);
-                Colors.TopLevel.Focus = Application.Driver.MakeAttribute(Color.Black, Color.BrightCyan);
-
-                // Create tab view directly (no outer window frame)
-                tabView = new TabView()
+                tabView = new Tabs
                 {
                     X = 0,
                     Y = 0,
                     Width = Dim.Fill(),
-                    Height = Dim.Fill() - 1 // Leave space for status bar
+                    Height = Dim.Fill() - 1 // miejsce na pasek stanu
                 };
 
-                // Create tabs
                 messagesTab = new MessagesTab(host);
                 sessionsTab = new SessionsTab(host);
 
-                var messagesTabPage = new TabView.Tab("Messages", messagesTab.GetView());
-                var sessionsTabPage = new TabView.Tab("Sessions", sessionsTab.GetView());
+                messagesView = messagesTab.GetView();
+                messagesView.Title = "Messages";
+                sessionsView = sessionsTab.GetView();
+                sessionsView.Title = "Sessions";
 
-                tabView.AddTab(messagesTabPage, false);
-                tabView.AddTab(sessionsTabPage, false);
+                tabView.Add(messagesView, sessionsView);
 
                 string version = Assembly.GetExecutingAssembly().GetCustomAttribute<AssemblyInformationalVersionAttribute>().InformationalVersion;
 
-
-                // Create status bar
-                statusBar = new StatusBar(new StatusItem[] {
-                    new StatusItem(Key.F1, "~F1~ Help", ShowHelp),
-                    new StatusItem(Key.F5, "~F5~ Refresh", RefreshCurrentTab),
-                    new StatusItem(Key.F9, "~F9~ Settings", ShowSettings),
-                    new StatusItem(Key.F10, "~F10~ Quit", () => {
+                statusBar = new StatusBar(new[]
+                {
+                    new Shortcut(Key.F1, "Help", ShowHelp, ""),
+                    new Shortcut(Key.F5, "Refresh", RefreshCurrentTab, ""),
+                    new Shortcut(Key.F9, "Settings", ShowSettings, ""),
+                    new Shortcut(Key.F10, "Quit", () =>
+                    {
                         running = false;
-                        Application.RequestStop();
-                    }),
-                    new StatusItem(Key.Null, $"Huherko FakeSMTP {version}", null)
+                        app.RequestStop();
+                    }, ""),
+                    new Shortcut { Title = $"Huherko FakeSMTP {version}", CanFocus = false }
                 });
 
-                Application.Top.Add(tabView, statusBar);
+                top.Add(tabView, statusBar);
 
-                // Start auto-refresh in background
-                Task.Run(() => AutoRefreshLoop());
+                // Automatyczne odświeżanie co 3 s w wątku UI (zamiast osobnego wątku z MainLoop.Invoke z v1).
+                app.AddTimeout(TimeSpan.FromSeconds(3), () =>
+                {
+                    if (running)
+                    {
+                        RefreshCurrentTab();
+                    }
 
-                Application.Run();
+                    return running;
+                });
+
+                app.Run(top);
             }
             finally
             {
                 running = false;
-                Application.Shutdown();
-            }
-        }
-
-        private void AutoRefreshLoop()
-        {
-            while (running)
-            {
-                Thread.Sleep(3000);
-                if (running)
-                {
-                    Application.MainLoop.Invoke(() =>
-                    {
-                        RefreshCurrentTab();
-                    });
-                }
+                Tui.App = null;
             }
         }
 
         private void RefreshCurrentTab()
         {
-            var currentTab = tabView.SelectedTab;
-            var tabs = tabView.Tabs.ToList();
-            if (tabs.Count > 0 && currentTab == tabs[0]) // Messages tab
+            var currentTab = tabView.Value;
+            if (currentTab == messagesView)
             {
                 messagesTab.Refresh();
             }
-            else if (tabs.Count > 1 && currentTab == tabs[1]) // Sessions tab
+            else if (currentTab == sessionsView)
             {
                 sessionsTab.Refresh();
             }
@@ -125,7 +130,7 @@ namespace Huherko.FakeSmtp.TUI
 
         private void ShowHelp()
         {
-            MessageBox.Query("Help",
+            Tui.Query("Help",
                 "Keyboard Shortcuts:\n\n" +
                 "F1  - Show this help\n" +
                 "F5  - Refresh current tab\n" +
@@ -141,7 +146,7 @@ namespace Huherko.FakeSmtp.TUI
         private void ShowSettings()
         {
             var settingsDialog = new SettingsDialog(host, dataDir);
-            Application.Run(settingsDialog);
+            Tui.RunModal(settingsDialog);
         }
     }
 }

@@ -124,8 +124,10 @@ TUI → Repository/Service → NotificationsHub → SignalR → All Connected Cl
 
 ### Components
 
-- **Terminal.Gui**: Cross-platform terminal UI framework (v1.19.0)
-- **TerminalGuiApp**: Main application with TabView and StatusBar
+- **Terminal.Gui**: Cross-platform terminal UI framework (v2.6.0, instance-based `IApplication` model)
+- **Terminal.Gui.Editor**: read-only text panes and the compose body (successor of the obsolete `TextView`)
+- **Tui**: shared helpers (message boxes, modal dialogs, list/table sources)
+- **TerminalGuiApp**: Main application with Tabs and StatusBar
 - **MessagesTab**: Message list and multi-view details
 - **SessionsTab**: Session list and protocol logs
 - **SettingsDialog**: Form-based configuration editor
@@ -150,7 +152,7 @@ TUI → Repository/Service → NotificationsHub → SignalR → All Connected Cl
 
 ### Managing Sessions
 
-1. Navigate to Sessions tab (Tab key)
+1. Navigate to Sessions tab (click the tab header)
 2. Check "Errors Only" to filter failed sessions
 3. Select a session to view complete SMTP log
 4. Delete old sessions to clean up data

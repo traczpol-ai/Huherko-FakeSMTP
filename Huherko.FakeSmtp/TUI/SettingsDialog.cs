@@ -1,8 +1,13 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
-using Terminal.Gui;
+using Terminal.Gui.App;
+using Terminal.Gui.Drawing;
+using Terminal.Gui.Input;
+using Terminal.Gui.ViewBase;
+using Terminal.Gui.Views;
 using Huherko.FakeSmtp.Server;
 using Huherko.FakeSmtp.Server.Settings;
 
@@ -32,7 +37,7 @@ namespace Huherko.FakeSmtp.TUI
         private TextField databaseField;
         
         // TLS settings
-        private ComboBox tlsModeCombo;
+        private DropDownList tlsModeCombo;
         private TextField tlsCertificateField;
         private TextField tlsCertificatePasswordField;
         private CheckBox secureConnectionRequiredCheck;
@@ -54,10 +59,13 @@ namespace Huherko.FakeSmtp.TUI
         private TextField relayUsernameField;
         private TextField relayPasswordField;
         private TextField relaySenderAddressField;
-        private ComboBox relayTlsModeCombo;
+        private DropDownList relayTlsModeCombo;
 
-        public SettingsDialog(IHost host, string dataDir) : base("Settings", 100, 40)
+        public SettingsDialog(IHost host, string dataDir)
         {
+            Title = "Settings";
+            Width = 100;
+            Height = 40;
             this.host = host;
             this.dataDir = dataDir;
             CreateUI();
@@ -66,16 +74,16 @@ namespace Huherko.FakeSmtp.TUI
         private void CreateUI()
         {
             // Create a scrollable view for all settings
-            var scrollView = new ScrollView()
+            var scrollView = new View()
             {
                 X = 0,
                 Y = 0,
                 Width = Dim.Fill(),
-                Height = Dim.Fill() - 4,
-                ContentSize = new Size(90, 60),
-                ShowVerticalScrollIndicator = true,
-                ShowHorizontalScrollIndicator = false
+                Height = Dim.Fill(),
+                CanFocus = true
             };
+            scrollView.SetContentSize(new System.Drawing.Size(90, 60));
+            scrollView.ViewportSettings |= ViewportSettingsFlags.HasVerticalScrollBar;
 
             var contentView = new View()
             {
@@ -88,74 +96,85 @@ namespace Huherko.FakeSmtp.TUI
             var y = 0;
 
             // SMTP Server Settings section
-            contentView.Add(new Label("═══ SMTP Server Settings ═══")
+            contentView.Add(new Label
             {
+                Text = "═══ SMTP Server Settings ═══",
                 X = 1,
                 Y = y++,
-                ColorScheme = Colors.Dialog
+                SchemeName = "Dialog"
             });
 
-            contentView.Add(new Label("Port:")
+            contentView.Add(new Label
             {
+                Text = "Port:",
                 X = 3,
                 Y = y
             });
-            smtpPortField = new TextField("")
+            smtpPortField = new TextField
             {
+                Text = "",
                 X = 30,
                 Y = y++,
                 Width = 10
             };
             contentView.Add(smtpPortField);
 
-            contentView.Add(new Label("Hostname:")
+            contentView.Add(new Label
             {
+                Text = "Hostname:",
                 X = 3,
                 Y = y
             });
-            hostnameField = new TextField("")
+            hostnameField = new TextField
             {
+                Text = "",
                 X = 30,
                 Y = y++,
                 Width = 40
             };
             contentView.Add(hostnameField);
 
-            contentView.Add(new Label("Base Path:")
+            contentView.Add(new Label
             {
+                Text = "Base Path:",
                 X = 3,
                 Y = y
             });
-            basePathField = new TextField("")
+            basePathField = new TextField
             {
+                Text = "",
                 X = 30,
                 Y = y++,
                 Width = 40
             };
             contentView.Add(basePathField);
 
-            contentView.Add(new Label("Bind Address:")
+            contentView.Add(new Label
             {
+                Text = "Bind Address:",
                 X = 3,
                 Y = y
             });
-            bindAddressField = new TextField("")
+            bindAddressField = new TextField
             {
+                Text = "",
                 X = 30,
                 Y = y++,
                 Width = 30
             };
             contentView.Add(bindAddressField);
 
-            remoteConnectionsCheck = new CheckBox("Allow Remote Connections")
+            remoteConnectionsCheck = new CheckBox
             {
+                Text = "Allow Remote Connections",
                 X = 3,
                 Y = y++
             };
             contentView.Add(remoteConnectionsCheck);
 
-            disableIPv6Check = new CheckBox("Disable IPv6")
+            disableIPv6Check = new CheckBox
             {
+                Text = "Disable IPv6",
                 X = 3,
                 Y = y++
             };
@@ -164,33 +183,38 @@ namespace Huherko.FakeSmtp.TUI
             y++; // Blank line
 
             // IMAP/POP3 Settings section
-            contentView.Add(new Label("═══ IMAP/POP3 Settings ═══")
+            contentView.Add(new Label
             {
+                Text = "═══ IMAP/POP3 Settings ═══",
                 X = 1,
                 Y = y++,
-                ColorScheme = Colors.Dialog
+                SchemeName = "Dialog"
             });
 
-            contentView.Add(new Label("IMAP Port:")
+            contentView.Add(new Label
             {
+                Text = "IMAP Port:",
                 X = 3,
                 Y = y
             });
-            imapPortField = new TextField("")
+            imapPortField = new TextField
             {
+                Text = "",
                 X = 30,
                 Y = y++,
                 Width = 10
             };
             contentView.Add(imapPortField);
 
-            contentView.Add(new Label("POP3 Port:")
+            contentView.Add(new Label
             {
+                Text = "POP3 Port:",
                 X = 3,
                 Y = y
             });
-            pop3PortField = new TextField("")
+            pop3PortField = new TextField
             {
+                Text = "",
                 X = 30,
                 Y = y++,
                 Width = 10
@@ -200,48 +224,54 @@ namespace Huherko.FakeSmtp.TUI
             y++; // Blank line
 
             // TLS Settings section
-            contentView.Add(new Label("═══ TLS/Security Settings ═══")
+            contentView.Add(new Label
             {
+                Text = "═══ TLS/Security Settings ═══",
                 X = 1,
                 Y = y++,
-                ColorScheme = Colors.Dialog
+                SchemeName = "Dialog"
             });
 
-            contentView.Add(new Label("TLS Mode:")
+            contentView.Add(new Label
             {
+                Text = "TLS Mode:",
                 X = 3,
                 Y = y
             });
-            tlsModeCombo = new ComboBox()
+            tlsModeCombo = new DropDownList()
             {
                 X = 30,
                 Y = y++,
-                Width = 20,
-                Height = 5
+                Width = 25,
+                ReadOnly = true
             };
-            tlsModeCombo.SetSource(new List<string> { "None", "StartTls", "ImplicitTls" });
+            tlsModeCombo.Source = new ListWrapper<string>(new ObservableCollection<string> { "None", "StartTls", "ImplicitTls" });
             contentView.Add(tlsModeCombo);
 
-            contentView.Add(new Label("TLS Certificate:")
+            contentView.Add(new Label
             {
+                Text = "TLS Certificate:",
                 X = 3,
                 Y = y
             });
-            tlsCertificateField = new TextField("")
+            tlsCertificateField = new TextField
             {
+                Text = "",
                 X = 30,
                 Y = y++,
                 Width = 40
             };
             contentView.Add(tlsCertificateField);
 
-            contentView.Add(new Label("TLS Certificate Password:")
+            contentView.Add(new Label
             {
+                Text = "TLS Certificate Password:",
                 X = 3,
                 Y = y
             });
-            tlsCertificatePasswordField = new TextField("")
+            tlsCertificatePasswordField = new TextField
             {
+                Text = "",
                 X = 30,
                 Y = y++,
                 Width = 30,
@@ -249,8 +279,9 @@ namespace Huherko.FakeSmtp.TUI
             };
             contentView.Add(tlsCertificatePasswordField);
 
-            secureConnectionRequiredCheck = new CheckBox("Require Secure Connection")
+            secureConnectionRequiredCheck = new CheckBox
             {
+                Text = "Require Secure Connection",
                 X = 3,
                 Y = y++
             };
@@ -259,29 +290,33 @@ namespace Huherko.FakeSmtp.TUI
             y++; // Blank line
 
             // Authentication Settings section
-            contentView.Add(new Label("═══ Authentication Settings ═══")
+            contentView.Add(new Label
             {
+                Text = "═══ Authentication Settings ═══",
                 X = 1,
                 Y = y++,
-                ColorScheme = Colors.Dialog
+                SchemeName = "Dialog"
             });
 
-            authenticationRequiredCheck = new CheckBox("Authentication Required (SMTP/IMAP)")
+            authenticationRequiredCheck = new CheckBox
             {
+                Text = "Authentication Required (SMTP/IMAP)",
                 X = 3,
                 Y = y++
             };
             contentView.Add(authenticationRequiredCheck);
 
-            smtpAllowAnyCredentialsCheck = new CheckBox("SMTP Allow Any Credentials")
+            smtpAllowAnyCredentialsCheck = new CheckBox
             {
+                Text = "SMTP Allow Any Credentials",
                 X = 3,
                 Y = y++
             };
             contentView.Add(smtpAllowAnyCredentialsCheck);
 
-            webAuthenticationRequiredCheck = new CheckBox("Web Authentication Required")
+            webAuthenticationRequiredCheck = new CheckBox
             {
+                Text = "Web Authentication Required",
                 X = 3,
                 Y = y++
             };
@@ -290,46 +325,53 @@ namespace Huherko.FakeSmtp.TUI
             y++; // Blank line
 
             // Storage Settings section
-            contentView.Add(new Label("═══ Storage Settings ═══")
+            contentView.Add(new Label
             {
+                Text = "═══ Storage Settings ═══",
                 X = 1,
                 Y = y++,
-                ColorScheme = Colors.Dialog
+                SchemeName = "Dialog"
             });
 
-            contentView.Add(new Label("Database File:")
+            contentView.Add(new Label
             {
+                Text = "Database File:",
                 X = 3,
                 Y = y
             });
-            databaseField = new TextField("")
+            databaseField = new TextField
             {
+                Text = "",
                 X = 30,
                 Y = y++,
                 Width = 40
             };
             contentView.Add(databaseField);
 
-            contentView.Add(new Label("Messages to Keep:")
+            contentView.Add(new Label
             {
+                Text = "Messages to Keep:",
                 X = 3,
                 Y = y
             });
-            messagesToKeepField = new TextField("")
+            messagesToKeepField = new TextField
             {
+                Text = "",
                 X = 30,
                 Y = y++,
                 Width = 10
             };
             contentView.Add(messagesToKeepField);
 
-            contentView.Add(new Label("Sessions to Keep:")
+            contentView.Add(new Label
             {
+                Text = "Sessions to Keep:",
                 X = 3,
                 Y = y
             });
-            sessionsToKeepField = new TextField("")
+            sessionsToKeepField = new TextField
             {
+                Text = "",
                 X = 30,
                 Y = y++,
                 Width = 10
@@ -339,42 +381,48 @@ namespace Huherko.FakeSmtp.TUI
             y++; // Blank line
 
             // Message Processing Settings section
-            contentView.Add(new Label("═══ Message Processing Settings ═══")
+            contentView.Add(new Label
             {
+                Text = "═══ Message Processing Settings ═══",
                 X = 1,
                 Y = y++,
-                ColorScheme = Colors.Dialog
+                SchemeName = "Dialog"
             });
 
-            contentView.Add(new Label("Max Message Size (bytes):")
+            contentView.Add(new Label
             {
+                Text = "Max Message Size (bytes):",
                 X = 3,
                 Y = y
             });
-            maxMessageSizeField = new TextField("")
+            maxMessageSizeField = new TextField
             {
+                Text = "",
                 X = 30,
                 Y = y++,
                 Width = 15
             };
             contentView.Add(maxMessageSizeField);
 
-            disableMessageSanitisationCheck = new CheckBox("Disable Message Sanitisation")
+            disableMessageSanitisationCheck = new CheckBox
             {
+                Text = "Disable Message Sanitisation",
                 X = 3,
                 Y = y++
             };
             contentView.Add(disableMessageSanitisationCheck);
 
-            disableHtmlValidationCheck = new CheckBox("Disable HTML Validation")
+            disableHtmlValidationCheck = new CheckBox
             {
+                Text = "Disable HTML Validation",
                 X = 3,
                 Y = y++
             };
             contentView.Add(disableHtmlValidationCheck);
 
-            disableHtmlCompatibilityCheckCheck = new CheckBox("Disable HTML Compatibility Check")
+            disableHtmlCompatibilityCheckCheck = new CheckBox
             {
+                Text = "Disable HTML Compatibility Check",
                 X = 3,
                 Y = y++
             };
@@ -383,74 +431,84 @@ namespace Huherko.FakeSmtp.TUI
             y++; // Blank line
 
             // Relay Settings section
-            contentView.Add(new Label("═══ Relay Settings ═══")
+            contentView.Add(new Label
             {
+                Text = "═══ Relay Settings ═══",
                 X = 1,
                 Y = y++,
-                ColorScheme = Colors.Dialog
+                SchemeName = "Dialog"
             });
 
-            contentView.Add(new Label("Server:")
+            contentView.Add(new Label
             {
+                Text = "Server:",
                 X = 3,
                 Y = y
             });
-            relayServerField = new TextField("")
+            relayServerField = new TextField
             {
+                Text = "",
                 X = 30,
                 Y = y++,
                 Width = 40
             };
             contentView.Add(relayServerField);
 
-            contentView.Add(new Label("Port:")
+            contentView.Add(new Label
             {
+                Text = "Port:",
                 X = 3,
                 Y = y
             });
-            relayPortField = new TextField("")
+            relayPortField = new TextField
             {
+                Text = "",
                 X = 30,
                 Y = y++,
                 Width = 10
             };
             contentView.Add(relayPortField);
 
-            contentView.Add(new Label("TLS Mode:")
+            contentView.Add(new Label
             {
+                Text = "TLS Mode:",
                 X = 3,
                 Y = y
             });
-            relayTlsModeCombo = new ComboBox()
+            relayTlsModeCombo = new DropDownList()
             {
                 X = 30,
                 Y = y++,
-                Width = 20,
-                Height = 5
+                Width = 25,
+                ReadOnly = true
             };
-            relayTlsModeCombo.SetSource(new List<string> { "None", "Auto", "SslOnConnect", "StartTls", "StartTlsWhenAvailable" });
+            relayTlsModeCombo.Source = new ListWrapper<string>(new ObservableCollection<string> { "None", "Auto", "SslOnConnect", "StartTls", "StartTlsWhenAvailable" });
             contentView.Add(relayTlsModeCombo);
 
-            contentView.Add(new Label("Username:")
+            contentView.Add(new Label
             {
+                Text = "Username:",
                 X = 3,
                 Y = y
             });
-            relayUsernameField = new TextField("")
+            relayUsernameField = new TextField
             {
+                Text = "",
                 X = 30,
                 Y = y++,
                 Width = 30
             };
             contentView.Add(relayUsernameField);
 
-            contentView.Add(new Label("Password:")
+            contentView.Add(new Label
             {
+                Text = "Password:",
                 X = 3,
                 Y = y
             });
-            relayPasswordField = new TextField("")
+            relayPasswordField = new TextField
             {
+                Text = "",
                 X = 30,
                 Y = y++,
                 Width = 30,
@@ -458,13 +516,15 @@ namespace Huherko.FakeSmtp.TUI
             };
             contentView.Add(relayPasswordField);
 
-            contentView.Add(new Label("Sender Address:")
+            contentView.Add(new Label
             {
+                Text = "Sender Address:",
                 X = 3,
                 Y = y
             });
-            relaySenderAddressField = new TextField("")
+            relaySenderAddressField = new TextField
             {
+                Text = "",
                 X = 30,
                 Y = y++,
                 Width = 40
@@ -478,37 +538,20 @@ namespace Huherko.FakeSmtp.TUI
             LoadSettings();
 
             // Main action buttons at bottom
-            var usersButton = new Button("Manage Users")
-            {
-                X = 2,
-                Y = Pos.Bottom(this) - 3
-            };
-            usersButton.Clicked += ManageUsers;
+            var usersButton = new Button { Text = "Manage Users" };
+            usersButton.OnClick(ManageUsers);
             AddButton(usersButton);
 
-            var mailboxesButton = new Button("Manage Mailboxes")
-            {
-                X = Pos.Right(usersButton) + 2,
-                Y = Pos.Bottom(this) - 3
-            };
-            mailboxesButton.Clicked += ManageMailboxes;
+            var mailboxesButton = new Button { Text = "Manage Mailboxes" };
+            mailboxesButton.OnClick(ManageMailboxes);
             AddButton(mailboxesButton);
 
-            var saveButton = new Button("Save")
-            {
-                X = Pos.Right(mailboxesButton) + 5,
-                Y = Pos.Bottom(this) - 3,
-                IsDefault = true
-            };
-            saveButton.Clicked += SaveSettings;
+            var saveButton = new Button { Text = "Save", IsDefault = true };
+            saveButton.OnClick(SaveSettings);
             AddButton(saveButton);
 
-            var cancelButton = new Button("Cancel")
-            {
-                X = Pos.Right(saveButton) + 2,
-                Y = Pos.Bottom(this) - 3
-            };
-            cancelButton.Clicked += () => Application.RequestStop();
+            var cancelButton = new Button { Text = "Cancel" };
+            cancelButton.OnClick(() => Tui.Stop());
             AddButton(cancelButton);
         }
 
@@ -522,21 +565,21 @@ namespace Huherko.FakeSmtp.TUI
             hostnameField.Text = serverOptions.HostName ?? "";
             basePathField.Text = serverOptions.BasePath ?? "/";
             bindAddressField.Text = serverOptions.BindAddress ?? "";
-            remoteConnectionsCheck.Checked = serverOptions.AllowRemoteConnections;
-            disableIPv6Check.Checked = serverOptions.DisableIPv6;
+            remoteConnectionsCheck.SetChecked(serverOptions.AllowRemoteConnections);
+            disableIPv6Check.SetChecked(serverOptions.DisableIPv6);
             imapPortField.Text = serverOptions.ImapPort?.ToString() ?? "143";
             pop3PortField.Text = serverOptions.Pop3Port?.ToString() ?? "110";
 
             // TLS settings
-            tlsModeCombo.SelectedItem = (int)serverOptions.TlsMode;
+            tlsModeCombo.Text = serverOptions.TlsMode.ToString();
             tlsCertificateField.Text = serverOptions.TlsCertificate ?? "";
             tlsCertificatePasswordField.Text = serverOptions.TlsCertificatePassword ?? "";
-            secureConnectionRequiredCheck.Checked = serverOptions.SecureConnectionRequired;
+            secureConnectionRequiredCheck.SetChecked(serverOptions.SecureConnectionRequired);
 
             // Authentication settings
-            authenticationRequiredCheck.Checked = serverOptions.AuthenticationRequired;
-            smtpAllowAnyCredentialsCheck.Checked = serverOptions.SmtpAllowAnyCredentials;
-            webAuthenticationRequiredCheck.Checked = serverOptions.WebAuthenticationRequired;
+            authenticationRequiredCheck.SetChecked(serverOptions.AuthenticationRequired);
+            smtpAllowAnyCredentialsCheck.SetChecked(serverOptions.SmtpAllowAnyCredentials);
+            webAuthenticationRequiredCheck.SetChecked(serverOptions.WebAuthenticationRequired);
 
             // Storage settings
             databaseField.Text = serverOptions.Database ?? "database.db";
@@ -545,15 +588,15 @@ namespace Huherko.FakeSmtp.TUI
 
             // Message processing settings
             maxMessageSizeField.Text = serverOptions.MaxMessageSize?.ToString() ?? "";
-            disableMessageSanitisationCheck.Checked = serverOptions.DisableMessageSanitisation;
-            disableHtmlValidationCheck.Checked = serverOptions.DisableHtmlValidation;
-            disableHtmlCompatibilityCheckCheck.Checked = serverOptions.DisableHtmlCompatibilityCheck;
+            disableMessageSanitisationCheck.SetChecked(serverOptions.DisableMessageSanitisation);
+            disableHtmlValidationCheck.SetChecked(serverOptions.DisableHtmlValidation);
+            disableHtmlCompatibilityCheckCheck.SetChecked(serverOptions.DisableHtmlCompatibilityCheck);
 
             // Relay settings
             var relayOptions = settingsManager.GetRelayOptions();
             relayServerField.Text = relayOptions.SmtpServer ?? "";
             relayPortField.Text = relayOptions.SmtpPort.ToString();
-            relayTlsModeCombo.SelectedItem = (int)relayOptions.TlsMode;
+            relayTlsModeCombo.Text = relayOptions.TlsMode.ToString();
             relayUsernameField.Text = relayOptions.Login ?? "";
             relayPasswordField.Text = relayOptions.Password ?? "";
             relaySenderAddressField.Text = relayOptions.SenderAddress ?? "";
@@ -574,8 +617,8 @@ namespace Huherko.FakeSmtp.TUI
                 serverOptions.HostName = hostnameField.Text.ToString();
                 serverOptions.BasePath = basePathField.Text.ToString();
                 serverOptions.BindAddress = string.IsNullOrWhiteSpace(bindAddressField.Text.ToString()) ? null : bindAddressField.Text.ToString();
-                serverOptions.AllowRemoteConnections = remoteConnectionsCheck.Checked;
-                serverOptions.DisableIPv6 = disableIPv6Check.Checked;
+                serverOptions.AllowRemoteConnections = remoteConnectionsCheck.IsChecked();
+                serverOptions.DisableIPv6 = disableIPv6Check.IsChecked();
 
                 if (int.TryParse(imapPortField.Text.ToString(), out int imapPort))
                     serverOptions.ImapPort = imapPort;
@@ -584,15 +627,15 @@ namespace Huherko.FakeSmtp.TUI
                     serverOptions.Pop3Port = pop3Port;
 
                 // TLS settings
-                serverOptions.TlsMode = (TlsMode)tlsModeCombo.SelectedItem;
+                serverOptions.TlsMode = Enum.Parse<TlsMode>(tlsModeCombo.Text);
                 serverOptions.TlsCertificate = tlsCertificateField.Text.ToString();
                 serverOptions.TlsCertificatePassword = tlsCertificatePasswordField.Text.ToString();
-                serverOptions.SecureConnectionRequired = secureConnectionRequiredCheck.Checked;
+                serverOptions.SecureConnectionRequired = secureConnectionRequiredCheck.IsChecked();
 
                 // Authentication settings
-                serverOptions.AuthenticationRequired = authenticationRequiredCheck.Checked;
-                serverOptions.SmtpAllowAnyCredentials = smtpAllowAnyCredentialsCheck.Checked;
-                serverOptions.WebAuthenticationRequired = webAuthenticationRequiredCheck.Checked;
+                serverOptions.AuthenticationRequired = authenticationRequiredCheck.IsChecked();
+                serverOptions.SmtpAllowAnyCredentials = smtpAllowAnyCredentialsCheck.IsChecked();
+                serverOptions.WebAuthenticationRequired = webAuthenticationRequiredCheck.IsChecked();
 
                 // Storage settings
                 serverOptions.Database = databaseField.Text.ToString();
@@ -608,15 +651,15 @@ namespace Huherko.FakeSmtp.TUI
                 else if (string.IsNullOrWhiteSpace(maxMessageSizeField.Text.ToString()))
                     serverOptions.MaxMessageSize = null;
 
-                serverOptions.DisableMessageSanitisation = disableMessageSanitisationCheck.Checked;
-                serverOptions.DisableHtmlValidation = disableHtmlValidationCheck.Checked;
-                serverOptions.DisableHtmlCompatibilityCheck = disableHtmlCompatibilityCheckCheck.Checked;
+                serverOptions.DisableMessageSanitisation = disableMessageSanitisationCheck.IsChecked();
+                serverOptions.DisableHtmlValidation = disableHtmlValidationCheck.IsChecked();
+                serverOptions.DisableHtmlCompatibilityCheck = disableHtmlCompatibilityCheckCheck.IsChecked();
 
                 // Update relay options
                 relayOptions.SmtpServer = relayServerField.Text.ToString();
                 if (int.TryParse(relayPortField.Text.ToString(), out int relayPort))
                     relayOptions.SmtpPort = relayPort;
-                relayOptions.TlsMode = (MailKit.Security.SecureSocketOptions)relayTlsModeCombo.SelectedItem;
+                relayOptions.TlsMode = Enum.Parse<MailKit.Security.SecureSocketOptions>(relayTlsModeCombo.Text);
                 relayOptions.Login = relayUsernameField.Text.ToString();
                 relayOptions.Password = relayPasswordField.Text.ToString();
                 relayOptions.SenderAddress = relaySenderAddressField.Text.ToString();
@@ -624,29 +667,29 @@ namespace Huherko.FakeSmtp.TUI
                 // Save settings
                 settingsManager.SaveSettings(serverOptions, relayOptions).Wait();
 
-                MessageBox.Query("Settings Saved", 
+                Tui.Query("Settings Saved", 
                     "Settings have been saved successfully.\n\n" +
                     "Note: Server restart required for changes to take effect.",
                     "OK");
 
-                Application.RequestStop();
+                Tui.Stop();
             }
             catch (Exception ex)
             {
-                MessageBox.ErrorQuery("Error", $"Failed to save settings: {ex.Message}", "OK");
+                Tui.ErrorQuery("Error", $"Failed to save settings: {ex.Message}", "OK");
             }
         }
 
         private void ManageUsers()
         {
             var usersDialog = new UsersDialog(host, dataDir);
-            Application.Run(usersDialog);
+            Tui.RunModal(usersDialog);
         }
 
         private void ManageMailboxes()
         {
             var mailboxesDialog = new MailboxesDialog(host, dataDir);
-            Application.Run(mailboxesDialog);
+            Tui.RunModal(mailboxesDialog);
         }
     }
 }

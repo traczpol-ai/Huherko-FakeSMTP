@@ -5,7 +5,12 @@ using System.Linq;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
-using Terminal.Gui;
+using Terminal.Gui.App;
+using Terminal.Gui.Drawing;
+using Terminal.Gui.Input;
+using Terminal.Gui.ViewBase;
+using Terminal.Gui.Views;
+using TextEditor = Terminal.Gui.Editor.Editor;
 using Huherko.FakeSmtp.Data;
 using Huherko.FakeSmtp.DbModel;
 using Huherko.FakeSmtp.Server;
@@ -20,7 +25,7 @@ namespace Huherko.FakeSmtp.TUI
         private readonly IHost host;
         private View container;
         private TableView sessionTableView;
-        private TextView logTextView;
+        private TextEditor logTextView;
         private Label statusLabel;
         private TextField searchField;
         private CheckBox errorOnlyCheckbox;
@@ -49,8 +54,9 @@ namespace Huherko.FakeSmtp.TUI
             };
 
             // Status label at top
-            statusLabel = new Label("Loading sessions...")
+            statusLabel = new Label
             {
+                Text = "Loading sessions...",
                 X = 0,
                 Y = 0,
                 Width = Dim.Fill()
@@ -74,67 +80,64 @@ namespace Huherko.FakeSmtp.TUI
             table.Columns.Add("Date", typeof(string));
             table.Columns.Add("Client", typeof(string));
             table.Columns.Add("Msgs", typeof(string));
-            sessionTableView.Table = table;
+            sessionTableView.SetTable(table);
             
-            sessionTableView.SelectedCellChanged += OnSessionSelected;
-            sessionTableView.KeyPress += (e) => {
-                if (e.KeyEvent.Key == Key.DeleteChar || e.KeyEvent.Key == Key.Backspace)
-                {
-                    DeleteSelected();
-                    e.Handled = true;
-                }
-            };
+            sessionTableView.OnSelectedRowChanged(OnSessionSelected);
+            sessionTableView.OnDeleteKey(DeleteSelected);
 
             container.Add(sessionTableView);
 
             // Search box and filter below the list
-            var searchLabel = new Label("Search:")
+            var searchLabel = new Label
             {
+                Text = "Search:",
                 X = 0,
                 Y = Pos.Bottom(sessionTableView)
             };
             
-            searchField = new TextField("")
+            searchField = new TextField
             {
+                Text = "",
                 X = Pos.Right(searchLabel) + 1,
                 Y = Pos.Bottom(sessionTableView),
                 Width = Dim.Percent(30)
             };
-            searchField.TextChanged += (old) => ApplyFilter();
+            searchField.TextChanged += (_, _) => ApplyFilter();
             
-            errorOnlyCheckbox = new CheckBox("Errors Only")
+            errorOnlyCheckbox = new CheckBox
             {
+                Text = "Errors Only",
                 X = Pos.Right(searchField) + 2,
                 Y = Pos.Bottom(sessionTableView)
             };
-            errorOnlyCheckbox.Toggled += (old) => {
-                showErrorsOnly = errorOnlyCheckbox.Checked;
+            errorOnlyCheckbox.ValueChanged += (_, _) => {
+                showErrorsOnly = errorOnlyCheckbox.IsChecked();
                 ApplyFilter();
             };
             
             container.Add(searchLabel, searchField, errorOnlyCheckbox);
 
             // Action buttons below search
-            var deleteButton = new Button("Delete")
+            var deleteButton = new Button
             {
+                Text = "Delete",
                 X = 0,
-                Y = Pos.Bottom(searchField),
-                Width = 10
+                Y = Pos.Bottom(searchField)
             };
-            deleteButton.Clicked += () => DeleteSelected();
+            deleteButton.OnClick(() => DeleteSelected());
 
-            var deleteAllButton = new Button("Delete All")
+            var deleteAllButton = new Button
             {
+                Text = "Delete All",
                 X = Pos.Right(deleteButton) + 1,
-                Y = Pos.Bottom(searchField),
-                Width = 12
+                Y = Pos.Bottom(searchField)
             };
-            deleteAllButton.Clicked += () => DeleteAll();
+            deleteAllButton.OnClick(() => DeleteAll());
 
             container.Add(deleteButton, deleteAllButton);
 
             // Right panel - Session log (60% width) - no frame
-            logTextView = new TextView()
+            logTextView = new TextEditor()
             {
                 X = Pos.Right(sessionTableView) + 1,
                 Y = 1,
@@ -158,9 +161,9 @@ namespace Huherko.FakeSmtp.TUI
         public void Refresh()
         {
             // Save current selection
-            if (sessionTableView.Table != null && sessionTableView.SelectedRow >= 0)
+            if (sessionTableView.Table != null && sessionTableView.SelectedRow() >= 0)
             {
-                lastSelectedRow = sessionTableView.SelectedRow;
+                lastSelectedRow = sessionTableView.SelectedRow();
             }
             
             var dbContext = host.Services.GetRequiredService<FakeSmtpDbContext>();
@@ -215,23 +218,29 @@ namespace Huherko.FakeSmtp.TUI
                 );
             }
 
-            sessionTableView.Table = table;
+            sessionTableView.SetTable(table);
             
             statusLabel.Text = $"Sessions: {filteredSessions.Count}/{sessions.Count}";
             
             // Restore selection if possible
             if (lastSelectedRow >= 0 && lastSelectedRow < filteredSessions.Count)
             {
-                sessionTableView.SelectedRow = lastSelectedRow;
+                sessionTableView.SelectRow(lastSelectedRow);
             }
         }
 
-        private void OnSessionSelected(TableView.SelectedCellChangedEventArgs args)
+        private void OnSessionSelected(int row)
         {
-            if (args.NewRow >= 0 && args.NewRow < filteredSessions.Count)
+            if (row >= 0 && row < filteredSessions.Count)
             {
-                lastSelectedRow = args.NewRow;
-                selectedSession = filteredSessions[args.NewRow];
+                lastSelectedRow = row;
+                var session = filteredSessions[row];
+                if (selectedSession != null && selectedSession.Id == session.Id)
+                {
+                    // Automatyczne odświeżanie przywraca ten sam wiersz: nie przerysowuj logu.
+                    return;
+                }
+                selectedSession = session;
                 ShowSessionLog();
             }
         }
@@ -268,7 +277,7 @@ namespace Huherko.FakeSmtp.TUI
         {
             if (selectedSession != null)
             {
-                var result = MessageBox.Query("Delete Session",
+                var result = Tui.Query("Delete Session",
                     $"Delete session from {selectedSession.ClientAddress}?",
                     "Yes", "No");
 
@@ -283,7 +292,7 @@ namespace Huherko.FakeSmtp.TUI
 
         private void DeleteAll()
         {
-            var result = MessageBox.Query("Delete All Sessions",
+            var result = Tui.Query("Delete All Sessions",
                 "Delete ALL sessions? This cannot be undone.",
                 "Yes", "No");
 
