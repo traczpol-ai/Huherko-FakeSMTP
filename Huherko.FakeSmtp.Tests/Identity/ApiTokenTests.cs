@@ -41,7 +41,7 @@ namespace Huherko.FakeSmtp.Tests.Identity
 
             created.Succeeded.Should().BeTrue();
             created.Secret.Should().MatchRegex("^fakesmtp_[0-9a-f]{8}_[A-Za-z0-9_-]{43}$");
-            created.Token.Display.Should().StartWith("fakesmtp_").And.EndWith("_…").And.NotContain(created.Secret.Split('_')[2]);
+            created.Token.Display.Should().StartWith("fakesmtp_").And.EndWith("_…").And.NotContain(created.Secret.Substring("fakesmtp_".Length + 9), "sekret (43 znaki po prefiksie i identyfikatorze) nie może trafić do nazwy wyświetlanej");
             created.Token.ExpiresAt.Should().Be(clock.GetUtcNow().UtcDateTime.AddDays(30));
 
             using (var context = world.NewContext())
