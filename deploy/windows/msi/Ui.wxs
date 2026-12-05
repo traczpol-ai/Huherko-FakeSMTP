@@ -1,0 +1,286 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Kreator instalacji Huherko FakeSMTP (po polsku; standardowe okna WixUI w kulturze pl-PL).
+
+  Pierwsza instalacja:
+    Powitanie -> Wymagane komponenty (blokuje Dalej, "Sprawdź ponownie") -> Licencja -> Katalog instalacji ->
+    Protokoły i porty -> Sieć i zapora -> Administrator -> Podsumowanie -> Gotowy do instalacji -> Postęp -> Koniec
+  Aktualizacja (nowsza wersja MSI):
+    Powitanie -> Wymagane komponenty -> Gotowy do aktualizacji (ustawienia i dane zostają) -> Postęp -> Koniec
+  Konserwacja (zainstalowany produkt): naprawa albo usunięcie (dane zostają; REMOVE_DATA=1 tylko z wiersza poleceń).
+
+  Każdy przycisk Dalej na stronach ustawień wywołuje FakeSmtpValidateUi (te same reguły co cicha instalacja)
+  i przy błędzie pokazuje okno FakeSmtpErrorDlg z listą problemów.
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Fragment>
+    <!-- Wartości domyślne tylko dla kreatora przy pierwszej instalacji; cicha instalacja bez właściwości = wartości domyślne skryptu. -->
+    <SetProperty Id="SMTP_PORT" Value="25" Before="CostFinalize" Sequence="ui" Condition="NOT SMTP_PORT AND NOT Installed AND NOT WIX_UPGRADE_DETECTED" />
+    <SetProperty Id="IMAP_PORT" Value="143" Before="CostFinalize" Sequence="ui" Condition="NOT IMAP_PORT AND NOT Installed AND NOT WIX_UPGRADE_DETECTED" />
+    <SetProperty Id="POP3_PORT" Value="110" Before="CostFinalize" Sequence="ui" Condition="NOT POP3_PORT AND NOT Installed AND NOT WIX_UPGRADE_DETECTED" />
+    <SetProperty Id="FIREWALL_REMOTE_ADDRESSES" Value="LocalSubnet" Before="CostFinalize" Sequence="ui" Condition="NOT FIREWALL_REMOTE_ADDRESSES AND NOT SKIP_FIREWALL AND NOT Installed AND NOT WIX_UPGRADE_DETECTED" />
+    <SetProperty Id="ADMIN_USER" Value="admin" Before="CostFinalize" Sequence="ui" Condition="NOT ADMIN_USER AND NOT Installed AND NOT WIX_UPGRADE_DETECTED" />
+    <SetProperty Id="IMAP_CHECK" Value="1" Before="CostFinalize" Sequence="ui" Condition="ENABLE_IMAP=&quot;1&quot;" />
+    <SetProperty Id="POP3_CHECK" Value="1" Before="CostFinalize" Sequence="ui" Condition="ENABLE_POP3=&quot;1&quot;" />
+    <SetProperty Id="WIXUI_EXITDIALOGOPTIONALTEXT" Value="Usługa HuherkoFakeSMTP działa. Panel WWW: http://localhost:5000 (domyślnie dostępny tylko z tego komputera; zmiana: WEB_URLS). Konfiguracja i dokumentacja: [INSTALLDIR]deploy\README.md." Before="CostFinalize" Sequence="ui" Condition="NOT Installed" />
+
+    <Property Id="CREATE_ADMIN" Value="1" />
+    <Property Id="WIXUI_INSTALLDIR" Value="INSTALLDIR" />
+    <Property Id="FAKESMTP_PRQ_OK" Value="0" />
+
+    <UI Id="FakeSmtpUI">
+      <TextStyle Id="WixUI_Font_Normal" FaceName="Tahoma" Size="8" />
+      <TextStyle Id="WixUI_Font_Bigger" FaceName="Tahoma" Size="12" />
+      <TextStyle Id="WixUI_Font_Title" FaceName="Tahoma" Size="9" Bold="yes" />
+      <Property Id="DefaultUIFont" Value="WixUI_Font_Normal" />
+
+      <DialogRef Id="BrowseDlg" />
+      <DialogRef Id="DiskCostDlg" />
+      <DialogRef Id="ErrorDlg" />
+      <DialogRef Id="FatalError" />
+      <DialogRef Id="FilesInUse" />
+      <DialogRef Id="MsiRMFilesInUse" />
+      <DialogRef Id="PrepareDlg" />
+      <DialogRef Id="ProgressDlg" />
+      <DialogRef Id="ResumeDlg" />
+      <DialogRef Id="UserExit" />
+      <DialogRef Id="WelcomeDlg" />
+      <DialogRef Id="LicenseAgreementDlg" />
+      <DialogRef Id="InstallDirDlg" />
+      <DialogRef Id="VerifyReadyDlg" />
+      <DialogRef Id="MaintenanceWelcomeDlg" />
+      <DialogRef Id="MaintenanceTypeDlg" />
+      <DialogRef Id="ExitDialog" />
+
+      <Publish Dialog="ExitDialog" Control="Finish" Event="EndDialog" Value="Return" Order="999" />
+
+      <!-- Powitanie -> wymagania -->
+      <Publish Dialog="WelcomeDlg" Control="Next" Event="DoAction" Value="FakeSmtpCheckPrereqUi" Order="1" Condition="NOT Installed" />
+      <Publish Dialog="WelcomeDlg" Control="Next" Event="NewDialog" Value="PrereqDlg" Order="2" Condition="NOT Installed" />
+      <Publish Dialog="WelcomeDlg" Control="Next" Event="NewDialog" Value="VerifyReadyDlg" Order="3" Condition="Installed AND PATCH" />
+
+      <!-- Licencja i katalog (jak WixUI_InstallDir) -->
+      <Publish Dialog="LicenseAgreementDlg" Control="Print" Event="DoAction" Value="WixUIPrintEula_X64" />
+      <Publish Dialog="LicenseAgreementDlg" Control="Back" Event="NewDialog" Value="PrereqDlg" />
+      <Publish Dialog="LicenseAgreementDlg" Control="Next" Event="NewDialog" Value="InstallDirDlg" Condition="LicenseAccepted = &quot;1&quot;" />
+
+      <Publish Dialog="BrowseDlg" Control="OK" Event="DoAction" Value="WixUIValidatePath_X64" Order="3" Condition="NOT WIXUI_DONTVALIDATEPATH" />
+      <Publish Dialog="BrowseDlg" Control="OK" Event="SpawnDialog" Value="InvalidDirDlg" Order="4" Condition="NOT WIXUI_DONTVALIDATEPATH AND WIXUI_INSTALLDIR_VALID&lt;&gt;&quot;1&quot;" />
+
+      <Publish Dialog="InstallDirDlg" Control="Back" Event="NewDialog" Value="LicenseAgreementDlg" />
+      <Publish Dialog="InstallDirDlg" Control="Next" Event="SetTargetPath" Value="[WIXUI_INSTALLDIR]" Order="1" />
+      <Publish Dialog="InstallDirDlg" Control="Next" Event="DoAction" Value="WixUIValidatePath_X64" Order="2" Condition="NOT WIXUI_DONTVALIDATEPATH" />
+      <Publish Dialog="InstallDirDlg" Control="Next" Event="SpawnDialog" Value="InvalidDirDlg" Order="3" Condition="NOT WIXUI_DONTVALIDATEPATH AND WIXUI_INSTALLDIR_VALID&lt;&gt;&quot;1&quot;" />
+      <Publish Dialog="InstallDirDlg" Control="Next" Event="NewDialog" Value="ProtocolsDlg" Order="4" Condition="WIXUI_DONTVALIDATEPATH OR WIXUI_INSTALLDIR_VALID=&quot;1&quot;" />
+      <Publish Dialog="InstallDirDlg" Control="ChangeFolder" Property="_BrowseProperty" Value="[WIXUI_INSTALLDIR]" Order="1" />
+      <Publish Dialog="InstallDirDlg" Control="ChangeFolder" Event="SpawnDialog" Value="BrowseDlg" Order="2" />
+
+      <!-- Gotowy do instalacji -->
+      <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="SummaryDlg" Order="1" Condition="NOT Installed AND NOT WIX_UPGRADE_DETECTED" />
+      <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="PrereqDlg" Order="2" Condition="NOT Installed AND WIX_UPGRADE_DETECTED" />
+      <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="MaintenanceTypeDlg" Order="3" Condition="Installed AND NOT PATCH" />
+      <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="WelcomeDlg" Order="4" Condition="Installed AND PATCH" />
+
+      <!-- Konserwacja -->
+      <Publish Dialog="MaintenanceWelcomeDlg" Control="Next" Event="NewDialog" Value="MaintenanceTypeDlg" />
+      <Publish Dialog="MaintenanceTypeDlg" Control="RepairButton" Event="NewDialog" Value="VerifyReadyDlg" />
+      <Publish Dialog="MaintenanceTypeDlg" Control="RemoveButton" Event="NewDialog" Value="VerifyReadyDlg" />
+      <Publish Dialog="MaintenanceTypeDlg" Control="Back" Event="NewDialog" Value="MaintenanceWelcomeDlg" />
+
+      <!-- ================================================================================================= -->
+      <!-- Wymagane komponenty                                                                             -->
+      <!-- ================================================================================================= -->
+      <Dialog Id="PrereqDlg" Width="370" Height="270" Title="[ProductName] - instalacja">
+        <Control Id="BannerBitmap" Type="Bitmap" X="0" Y="0" Width="370" Height="44" TabSkip="no" Text="WixUI_Bmp_Banner" />
+        <Control Id="BannerLine" Type="Line" X="0" Y="44" Width="370" Height="0" />
+        <Control Id="Title" Type="Text" X="15" Y="6" Width="290" Height="15" Transparent="yes" NoPrefix="yes" Text="{\WixUI_Font_Title}Wymagane komponenty" />
+        <Control Id="Description" Type="Text" X="25" Y="23" Width="300" Height="15" Transparent="yes" NoPrefix="yes" Text="Instalator sprawdza komponenty, ale ich nie instaluje." />
+        <Control Id="Summary" Type="Text" X="20" Y="52" Width="330" Height="24" NoPrefix="yes" Text="[FAKESMTP_PRQ_SUMMARY]" />
+        <Control Id="List" Type="Text" X="20" Y="78" Width="330" Height="100" NoPrefix="yes" Text="[FAKESMTP_PRQ_TEXT]" />
+        <Control Id="DotnetLink" Type="Hyperlink" X="20" Y="182" Width="330" Height="12" Text="&lt;a href=&quot;https://dotnet.microsoft.com/download/dotnet/11.0&quot;&gt;Pobierz .NET 11: ASP.NET Core Runtime 11 (Hosting Bundle albo x64)&lt;/a&gt;" />
+        <Control Id="PwshLink" Type="Hyperlink" X="20" Y="196" Width="330" Height="12" Text="&lt;a href=&quot;https://aka.ms/powershell-release?tag=lts&quot;&gt;Pobierz PowerShell 7 LTS (plik MSI x64)&lt;/a&gt;" />
+        <Control Id="Recheck" Type="PushButton" X="20" Y="212" Width="90" Height="17" Text="&amp;Sprawdź ponownie">
+          <Publish Event="DoAction" Value="FakeSmtpCheckPrereqUi" Order="1" />
+          <Publish Event="NewDialog" Value="PrereqDlg" Order="2" />
+        </Control>
+        <Control Id="BottomLine" Type="Line" X="0" Y="234" Width="370" Height="0" />
+        <Control Id="Back" Type="PushButton" X="180" Y="243" Width="56" Height="17" Text="!(loc.WixUIBack)">
+          <Publish Event="NewDialog" Value="WelcomeDlg" />
+        </Control>
+        <Control Id="Next" Type="PushButton" X="236" Y="243" Width="56" Height="17" Default="yes" Text="!(loc.WixUINext)"
+                 DisableCondition="FAKESMTP_PRQ_OK&lt;&gt;&quot;1&quot;" EnableCondition="FAKESMTP_PRQ_OK=&quot;1&quot;">
+          <Publish Event="NewDialog" Value="LicenseAgreementDlg" Order="1" Condition="FAKESMTP_PRQ_OK=&quot;1&quot; AND NOT WIX_UPGRADE_DETECTED" />
+          <Publish Event="NewDialog" Value="VerifyReadyDlg" Order="2" Condition="FAKESMTP_PRQ_OK=&quot;1&quot; AND WIX_UPGRADE_DETECTED" />
+        </Control>
+        <Control Id="Cancel" Type="PushButton" X="304" Y="243" Width="56" Height="17" Cancel="yes" Text="!(loc.WixUICancel)">
+          <Publish Event="SpawnDialog" Value="CancelDlg" />
+        </Control>
+      </Dialog>
+
+      <!-- ================================================================================================= -->
+      <!-- Protokoły i porty                                                                               -->
+      <!-- ================================================================================================= -->
+      <Dialog Id="ProtocolsDlg" Width="370" Height="270" Title="[ProductName] - instalacja">
+        <Control Id="BannerBitmap" Type="Bitmap" X="0" Y="0" Width="370" Height="44" TabSkip="no" Text="WixUI_Bmp_Banner" />
+        <Control Id="BannerLine" Type="Line" X="0" Y="44" Width="370" Height="0" />
+        <Control Id="Title" Type="Text" X="15" Y="6" Width="290" Height="15" Transparent="yes" NoPrefix="yes" Text="{\WixUI_Font_Title}Protokoły i porty" />
+        <Control Id="Description" Type="Text" X="25" Y="23" Width="300" Height="15" Transparent="yes" NoPrefix="yes" Text="SMTP przyjmuje pocztę. IMAP i POP3 są domyślnie wyłączone." />
+
+        <Control Id="SmtpLabel" Type="Text" X="20" Y="56" Width="200" Height="12" NoPrefix="yes" Text="Port SMTP (przyjmowanie poczty):" />
+        <Control Id="SmtpPort" Type="Edit" X="230" Y="54" Width="60" Height="16" Property="SMTP_PORT" Text="{5}" />
+
+        <Control Id="ImapCheck" Type="CheckBox" X="20" Y="84" Width="200" Height="14" Property="IMAP_CHECK" CheckBoxValue="1" Text="Włącz IMAP (odczyt poczty programem pocztowym)" />
+        <Control Id="ImapLabel" Type="Text" X="34" Y="102" Width="180" Height="12" NoPrefix="yes" Text="Port IMAP:" />
+        <Control Id="ImapPort" Type="Edit" X="230" Y="100" Width="60" Height="16" Property="IMAP_PORT" Text="{5}" DisableCondition="NOT IMAP_CHECK" EnableCondition="IMAP_CHECK" />
+
+        <Control Id="Pop3Check" Type="CheckBox" X="20" Y="128" Width="200" Height="14" Property="POP3_CHECK" CheckBoxValue="1" Text="Włącz POP3 (pobieranie poczty)" />
+        <Control Id="Pop3Label" Type="Text" X="34" Y="146" Width="180" Height="12" NoPrefix="yes" Text="Port POP3:" />
+        <Control Id="Pop3Port" Type="Edit" X="230" Y="144" Width="60" Height="16" Property="POP3_PORT" Text="{5}" DisableCondition="NOT POP3_CHECK" EnableCondition="POP3_CHECK" />
+
+        <Control Id="Warning" Type="Text" X="20" Y="172" Width="330" Height="54" NoPrefix="yes"
+                 Text="Włącz IMAP lub POP3 świadomie: bez skonfigurowanego TLS loginy i hasła użytkowników idą otwartym tekstem. Użytkownik widzi przez nie tylko wiadomości ze swojego zakresu (reguły dostępu). Protokoły można włączyć lub wyłączyć później w panelu albo ponowną instalacją z ENABLE_IMAP / ENABLE_POP3." />
+
+        <Control Id="BottomLine" Type="Line" X="0" Y="234" Width="370" Height="0" />
+        <Control Id="Back" Type="PushButton" X="180" Y="243" Width="56" Height="17" Text="!(loc.WixUIBack)">
+          <Publish Event="NewDialog" Value="InstallDirDlg" />
+        </Control>
+        <Control Id="Next" Type="PushButton" X="236" Y="243" Width="56" Height="17" Default="yes" Text="!(loc.WixUINext)">
+          <Publish Property="ENABLE_IMAP" Value="1" Order="1" Condition="IMAP_CHECK" />
+          <Publish Property="ENABLE_IMAP" Value="0" Order="2" Condition="NOT IMAP_CHECK" />
+          <Publish Property="ENABLE_POP3" Value="1" Order="3" Condition="POP3_CHECK" />
+          <Publish Property="ENABLE_POP3" Value="0" Order="4" Condition="NOT POP3_CHECK" />
+          <Publish Property="FAKESMTP_UI_PAGE" Value="protocols" Order="5" />
+          <Publish Event="DoAction" Value="FakeSmtpValidateUi" Order="6" />
+          <Publish Event="SpawnDialog" Value="FakeSmtpErrorDlg" Order="7" Condition="FAKESMTP_UI_VALID&lt;&gt;&quot;1&quot;" />
+          <Publish Event="NewDialog" Value="NetworkDlg" Order="8" Condition="FAKESMTP_UI_VALID=&quot;1&quot;" />
+        </Control>
+        <Control Id="Cancel" Type="PushButton" X="304" Y="243" Width="56" Height="17" Cancel="yes" Text="!(loc.WixUICancel)">
+          <Publish Event="SpawnDialog" Value="CancelDlg" />
+        </Control>
+      </Dialog>
+
+      <!-- ================================================================================================= -->
+      <!-- Sieć i zapora                                                                                   -->
+      <!-- ================================================================================================= -->
+      <Dialog Id="NetworkDlg" Width="370" Height="270" Title="[ProductName] - instalacja">
+        <Control Id="BannerBitmap" Type="Bitmap" X="0" Y="0" Width="370" Height="44" TabSkip="no" Text="WixUI_Bmp_Banner" />
+        <Control Id="BannerLine" Type="Line" X="0" Y="44" Width="370" Height="0" />
+        <Control Id="Title" Type="Text" X="15" Y="6" Width="290" Height="15" Transparent="yes" NoPrefix="yes" Text="{\WixUI_Font_Title}Sieć i zapora Windows" />
+        <Control Id="Description" Type="Text" X="25" Y="23" Width="300" Height="15" Transparent="yes" NoPrefix="yes" Text="Na jakich adresach nasłuchiwać i kto może się łączyć." />
+
+        <Control Id="ListenLabel" Type="Text" X="20" Y="52" Width="330" Height="12" NoPrefix="yes" Text="Adres nasłuchu SMTP/IMAP/POP3 (puste = wszystkie interfejsy):" />
+        <Control Id="Listen" Type="Edit" X="20" Y="65" Width="150" Height="16" Property="LISTEN_ADDRESS" Text="{45}" />
+
+        <Control Id="WebLabel" Type="Text" X="20" Y="88" Width="330" Height="12" NoPrefix="yes" Text="Adres panelu WWW (puste = http://127.0.0.1:5000, tylko ten komputer):" />
+        <Control Id="Web" Type="Edit" X="20" Y="101" Width="330" Height="16" Property="WEB_URLS" Text="{200}" />
+
+        <Control Id="FwLabel" Type="Text" X="20" Y="126" Width="330" Height="24" NoPrefix="yes" Text="Zapora: skąd wolno się łączyć (LocalSubnet, Intranet, adresy IP, podsieci CIDR, zakresy a-b; rozdziel przecinkami). Any i 0.0.0.0/0 są odrzucane." />
+        <Control Id="Fw" Type="Edit" X="20" Y="152" Width="330" Height="16" Property="FIREWALL_REMOTE_ADDRESSES" Text="{500}" />
+
+        <Control Id="Hint" Type="Text" X="20" Y="176" Width="330" Height="50" NoPrefix="yes"
+                 Text="Reguły zapory obejmują tylko program Huherko FakeSMTP, protokół TCP i profile Domena oraz Prywatny (zmiana: FIREWALL_PROFILES). Panel WWW dostępny z sieci przez HTTP przesyła hasła otwartym tekstem - użyj https albo reverse proxy z TLS." />
+
+        <Control Id="BottomLine" Type="Line" X="0" Y="234" Width="370" Height="0" />
+        <Control Id="Back" Type="PushButton" X="180" Y="243" Width="56" Height="17" Text="!(loc.WixUIBack)">
+          <Publish Event="NewDialog" Value="ProtocolsDlg" />
+        </Control>
+        <Control Id="Next" Type="PushButton" X="236" Y="243" Width="56" Height="17" Default="yes" Text="!(loc.WixUINext)">
+          <Publish Property="FAKESMTP_UI_PAGE" Value="network" Order="1" />
+          <Publish Event="DoAction" Value="FakeSmtpValidateUi" Order="2" />
+          <Publish Event="SpawnDialog" Value="FakeSmtpErrorDlg" Order="3" Condition="FAKESMTP_UI_VALID&lt;&gt;&quot;1&quot;" />
+          <Publish Event="NewDialog" Value="AdminDlg" Order="4" Condition="FAKESMTP_UI_VALID=&quot;1&quot;" />
+        </Control>
+        <Control Id="Cancel" Type="PushButton" X="304" Y="243" Width="56" Height="17" Cancel="yes" Text="!(loc.WixUICancel)">
+          <Publish Event="SpawnDialog" Value="CancelDlg" />
+        </Control>
+      </Dialog>
+
+      <!-- ================================================================================================= -->
+      <!-- Pierwszy administrator                                                                          -->
+      <!-- ================================================================================================= -->
+      <Dialog Id="AdminDlg" Width="370" Height="270" Title="[ProductName] - instalacja">
+        <Control Id="BannerBitmap" Type="Bitmap" X="0" Y="0" Width="370" Height="44" TabSkip="no" Text="WixUI_Bmp_Banner" />
+        <Control Id="BannerLine" Type="Line" X="0" Y="44" Width="370" Height="0" />
+        <Control Id="Title" Type="Text" X="15" Y="6" Width="290" Height="15" Transparent="yes" NoPrefix="yes" Text="{\WixUI_Font_Title}Konto administratora" />
+        <Control Id="Description" Type="Text" X="25" Y="23" Width="300" Height="15" Transparent="yes" NoPrefix="yes" Text="Pierwszy administrator panelu Huherko FakeSMTP." />
+
+        <Control Id="CreateAdmin" Type="CheckBox" X="20" Y="52" Width="330" Height="14" Property="CREATE_ADMIN" CheckBoxValue="1" Text="Utwórz administratora teraz (zalecane)" />
+
+        <Control Id="UserLabel" Type="Text" X="20" Y="74" Width="120" Height="12" NoPrefix="yes" Text="Login:" />
+        <Control Id="User" Type="Edit" X="140" Y="72" Width="150" Height="16" Property="ADMIN_USER" Text="{64}" DisableCondition="NOT CREATE_ADMIN" EnableCondition="CREATE_ADMIN" />
+        <Control Id="PassLabel" Type="Text" X="20" Y="96" Width="120" Height="12" NoPrefix="yes" Text="Hasło:" />
+        <Control Id="Pass" Type="Edit" Password="yes" X="140" Y="94" Width="150" Height="16" Property="ADMIN_PASSWORD" Text="{256}" DisableCondition="NOT CREATE_ADMIN" EnableCondition="CREATE_ADMIN" />
+        <Control Id="ConfirmLabel" Type="Text" X="20" Y="118" Width="120" Height="12" NoPrefix="yes" Text="Powtórz hasło:" />
+        <Control Id="Confirm" Type="Edit" Password="yes" X="140" Y="116" Width="150" Height="16" Property="ADMIN_PASSWORD_CONFIRM" Text="{256}" DisableCondition="NOT CREATE_ADMIN" EnableCondition="CREATE_ADMIN" />
+
+        <Control Id="Policy" Type="Text" X="20" Y="142" Width="330" Height="40" NoPrefix="yes"
+                 Text="Hasło: co najmniej 12 znaków, bez spacji na początku i końcu, nie może zawierać loginu, być prostą sekwencją (np. 123456...) ani hasłem z listy trywialnych. Login: litery, cyfry i znaki . _ - @." />
+        <Control Id="Note" Type="Text" X="20" Y="186" Width="330" Height="40" NoPrefix="yes"
+                 Text="Hasło nie jest zapisywane w logu instalatora ani na dysku; trafia do programu tylko przez standardowe wejście. Bez administratora utworzysz go później na stronie /setup otwartej z tego komputera." />
+
+        <Control Id="BottomLine" Type="Line" X="0" Y="234" Width="370" Height="0" />
+        <Control Id="Back" Type="PushButton" X="180" Y="243" Width="56" Height="17" Text="!(loc.WixUIBack)">
+          <Publish Event="NewDialog" Value="NetworkDlg" />
+        </Control>
+        <Control Id="Next" Type="PushButton" X="236" Y="243" Width="56" Height="17" Default="yes" Text="!(loc.WixUINext)">
+          <Publish Property="ADMIN_USER" Value="{}" Order="1" Condition="NOT CREATE_ADMIN" />
+          <Publish Property="ADMIN_PASSWORD" Value="{}" Order="2" Condition="NOT CREATE_ADMIN" />
+          <Publish Property="ADMIN_PASSWORD_CONFIRM" Value="{}" Order="3" Condition="NOT CREATE_ADMIN" />
+          <Publish Property="FAKESMTP_UI_PAGE" Value="admin" Order="4" />
+          <Publish Event="DoAction" Value="FakeSmtpValidateUi" Order="5" />
+          <Publish Event="SpawnDialog" Value="FakeSmtpErrorDlg" Order="6" Condition="FAKESMTP_UI_VALID&lt;&gt;&quot;1&quot;" />
+          <Publish Property="FAKESMTP_SUM_IMAP" Value="włączony, port [IMAP_PORT]" Order="7" Condition="IMAP_CHECK" />
+          <Publish Property="FAKESMTP_SUM_IMAP" Value="wyłączony" Order="8" Condition="NOT IMAP_CHECK" />
+          <Publish Property="FAKESMTP_SUM_POP3" Value="włączony, port [POP3_PORT]" Order="9" Condition="POP3_CHECK" />
+          <Publish Property="FAKESMTP_SUM_POP3" Value="wyłączony" Order="10" Condition="NOT POP3_CHECK" />
+          <Publish Property="FAKESMTP_SUM_ADMIN" Value="[ADMIN_USER]" Order="11" Condition="CREATE_ADMIN" />
+          <Publish Property="FAKESMTP_SUM_ADMIN" Value="nie tworzę teraz (później: /setup z tego komputera)" Order="12" Condition="NOT CREATE_ADMIN" />
+          <Publish Property="FAKESMTP_SUM_WEB" Value="[WEB_URLS]" Order="13" Condition="WEB_URLS" />
+          <Publish Property="FAKESMTP_SUM_WEB" Value="http://127.0.0.1:5000 (tylko ten komputer)" Order="14" Condition="NOT WEB_URLS" />
+          <Publish Property="FAKESMTP_SUM_LISTEN" Value="[LISTEN_ADDRESS]" Order="15" Condition="LISTEN_ADDRESS" />
+          <Publish Property="FAKESMTP_SUM_LISTEN" Value="wszystkie interfejsy" Order="16" Condition="NOT LISTEN_ADDRESS" />
+          <Publish Event="NewDialog" Value="SummaryDlg" Order="17" Condition="FAKESMTP_UI_VALID=&quot;1&quot;" />
+        </Control>
+        <Control Id="Cancel" Type="PushButton" X="304" Y="243" Width="56" Height="17" Cancel="yes" Text="!(loc.WixUICancel)">
+          <Publish Event="SpawnDialog" Value="CancelDlg" />
+        </Control>
+      </Dialog>
+
+      <!-- ================================================================================================= -->
+      <!-- Podsumowanie                                                                                    -->
+      <!-- ================================================================================================= -->
+      <Dialog Id="SummaryDlg" Width="370" Height="270" Title="[ProductName] - instalacja">
+        <Control Id="BannerBitmap" Type="Bitmap" X="0" Y="0" Width="370" Height="44" TabSkip="no" Text="WixUI_Bmp_Banner" />
+        <Control Id="BannerLine" Type="Line" X="0" Y="44" Width="370" Height="0" />
+        <Control Id="Title" Type="Text" X="15" Y="6" Width="290" Height="15" Transparent="yes" NoPrefix="yes" Text="{\WixUI_Font_Title}Podsumowanie" />
+        <Control Id="Description" Type="Text" X="25" Y="23" Width="300" Height="15" Transparent="yes" NoPrefix="yes" Text="Sprawdź ustawienia. Wstecz pozwala je zmienić." />
+        <Control Id="Values" Type="Text" X="20" Y="54" Width="330" Height="140" NoPrefix="yes"
+                 Text="Katalog programu: [INSTALLDIR]&#xD;&#xA;Usługa Windows: HuherkoFakeSMTP (konto wirtualne NT SERVICE\HuherkoFakeSMTP, start automatyczny)&#xD;&#xA;SMTP: port [SMTP_PORT]&#xD;&#xA;IMAP: [FAKESMTP_SUM_IMAP]&#xD;&#xA;POP3: [FAKESMTP_SUM_POP3]&#xD;&#xA;Adres nasłuchu: [FAKESMTP_SUM_LISTEN]&#xD;&#xA;Panel WWW: [FAKESMTP_SUM_WEB]&#xD;&#xA;Zapora - dozwolone źródła: [FIREWALL_REMOTE_ADDRESSES]&#xD;&#xA;Administrator: [FAKESMTP_SUM_ADMIN]" />
+        <Control Id="DataNote" Type="Text" X="20" Y="198" Width="330" Height="30" NoPrefix="yes"
+                 Text="Dane (baza, konta, wiadomości) trafią do C:\ProgramData\HuherkoFakeSMTP. Zostają przy aktualizacji i odinstalowaniu (usunięcie: REMOVE_DATA=1)." />
+        <Control Id="BottomLine" Type="Line" X="0" Y="234" Width="370" Height="0" />
+        <Control Id="Back" Type="PushButton" X="180" Y="243" Width="56" Height="17" Text="!(loc.WixUIBack)">
+          <Publish Event="NewDialog" Value="AdminDlg" />
+        </Control>
+        <Control Id="Next" Type="PushButton" X="236" Y="243" Width="56" Height="17" Default="yes" Text="!(loc.WixUINext)">
+          <Publish Event="NewDialog" Value="VerifyReadyDlg" />
+        </Control>
+        <Control Id="Cancel" Type="PushButton" X="304" Y="243" Width="56" Height="17" Cancel="yes" Text="!(loc.WixUICancel)">
+          <Publish Event="SpawnDialog" Value="CancelDlg" />
+        </Control>
+      </Dialog>
+
+      <!-- Lista błędów walidacji strony kreatora. -->
+      <Dialog Id="FakeSmtpErrorDlg" Width="300" Height="140" Title="[ProductName]" Modal="yes">
+        <Control Id="Icon" Type="Icon" X="15" Y="15" Width="24" Height="24" FixedSize="yes" IconSize="32" Text="WixUI_Ico_Exclam" />
+        <Control Id="Header" Type="Text" X="48" Y="15" Width="240" Height="14" NoPrefix="yes" Text="Popraw dane, aby przejść dalej:" />
+        <Control Id="Errors" Type="Text" X="48" Y="32" Width="240" Height="76" NoPrefix="yes" Text="[FAKESMTP_UI_ERROR]" />
+        <Control Id="OK" Type="PushButton" X="232" Y="114" Width="56" Height="17" Default="yes" Cancel="yes" Text="!(loc.WixUIOK)">
+          <Publish Event="EndDialog" Value="Return" />
+        </Control>
+      </Dialog>
+    </UI>
+
+    <UIRef Id="WixUI_Common" />
+  </Fragment>
+</Wix>

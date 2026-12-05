@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Akcje niestandardowe instalatora MSI Huherko FakeSMTP (DTF, WiX Toolset 5).
+    Windows Installer ładuje akcje zarządzane przez .NET Framework 4.x, dlatego net472, a nie net11.0.
+    Logikę bez zależności od Windows Installer (walidacja właściwości, wymagania, budowa polecenia) testuje
+    projekt ../CustomActions.Tests (net11.0, także na Linuksie).
+    Pakiet .CA.dll (MakeSfxCA) powstaje tylko na Windows; na innych systemach projekt jedynie się kompiluje.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net472</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <AssemblyName>HuherkoFakeSmtp.MsiActions</AssemblyName>
+    <RootNamespace>Huherko.FakeSmtp.MsiActions</RootNamespace>
+    <PlatformTarget>x64</PlatformTarget>
+    <Platform>x64</Platform>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="WixToolset.Dtf.WindowsInstaller" Version="5.0.2" />
+    <PackageReference Include="WixToolset.Dtf.CustomAction" Version="5.0.2" Condition=" '$(OS)' == 'Windows_NT' " />
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Te same reguły loginu i hasła co w programie (bez kopiowania kodu). -->
+    <Compile Include="..\..\..\..\Huherko.FakeSmtp\Server\Identity\PasswordPolicy.cs" Link="Shared\PasswordPolicy.cs" />
+    <Compile Include="..\..\..\..\Huherko.FakeSmtp\Server\Identity\AdminLoginPolicy.cs" Link="Shared\AdminLoginPolicy.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Content Include="CustomAction.config" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

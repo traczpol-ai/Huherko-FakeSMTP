@@ -1,0 +1,126 @@
+#Requires -Version 7.0
+<#
+.SYNOPSIS
+    Buduje instalator MSI Huherko FakeSMTP (WiX Toolset 5) z opublikowanego programu. Tylko Windows.
+
+.DESCRIPTION
+    1. kompiluje akcje niestandardowe (CustomActions, .NET Framework 4.7.2, pakiet DTF *.CA.dll),
+    2. przygotowuje katalog skryptów wdrożenia (te same pliki co w paczce zip) i zasoby kreatora
+       (License.rtf generowany z LICENSE.md, banner.bmp, dialog.bmp, ikona),
+    3. wywołuje "wix build" (x64, kultura pl-PL, rozszerzenie WixToolset.UI.wixext),
+    4. sprawdza pakiet ICE ("wix msi validate") i zapisuje sumę SHA256 obok pliku MSI.
+
+    Wymaga: .NET SDK (11.x), narzędzia wix 5.0.2 (dotnet tool install --global wix --version 5.0.2) i rozszerzenia
+    UI (wix extension add -g WixToolset.UI.wixext/5.0.2). WiX 6/7 wymagają akceptacji umowy OSMF, dlatego wersja 5.
+
+.PARAMETER AppPath
+    Katalog z "dotnet publish -r win-x64 --self-contained false" (Huherko.FakeSmtp.exe, wwwroot, LICENSE.md).
+
+.PARAMETER Version
+    Wersja produktu MSI: trzy liczby (np. 1.0.0). Aktualizacja (major upgrade) wymaga wyższej wersji.
+
+.EXAMPLE
+    ./deploy/windows/msi/build-msi.ps1 -AppPath out/app -Version 1.0.0 -OutputPath out
+#>
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory)] [string] $AppPath,
+    [Parameter(Mandatory)] [ValidatePattern('^\d{1,3}\.\d{1,3}\.\d{1,5}$')] [string] $Version,
+    [string] $OutputPath = (Join-Path (Get-Location) 'out'),
+    [string] $WixExtensionVersion = '5.0.2',
+    [switch] $SkipValidation
+)
+
+$ErrorActionPreference = 'Stop'
+if (-not $IsWindows) { throw 'MSI można zbudować tylko na Windows (WiX używa Windows Installer API).' }
+
+$msiDir = $PSScriptRoot
+$deploySource = Split-Path -Parent $msiDir
+$repoRoot = Split-Path -Parent (Split-Path -Parent $deploySource)
+$AppPath = (Resolve-Path -LiteralPath $AppPath).Path
+New-Item -ItemType Directory -Path $OutputPath -Force | Out-Null
+$OutputPath = (Resolve-Path -LiteralPath $OutputPath).Path
+$work = Join-Path $OutputPath 'msi-work'
+if (Test-Path -LiteralPath $work) { Remove-Item -LiteralPath $work -Recurse -Force }
+New-Item -ItemType Directory -Path $work | Out-Null
+
+foreach ($required in 'Huherko.FakeSmtp.exe', 'wwwroot\index.html', 'LICENSE.md') {
+    if (-not (Test-Path -LiteralPath (Join-Path $AppPath $required))) { throw "Brak $required w $AppPath (dotnet publish -r win-x64)." }
+}
+
+function Invoke-Native([string] $File, [string[]] $Arguments) {
+    Write-Host "> $File $($Arguments -join ' ')"
+    & $File @Arguments
+    if ($LASTEXITCODE -ne 0) { throw "$File zakończył się kodem $LASTEXITCODE" }
+}
+
+# --- 1. Akcje niestandardowe ---------------------------------------------------------------------------
+$caProject = Join-Path $msiDir 'CustomActions\HuherkoFakeSmtp.MsiActions.csproj'
+$caOut = Join-Path $work 'ca'
+Invoke-Native 'dotnet' @('build', $caProject, '-c', 'Release', '-p:Platform=x64', '-o', $caOut, '--nologo')
+$caDll = Join-Path $caOut 'HuherkoFakeSmtp.MsiActions.CA.dll'
+if (-not (Test-Path -LiteralPath $caDll)) {
+    # Część wersji DTF zostawia pakiet *.CA.dll w obj, a nie w katalogu wyjściowym.
+    $found = Get-ChildItem -Path (Join-Path $msiDir 'CustomActions') -Recurse -Filter 'HuherkoFakeSmtp.MsiActions.CA.dll' | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+    if ($null -eq $found) { throw 'Nie powstał HuherkoFakeSmtp.MsiActions.CA.dll (MakeSfxCA).' }
+    Copy-Item -LiteralPath $found.FullName -Destination $caDll
+}
+
+# --- 2. Skrypty wdrożenia i zasoby kreatora ------------------------------------------------------------
+$deployStage = Join-Path $work 'deploy'
+New-Item -ItemType Directory -Path $deployStage | Out-Null
+foreach ($f in 'FakeSmtpDeployment.psm1', 'install-service.ps1', 'uninstall-service.ps1', 'update-firewall-rules.ps1', 'verify-installation.ps1', 'README.md') {
+    Copy-Item -LiteralPath (Join-Path $deploySource $f) -Destination $deployStage
+}
+
+$resources = Join-Path $work 'resources'
+Copy-Item -LiteralPath (Join-Path $msiDir 'resources') -Destination $resources -Recurse
+
+function ConvertTo-RtfText([string] $Text) {
+    $sb = [System.Text.StringBuilder]::new()
+    foreach ($ch in $Text.ToCharArray()) {
+        switch ($ch) {
+            '\' { [void] $sb.Append('\\') }
+            '{' { [void] $sb.Append('\{') }
+            '}' { [void] $sb.Append('\}') }
+            "`n" { [void] $sb.Append("\par`n") }
+            "`r" { }
+            default {
+                if ([int] $ch -lt 128) { [void] $sb.Append($ch) }
+                else { [void] $sb.Append('\u').Append([int16] [int] $ch).Append('?') }
+            }
+        }
+    }
+    return $sb.ToString()
+}
+
+$license = Get-Content -LiteralPath (Join-Path $repoRoot 'LICENSE.md') -Raw
+$intro = "Huherko FakeSMTP jest oparty na projekcie smtp4dev (https://github.com/rnwood/smtp4dev) i rozpowszechniany na warunkach licencji BSD 3-Clause projektu smtp4dev (tekst poniżej). Instalując program, akceptujesz te warunki.`n`n"
+$rtf = "{\rtf1\ansi\ansicpg1250\deff0{\fonttbl{\f0\fnil\fcharset238 Tahoma;}}\viewkind4\uc1\pard\f0\fs16 " + (ConvertTo-RtfText ($intro + $license)) + '}'
+[System.IO.File]::WriteAllText((Join-Path $resources 'License.rtf'), $rtf, [System.Text.Encoding]::ASCII)
+
+# --- 3. wix build ---------------------------------------------------------------------------------------
+$msiName = "HuherkoFakeSMTP-$Version-x64.msi"
+$msiPath = Join-Path $OutputPath $msiName
+Invoke-Native 'wix' @(
+    'build', '-arch', 'x64', '-culture', 'pl-PL',
+    '-ext', "WixToolset.UI.wixext/$WixExtensionVersion",
+    '-d', "ProductVersion=$Version",
+    '-bindpath', "app=$AppPath",
+    '-bindpath', "deploy=$deployStage",
+    '-bindpath', "msi=$resources",
+    '-bindpath', "ca=$caOut",
+    '-intermediatefolder', (Join-Path $work 'obj'),
+    (Join-Path $msiDir 'Package.wxs'), (Join-Path $msiDir 'Ui.wxs'),
+    '-o', $msiPath)
+
+# --- 4. ICE i suma kontrolna ----------------------------------------------------------------------------
+if (-not $SkipValidation) {
+    Invoke-Native 'wix' @('msi', 'validate', $msiPath)
+}
+
+$hash = (Get-FileHash -LiteralPath $msiPath -Algorithm SHA256).Hash.ToLowerInvariant()
+"$hash  $msiName" | Set-Content -LiteralPath "$msiPath.sha256" -Encoding ascii
+Write-Host "MSI: $msiPath"
+Write-Host "SHA256: $hash"
+[pscustomobject]@{ Path = $msiPath; Sha256 = $hash }

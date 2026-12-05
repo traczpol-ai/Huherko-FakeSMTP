@@ -1,0 +1,143 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Instalator MSI Huherko FakeSMTP (WiX Toolset 5). Budowa: deploy/windows/msi/build-msi.ps1 (tylko Windows).
+
+  Zasada: MSI kopiuje pliki i wywołuje TE SAME skrypty co paczka zip (deploy\install-service.ps1,
+  deploy\uninstall-service.ps1, FakeSmtpDeployment.psm1). Usługa, konto wirtualne, ACL, ustawienia, pierwszy
+  administrator i zapora są konfigurowane wyłącznie przez skrypty, żeby logika nie była zdublowana.
+  Instalator NICZEGO nie doinstalowuje (.NET, PowerShell): sprawdza wymagania i blokuje instalację, gdy czegoś brakuje.
+
+  Publiczne właściwości (cicha instalacja) i kody błędów: docs/pl/instalator-msi.md.
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
+
+  <Package Name="Huherko FakeSMTP"
+           Manufacturer="Huherko FakeSMTP"
+           Version="$(var.ProductVersion)"
+           UpgradeCode="6B8E4C1A-2F3D-4E5B-9A7C-1D2E3F4A5B6C"
+           Scope="perMachine"
+           Language="1045"
+           Codepage="1250"
+           InstallerVersion="500"
+           Compressed="yes">
+
+    <SummaryInformation Description="Huherko FakeSMTP - wieloużytkownikowy serwer-pułapka poczty (na bazie smtp4dev)" Manufacturer="Huherko FakeSMTP" />
+
+    <!-- Aktualizacja: stara wersja jest usuwana przed instalacją nowej (dane i deployment.json zostają, patrz FakeSmtpUninstall). -->
+    <MajorUpgrade Schedule="afterInstallValidate"
+                  DowngradeErrorMessage="Zainstalowana jest nowsza wersja [ProductName]. Najpierw ją odinstaluj." />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+
+    <Property Id="ARPNOMODIFY" Value="1" />
+    <Property Id="ARPCOMMENTS" Value="Serwer-pułapka poczty z kontrolą dostępu. Usługa Windows HuherkoFakeSMTP." />
+    <Property Id="ARPCONTACT" Value="Huherko FakeSMTP" />
+    <Property Id="ARPPRODUCTICON" Value="FakeSmtpIcon" />
+    <WixVariable Id="WixUILicenseRtf" Value="!(bindpath.msi)\License.rtf" />
+    <WixVariable Id="WixUIBannerBmp" Value="!(bindpath.msi)\banner.bmp" />
+    <WixVariable Id="WixUIDialogBmp" Value="!(bindpath.msi)\dialog.bmp" />
+    <Icon Id="FakeSmtpIcon" SourceFile="!(bindpath.msi)\huherko-fakesmtp.ico" />
+
+    <!-- ===================================================================================================== -->
+    <!-- Katalogi i pliki                                                                                     -->
+    <!-- ===================================================================================================== -->
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLDIR" Name="HuherkoFakeSMTP">
+        <Directory Id="DEPLOYDIR" Name="deploy" />
+      </Directory>
+    </StandardDirectory>
+
+    <!-- Katalog instalacji poprzedniej wersji (aktualizacja i odinstalowanie bez podawania INSTALLDIR). -->
+    <Property Id="INSTALLDIR" Secure="yes">
+      <RegistrySearch Id="PreviousInstallDir" Root="HKLM" Key="SOFTWARE\HuherkoFakeSMTP" Name="InstallDir" Type="raw" Bitness="always64" />
+    </Property>
+
+    <Feature Id="Main" Title="Huherko FakeSMTP" Level="1" AllowAbsent="no">
+      <ComponentGroupRef Id="AppFiles" />
+      <ComponentGroupRef Id="DeployFiles" />
+      <ComponentRef Id="RegistryAndServiceControl" />
+    </Feature>
+
+    <!-- Program (dotnet publish win-x64, framework-dependent .NET 11), harvestowany z katalogu przy budowie. -->
+    <ComponentGroup Id="AppFiles" Directory="INSTALLDIR">
+      <Files Include="!(bindpath.app)\**" />
+    </ComponentGroup>
+
+    <!-- Skrypty wdrożenia (te same co w paczce zip). -->
+    <ComponentGroup Id="DeployFiles" Directory="DEPLOYDIR">
+      <Files Include="!(bindpath.deploy)\**" />
+    </ComponentGroup>
+
+    <Component Id="RegistryAndServiceControl" Directory="INSTALLDIR" Bitness="always64">
+      <RegistryKey Root="HKLM" Key="SOFTWARE\HuherkoFakeSMTP">
+        <RegistryValue Name="InstallDir" Type="string" Value="[INSTALLDIR]" KeyPath="yes" />
+        <RegistryValue Name="Version" Type="string" Value="$(var.ProductVersion)" />
+      </RegistryKey>
+      <!-- Zatrzymanie usługi przed podmianą plików (aktualizacja, także z instalacji skryptem z paczki zip)
+           i przed odinstalowaniem. Usługę tworzy i usuwa skrypt, nie MSI. -->
+      <ServiceControl Id="StopFakeSmtpService" Name="HuherkoFakeSMTP" Stop="both" Wait="yes" />
+    </Component>
+
+    <!-- ===================================================================================================== -->
+    <!-- Publiczne właściwości (msiexec /i HuherkoFakeSMTP.msi WŁAŚCIWOŚĆ=wartość). Puste = bez zmian.        -->
+    <!-- ===================================================================================================== -->
+    <Property Id="DATADIR" Secure="yes" />
+    <Property Id="SERVICE_ACCOUNT" Secure="yes" />
+    <Property Id="SMTP_PORT" Secure="yes" />
+    <Property Id="ENABLE_IMAP" Secure="yes" />
+    <Property Id="IMAP_PORT" Secure="yes" />
+    <Property Id="ENABLE_POP3" Secure="yes" />
+    <Property Id="POP3_PORT" Secure="yes" />
+    <Property Id="LISTEN_ADDRESS" Secure="yes" />
+    <Property Id="WEB_URLS" Secure="yes" />
+    <Property Id="FIREWALL_REMOTE_ADDRESSES" Secure="yes" />
+    <Property Id="FIREWALL_PROFILES" Secure="yes" />
+    <Property Id="SKIP_FIREWALL" Secure="yes" />
+    <Property Id="ADMIN_USER" Secure="yes" />
+    <!-- Hidden: wartość jest zastępowana gwiazdkami w logu MSI; hasło trafia do skryptu tylko przez stdin. -->
+    <Property Id="ADMIN_PASSWORD" Secure="yes" Hidden="yes" />
+    <Property Id="ADMIN_PASSWORD_CONFIRM" Hidden="yes" />
+    <Property Id="START_SERVICE" Secure="yes" />
+    <Property Id="SKIP_PORT_CHECK" Secure="yes" />
+    <Property Id="PWSH_PATH" Secure="yes" />
+    <Property Id="REMOVE_DATA" Secure="yes" />
+
+    <!-- Dane akcji odroczonych (z hasłem) - ukryte w logu. -->
+    <Property Id="FakeSmtpInstall" Hidden="yes" />
+
+    <!-- ===================================================================================================== -->
+    <!-- Akcje niestandardowe (CustomActions/*.cs, DTF)                                                       -->
+    <!-- ===================================================================================================== -->
+    <Binary Id="FakeSmtpCA" SourceFile="!(bindpath.ca)\HuherkoFakeSmtp.MsiActions.CA.dll" />
+
+    <CustomAction Id="FakeSmtpCheckPrereqUi" BinaryRef="FakeSmtpCA" DllEntry="CheckPrerequisitesUi" Execute="immediate" Return="check" />
+    <CustomAction Id="FakeSmtpValidateUi" BinaryRef="FakeSmtpCA" DllEntry="ValidateSettingsUi" Execute="immediate" Return="check" />
+
+    <CustomAction Id="FakeSmtpValidate" BinaryRef="FakeSmtpCA" DllEntry="ValidateInstall" Execute="immediate" Return="check" />
+    <CustomAction Id="FakeSmtpPrepareInstall" BinaryRef="FakeSmtpCA" DllEntry="PrepareInstall" Execute="immediate" Return="check" />
+    <CustomAction Id="FakeSmtpInstallRollback" BinaryRef="FakeSmtpCA" DllEntry="RollbackInstall" Execute="rollback" Impersonate="no" Return="ignore" HideTarget="yes" />
+    <CustomAction Id="FakeSmtpInstall" BinaryRef="FakeSmtpCA" DllEntry="RunInstall" Execute="deferred" Impersonate="no" Return="check" HideTarget="yes" />
+    <CustomAction Id="FakeSmtpPrepareUninstall" BinaryRef="FakeSmtpCA" DllEntry="PrepareUninstall" Execute="immediate" Return="check" />
+    <CustomAction Id="FakeSmtpUninstall" BinaryRef="FakeSmtpCA" DllEntry="RunUninstall" Execute="deferred" Impersonate="no" Return="ignore" />
+
+    <InstallExecuteSequence>
+      <!-- Przed jakąkolwiek zmianą (także przed usunięciem poprzedniej wersji): wymagania + właściwości. -->
+      <Custom Action="FakeSmtpValidate" Before="InstallValidate" Condition="NOT REMOVE~=&quot;ALL&quot;" />
+      <Custom Action="FakeSmtpPrepareInstall" Before="FakeSmtpInstallRollback" Condition="NOT REMOVE~=&quot;ALL&quot;" />
+      <Custom Action="FakeSmtpInstallRollback" Before="FakeSmtpInstall" Condition="NOT REMOVE~=&quot;ALL&quot;" />
+      <Custom Action="FakeSmtpInstall" Before="InstallFinalize" Condition="NOT REMOVE~=&quot;ALL&quot;" />
+      <!-- Prawdziwe odinstalowanie (nie aktualizacja): usługa, zapora, źródło dziennika; dane tylko z REMOVE_DATA=1. -->
+      <Custom Action="FakeSmtpPrepareUninstall" Before="FakeSmtpUninstall" Condition="REMOVE~=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
+      <Custom Action="FakeSmtpUninstall" Before="RemoveFiles" Condition="REMOVE~=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
+    </InstallExecuteSequence>
+
+    <UI>
+      <ProgressText Action="FakeSmtpInstall" Message="Konfiguracja usługi Huherko FakeSMTP" Template="[1]" />
+      <ProgressText Action="FakeSmtpUninstall" Message="Usuwanie usługi Huherko FakeSMTP" Template="[1]" />
+      <!-- Wszystkie błędy akcji: tekst "FAKESMTP-250xx: ..." (log MSI, dziennik zdarzeń, okno w kreatorze). -->
+      <Error Id="25000" Message="[2]" />
+    </UI>
+
+    <UIRef Id="FakeSmtpUI" />
+  </Package>
+</Wix>

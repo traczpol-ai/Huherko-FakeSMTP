@@ -1,10 +1,14 @@
-# Etap 12 (ADR-032): paczka self-contained win-x64 forka (multi-user ACL) ze skryptami deploy/windows.
-# Trzy zadania na windows-latest (plus release dla tagow fork-v*):
-#   scripts - PSScriptAnalyzer + testy Pester logiki w PowerShell 7 (Windows PowerShell 5.1 nieobslugiwany),
-#   package - dotnet publish win-x64 self-contained, testy integracyjne Pester z prawdziwym exe, zip + SHA256,
-#   smoke   - instalacja uslugi z paczki (install-service.ps1, domyslnie bez IMAP/POP3), aktualizacja z -EnableImap,
-#             verify-installation.ps1, poczta SMTP -> IMAP administratora, restart uslugi, aktualizacja zapory, deinstalacja z usunieciem danych.
-#   release - tylko dla tagu fork-v* (ubuntu-latest): wydanie GitHub z paczka zip i plikiem .sha256.
+# Etap 12 (ADR-032) + instalator MSI (ADR-046): paczka win-x64 forka (multi-user ACL) ze skryptami deploy/windows
+# i instalator MSI. Program celuje w net11.0 i jest publikowany jako zalezny od frameworka: na serwerze musi byc
+# ASP.NET Core Runtime 11 (skrypty i MSI go nie instaluja, tylko sprawdzaja).
+# Zadania na windows-latest (plus release dla tagow fork-v*):
+#   scripts  - PSScriptAnalyzer + testy Pester logiki w PowerShell 7 (Windows PowerShell 5.1 nieobslugiwany),
+#   package  - dotnet publish win-x64, testy integracyjne Pester z prawdziwym exe, zip + SHA256,
+#   smoke    - instalacja uslugi z paczki (install-service.ps1, domyslnie bez IMAP/POP3), aktualizacja z -EnableImap,
+#              verify-installation.ps1, poczta SMTP -> IMAP administratora, restart uslugi, aktualizacja zapory, deinstalacja z usunieciem danych.
+#   msi      - testy akcji MSI, budowa MSI (WiX 5.0.2) + SHA256, druga kompilacja z wyzsza wersja do testu aktualizacji,
+#   msi-test - ciche instalacje msiexec /qn z parametrami i bledne parametry, aktualizacja, odinstalowanie (z danymi i REMOVE_DATA=1).
+#   release  - tylko dla tagu fork-v* (ubuntu-latest): wydanie GitHub z paczka zip, MSI i plikami .sha256.
 name: fork - Windows package (win-x64)
 
 on:
@@ -13,6 +17,7 @@ on:
     branches:
       - master
       - feature/multi-user-access-control
+      - 'claude/**'
     tags:
       - 'fork-v*'
 
@@ -64,15 +69,18 @@ jobs:
           path: pester-*.xml
 
   package:
-    name: Build self-contained win-x64
+    name: Build win-x64 (.NET 11, zalezny od frameworka)
     needs: scripts
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      msiversion: ${{ steps.version.outputs.msiversion }}
+      msiupgradeversion: ${{ steps.version.outputs.msiupgradeversion }}
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
 
-      # Wydanie budowane SDK 11 (decyzja wlasciciela 2026-12-05); projekt nadal celuje w net10.0,
-      # wiec paczka self-contained zawiera runtime .NET 10. Bez global.json runner wybralby dowolne najnowsze SDK.
+      # .NET 11 (decyzja wlasciciela 2026-12-05): projekt celuje w net11.0. Bez global.json runner wybralby dowolne najnowsze SDK.
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: '11.0.x'
@@ -96,11 +104,16 @@ jobs:
           $tag = '${{ github.ref_name }}'
           if ($tag -like 'fork-v*') { $v = $tag.Substring(6) } else { $v = "0.0.0-fork.$sha" }
           "version=$v" >> $env:GITHUB_OUTPUT
+          # MSI: trzy liczby (major<=255, minor<=255, build<=65535). Poza tagiem 0.0.<numer przebiegu>.
+          if ($tag -match '^fork-v(\d+)\.(\d+)\.(\d+)$') { $m = "$($Matches[1]).$($Matches[2]).$($Matches[3])"; $u = "$($Matches[1]).$($Matches[2]).$([int] $Matches[3] + 1)" }
+          else { $m = "0.0.${{ github.run_number }}"; $u = "0.0.$(${{ github.run_number }} + 1)" }
+          "msiversion=$m" >> $env:GITHUB_OUTPUT
+          "msiupgradeversion=$u" >> $env:GITHUB_OUTPUT
 
-      - name: dotnet publish (win-x64, self-contained, single file)
+      - name: dotnet publish (win-x64, zalezny od frameworka .NET 11, single file)
         shell: pwsh
         run: |
-          dotnet publish Huherko.FakeSmtp/Huherko.FakeSmtp.csproj -c Release -r win-x64 --self-contained `
+          dotnet publish Huherko.FakeSmtp/Huherko.FakeSmtp.csproj -c Release -r win-x64 --self-contained false `
             -p:PublishSingleFile=true -p:version=${{ steps.version.outputs.version }} -o out/app
           if ($LASTEXITCODE -ne 0) { throw 'dotnet publish failed' }
           if (-not (Test-Path out/app/Huherko.FakeSmtp.exe)) { throw 'Brak Huherko.FakeSmtp.exe' }
@@ -142,12 +155,23 @@ jobs:
             out/*.zip.sha256
           if-no-files-found: error
 
+      - uses: actions/upload-artifact@v7
+        with:
+          name: app-win-x64
+          path: out/app
+          if-no-files-found: error
+
   smoke:
     name: Instalacja uslugi (smoke test)
     needs: package
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
+      # Wymagany komponent: ASP.NET Core Runtime 11 w C:\Program Files\dotnet (skrypty go sprawdzaja, nie instaluja).
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '11.0.x'
+
       - uses: actions/download-artifact@v8
         with:
           name: huherko-fakesmtp-win-x64
@@ -245,9 +269,106 @@ jobs:
           Get-WinEvent -LogName Application -MaxEvents 200 | Where-Object ProviderName -match 'HuherkoFakeSMTP|\.NET Runtime' | Format-List TimeCreated, ProviderName, Message
           Get-WinEvent -FilterHashtable @{ LogName = 'System'; ProviderName = 'Service Control Manager'; StartTime = (Get-Date).AddHours(-1) } -ErrorAction SilentlyContinue | Format-List TimeCreated, Id, Message
 
+  msi:
+    name: Instalator MSI (WiX 5)
+    needs: package
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '11.0.x'
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: app-win-x64
+          path: out/app
+
+      - name: Testy akcji MSI (walidacja wlasciwosci, wymagania, polecenia)
+        shell: pwsh
+        run: |
+          dotnet test deploy/windows/msi/CustomActions.Tests -c Release --logger "console;verbosity=normal"
+          if ($LASTEXITCODE -ne 0) { throw 'Testy akcji MSI' }
+
+      # WiX 5.0.2: WiX 6 i 7 wymagaja akceptacji umowy Open Source Maintenance Fee (ADR-046).
+      - name: WiX Toolset 5.0.2
+        shell: pwsh
+        run: |
+          dotnet tool install --global wix --version 5.0.2
+          wix extension add -g WixToolset.UI.wixext/5.0.2
+          wix --version
+
+      - name: Budowa MSI + SHA256
+        shell: pwsh
+        run: |
+          ./deploy/windows/msi/build-msi.ps1 -AppPath out/app -Version '${{ needs.package.outputs.msiversion }}' -OutputPath out/msi
+          # Ta sama zawartosc z wyzsza wersja: tylko do testu aktualizacji (major upgrade), nie trafia do wydania.
+          ./deploy/windows/msi/build-msi.ps1 -AppPath out/app -Version '${{ needs.package.outputs.msiupgradeversion }}' -OutputPath out/msi-upgrade -SkipValidation
+          Get-ChildItem out/msi, out/msi-upgrade -Filter *.msi* | Format-Table Name, Length
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: huherko-fakesmtp-msi
+          path: |
+            out/msi/*.msi
+            out/msi/*.msi.sha256
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: msi-upgrade-test
+          path: out/msi-upgrade/*.msi
+          if-no-files-found: error
+
+  msi-test:
+    name: Test MSI na Windows (ciche instalacje, aktualizacja, odinstalowanie)
+    needs: msi
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      # Wymagane komponenty sprawdzane przez MSI: ASP.NET Core Runtime 11 i PowerShell 7.4+ (jest na runnerze).
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '11.0.x'
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: huherko-fakesmtp-msi
+          path: msi
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: msi-upgrade-test
+          path: msi-upgrade
+
+      - name: Suma SHA256 i test instalatora
+        shell: pwsh
+        run: |
+          $msi = Get-ChildItem msi/*.msi | Select-Object -First 1
+          $expected = (Get-Content "$($msi.FullName).sha256").Split(' ')[0]
+          if ((Get-FileHash $msi.FullName -Algorithm SHA256).Hash.ToLowerInvariant() -ne $expected) { throw 'Zla suma SHA256 MSI' }
+          pwsh -Version
+          ./deploy/windows/msi/tests/Invoke-MsiSmokeTest.ps1 -MsiPath $msi.FullName -UpgradeMsiPath (Get-ChildItem msi-upgrade/*.msi | Select-Object -First 1).FullName -LogDir msi-logs
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: msi-test-logs
+          path: msi-logs
+
+      - name: Dziennik zdarzen (przy bledzie)
+        if: failure()
+        shell: pwsh
+        run: |
+          Get-WinEvent -LogName Application -MaxEvents 200 | Where-Object ProviderName -match 'HuherkoFakeSMTP|MsiInstaller|\.NET Runtime' | Format-List TimeCreated, ProviderName, Id, Message
+
   release:
     name: Wydanie GitHub (tylko tag fork-v*)
-    needs: smoke
+    needs: [smoke, msi-test]
     if: startsWith(github.ref, 'refs/tags/fork-v')
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -259,7 +380,12 @@ jobs:
           name: huherko-fakesmtp-win-x64
           path: pkg
 
-      - name: Utworzenie wydania z paczka win-x64
+      - uses: actions/download-artifact@v8
+        with:
+          name: huherko-fakesmtp-msi
+          path: pkg
+
+      - name: Utworzenie wydania z paczka win-x64 i MSI
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
@@ -267,19 +393,24 @@ jobs:
           set -euo pipefail
           ls -l pkg
           zip=$(ls pkg/*.zip)
-          (cd pkg && sha256sum -c "$(basename "$zip").sha256")
+          msi=$(ls pkg/*.msi)
+          (cd pkg && sha256sum -c "$(basename "$zip").sha256" && sha256sum -c "$(basename "$msi").sha256")
           cat > notes.md <<NOTES
           Huherko FakeSMTP ${TAG#fork-v}: wieloużytkownikowy serwer-pułapka poczty z kontrolą dostępu (ACL), na bazie smtp4dev (licencja BSD 3-Clause, pełny tekst w LICENSE.md w paczce).
 
-          Paczka self-contained Windows x64 (nie wymaga instalacji .NET). Instalacja usługi: rozpakuj zip i w PowerShell 7 jako administrator uruchom \`.\install-service.ps1 -AdminUser admin\`. IMAP i POP3 są domyślnie wyłączone (\`-EnableImap\`, \`-EnablePop3\`).
+          Wymagania na serwerze (instalator ich nie instaluje, tylko sprawdza): Windows 10 1809 / Server 2019 lub nowszy x64, ASP.NET Core Runtime 11 (x64) z .NET Runtime 11, PowerShell 7.4+.
 
-          Dokumentacja: docs/pl/instalacja.md, docs/pl/wdrozenie-windows.md, test ręczny: docs/pl/windows-test-reczny.md.
+          Instalator MSI (\`HuherkoFakeSMTP-*-x64.msi\`): kreator krok po kroku albo cicha instalacja, np. \`msiexec /i HuherkoFakeSMTP-<wersja>-x64.msi /qn ADMIN_USER=admin ADMIN_PASSWORD=... FIREWALL_REMOTE_ADDRESSES=10.0.0.0/8\` (Intune, GPO, SCCM). Opis właściwości i kodów błędów: docs/pl/instalator-msi.md.
 
-          Paczka przeszła w CI: PSScriptAnalyzer, Pester, testy integracyjne z prawdziwym exe oraz instalację usługi na Windows (smoke).
+          Paczka zip: rozpakuj i w PowerShell 7 jako administrator uruchom \`.\install-service.ps1 -AdminUser admin\`. IMAP i POP3 są domyślnie wyłączone (\`-EnableImap\`, \`-EnablePop3\`).
+
+          Dokumentacja: docs/pl/instalator-msi.md, docs/pl/instalacja.md, docs/pl/wdrozenie-windows.md, test ręczny: docs/pl/windows-test-reczny.md.
+
+          Wydanie przeszło w CI: PSScriptAnalyzer, Pester, testy integracyjne z prawdziwym exe, instalację usługi ze skryptu oraz test MSI na Windows (ciche instalacje, aktualizacja, odinstalowanie).
           NOTES
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload "$TAG" pkg/*.zip pkg/*.zip.sha256 --clobber --repo "$GITHUB_REPOSITORY"
+            gh release upload "$TAG" pkg/*.zip pkg/*.zip.sha256 pkg/*.msi pkg/*.msi.sha256 --clobber --repo "$GITHUB_REPOSITORY"
           else
-            gh release create "$TAG" pkg/*.zip pkg/*.zip.sha256 --repo "$GITHUB_REPOSITORY" \
+            gh release create "$TAG" pkg/*.zip pkg/*.zip.sha256 pkg/*.msi pkg/*.msi.sha256 --repo "$GITHUB_REPOSITORY" \
               --title "Huherko FakeSMTP ${TAG#fork-v}" --notes-file notes.md --verify-tag
           fi

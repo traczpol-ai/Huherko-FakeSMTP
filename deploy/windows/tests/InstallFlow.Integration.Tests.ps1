@@ -43,8 +43,18 @@ Describe 'install-service.ps1 (Linux, atrapy poleceń Windows)' -Skip:$skip {
             if (-not (Get-Command $name -ErrorAction SilentlyContinue)) { Set-Item -Path "function:global:$name" -Value { param([Parameter(ValueFromRemainingArguments)] $Rest) $null = $Rest } }
         }
 
+        # install-service.ps1 kończy błędy kodem wyjścia i komunikatem na [Console]::Error (dla instalatora MSI).
+        function Invoke-WithStdErr([scriptblock] $Script) {
+            $original = [Console]::Error
+            $writer = [System.IO.StringWriter]::new()
+            [Console]::SetError($writer)
+            try { & $Script 6>&1 | Out-Null } finally { [Console]::SetError($original) }
+            return $writer.ToString()
+        }
+
         function Set-WindowsMock {
             Mock Assert-FakeSmtpWindows {}
+            Mock Get-FakeSmtpDotnetRuntime { [pscustomobject]@{ Ok = $true; NetCore = '11.0.0'; AspNetCore = '11.0.0'; Message = 'atrapa' } }
             Mock Get-Service { $null }
             Mock Stop-Service {}
             Mock Start-Service {}
@@ -60,14 +70,18 @@ Describe 'install-service.ps1 (Linux, atrapy poleceń Windows)' -Skip:$skip {
 
     It 'odrzuca RemoteAddress Any przed jakąkolwiek zmianą' {
         Set-WindowsMock
-        { & $installScript -SourcePath $sourceDir -InstallDir $installDir -DataDir $dataDir -AdminCredential $cred -FirewallRemoteAddress Any -NoStart } | Should -Throw '*Any*'
+        $err = Invoke-WithStdErr { & $installScript -SourcePath $sourceDir -InstallDir $installDir -DataDir $dataDir -AdminCredential $cred -FirewallRemoteAddress Any -NoStart }
+        $LASTEXITCODE | Should -Be 10
+        $err | Should -BeLike '*BŁĄD (10)*Any*'
         Should -Invoke Set-FakeSmtpService -Times 0
         Test-Path -LiteralPath $installDir | Should -BeFalse
     }
 
     It 'odrzuca LocalSystem jako konto usługi' {
         Set-WindowsMock
-        { & $installScript -SourcePath $sourceDir -InstallDir $installDir -DataDir $dataDir -ServiceAccount LocalSystem -NoStart } | Should -Throw '*LocalSystem*'
+        $err = Invoke-WithStdErr { & $installScript -SourcePath $sourceDir -InstallDir $installDir -DataDir $dataDir -ServiceAccount LocalSystem -NoStart }
+        $LASTEXITCODE | Should -Be 10
+        $err | Should -BeLike '*LocalSystem*'
     }
 
     It 'pierwsza instalacja: program, usługa, ustawienia (IMAP i POP3 wyłączone), administrator przez stdin, zapora, deployment.json' {

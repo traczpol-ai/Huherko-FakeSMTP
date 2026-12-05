@@ -1,0 +1,323 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Text.RegularExpressions;
+using WixToolset.Dtf.WindowsInstaller;
+
+namespace Huherko.FakeSmtp.MsiActions
+{
+    /// <summary>
+    /// Akcje niestandardowe MSI. Cała logika instalacji usługi jest w deploy\install-service.ps1 i
+    /// FakeSmtpDeployment.psm1 (te same skrypty co w paczce zip); tu jest tylko: sprawdzenie wymagań i właściwości,
+    /// wywołanie skryptów z właściwymi parametrami (hasło przez stdin) i zamiana wyników na komunikaty MSI.
+    /// </summary>
+    public static class CustomActions
+    {
+        private const int GenericErrorId = 25000; // tabela Error: "[2]"
+        private static readonly TimeSpan InstallTimeout = TimeSpan.FromMinutes(15);
+        private static readonly TimeSpan UninstallTimeout = TimeSpan.FromMinutes(5);
+
+        private static readonly string[] ProtocolsPage = { "SMTP_PORT", "ENABLE_IMAP", "IMAP_PORT", "ENABLE_POP3", "POP3_PORT" };
+        private static readonly string[] NetworkPage = { "LISTEN_ADDRESS", "WEB_URLS", "FIREWALL_REMOTE_ADDRESSES", "FIREWALL_PROFILES", "SKIP_FIREWALL" };
+
+        // ---------------------------------------------------------------------------------------------------
+        // Kreator (DoAction z przycisków). Takie akcje nie mogą pokazywać okien, więc ustawiają właściwości,
+        // a dialogi pokazują ich treść (FAKESMTP_PRQ_TEXT, FAKESMTP_UI_ERROR).
+        // ---------------------------------------------------------------------------------------------------
+
+        /// <summary>Strona "Wymagane komponenty": lista z [OK]/[BRAK], FAKESMTP_PRQ_OK=1 odblokowuje Dalej.</summary>
+        [CustomAction]
+        public static ActionResult CheckPrerequisitesUi(Session session)
+        {
+            var errors = new List<InstallerError>();
+            var config = InstallerConfig.Parse(name => session[name], errors);
+            bool upgrade = IsUpgradeOrMaintenance(session);
+            var results = Prerequisites.Check(new WindowsProbe(session.Log), config, session["AdminUser"] == "1", adminBlocking: false, upgrade);
+            bool ok = Prerequisites.AllBlockingOk(results);
+            session["FAKESMTP_PRQ_TEXT"] = Prerequisites.ToText(results);
+            session["FAKESMTP_PRQ_OK"] = ok ? "1" : "0";
+            session["FAKESMTP_PRQ_SUMMARY"] = ok
+                ? "Wszystkie wymagane komponenty są zainstalowane. Kliknij Dalej."
+                : "Brakuje wymaganych komponentów. Zainstaluj je (linki poniżej) i kliknij Sprawdź ponownie. Instalator niczego nie doinstalowuje.";
+            session.Log("Wymagania (kreator): " + (ok ? "OK" : "BRAKI") + Environment.NewLine + session["FAKESMTP_PRQ_TEXT"]);
+            return ActionResult.Success;
+        }
+
+        /// <summary>Walidacja strony kreatora wskazanej przez FAKESMTP_UI_PAGE (protocols, network, admin).</summary>
+        [CustomAction]
+        public static ActionResult ValidateSettingsUi(Session session)
+        {
+            string page = session["FAKESMTP_UI_PAGE"];
+            var errors = new List<InstallerError>();
+            InstallerConfig.Parse(name => session[name], errors);
+
+            IEnumerable<InstallerError> relevant;
+            switch (page)
+            {
+                case "protocols":
+                    relevant = errors.Where(e => e.Code == InstallerErrors.InvalidProperty && ProtocolsPage.Any(p => e.Detail.StartsWith(p, StringComparison.Ordinal)));
+                    break;
+                case "network":
+                    relevant = errors.Where(e => e.Code == InstallerErrors.InvalidProperty && NetworkPage.Any(p => e.Detail.StartsWith(p, StringComparison.Ordinal) || e.Detail.Contains("SKIP_FIREWALL")));
+                    break;
+                case "admin":
+                    relevant = errors.Where(e => e.Code == InstallerErrors.InvalidAdminAccount || e.Code == InstallerErrors.MissingAdminPassword).ToList();
+                    if (session["CREATE_ADMIN"] == "1")
+                    {
+                        if (string.IsNullOrWhiteSpace(session["ADMIN_USER"]))
+                        {
+                            relevant = relevant.Concat(new[] { new InstallerError(InstallerErrors.InvalidAdminAccount, "Podaj login administratora.") });
+                        }
+
+                        if (session["ADMIN_PASSWORD"] != session["ADMIN_PASSWORD_CONFIRM"])
+                        {
+                            relevant = relevant.Concat(new[] { new InstallerError(InstallerErrors.InvalidAdminAccount, "Hasło i potwierdzenie hasła się różnią.") });
+                        }
+                    }
+
+                    break;
+                default:
+                    relevant = errors;
+                    break;
+            }
+
+            var list = relevant.ToList();
+            session["FAKESMTP_UI_ERROR"] = list.Count == 0 ? string.Empty : string.Join(Environment.NewLine, list.Select(e => "- " + e.Detail));
+            session["FAKESMTP_UI_VALID"] = list.Count == 0 ? "1" : "0";
+            return ActionResult.Success;
+        }
+
+        // ---------------------------------------------------------------------------------------------------
+        // Sekwencja wykonania (także cicha instalacja /qn).
+        // ---------------------------------------------------------------------------------------------------
+
+        /// <summary>Przed jakąkolwiek zmianą w systemie: wymagania i wszystkie właściwości. Błąd = koniec (1603) z FAKESMTP-250xx.</summary>
+        [CustomAction]
+        public static ActionResult ValidateInstall(Session session)
+        {
+            var errors = new List<InstallerError>();
+            var config = InstallerConfig.Parse(name => session[name], errors);
+            bool upgrade = IsUpgradeOrMaintenance(session);
+            var results = Prerequisites.Check(new WindowsProbe(session.Log), config, session["Privileged"] == "1", adminBlocking: true, upgrade);
+            session.Log("Wymagania:" + Environment.NewLine + Prerequisites.ToText(results));
+            session.Log("Konfiguracja: " + config.Describe(!upgrade));
+
+            var all = results.Where(r => !r.Ok && r.Blocking).Select(r => new InstallerError(r.ErrorCode, r.Name + ": " + r.Detail)).Concat(errors).ToList();
+            if (all.Count == 0) return ActionResult.Success;
+
+            ReportErrors(session, all);
+            return ActionResult.Failure;
+        }
+
+        /// <summary>Przygotowuje dane dla akcji odroczonych (hasło tylko w CustomActionData ukrytej akcji, nigdy w logu).</summary>
+        [CustomAction]
+        public static ActionResult PrepareInstall(Session session)
+        {
+            var errors = new List<InstallerError>();
+            var config = InstallerConfig.Parse(name => session[name], errors);
+            var probe = new WindowsProbe(session.Log);
+            var pwsh = probe.FindPowerShell(config.PwshPath);
+            bool fresh = probe.GetServiceImagePath(Prerequisites.ServiceName) == null;
+
+            var data = new CustomActionData
+            {
+                ["Pwsh"] = pwsh?.Path ?? string.Empty,
+                ["Command"] = config.BuildInstallCommand(),
+                ["Password"] = config.AdminUser.Length > 0 ? config.AdminPassword : string.Empty,
+            };
+            session["FakeSmtpInstall"] = data.ToString();
+
+            var rollback = new CustomActionData
+            {
+                ["Pwsh"] = pwsh?.Path ?? string.Empty,
+                ["InstallDir"] = config.InstallDir,
+                ["FreshInstall"] = fresh ? "1" : "0",
+            };
+            session["FakeSmtpInstallRollback"] = rollback.ToString();
+            session.Log($"Przygotowano instalację usługi (pwsh: {pwsh?.Path ?? "brak"}, nowa usługa: {(fresh ? "tak" : "nie")}).");
+            return ActionResult.Success;
+        }
+
+        /// <summary>Odroczona (SYSTEM): install-service.ps1 z parametrami; hasło na stdin.</summary>
+        [CustomAction]
+        public static ActionResult RunInstall(Session session)
+        {
+            var data = session.CustomActionData;
+            string pwsh = data["Pwsh"];
+            string password = data["Password"];
+            session.Log("Uruchamiam deploy\\install-service.ps1 (pwsh: " + pwsh + ").");
+
+            var result = ScriptRunner.Run(pwsh, data["Command"], password.Length > 0 ? password : null, InstallTimeout,
+                line => session.Log("  " + line),
+                step => ReportProgress(session, step));
+
+            if (result.TimedOut)
+            {
+                ReportErrors(session, new[] { new InstallerError(InstallerErrors.ScriptTimeout, $"Limit {InstallTimeout.TotalMinutes} min. {result.LastError}") });
+                return ActionResult.Failure;
+            }
+
+            if (result.ExitCode != 0)
+            {
+                int code = InstallerErrors.FromInstallScriptExitCode(result.ExitCode);
+                ReportErrors(session, new[] { new InstallerError(code, $"Kod wyjścia skryptu {result.ExitCode}. {result.LastError}") });
+                return ActionResult.Failure;
+            }
+
+            session.Log("install-service.ps1 zakończony powodzeniem.");
+            return ActionResult.Success;
+        }
+
+        /// <summary>Wycofanie nieudanej PIERWSZEJ instalacji: usuwa usługę, zaporę i źródło dziennika (dane zostają).</summary>
+        [CustomAction]
+        public static ActionResult RollbackInstall(Session session)
+        {
+            var data = session.CustomActionData;
+            if (data["FreshInstall"] != "1")
+            {
+                session.Log("Wycofanie: aktualizacja istniejącej usługi - usługa zostaje.");
+                return ActionResult.Success;
+            }
+
+            RemoveService(session, data["Pwsh"], data["InstallDir"], removeData: false);
+            return ActionResult.Success;
+        }
+
+        [CustomAction]
+        public static ActionResult PrepareUninstall(Session session)
+        {
+            var probe = new WindowsProbe(session.Log);
+            var pwsh = probe.FindPowerShell(session["PWSH_PATH"]);
+            var data = new CustomActionData
+            {
+                ["Pwsh"] = pwsh.HasValue && pwsh.Value.Version >= Prerequisites.MinimumPowerShell ? pwsh.Value.Path : string.Empty,
+                ["InstallDir"] = session["INSTALLDIR"],
+                ["RemoveData"] = IsTrue(session["REMOVE_DATA"]) ? "1" : "0",
+            };
+            session["FakeSmtpUninstall"] = data.ToString();
+            return ActionResult.Success;
+        }
+
+        /// <summary>Odinstalowanie: usługa, zapora, źródło dziennika, opcjonalnie dane (REMOVE_DATA=1). Nie blokuje odinstalowania.</summary>
+        [CustomAction]
+        public static ActionResult RunUninstall(Session session)
+        {
+            var data = session.CustomActionData;
+            RemoveService(session, data["Pwsh"], data["InstallDir"], data["RemoveData"] == "1");
+            return ActionResult.Success;
+        }
+
+        // ---------------------------------------------------------------------------------------------------
+
+        private static void RemoveService(Session session, string pwsh, string installDir, bool removeData)
+        {
+            string config = Path.Combine(installDir ?? string.Empty, "deployment.json");
+            string dataDir = ReadDataDir(config);
+            bool scripted = false;
+
+            if (!string.IsNullOrEmpty(pwsh) && File.Exists(Path.Combine(installDir, "deploy", "uninstall-service.ps1")))
+            {
+                var result = ScriptRunner.Run(pwsh, InstallerConfig.BuildUninstallCommand(installDir, removeData), null, UninstallTimeout,
+                    line => session.Log("  " + line), step => ReportProgress(session, step));
+                scripted = !result.TimedOut && result.ExitCode == 0;
+                if (!scripted)
+                {
+                    session.Log(InstallerErrors.Format(InstallerErrors.UninstallIncomplete, $"uninstall-service.ps1: kod {result.ExitCode}. {result.LastError} Próba awaryjna."));
+                }
+            }
+
+            if (!scripted)
+            {
+                // Awaryjnie bez PowerShell 7 (np. odinstalowany wcześniej): sc.exe i Windows PowerShell 5.1 (jest w każdym Windows).
+                RunTool(session, "sc.exe", "stop " + Prerequisites.ServiceName);
+                RunTool(session, "sc.exe", "delete " + Prerequisites.ServiceName);
+                RunTool(session, "powershell.exe", "-NoProfile -NonInteractive -Command \"Remove-NetFirewallRule -Group 'HuherkoFakeSMTP' -ErrorAction SilentlyContinue; " +
+                    "if ([System.Diagnostics.EventLog]::SourceExists('HuherkoFakeSMTP')) { [System.Diagnostics.EventLog]::DeleteEventSource('HuherkoFakeSMTP') }\"");
+                if (removeData && !string.IsNullOrEmpty(dataDir) && Directory.Exists(dataDir))
+                {
+                    try
+                    {
+                        Directory.Delete(dataDir, true);
+                        session.Log("Usunięto katalog danych " + dataDir);
+                    }
+                    catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+                    {
+                        session.Log(InstallerErrors.Format(InstallerErrors.UninstallIncomplete, $"Nie usunięto katalogu danych {dataDir}: {ex.Message}"));
+                    }
+                }
+            }
+
+            // deployment.json nie jest plikiem MSI (zapisuje go skrypt), więc usuwamy go sami - tylko przy prawdziwym odinstalowaniu.
+            try
+            {
+                if (File.Exists(config)) File.Delete(config);
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
+                session.Log("Nie usunięto " + config + ": " + ex.Message);
+            }
+        }
+
+        private static string ReadDataDir(string deploymentJson)
+        {
+            try
+            {
+                if (!File.Exists(deploymentJson)) return null;
+                var m = Regex.Match(File.ReadAllText(deploymentJson), "\"dataDir\"\\s*:\\s*\"(?<v>(\\\\.|[^\"\\\\])*)\"");
+                return m.Success ? Regex.Unescape(m.Groups["v"].Value) : null;
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is ArgumentException)
+            {
+                return null;
+            }
+        }
+
+        private static void RunTool(Session session, string file, string args)
+        {
+            try
+            {
+                var psi = new ProcessStartInfo(file, args) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
+                using (var p = Process.Start(psi))
+                {
+                    string output = p.StandardOutput.ReadToEnd() + p.StandardError.ReadToEnd();
+                    p.WaitForExit(60000);
+                    session.Log($"{file} {args.Split(' ')[0]}: kod {(p.HasExited ? p.ExitCode : -1)} {output.Trim()}");
+                }
+            }
+            catch (Exception ex) when (ex is InvalidOperationException || ex is System.ComponentModel.Win32Exception)
+            {
+                session.Log($"{file}: {ex.Message}");
+            }
+        }
+
+        private static void ReportProgress(Session session, string step)
+        {
+            using (var record = new Record(1))
+            {
+                record[1] = step;
+                session.Message(InstallMessage.ActionData, record);
+            }
+        }
+
+        /// <summary>Jeden komunikat błędu (okno w kreatorze, log i dziennik zdarzeń przy /qn).</summary>
+        private static void ReportErrors(Session session, IEnumerable<InstallerError> errors)
+        {
+            string text = string.Join(Environment.NewLine, errors.Select(e => e.ToString()));
+            session.Log(text);
+            using (var record = new Record(2))
+            {
+                record[1] = GenericErrorId;
+                record[2] = text;
+                session.Message(InstallMessage.Error | (InstallMessage)MessageButtons.OK | (InstallMessage)MessageIcon.Error, record);
+            }
+        }
+
+        private static bool IsUpgradeOrMaintenance(Session session) =>
+            !string.IsNullOrEmpty(session["Installed"]) || !string.IsNullOrEmpty(session["WIX_UPGRADE_DETECTED"]);
+
+        private static bool IsTrue(string value) =>
+            new[] { "1", "true", "yes", "tak" }.Contains((value ?? string.Empty).Trim().ToLowerInvariant());
+    }
+}

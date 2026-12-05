@@ -635,3 +635,106 @@ Describe 'Skrypty' {
         $ast.ScriptRequirements.IsElevationRequired | Should -BeTrue
     }
 }
+
+Describe 'Resolve-FakeSmtpInstallParameter (parametr > poprzednia instalacja > domyślne)' {
+    BeforeAll {
+        $script:previous = [pscustomobject]@{
+            dataDir = 'D:\Dane\FakeSmtp'; serviceAccount = 'NT AUTHORITY\LocalService'
+            firewallManaged = $true; firewallRemoteAddress = @('10.0.0.0/8', '192.168.1.0/24'); firewallProfile = @('Domain')
+        }
+    }
+
+    It 'pierwsza instalacja bez parametrów: wartości domyślne' {
+        $r = Resolve-FakeSmtpInstallParameter -Previous $null -BoundParameter @{}
+        $r.DataDir | Should -BeLike '*HuherkoFakeSMTP'
+        $r.ServiceAccount | Should -Be 'Virtual'
+        $r.FirewallRemoteAddress | Should -Be @('LocalSubnet')
+        $r.FirewallProfile | Should -Be @('Domain', 'Private')
+        $r.SkipFirewall | Should -BeFalse
+    }
+
+    It 'aktualizacja bez parametrów: wartości z poprzedniej instalacji (dane nie są przenoszone, zapora nie wraca do LocalSubnet)' {
+        $r = Resolve-FakeSmtpInstallParameter -Previous $previous -BoundParameter @{}
+        $r.DataDir | Should -Be 'D:\Dane\FakeSmtp'
+        $r.ServiceAccount | Should -Be 'NT AUTHORITY\LocalService'
+        $r.FirewallRemoteAddress | Should -Be @('10.0.0.0/8', '192.168.1.0/24')
+        $r.FirewallProfile | Should -Be @('Domain')
+        $r.SkipFirewall | Should -BeFalse
+    }
+
+    It 'jawne parametry wygrywają z poprzednią instalacją' {
+        $r = Resolve-FakeSmtpInstallParameter -Previous $previous -BoundParameter @{
+            DataDir = 'E:\Nowe'; ServiceAccount = 'Virtual'; FirewallRemoteAddress = @('172.16.0.0/12'); FirewallProfile = @('Private', 'Public')
+        }
+        $r.DataDir | Should -Be 'E:\Nowe'
+        $r.ServiceAccount | Should -Be 'Virtual'
+        $r.FirewallRemoteAddress | Should -Be @('172.16.0.0/12')
+        $r.FirewallProfile | Should -Be @('Private', 'Public')
+    }
+
+    It 'puste wartości (np. niepodane właściwości MSI) traktuje jak niepodane' {
+        $r = Resolve-FakeSmtpInstallParameter -Previous $previous -BoundParameter @{ DataDir = ''; ServiceAccount = ' '; FirewallRemoteAddress = @() }
+        $r.DataDir | Should -Be 'D:\Dane\FakeSmtp'
+        $r.ServiceAccount | Should -Be 'NT AUTHORITY\LocalService'
+        $r.FirewallRemoteAddress | Should -Be @('10.0.0.0/8', '192.168.1.0/24')
+    }
+
+    It 'poprzednia instalacja z -SkipFirewall: aktualizacja dalej nie rusza zapory, jawna lista adresów ją włącza' {
+        $skipped = [pscustomobject]@{ dataDir = 'C:\x'; serviceAccount = 'Virtual'; firewallManaged = $false; firewallRemoteAddress = @(); firewallProfile = @('Domain', 'Private') }
+        (Resolve-FakeSmtpInstallParameter -Previous $skipped -BoundParameter @{}).SkipFirewall | Should -BeTrue
+        $r = Resolve-FakeSmtpInstallParameter -Previous $skipped -BoundParameter @{ FirewallRemoteAddress = @('10.1.0.0/16') }
+        $r.SkipFirewall | Should -BeFalse
+        $r.FirewallRemoteAddress | Should -Be @('10.1.0.0/16')
+        (Resolve-FakeSmtpInstallParameter -Previous $previous -BoundParameter @{ SkipFirewall = [switch] $true }).SkipFirewall | Should -BeTrue
+    }
+}
+
+Describe 'Read-FakeSmtpPasswordFromStdin' {
+    It 'zwraca PSCredential z hasłem z jednej linii' {
+        $reader = [System.IO.StringReader]::new("Tajne-Haslo-123!`nnastępna linia`n")
+        $cred = Read-FakeSmtpPasswordFromStdin -UserName 'admin' -Reader $reader
+        $cred.UserName | Should -Be 'admin'
+        $cred.GetNetworkCredential().Password | Should -Be 'Tajne-Haslo-123!'
+    }
+
+    It 'odrzuca pusty strumień i pustą linię' {
+        { Read-FakeSmtpPasswordFromStdin -UserName 'admin' -Reader ([System.IO.StringReader]::new('')) } | Should -Throw '*stdin*'
+        { Read-FakeSmtpPasswordFromStdin -UserName 'admin' -Reader ([System.IO.StringReader]::new("`n")) } | Should -Throw '*stdin*'
+    }
+}
+
+Describe 'Get-FakeSmtpDotnetRuntime (.NET 11 tylko sprawdzany, nie instalowany)' {
+    BeforeEach {
+        $script:root = Join-Path $TestDrive ([guid]::NewGuid().ToString('N'))
+        function New-Fx([string] $Name, [string] $Version) { New-Item -ItemType Directory -Path (Join-Path $root "shared/$Name/$Version") -Force | Out-Null }
+    }
+
+    It 'brak katalogu .NET: błąd z linkiem do pobrania' {
+        $r = Get-FakeSmtpDotnetRuntime -DotnetRoot $root
+        $r.Ok | Should -BeFalse
+        $r.Message | Should -BeLike '*BRAK*https://dotnet.microsoft.com/download/dotnet/11.0*'
+    }
+
+    It 'tylko .NET 10 i preview 11: brak' {
+        New-Fx 'Microsoft.NETCore.App' '10.0.14'; New-Fx 'Microsoft.AspNetCore.App' '10.0.14'
+        New-Fx 'Microsoft.NETCore.App' '11.0.0-rc.2.1'; New-Fx 'Microsoft.AspNetCore.App' '11.0.0-rc.2.1'
+        (Get-FakeSmtpDotnetRuntime -DotnetRoot $root).Ok | Should -BeFalse
+    }
+
+    It 'sam .NET Runtime 11 bez ASP.NET Core: brak' {
+        New-Fx 'Microsoft.NETCore.App' '11.0.0'
+        $r = Get-FakeSmtpDotnetRuntime -DotnetRoot $root
+        $r.Ok | Should -BeFalse
+        $r.NetCore | Should -Be '11.0.0'
+        $r.AspNetCore | Should -BeNullOrEmpty
+    }
+
+    It 'oba frameworki 11.x: najwyższe wersje' {
+        New-Fx 'Microsoft.NETCore.App' '11.0.0'; New-Fx 'Microsoft.NETCore.App' '11.0.2'
+        New-Fx 'Microsoft.AspNetCore.App' '11.0.1'
+        $r = Get-FakeSmtpDotnetRuntime -DotnetRoot $root
+        $r.Ok | Should -BeTrue
+        $r.NetCore | Should -Be '11.0.2'
+        $r.AspNetCore | Should -Be '11.0.1'
+    }
+}

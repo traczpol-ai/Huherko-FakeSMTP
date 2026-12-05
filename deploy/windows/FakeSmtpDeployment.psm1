@@ -1261,6 +1261,127 @@ function Remove-FakeSmtpFirewallRule {
     }
 }
 
+function Get-FakeSmtpDotnetRuntime {
+    <#
+    .SYNOPSIS
+        Sprawdza, czy jest środowisko .NET 11 wymagane przez program (wersja zależna od frameworka, ADR-046).
+    .DESCRIPTION
+        Szuka wspólnych frameworków Microsoft.NETCore.App i Microsoft.AspNetCore.App w wersji 11.x (bez wersji
+        preview) w katalogu .NET x64 (domyślnie %ProgramFiles%\dotnet - tam szuka ich host .NET także dla usługi).
+        Skrypty niczego nie instalują: brak jest błędem z linkiem do pobrania.
+    .OUTPUTS
+        Obiekt z polami Ok, NetCore, AspNetCore (najwyższa znaleziona wersja albo $null) i Message.
+    #>
+    [CmdletBinding()]
+    [OutputType([pscustomobject])]
+    param(
+        [string] $DotnetRoot = $(if ($env:ProgramFiles) { Join-Path $env:ProgramFiles 'dotnet' } else { '/usr/share/dotnet' }),
+        [int] $Major = 11
+    )
+
+    function Get-Best([string] $Framework) {
+        $dir = Join-Path (Join-Path $DotnetRoot 'shared') $Framework
+        if (-not (Test-Path -LiteralPath $dir)) { return $null }
+        $versions = foreach ($d in Get-ChildItem -LiteralPath $dir -Directory) {
+            if ($d.Name -match '^\d+\.\d+\.\d+$' -and ([version] $d.Name).Major -eq $Major) { [version] $d.Name }
+        }
+        $best = @($versions | Sort-Object -Descending | Select-Object -First 1)
+        if ($best.Count -eq 0) { return $null }
+        return $best[0].ToString(3)
+    }
+
+    $netCore = Get-Best 'Microsoft.NETCore.App'
+    $aspNet = Get-Best 'Microsoft.AspNetCore.App'
+    $ok = $null -ne $netCore -and $null -ne $aspNet
+    $message = "Środowisko .NET $Major w ${DotnetRoot}: .NET Runtime $(if ($netCore) { $netCore } else { 'BRAK' }), ASP.NET Core Runtime $(if ($aspNet) { $aspNet } else { 'BRAK' })."
+    if (-not $ok) {
+        $message += " Zainstaluj ASP.NET Core Runtime $Major (Hosting Bundle albo ASP.NET Core Runtime x64 + .NET Runtime x64) ze strony https://dotnet.microsoft.com/download/dotnet/$Major.0 i uruchom instalację ponownie."
+    }
+    return [pscustomobject]@{ Ok = $ok; NetCore = $netCore; AspNetCore = $aspNet; Message = $message }
+}
+
+function Resolve-FakeSmtpInstallParameter {
+    <#
+    .SYNOPSIS
+        Ustala katalog danych, konto usługi i zaporę dla install-service.ps1: parametr > poprzednia instalacja > domyślne.
+    .DESCRIPTION
+        Ponowne uruchomienie instalacji (także aktualizacja przez MSI) bez tych parametrów nie może po cichu przenieść
+        danych, zmienić konta usługi ani zresetować zakresu zapory do LocalSubnet. Dlatego wartości niepodane jawnie są
+        brane z deployment.json poprzedniej instalacji. -FirewallRemoteAddress podane jawnie włącza zarządzanie zaporą,
+        nawet jeśli poprzednia instalacja była z -SkipFirewall.
+    .PARAMETER Previous
+        Wynik Read-FakeSmtpInstallConfig albo $null (pierwsza instalacja).
+    .PARAMETER BoundParameter
+        $PSBoundParameters skryptu install-service.ps1.
+    #>
+    [CmdletBinding()]
+    [OutputType([pscustomobject])]
+    param(
+        [AllowNull()] $Previous,
+        [Parameter(Mandatory)] [System.Collections.IDictionary] $BoundParameter
+    )
+
+    function Get-PreviousValue([string] $Name) {
+        if ($null -eq $Previous -or $null -eq $Previous.PSObject.Properties[$Name]) { return $null }
+        return $Previous.$Name
+    }
+
+    $dataDir = $null
+    if (($BoundParameter.Keys -contains 'DataDir') -and -not [string]::IsNullOrWhiteSpace([string] $BoundParameter['DataDir'])) { $dataDir = [string] $BoundParameter['DataDir'] }
+    elseif (Get-PreviousValue 'dataDir') { $dataDir = [string] (Get-PreviousValue 'dataDir') }
+    else { $dataDir = Join-Path ([Environment]::GetFolderPath('CommonApplicationData')) 'HuherkoFakeSMTP' }
+
+    $account = 'Virtual'
+    if (($BoundParameter.Keys -contains 'ServiceAccount') -and -not [string]::IsNullOrWhiteSpace([string] $BoundParameter['ServiceAccount'])) { $account = [string] $BoundParameter['ServiceAccount'] }
+    elseif (Get-PreviousValue 'serviceAccount') { $account = [string] (Get-PreviousValue 'serviceAccount') }
+
+    $remote = @('LocalSubnet')
+    $remoteBound = ($BoundParameter.Keys -contains 'FirewallRemoteAddress') -and @($BoundParameter['FirewallRemoteAddress'] | Where-Object { $_ }).Count -gt 0
+    if ($remoteBound) { $remote = @($BoundParameter['FirewallRemoteAddress']) }
+    elseif (@(Get-PreviousValue 'firewallRemoteAddress' | Where-Object { $_ }).Count -gt 0) { $remote = @(Get-PreviousValue 'firewallRemoteAddress') }
+
+    $profiles = @('Domain', 'Private')
+    if (($BoundParameter.Keys -contains 'FirewallProfile') -and @($BoundParameter['FirewallProfile'] | Where-Object { $_ }).Count -gt 0) { $profiles = @($BoundParameter['FirewallProfile']) }
+    elseif (@(Get-PreviousValue 'firewallProfile' | Where-Object { $_ }).Count -gt 0) { $profiles = @(Get-PreviousValue 'firewallProfile') }
+
+    $skip = $false
+    if (($BoundParameter.Keys -contains 'SkipFirewall')) { $skip = [bool] $BoundParameter['SkipFirewall'] }
+    elseif ($remoteBound) { $skip = $false }
+    elseif ($null -ne (Get-PreviousValue 'firewallManaged')) { $skip = -not [bool] (Get-PreviousValue 'firewallManaged') }
+
+    return [pscustomobject]@{
+        DataDir               = $dataDir
+        ServiceAccount        = $account
+        FirewallRemoteAddress = [string[]] $remote
+        FirewallProfile       = [string[]] $profiles
+        SkipFirewall          = $skip
+    }
+}
+
+function Read-FakeSmtpPasswordFromStdin {
+    <#
+    .SYNOPSIS
+        Czyta hasło administratora jako jedną linię ze stdin (wywołanie z instalatora MSI) i zwraca PSCredential.
+    .DESCRIPTION
+        Hasło nie pojawia się w argumentach procesu, w zmiennych środowiskowych ani w logach. Pusta linia albo koniec
+        strumienia to błąd.
+    #>
+    [CmdletBinding()]
+    [OutputType([System.Management.Automation.PSCredential])]
+    param(
+        [Parameter(Mandatory)] [string] $UserName,
+        [System.IO.TextReader] $Reader = [Console]::In
+    )
+
+    $line = $Reader.ReadLine()
+    if ([string]::IsNullOrEmpty($line)) { throw 'Na stdin oczekiwano hasła administratora (jedna linia).' }
+    $secure = New-Object System.Security.SecureString
+    foreach ($ch in $line.ToCharArray()) { $secure.AppendChar($ch) }
+    $secure.MakeReadOnly()
+    $line = $null
+    return New-Object System.Management.Automation.PSCredential($UserName, $secure)
+}
+
 function Read-FakeSmtpInstallConfig {
     <#
     .SYNOPSIS
@@ -1299,5 +1420,5 @@ Export-ModuleMember -Function @(
     'Assert-FakeSmtpWindows', 'ConvertTo-FakeSmtpSidFromAccountName', 'Get-FakeSmtpSid', 'Invoke-FakeSmtpScExe', 'Get-FakeSmtpServiceCim', 'Invoke-FakeSmtpServiceCimMethod', 'Get-FakeSmtpServiceChangeError', 'Set-FakeSmtpServiceAccount',
     'Set-FakeSmtpService', 'Stop-FakeSmtpService', 'Remove-FakeSmtpService', 'Register-FakeSmtpEventSource', 'Unregister-FakeSmtpEventSource', 'Set-FakeSmtpDataDirAcl',
     'Get-FakeSmtpDataDirAclRule', 'Set-FakeSmtpInstallDirAcl', 'Test-FakeSmtpInstallDirAclRule', 'Get-FakeSmtpFirewallRule', 'Sync-FakeSmtpFirewallRule', 'Remove-FakeSmtpFirewallRule',
-    'Read-FakeSmtpInstallConfig', 'Save-FakeSmtpInstallConfig'
+    'Read-FakeSmtpInstallConfig', 'Save-FakeSmtpInstallConfig', 'Resolve-FakeSmtpInstallParameter', 'Read-FakeSmtpPasswordFromStdin', 'Get-FakeSmtpDotnetRuntime'
 )

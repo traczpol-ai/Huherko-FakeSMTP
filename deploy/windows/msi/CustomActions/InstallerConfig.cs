@@ -1,0 +1,354 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Text;
+using System.Text.RegularExpressions;
+using Huherko.FakeSmtp.Server.Identity;
+
+namespace Huherko.FakeSmtp.MsiActions
+{
+    /// <summary>
+    /// Publiczne właściwości MSI (cicha instalacja: msiexec /i ... WŁAŚCIWOŚĆ=wartość) i ich zamiana na parametry
+    /// deploy\install-service.ps1. Pusta właściwość = "nie zmieniaj" (pierwsza instalacja: wartość domyślna skryptu,
+    /// aktualizacja: wartość z poprzedniej instalacji). Bez zależności od Windows Installer, testowane w CustomActions.Tests.
+    /// </summary>
+    public sealed class InstallerConfig
+    {
+        public static readonly string[] PropertyNames =
+        {
+            "INSTALLDIR", "DATADIR", "SERVICE_ACCOUNT", "SMTP_PORT", "ENABLE_IMAP", "IMAP_PORT", "ENABLE_POP3", "POP3_PORT",
+            "LISTEN_ADDRESS", "WEB_URLS", "FIREWALL_REMOTE_ADDRESSES", "FIREWALL_PROFILES", "SKIP_FIREWALL", "ADMIN_USER",
+            "ADMIN_PASSWORD", "START_SERVICE", "SKIP_PORT_CHECK", "PWSH_PATH",
+        };
+
+        /// <summary>
+        /// stdin (hasło z polskimi znakami) i stdout (komunikaty do logu MSI) w UTF-8, a nie w stronie kodowej OEM;
+        /// kolory ANSI wyłączone, żeby log MSI był czytelny.
+        /// </summary>
+        public const string EncodingPrologue = "[Console]::InputEncoding = [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false); $PSStyle.OutputRendering = 'PlainText'; ";
+
+        private static readonly Regex WebUrlPattern = new Regex(@"^https?://(\*|\+|\[[0-9A-Fa-f:.]+\]|[A-Za-z0-9.-]+)(:(?<port>\d{1,5}))?/?$", RegexOptions.CultureInvariant);
+        private static readonly string[] ForbiddenRemote = { "any", "internet", "0.0.0.0/0", "::/0", "*" };
+        private static readonly string[] Profiles = { "Domain", "Private", "Public" };
+
+        public string InstallDir { get; private set; }
+        public string DataDir { get; private set; }
+        public string ServiceAccount { get; private set; }
+        public int? SmtpPort { get; private set; }
+        public bool? EnableImap { get; private set; }
+        public int? ImapPort { get; private set; }
+        public bool? EnablePop3 { get; private set; }
+        public int? Pop3Port { get; private set; }
+        public string ListenAddress { get; private set; }
+        public string WebUrls { get; private set; }
+        public IReadOnlyList<string> FirewallRemoteAddresses { get; private set; } = Array.Empty<string>();
+        public IReadOnlyList<string> FirewallProfiles { get; private set; } = Array.Empty<string>();
+        public bool SkipFirewall { get; private set; }
+        public string AdminUser { get; private set; }
+        public string AdminPassword { get; private set; }
+        public bool StartService { get; private set; } = true;
+        public bool SkipPortCheck { get; private set; }
+        public string PwshPath { get; private set; }
+
+        /// <summary>Wczytuje i sprawdza właściwości. Błędy nie przerywają wczytywania, żeby zgłosić wszystkie naraz.</summary>
+        public static InstallerConfig Parse(Func<string, string> getProperty, List<InstallerError> errors)
+        {
+            string Get(string name) => (getProperty(name) ?? string.Empty).Trim();
+            var c = new InstallerConfig();
+
+            c.InstallDir = Get("INSTALLDIR");
+            if (c.InstallDir.Length == 0 || !IsRootedWindowsPath(c.InstallDir))
+            {
+                errors.Add(new InstallerError(InstallerErrors.InvalidProperty, $"INSTALLDIR musi być pełną ścieżką (np. C:\\Program Files\\HuherkoFakeSMTP), jest '{c.InstallDir}'."));
+            }
+
+            c.DataDir = Get("DATADIR");
+            if (c.DataDir.Length > 0)
+            {
+                if (!IsRootedWindowsPath(c.DataDir))
+                {
+                    errors.Add(new InstallerError(InstallerErrors.InvalidProperty, $"DATADIR musi być pełną ścieżką, jest '{c.DataDir}'."));
+                }
+                else if (c.InstallDir.Length > 0 && IsSameOrInside(c.DataDir, c.InstallDir))
+                {
+                    errors.Add(new InstallerError(InstallerErrors.InvalidProperty, "DATADIR nie może leżeć w katalogu programu (INSTALLDIR)."));
+                }
+            }
+
+            c.ServiceAccount = Get("SERVICE_ACCOUNT");
+            if (c.ServiceAccount.Length > 0 && !IsSupportedServiceAccount(c.ServiceAccount, out string accountError))
+            {
+                errors.Add(new InstallerError(InstallerErrors.InvalidProperty, accountError));
+            }
+
+            c.SmtpPort = ParsePort(Get("SMTP_PORT"), "SMTP_PORT", errors);
+            c.EnableImap = ParseTriState(Get("ENABLE_IMAP"), "ENABLE_IMAP", errors);
+            c.ImapPort = ParsePort(Get("IMAP_PORT"), "IMAP_PORT", errors);
+            c.EnablePop3 = ParseTriState(Get("ENABLE_POP3"), "ENABLE_POP3", errors);
+            c.Pop3Port = ParsePort(Get("POP3_PORT"), "POP3_PORT", errors);
+
+            c.ListenAddress = Get("LISTEN_ADDRESS");
+            if (c.ListenAddress.Length > 0 && !IPAddress.TryParse(c.ListenAddress, out _))
+            {
+                errors.Add(new InstallerError(InstallerErrors.InvalidProperty, $"LISTEN_ADDRESS musi być adresem IP (np. 0.0.0.0 albo 192.168.1.10), jest '{c.ListenAddress}'."));
+            }
+
+            c.WebUrls = Get("WEB_URLS");
+            foreach (string url in SplitList(c.WebUrls, ';'))
+            {
+                var m = WebUrlPattern.Match(url);
+                if (!m.Success || (m.Groups["port"].Success && !IsPort(m.Groups["port"].Value)))
+                {
+                    errors.Add(new InstallerError(InstallerErrors.InvalidProperty, $"WEB_URLS: '{url}' nie jest adresem http(s)://host:port (kilka adresów rozdziel średnikiem)."));
+                }
+            }
+
+            c.FirewallRemoteAddresses = SplitList(Get("FIREWALL_REMOTE_ADDRESSES"), ',', ';');
+            foreach (string a in c.FirewallRemoteAddresses)
+            {
+                if (ForbiddenRemote.Contains(a.ToLowerInvariant()))
+                {
+                    errors.Add(new InstallerError(InstallerErrors.InvalidProperty, $"FIREWALL_REMOTE_ADDRESSES: '{a}' otwiera usługę dla wszystkich; podaj podsieci (np. 10.0.0.0/8), LocalSubnet albo Intranet."));
+                }
+                else if (!Regex.IsMatch(a, @"^[A-Za-z0-9.:/\-]+$"))
+                {
+                    errors.Add(new InstallerError(InstallerErrors.InvalidProperty, $"FIREWALL_REMOTE_ADDRESSES: niepoprawny wpis '{a}'."));
+                }
+            }
+
+            c.FirewallProfiles = SplitList(Get("FIREWALL_PROFILES"), ',', ';')
+                .Select(p => Profiles.FirstOrDefault(x => x.Equals(p, StringComparison.OrdinalIgnoreCase)) ?? p).ToList();
+            foreach (string p in c.FirewallProfiles.Where(p => !Profiles.Contains(p)))
+            {
+                errors.Add(new InstallerError(InstallerErrors.InvalidProperty, $"FIREWALL_PROFILES: nieznany profil '{p}' (Domain, Private, Public)."));
+            }
+
+            c.SkipFirewall = ParseTriState(Get("SKIP_FIREWALL"), "SKIP_FIREWALL", errors) == true;
+            if (c.SkipFirewall && c.FirewallRemoteAddresses.Count > 0)
+            {
+                errors.Add(new InstallerError(InstallerErrors.InvalidProperty, "Podaj SKIP_FIREWALL=1 albo FIREWALL_REMOTE_ADDRESSES, nie oba."));
+            }
+
+            c.StartService = ParseTriState(Get("START_SERVICE"), "START_SERVICE", errors) != false;
+            c.SkipPortCheck = ParseTriState(Get("SKIP_PORT_CHECK"), "SKIP_PORT_CHECK", errors) == true;
+            c.PwshPath = Get("PWSH_PATH");
+
+            c.AdminUser = Get("ADMIN_USER");
+            // Hasła nie przycinamy: spacje na brzegach odrzuci polityka haseł z czytelnym komunikatem.
+            c.AdminPassword = getProperty("ADMIN_PASSWORD") ?? string.Empty;
+            if (c.AdminUser.Length > 0)
+            {
+                foreach (string e in AdminLoginPolicy.Validate(c.AdminUser))
+                {
+                    errors.Add(new InstallerError(InstallerErrors.InvalidAdminAccount, "ADMIN_USER: " + e));
+                }
+
+                if (c.AdminPassword.Length == 0)
+                {
+                    errors.Add(new InstallerError(InstallerErrors.MissingAdminPassword, "Podaj hasło we właściwości ADMIN_PASSWORD (właściwość ukryta: nie trafia do logu MSI)."));
+                }
+                else
+                {
+                    foreach (string e in new PasswordPolicy().Validate(c.AdminPassword, c.AdminUser))
+                    {
+                        errors.Add(new InstallerError(InstallerErrors.InvalidAdminAccount, "ADMIN_PASSWORD: " + e));
+                    }
+
+                    if (c.AdminPassword.IndexOf('\n') >= 0 || c.AdminPassword.IndexOf('\r') >= 0)
+                    {
+                        errors.Add(new InstallerError(InstallerErrors.InvalidAdminAccount, "ADMIN_PASSWORD nie może zawierać znaku nowej linii."));
+                    }
+                }
+            }
+            else if (c.AdminPassword.Length > 0)
+            {
+                errors.Add(new InstallerError(InstallerErrors.InvalidAdminAccount, "Podano ADMIN_PASSWORD bez ADMIN_USER."));
+            }
+
+            foreach (var (name, value) in new[] { ("INSTALLDIR", c.InstallDir), ("DATADIR", c.DataDir), ("SERVICE_ACCOUNT", c.ServiceAccount), ("PWSH_PATH", c.PwshPath) })
+            {
+                if (value.Any(ch => char.IsControl(ch) || ch == '"'))
+                {
+                    errors.Add(new InstallerError(InstallerErrors.InvalidProperty, $"{name} zawiera niedozwolone znaki (cudzysłów albo znaki sterujące)."));
+                }
+            }
+
+            return c;
+        }
+
+        /// <summary>Porty, które będą nasłuchiwać po instalacji (do sprawdzenia, czy nie są zajęte).</summary>
+        public IReadOnlyList<(string Name, int Port)> GetListeningPorts(bool firstInstall)
+        {
+            var ports = new List<(string, int)>();
+            int? smtp = SmtpPort ?? (firstInstall ? 25 : (int?)null);
+            if (smtp.HasValue) ports.Add(("SMTP", smtp.Value));
+            if (EnableImap == true || (EnableImap == null && ImapPort.HasValue)) ports.Add(("IMAP", ImapPort ?? 143));
+            if (EnablePop3 == true || (EnablePop3 == null && Pop3Port.HasValue)) ports.Add(("POP3", Pop3Port ?? 110));
+            foreach (string url in SplitList(WebUrls, ';'))
+            {
+                var m = WebUrlPattern.Match(url);
+                if (!m.Success) continue;
+                int port = m.Groups["port"].Success ? int.Parse(m.Groups["port"].Value, CultureInfo.InvariantCulture)
+                    : url.StartsWith("https", StringComparison.OrdinalIgnoreCase) ? 443 : 80;
+                ports.Add(("WWW", port));
+            }
+
+            if (WebUrls.Length == 0 && firstInstall) ports.Add(("WWW", 5000));
+            return ports;
+        }
+
+        /// <summary>
+        /// Polecenie PowerShell uruchamiające install-service.ps1. Wartości są w apostrofach PowerShell (bez interpretacji),
+        /// hasło NIGDY nie jest częścią polecenia: idzie na stdin (-AdminPasswordFromStdin).
+        /// </summary>
+        public string BuildInstallCommand()
+        {
+            string deploy = JoinWindows(InstallDir, "deploy");
+            var sb = new StringBuilder(EncodingPrologue);
+            sb.Append("& ").Append(Quote(JoinWindows(deploy, "install-service.ps1")));
+            sb.Append(" -SourcePath ").Append(Quote(InstallDir));
+            sb.Append(" -InstallDir ").Append(Quote(InstallDir));
+            if (DataDir.Length > 0) sb.Append(" -DataDir ").Append(Quote(DataDir));
+            if (ServiceAccount.Length > 0) sb.Append(" -ServiceAccount ").Append(Quote(ServiceAccount));
+            if (SmtpPort.HasValue) sb.Append(" -SmtpPort ").Append(SmtpPort.Value.ToString(CultureInfo.InvariantCulture));
+            AppendMailProtocol(sb, "Imap", EnableImap, ImapPort);
+            AppendMailProtocol(sb, "Pop3", EnablePop3, Pop3Port);
+            if (ListenAddress.Length > 0) sb.Append(" -BindAddress ").Append(Quote(ListenAddress));
+            if (WebUrls.Length > 0) sb.Append(" -WebUrls ").Append(Quote(WebUrls));
+            if (SkipFirewall) sb.Append(" -SkipFirewall");
+            if (FirewallRemoteAddresses.Count > 0) sb.Append(" -FirewallRemoteAddress ").Append(string.Join(",", FirewallRemoteAddresses.Select(Quote)));
+            if (FirewallProfiles.Count > 0) sb.Append(" -FirewallProfile ").Append(string.Join(",", FirewallProfiles.Select(Quote)));
+            if (AdminUser.Length > 0) sb.Append(" -AdminUser ").Append(Quote(AdminUser)).Append(" -AdminPasswordFromStdin");
+            else sb.Append(" -SkipBootstrap");
+            if (!StartService) sb.Append(" -NoStart");
+            sb.Append("; exit $LASTEXITCODE");
+            return sb.ToString();
+        }
+
+        /// <summary>Polecenie odinstalowania (usługa, zapora, źródło dziennika; pliki programu usuwa MSI).</summary>
+        public static string BuildUninstallCommand(string installDir, bool removeData)
+        {
+            var sb = new StringBuilder(EncodingPrologue);
+            sb.Append("& ").Append(Quote(JoinWindows(JoinWindows(installDir, "deploy"), "uninstall-service.ps1")));
+            sb.Append(" -InstallDir ").Append(Quote(installDir)).Append(" -KeepProgramFiles -Confirm:$false");
+            if (removeData) sb.Append(" -RemoveData");
+            sb.Append("; exit $LASTEXITCODE");
+            return sb.ToString();
+        }
+
+        /// <summary>Tekst w apostrofach PowerShell: apostrof (także typograficzny, który PowerShell też uznaje) jest podwajany.</summary>
+        public static string Quote(string value)
+        {
+            var sb = new StringBuilder("'");
+            foreach (char ch in value)
+            {
+                sb.Append(ch);
+                if (ch == '\'' || ch == '\u2018' || ch == '\u2019' || ch == '\u201A' || ch == '\u201B') sb.Append(ch);
+            }
+
+            return sb.Append('\'').ToString();
+        }
+
+        /// <summary>
+        /// Argumenty pwsh.exe: polecenie jako -EncodedCommand (UTF-16 Base64), więc bez problemów z cudzysłowami.
+        /// -OutputFormat Text: bez tego pwsh z przekierowanym wyjściem pisze strumienie jako CLIXML.
+        /// </summary>
+        public static string BuildPwshArguments(string command) =>
+            "-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -OutputFormat Text -EncodedCommand " +
+            Convert.ToBase64String(Encoding.Unicode.GetBytes(command));
+
+        /// <summary>Opis konfiguracji do logu (bez hasła).</summary>
+        public string Describe(bool firstInstall)
+        {
+            string P(int? v) => v.HasValue ? v.Value.ToString(CultureInfo.InvariantCulture) : "(bez zmian)";
+            string T(bool? v) => v == null ? "(bez zmian)" : v.Value ? "włączony" : "wyłączony";
+            string S(string v) => string.IsNullOrEmpty(v) ? "(bez zmian)" : v;
+            return $"INSTALLDIR={InstallDir}; DATADIR={S(DataDir)}; SERVICE_ACCOUNT={S(ServiceAccount)}; SMTP_PORT={P(SmtpPort)}; " +
+                   $"IMAP={T(EnableImap)} port {P(ImapPort)}; POP3={T(EnablePop3)} port {P(Pop3Port)}; LISTEN_ADDRESS={S(ListenAddress)}; " +
+                   $"WEB_URLS={S(WebUrls)}; FIREWALL={(SkipFirewall ? "pominięta" : string.Join(",", FirewallRemoteAddresses.DefaultIfEmpty("(bez zmian)")))}; " +
+                   $"PROFILES={string.Join(",", FirewallProfiles.DefaultIfEmpty("(bez zmian)"))}; ADMIN_USER={S(AdminUser)}; ADMIN_PASSWORD={(AdminPassword.Length > 0 ? "(podane, ukryte)" : "(brak)")}; " +
+                   $"START_SERVICE={(StartService ? 1 : 0)}; pierwsza instalacja={(firstInstall ? "tak" : "nie")}";
+        }
+
+        private static void AppendMailProtocol(StringBuilder sb, string name, bool? enable, int? port)
+        {
+            if (enable == false)
+            {
+                sb.Append(" -Disable").Append(name);
+            }
+            else if (port.HasValue)
+            {
+                sb.Append(" -").Append(name).Append("Port ").Append(port.Value.ToString(CultureInfo.InvariantCulture));
+            }
+            else if (enable == true)
+            {
+                sb.Append(" -Enable").Append(name);
+            }
+        }
+
+        private static int? ParsePort(string value, string name, List<InstallerError> errors)
+        {
+            if (value.Length == 0) return null;
+            if (!IsPort(value))
+            {
+                errors.Add(new InstallerError(InstallerErrors.InvalidProperty, $"{name} musi być liczbą 1-65535, jest '{value}'."));
+                return null;
+            }
+
+            return int.Parse(value, CultureInfo.InvariantCulture);
+        }
+
+        private static bool IsPort(string value) =>
+            int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out int port) && port >= 1 && port <= 65535;
+
+        private static bool? ParseTriState(string value, string name, List<InstallerError> errors)
+        {
+            switch (value.ToLowerInvariant())
+            {
+                case "": return null;
+                case "1": case "true": case "yes": case "tak": return true;
+                case "0": case "false": case "no": case "nie": return false;
+                default:
+                    errors.Add(new InstallerError(InstallerErrors.InvalidProperty, $"{name} musi mieć wartość 1 albo 0, jest '{value}'."));
+                    return null;
+            }
+        }
+
+        private static bool IsSupportedServiceAccount(string account, out string error)
+        {
+            error = null;
+            string a = account.Trim();
+            if (Regex.IsMatch(a, @"^(?i)(localsystem|(nt authority\\)?system)$"))
+            {
+                error = "SERVICE_ACCOUNT: LocalSystem ma pełne uprawnienia do systemu; użyj Virtual (domyślnie), LocalService, NetworkService albo gMSA (DOMENA\\konto$).";
+                return false;
+            }
+
+            if (Regex.IsMatch(a, @"^(?i)(virtual|(nt authority\\)?localservice|(nt authority\\)?networkservice|nt service\\[A-Za-z0-9_.-]+)$") || a.EndsWith("$", StringComparison.Ordinal))
+            {
+                return true;
+            }
+
+            error = $"SERVICE_ACCOUNT '{a}': instalator MSI obsługuje konta bez hasła (Virtual, LocalService, NetworkService, gMSA z '$' na końcu). Konto z hasłem ustaw skryptem install-service.ps1 -ServiceCredential.";
+            return false;
+        }
+
+        /// <summary>Łączenie ścieżek Windows niezależnie od systemu, na którym działają testy.</summary>
+        public static string JoinWindows(string directory, string name) => directory.TrimEnd('\\') + "\\" + name;
+
+        private static bool IsRootedWindowsPath(string path) => Regex.IsMatch(path, @"^([A-Za-z]:\\|\\\\[^\\]+\\[^\\]+)");
+
+        private static bool IsSameOrInside(string path, string parent)
+        {
+            string p = path.TrimEnd('\\') + "\\";
+            string r = parent.TrimEnd('\\') + "\\";
+            return p.StartsWith(r, StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static IReadOnlyList<string> SplitList(string value, params char[] separators) =>
+            (value ?? string.Empty).Split(separators, StringSplitOptions.RemoveEmptyEntries).Select(x => x.Trim()).Where(x => x.Length > 0).ToList();
+    }
+}

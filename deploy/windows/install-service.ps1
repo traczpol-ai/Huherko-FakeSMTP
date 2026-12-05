@@ -20,6 +20,14 @@
       7. uruchamia usługę i wywołuje verify-installation.ps1.
 
     Ponowne uruchomienie aktualizuje instalację (program, konfigurację usługi, reguły zapory), dane zostają.
+    Parametry niepodane przy ponownym uruchomieniu (-DataDir, -ServiceAccount, -FirewallRemoteAddress, -FirewallProfile,
+    -SkipFirewall) są brane z poprzedniej instalacji (<InstallDir>\deployment.json), a dopiero potem z wartości domyślnych.
+    Tak samo działa instalator MSI (deploy/windows/msi), który wywołuje ten skrypt.
+
+    Wymaga środowiska .NET 11 (ASP.NET Core Runtime 11 x64); skrypt go nie instaluje, tylko sprawdza.
+
+    Kody wyjścia: 0 sukces, 10 błędne parametry albo brak .NET 11 (nic nie zmieniono), 11 nie utworzono administratora,
+    12 weryfikacja po instalacji wykryła błąd (FAIL), 1 inny błąd.
 
 .PARAMETER SourcePath
     Katalog z opublikowanym programem (Huherko.FakeSmtp.exe + wwwroot). Domyślnie .\app obok skryptu (układ paczki z CI).
@@ -34,6 +42,10 @@
 .PARAMETER AdminCredential
     Do instalacji nienadzorowanej: login i hasło pierwszego administratora jako PSCredential (np. z Get-Credential
     albo z sejfu sekretów). Nigdy nie podawaj hasła jawnym tekstem w wierszu poleceń.
+
+.PARAMETER AdminPasswordFromStdin
+    Do wywołań z innego programu (instalator MSI): hasło pierwszego administratora jest czytane jako jedna linia ze
+    standardowego wejścia (stdin) skryptu. Wymaga -AdminUser. Hasło nie pojawia się w argumentach ani w logach.
 
 .PARAMETER EnableImap
     Włącza IMAP (domyślnie wyłączony) na porcie 143 albo na porcie już zapisanym w ustawieniach.
@@ -62,13 +74,14 @@
 param(
     [string] $SourcePath = (Join-Path $PSScriptRoot 'app'),
     [string] $InstallDir = (Join-Path $env:ProgramFiles 'HuherkoFakeSMTP'),
-    [string] $DataDir = (Join-Path $env:ProgramData 'HuherkoFakeSMTP'),
+    [string] $DataDir,
     [ValidatePattern('^[A-Za-z0-9_.-]{1,64}$')]
     [string] $ServiceName = 'HuherkoFakeSMTP',
-    [string] $ServiceAccount = 'Virtual',
+    [string] $ServiceAccount,
     [System.Management.Automation.PSCredential] $ServiceCredential,
     [string] $AdminUser,
     [System.Management.Automation.PSCredential] $AdminCredential,
+    [switch] $AdminPasswordFromStdin,
     [string] $WebUrls,
     [ValidateRange(0, 65535)] [int] $SmtpPort,
     [ValidateRange(1, 65535)] [int] $ImapPort,
@@ -78,9 +91,9 @@ param(
     [switch] $DisableImap,
     [switch] $DisablePop3,
     [string] $BindAddress,
-    [string[]] $FirewallRemoteAddress = @('LocalSubnet'),
+    [string[]] $FirewallRemoteAddress,
     [ValidateSet('Domain', 'Private', 'Public')]
-    [string[]] $FirewallProfile = @('Domain', 'Private'),
+    [string[]] $FirewallProfile,
     [switch] $SkipFirewall,
     [switch] $SkipBootstrap,
     [switch] $NoStart
@@ -91,33 +104,64 @@ Import-Module (Join-Path $PSScriptRoot 'FakeSmtpDeployment.psm1') -Force
 
 function Write-Step([string] $Text) { Write-Host "==> $Text" -ForegroundColor Cyan }
 
-# --- Walidacja przed jakąkolwiek zmianą ---------------------------------------------------------------
-Assert-FakeSmtpWindows
-$account = Resolve-FakeSmtpServiceAccount -ServiceName $ServiceName -Account $ServiceAccount
-if ($account.NeedsPassword -and $null -eq $ServiceCredential) {
-    throw "Konto $($account.StartName) wymaga -ServiceCredential (Get-Credential). Hasło nie jest przyjmowane jawnym tekstem."
-}
-$remote = @()
-if (-not $SkipFirewall) { $remote = Assert-FakeSmtpFirewallRemoteAddress -RemoteAddress $FirewallRemoteAddress }
-if ($DisableImap -and ($EnableImap -or $PSBoundParameters.ContainsKey('ImapPort'))) { throw 'Podaj -EnableImap/-ImapPort albo -DisableImap, nie oba.' }
-if ($DisablePop3 -and ($EnablePop3 -or $PSBoundParameters.ContainsKey('Pop3Port'))) { throw 'Podaj -EnablePop3/-Pop3Port albo -DisablePop3, nie oba.' }
-if ($BindAddress) {
-    $parsed = $null
-    if (-not [System.Net.IPAddress]::TryParse($BindAddress, [ref] $parsed)) { throw "-BindAddress musi być adresem IP ('$BindAddress')." }
-}
-if ($null -ne $AdminCredential -and $AdminUser -and $AdminUser -ne $AdminCredential.UserName) {
-    throw '-AdminUser i login w -AdminCredential się różnią.'
+# Kody wyjścia (opisane w pomocy i w docs/pl/instalator-msi.md; instalator MSI zamienia je na komunikaty).
+$script:ExitInvalidParameters = 10
+$script:ExitAdminNotCreated = 11
+$script:ExitVerifyFailed = 12
+
+function Exit-Install([int] $Code, [string] $Message) {
+    [Console]::Error.WriteLine("BŁĄD ($Code): $Message")
+    exit $Code
 }
 
-$SourcePath = [System.IO.Path]::GetFullPath($SourcePath)
-$InstallDir = [System.IO.Path]::GetFullPath($InstallDir)
-$DataDir = [System.IO.Path]::GetFullPath($DataDir)
-$sourceExe = Join-Path $SourcePath 'Huherko.FakeSmtp.exe'
-if (-not (Test-Path -LiteralPath $sourceExe)) {
-    throw "Nie znaleziono $sourceExe. Podaj -SourcePath z opublikowanym programem (self-contained win-x64)."
+# --- Walidacja przed jakąkolwiek zmianą ---------------------------------------------------------------
+try {
+    Assert-FakeSmtpWindows
+    # Program wymaga .NET 11 (wersja zależna od frameworka, ADR-046); skrypt go nie instaluje.
+    $runtime = Get-FakeSmtpDotnetRuntime
+    if (-not $runtime.Ok) { throw $runtime.Message }
+    $InstallDir = [System.IO.Path]::GetFullPath($InstallDir)
+    $previous = Read-FakeSmtpInstallConfig -InstallDir $InstallDir
+    $resolved = Resolve-FakeSmtpInstallParameter -Previous $previous -BoundParameter $PSBoundParameters
+    $DataDir = $resolved.DataDir
+    $ServiceAccount = $resolved.ServiceAccount
+    $FirewallRemoteAddress = $resolved.FirewallRemoteAddress
+    $FirewallProfile = $resolved.FirewallProfile
+    $SkipFirewall = [switch] $resolved.SkipFirewall
+    $account = Resolve-FakeSmtpServiceAccount -ServiceName $ServiceName -Account $ServiceAccount
+    if ($account.NeedsPassword -and $null -eq $ServiceCredential) {
+        throw "Konto $($account.StartName) wymaga -ServiceCredential (Get-Credential). Hasło nie jest przyjmowane jawnym tekstem."
+    }
+    $remote = @()
+    if (-not $SkipFirewall) { $remote = Assert-FakeSmtpFirewallRemoteAddress -RemoteAddress $FirewallRemoteAddress }
+    if ($DisableImap -and ($EnableImap -or $PSBoundParameters.ContainsKey('ImapPort'))) { throw 'Podaj -EnableImap/-ImapPort albo -DisableImap, nie oba.' }
+    if ($DisablePop3 -and ($EnablePop3 -or $PSBoundParameters.ContainsKey('Pop3Port'))) { throw 'Podaj -EnablePop3/-Pop3Port albo -DisablePop3, nie oba.' }
+    if ($BindAddress) {
+        $parsed = $null
+        if (-not [System.Net.IPAddress]::TryParse($BindAddress, [ref] $parsed)) { throw "-BindAddress musi być adresem IP ('$BindAddress')." }
+    }
+    if ($null -ne $AdminCredential -and $AdminUser -and $AdminUser -ne $AdminCredential.UserName) {
+        throw '-AdminUser i login w -AdminCredential się różnią.'
+    }
+
+    if ($AdminPasswordFromStdin) {
+        if ($null -ne $AdminCredential) { throw 'Podaj -AdminCredential albo -AdminPasswordFromStdin, nie oba.' }
+        if ([string]::IsNullOrWhiteSpace($AdminUser)) { throw '-AdminPasswordFromStdin wymaga -AdminUser.' }
+        $AdminCredential = Read-FakeSmtpPasswordFromStdin -UserName $AdminUser
+    }
+
+    $SourcePath = [System.IO.Path]::GetFullPath($SourcePath)
+    $DataDir = [System.IO.Path]::GetFullPath($DataDir)
+    $sourceExe = Join-Path $SourcePath 'Huherko.FakeSmtp.exe'
+    if (-not (Test-Path -LiteralPath $sourceExe)) {
+        throw "Nie znaleziono $sourceExe. Podaj -SourcePath z opublikowanym programem (self-contained win-x64)."
+    }
+    if ($DataDir.TrimEnd('\') -ieq $InstallDir.TrimEnd('\') -or $DataDir.StartsWith($InstallDir.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase)) {
+        throw 'Katalog danych nie może leżeć w katalogu programu (inne uprawnienia i aktualizacje programu).'
+    }
 }
-if ($DataDir.TrimEnd('\') -ieq $InstallDir.TrimEnd('\') -or $DataDir.StartsWith($InstallDir.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase)) {
-    throw 'Katalog danych nie może leżeć w katalogu programu (inne uprawnienia i aktualizacje programu).'
+catch {
+    Exit-Install $script:ExitInvalidParameters $_.Exception.Message
 }
 $exePath = Join-Path $InstallDir 'Huherko.FakeSmtp.exe'
 
@@ -207,9 +251,9 @@ if ($info.bootstrapOpen -and -not $SkipBootstrap) {
             2 { Write-Host 'Administrator już istnieje; bootstrap zamknięty, nic nie zmieniono.'; $done = $true }
             1 {
                 Write-Warning $result.Message
-                if ($null -ne $AdminCredential -or $attempt -ge 3) { throw 'Nie utworzono administratora (hasło niezgodne z polityką albo różne hasła).' }
+                if ($null -ne $AdminCredential -or $attempt -ge 3) { Exit-Install $script:ExitAdminNotCreated "Nie utworzono administratora (hasło niezgodne z polityką albo różne hasła): $($result.Message)" }
             }
-            default { throw "Bootstrap administratora zakończył się kodem $($result.ExitCode): $($result.Message)" }
+            default { Exit-Install $script:ExitAdminNotCreated "Bootstrap administratora zakończył się kodem $($result.ExitCode): $($result.Message)" }
         }
     }
 }
@@ -247,5 +291,6 @@ if (-not $NoStart) {
     (Get-Service -Name $ServiceName).WaitForStatus('Running', [TimeSpan]::FromSeconds(60))
     Start-Sleep -Seconds 3
     & (Join-Path $PSScriptRoot 'verify-installation.ps1') -InstallDir $InstallDir
-    exit $LASTEXITCODE
+    if ($LASTEXITCODE -ne 0) { Exit-Install $script:ExitVerifyFailed 'Weryfikacja po instalacji wykryła błędy (FAIL) - szczegóły powyżej.' }
+    exit 0
 }

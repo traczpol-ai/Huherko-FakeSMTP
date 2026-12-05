@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Testy logiki akcji MSI bez Windows Installer (właściwości, wymagania, polecenia PowerShell). Działają też na Linuksie. -->
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <Nullable>disable</Nullable>
+    <IsPackable>false</IsPackable>
+    <RootNamespace>Huherko.FakeSmtp.MsiActions.Tests</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\CustomActions\InstallerConfig.cs" Link="Under test\InstallerConfig.cs" />
+    <Compile Include="..\CustomActions\InstallerErrors.cs" Link="Under test\InstallerErrors.cs" />
+    <Compile Include="..\CustomActions\Prerequisites.cs" Link="Under test\Prerequisites.cs" />
+    <Compile Include="..\CustomActions\ScriptRunner.cs" Link="Under test\ScriptRunner.cs" />
+    <Compile Include="..\..\..\..\Huherko.FakeSmtp\Server\Identity\PasswordPolicy.cs" Link="Under test\PasswordPolicy.cs" />
+    <Compile Include="..\..\..\..\Huherko.FakeSmtp\Server\Identity\AdminLoginPolicy.cs" Link="Under test\AdminLoginPolicy.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.3.0" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.5">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+  </ItemGroup>
+</Project>

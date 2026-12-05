@@ -1,7 +1,7 @@
 #Requires -Version 7.0
 <#
 .SYNOPSIS
-    Etap 12: PSScriptAnalyzer dla deploy/windows. Skrypty z profilem zgodności PowerShell 7 na Windows,
+    Etap 12: PSScriptAnalyzer dla deploy/windows (także msi/build-msi.ps1 i msi/tests). Skrypty z profilem zgodności PowerShell 7 na Windows,
     testy Pester bez profili. Kod wyjścia 1, gdy są uwagi.
 #>
 [CmdletBinding()]
@@ -10,8 +10,8 @@ param()
 $ErrorActionPreference = 'Stop'
 Import-Module PSScriptAnalyzer
 $root = Split-Path -Path $PSScriptRoot -Parent
-$scripts = Get-ChildItem -Path $root -File | Where-Object { $_.Extension -in '.ps1', '.psm1', '.psd1' }
-$tests = Get-ChildItem -Path $PSScriptRoot -File | Where-Object { $_.Extension -in '.ps1', '.psd1' }
+$scripts = @(Get-ChildItem -Path $root, (Join-Path $root 'msi') -File | Where-Object { $_.Extension -in '.ps1', '.psm1', '.psd1' })
+$tests = @(Get-ChildItem -Path $PSScriptRoot, (Join-Path $root 'msi/tests') -File | Where-Object { $_.Extension -in '.ps1', '.psd1' })
 
 $results = @()
 foreach ($f in $scripts) { $results += Invoke-ScriptAnalyzer -Path $f.FullName -Settings (Join-Path -Path $root -ChildPath 'PSScriptAnalyzerSettings.psd1') }

@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
@@ -44,10 +43,7 @@ namespace Huherko.FakeSmtp.Server.Identity
 
     public class AdminBootstrapService : IAdminBootstrapService
     {
-        public const int MaxLoginLength = 64;
-
-        // Litery, cyfry oraz . _ - @ ; bez spacji i znaków sterujących.
-        private static readonly Regex LoginPattern = new(@"^[\p{L}\p{N}._@-]+$", RegexOptions.CultureInvariant);
+        public const int MaxLoginLength = AdminLoginPolicy.MaxLoginLength;
 
         // Serializuje bootstrap w obrębie procesu; między procesami (CLI + działająca usługa)
         // chroni transakcja SQLite (Microsoft.Data.Sqlite zaczyna ją jako BEGIN IMMEDIATE).
@@ -82,29 +78,8 @@ namespace Huherko.FakeSmtp.Server.Identity
                 .AnyAsync(u => u.RoleId == Role.AdministratorId, cancellationToken);
         }
 
-        public static IReadOnlyList<string> ValidateLogin(string login)
-        {
-            var errors = new List<string>();
-            string trimmed = login?.Trim();
-            if (string.IsNullOrEmpty(trimmed))
-            {
-                errors.Add("Login administratora jest wymagany.");
-            }
-            else
-            {
-                if (trimmed.Length > MaxLoginLength)
-                {
-                    errors.Add($"Login może mieć najwyżej {MaxLoginLength} znaków.");
-                }
-
-                if (!LoginPattern.IsMatch(trimmed))
-                {
-                    errors.Add("Login może zawierać tylko litery, cyfry oraz znaki . _ - @ (bez spacji).");
-                }
-            }
-
-            return errors;
-        }
+        /// <summary>Reguły loginu administratora; wspólne z instalatorem MSI (<see cref="AdminLoginPolicy"/>).</summary>
+        public static IReadOnlyList<string> ValidateLogin(string login) => AdminLoginPolicy.Validate(login);
 
         public async Task<BootstrapResult> CreateFirstAdministratorAsync(string login, string password,
             string confirmPassword, string via, CancellationToken cancellationToken = default)

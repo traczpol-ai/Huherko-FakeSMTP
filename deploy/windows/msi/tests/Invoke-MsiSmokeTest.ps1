@@ -1,0 +1,188 @@
+#Requires -Version 7.0
+#Requires -RunAsAdministrator
+<#
+.SYNOPSIS
+    Test instalatora MSI na prawdziwym Windows (CI): ciche instalacje z parametrami, odrzucanie błędnych parametrów,
+    aktualizacja (major upgrade), odinstalowanie z zachowaniem danych i z REMOVE_DATA=1.
+
+.DESCRIPTION
+    Sprawdza: kod wyjścia msiexec, komunikaty FAKESMTP-250xx w logu, usługę (konto wirtualne, stan), porty,
+    reguły zapory (zakres adresów), logowanie administratora przez IMAP, brak hasła w logach i plikach,
+    zachowanie ustawień i wiadomości przy aktualizacji, sprzątanie przy odinstalowaniu.
+
+.PARAMETER MsiPath
+    MSI w wersji bazowej.
+
+.PARAMETER UpgradeMsiPath
+    To samo MSI zbudowane z wyższą wersją (test aktualizacji).
+#>
+[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingConvertToSecureStringWithPlainText', '', Justification = 'Losowe hasło tylko dla przebiegu testu.')]
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory)] [string] $MsiPath,
+    [Parameter(Mandatory)] [string] $UpgradeMsiPath,
+    [string] $LogDir = (Join-Path (Get-Location) 'msi-logs')
+)
+
+$ErrorActionPreference = 'Stop'
+$MsiPath = (Resolve-Path -LiteralPath $MsiPath).Path
+$UpgradeMsiPath = (Resolve-Path -LiteralPath $UpgradeMsiPath).Path
+New-Item -ItemType Directory -Path $LogDir -Force | Out-Null
+$installDir = Join-Path $env:ProgramFiles 'HuherkoFakeSMTP'
+$dataDir = Join-Path $env:ProgramData 'HuherkoFakeSMTP'
+$service = 'HuherkoFakeSMTP'
+
+# Losowe hasło tylko dla tego przebiegu (maskowane w logu GitHub Actions).
+$bytes = New-Object byte[] 18
+[Security.Cryptography.RandomNumberGenerator]::Fill($bytes)
+$passwordCore = [Convert]::ToBase64String($bytes) -replace '[+/=]', 'x'
+# Tylko ASCII: hasło sprawdzamy też logowaniem IMAP (LOGIN), gdzie znaki spoza ASCII nie są przenośne.
+$password = $passwordCore + 'Aa1-'
+if ($env:GITHUB_ACTIONS) { Write-Host "::add-mask::$passwordCore" }
+
+function Write-Step([string] $Text) { Write-Host "`n==== $Text" -ForegroundColor Cyan }
+
+function Invoke-Msi([string] $Name, [string[]] $Arguments) {
+    $log = Join-Path $LogDir "$Name.log"
+    $all = @($Arguments) + @('/qn', '/norestart', '/l*v', "`"$log`"")
+    $p = Start-Process -FilePath 'msiexec.exe' -ArgumentList $all -Wait -PassThru
+    $text = if (Test-Path -LiteralPath $log) { Get-Content -LiteralPath $log -Raw } else { '' }
+    Write-Host "msiexec $Name -> $($p.ExitCode)"
+    if ($text.Contains($passwordCore)) { throw "Hasło administratora trafiło do logu MSI ($log)!" }
+    return [pscustomobject]@{ ExitCode = $p.ExitCode; Log = $text; LogPath = $log }
+}
+
+function Assert-True([bool] $Condition, [string] $Message) { if (-not $Condition) { throw "NIE: $Message" } }
+
+function Get-ListeningPort {
+    $svc = Get-CimInstance Win32_Service -Filter "Name='$service'"
+    if ($null -eq $svc -or $svc.ProcessId -eq 0) { return @() }
+    return @(Get-NetTCPConnection -State Listen -OwningProcess $svc.ProcessId -ErrorAction SilentlyContinue | Select-Object -ExpandProperty LocalPort -Unique)
+}
+
+function Wait-Port([int] $Port, [int] $Seconds = 60) {
+    $deadline = (Get-Date).AddSeconds($Seconds)
+    while ((Get-Date) -lt $deadline) {
+        if ((Get-ListeningPort) -contains $Port) { return }
+        Start-Sleep -Seconds 2
+    }
+    throw "Port $Port nie nasłuchuje po $Seconds s."
+}
+
+function Get-ImapExists([string] $User, [string] $Pass) {
+    $c = New-Object System.Net.Sockets.TcpClient('127.0.0.1', 143)
+    try {
+        $s = $c.GetStream(); $rd = New-Object IO.StreamReader($s); $wr = New-Object IO.StreamWriter($s); $wr.NewLine = "`r`n"; $wr.AutoFlush = $true
+        $null = $rd.ReadLine()
+        $wr.WriteLine("a1 LOGIN `"$User`" `"$Pass`"")
+        do { $l = $rd.ReadLine() } while ($l -notmatch '^a1 ')
+        if ($l -notmatch '^a1 OK') { throw "IMAP LOGIN: $l" }
+        $wr.WriteLine('a2 SELECT INBOX'); $exists = -1
+        do { $l = $rd.ReadLine(); if ($l -match '^\* (\d+) EXISTS') { $exists = [int] $Matches[1] } } while ($l -notmatch '^a2 ')
+        $wr.WriteLine('a3 LOGOUT')
+        return $exists
+    }
+    finally { $c.Dispose() }
+}
+
+function Assert-NoPasswordInFiles([string[]] $Paths) {
+    $needle = [Text.Encoding]::UTF8.GetBytes($passwordCore)
+    $needle16 = [Text.Encoding]::Unicode.GetBytes($passwordCore)
+    foreach ($root in $Paths) {
+        if (-not (Test-Path -LiteralPath $root)) { continue }
+        foreach ($f in Get-ChildItem -LiteralPath $root -Recurse -File -ErrorAction SilentlyContinue) {
+            if ($f.Length -gt 50MB) { continue }
+            $bytesOfFile = [IO.File]::ReadAllBytes($f.FullName)
+            $hex = [BitConverter]::ToString($bytesOfFile)
+            if ($hex.Contains([BitConverter]::ToString($needle)) -or $hex.Contains([BitConverter]::ToString($needle16))) { throw "Hasło w pliku $($f.FullName)!" }
+        }
+    }
+}
+
+# =====================================================================================================
+Write-Step '1. Błędne parametry: instalacja odrzucona przed jakąkolwiek zmianą'
+$r = Invoke-Msi 'bad-admin' @('/i', "`"$MsiPath`"", 'ADMIN_USER=admin')
+Assert-True ($r.ExitCode -eq 1603) "ADMIN_USER bez hasła: oczekiwano 1603, jest $($r.ExitCode)"
+Assert-True ($r.Log -match 'FAKESMTP-25012') 'w logu brak FAKESMTP-25012'
+$r = Invoke-Msi 'bad-port' @('/i', "`"$MsiPath`"", 'SMTP_PORT=70000', 'FIREWALL_REMOTE_ADDRESSES=Any')
+Assert-True ($r.ExitCode -eq 1603) "Złe porty: oczekiwano 1603, jest $($r.ExitCode)"
+Assert-True ($r.Log -match 'FAKESMTP-25010: .*SMTP_PORT') 'w logu brak FAKESMTP-25010 dla SMTP_PORT'
+Assert-True ($r.Log -match 'FIREWALL_REMOTE_ADDRESSES') 'w logu brak błędu FIREWALL_REMOTE_ADDRESSES'
+$r = Invoke-Msi 'weak-password' @('/i', "`"$MsiPath`"", 'ADMIN_USER=admin', 'ADMIN_PASSWORD=admin12345678')
+Assert-True ($r.ExitCode -eq 1603 -and $r.Log -match 'FAKESMTP-25011') 'słabe hasło: oczekiwano 1603 i FAKESMTP-25011'
+$busy = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Any, 2526)
+$busy.Start()
+try {
+    $r = Invoke-Msi 'busy-port' @('/i', "`"$MsiPath`"", 'SMTP_PORT=2526')
+    Assert-True ($r.ExitCode -eq 1603 -and $r.Log -match 'FAKESMTP-25005') 'zajęty port: oczekiwano 1603 i FAKESMTP-25005'
+}
+finally { $busy.Stop() }
+Assert-True ($null -eq (Get-Service $service -ErrorAction SilentlyContinue)) 'po odrzuconej instalacji istnieje usługa'
+Assert-True (-not (Test-Path -LiteralPath $installDir)) 'po odrzuconej instalacji istnieje katalog programu'
+
+# =====================================================================================================
+Write-Step '2. Cicha instalacja z parametrami (Intune: msiexec /i ... /qn)'
+$r = Invoke-Msi 'install' @('/i', "`"$MsiPath`"", 'SMTP_PORT=2525', 'ENABLE_IMAP=1', 'FIREWALL_REMOTE_ADDRESSES=10.0.0.0/8,192.168.10.0/24',
+    'ADMIN_USER=ciadmin', "ADMIN_PASSWORD=`"$password`"")
+Assert-True ($r.ExitCode -eq 0) "instalacja: kod $($r.ExitCode), log $($r.LogPath)"
+$svc = Get-CimInstance Win32_Service -Filter "Name='$service'"
+Assert-True ($svc.State -eq 'Running') "usługa nie działa ($($svc.State))"
+Assert-True ($svc.StartName -eq "NT SERVICE\$service") "konto usługi: $($svc.StartName)"
+Assert-True ($svc.StartMode -eq 'Auto') "start usługi: $($svc.StartMode)"
+Wait-Port 2525; Wait-Port 143
+Assert-True ((Get-ListeningPort) -notcontains 110) 'POP3 nasłuchuje, a miał być wyłączony'
+$rules = @(Get-NetFirewallRule -Group $service)
+Assert-True ($rules.Count -eq 2) "reguły zapory: $($rules.Count) (oczekiwano SMTP i IMAP)"
+foreach ($rule in $rules) {
+    $remote = @(($rule | Get-NetFirewallAddressFilter).RemoteAddress)
+    Assert-True ($remote.Count -eq 2 -and $remote[0] -like '10.0.0.0*' -and $remote[1] -like '192.168.10.0*') "zakres reguły $($rule.Name): $($remote -join ',')"
+}
+Assert-True ((Get-ItemProperty 'HKLM:\SOFTWARE\HuherkoFakeSMTP').InstallDir -like "$installDir*") 'brak wpisu rejestru InstallDir'
+
+$smtp = New-Object System.Net.Mail.SmtpClient('127.0.0.1', 2525)
+$smtp.Send('ci@example.test', 'someone@example.test', 'msi smoke', 'hello from MSI test')
+$smtp.Dispose()
+Start-Sleep -Seconds 2
+Assert-True ((Get-ImapExists 'ciadmin' $password) -ge 1) 'administrator nie widzi wiadomości przez IMAP'
+& (Join-Path $installDir 'deploy\verify-installation.ps1')
+Assert-True ($LASTEXITCODE -eq 0) "verify-installation po instalacji MSI: $LASTEXITCODE"
+
+# =====================================================================================================
+Write-Step '3. Aktualizacja (nowsza wersja MSI, bez parametrów): ustawienia i dane zostają'
+$r = Invoke-Msi 'upgrade' @('/i', "`"$UpgradeMsiPath`"")
+Assert-True ($r.ExitCode -eq 0) "aktualizacja: kod $($r.ExitCode), log $($r.LogPath)"
+Wait-Port 2525; Wait-Port 143
+$rules = @(Get-NetFirewallRule -Group $service)
+Assert-True ($rules.Count -eq 2) "reguły zapory po aktualizacji: $($rules.Count)"
+Assert-True ((@(($rules[0] | Get-NetFirewallAddressFilter).RemoteAddress) -join ',') -like '10.0.0.0/*') 'aktualizacja zresetowała zakres zapory'
+Assert-True ((Get-ImapExists 'ciadmin' $password) -ge 1) 'po aktualizacji: brak wiadomości albo konta'
+# Win32_Product nie: uruchamia sprawdzanie spójności wszystkich MSI. Wpisy "Programy i funkcje" z rejestru.
+$products = @(Get-ChildItem 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall' | Get-ItemProperty | Where-Object DisplayName -eq 'Huherko FakeSMTP')
+Assert-True ($products.Count -eq 1) "po aktualizacji wpisy w Programy i funkcje: $($products.Count)"
+$expected = (Get-ItemProperty 'HKLM:\SOFTWARE\HuherkoFakeSMTP').Version
+Assert-True ($products[0].DisplayVersion -eq $expected) "wersja produktu $($products[0].DisplayVersion) <> rejestr $expected"
+
+# =====================================================================================================
+Write-Step '4. Odinstalowanie bez REMOVE_DATA: usługa i zapora znikają, dane zostają'
+$r = Invoke-Msi 'uninstall' @('/x', "`"$UpgradeMsiPath`"")
+Assert-True ($r.ExitCode -eq 0) "odinstalowanie: kod $($r.ExitCode)"
+Assert-True ($null -eq (Get-Service $service -ErrorAction SilentlyContinue)) 'usługa nadal istnieje'
+Assert-True (@(Get-NetFirewallRule -Group $service -ErrorAction SilentlyContinue).Count -eq 0) 'reguły zapory nadal istnieją'
+Assert-True (-not (Test-Path -LiteralPath $installDir)) "katalog programu nadal istnieje: $(Get-ChildItem $installDir -Recurse -ErrorAction SilentlyContinue | Select-Object -ExpandProperty FullName)"
+Assert-True (Test-Path -LiteralPath (Join-Path $dataDir 'database.db')) 'dane zostały usunięte bez REMOVE_DATA'
+Assert-True (-not (Test-Path 'HKLM:\SOFTWARE\HuherkoFakeSMTP')) 'wpis rejestru został'
+
+# =====================================================================================================
+Write-Step '5. Ponowna instalacja bez administratora (dane z poprzedniej instalacji), potem odinstalowanie z REMOVE_DATA=1'
+$r = Invoke-Msi 'reinstall' @('/i', "`"$UpgradeMsiPath`"", 'SMTP_PORT=2525', 'ENABLE_IMAP=1', 'FIREWALL_REMOTE_ADDRESSES=10.0.0.0/8')
+Assert-True ($r.ExitCode -eq 0) "ponowna instalacja: kod $($r.ExitCode)"
+Wait-Port 143
+Assert-True ((Get-ImapExists 'ciadmin' $password) -ge 1) 'po ponownej instalacji: brak konta albo wiadomości z zachowanych danych'
+Assert-NoPasswordInFiles @($installDir, $dataDir, $LogDir)
+
+$r = Invoke-Msi 'uninstall-remove-data' @('/x', "`"$UpgradeMsiPath`"", 'REMOVE_DATA=1')
+Assert-True ($r.ExitCode -eq 0) "odinstalowanie z REMOVE_DATA: kod $($r.ExitCode)"
+Assert-True (-not (Test-Path -LiteralPath $dataDir)) 'REMOVE_DATA=1: katalog danych nadal istnieje'
+Assert-True ($null -eq (Get-Service $service -ErrorAction SilentlyContinue)) 'usługa nadal istnieje'
+
+Write-Host "`nTest MSI OK" -ForegroundColor Green

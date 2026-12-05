@@ -17,6 +17,11 @@ namespace Huherko.FakeSmtp.Server.Identity
     /// jednego znaku, prostych sekwencji i haseł zawierających login. Komunikaty nigdy nie
     /// zawierają samego hasła.
     /// </summary>
+    /// <remarks>
+    /// Plik jest też kompilowany do akcji niestandardowych instalatora MSI (deploy/windows/msi, .NET Framework 4.7.2),
+    /// żeby kreator i cicha instalacja odrzucały hasło według tych samych reguł co program. Bez zależności od reszty
+    /// programu; metody spoza .NET Framework mają tam odpowiedniki (deploy/windows/msi/CustomActions/NetFxPolyfills.cs).
+    /// </remarks>
     public class PasswordPolicy : IPasswordPolicy
     {
         public const int MinimumLength = 12;
