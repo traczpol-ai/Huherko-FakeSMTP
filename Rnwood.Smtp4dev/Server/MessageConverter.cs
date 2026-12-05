@@ -34,15 +34,16 @@ namespace Rnwood.Smtp4dev.Server
             using (Stream messageData = await message.GetData())
             {
                 data = new byte[messageData.Length];
-                await messageData.ReadAsync(data, 0, data.Length);
+                await messageData.ReadExactlyAsync(data, 0, data.Length);
 
                 bool foundHeaders = false;
                 bool foundSeparator = false;
                 using (StreamReader dataReader = new StreamReader(new MemoryStream(data)))
                 {
-                    while (!dataReader.EndOfStream)
+                    string line;
+                    while ((line = dataReader.ReadLine()) != null)
                     {
-                        if (dataReader.ReadLine().Length != 0)
+                        if (line.Length != 0)
                         {
                             foundHeaders = true;
                         }

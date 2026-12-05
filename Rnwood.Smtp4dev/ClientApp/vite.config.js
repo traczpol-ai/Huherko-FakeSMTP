@@ -12,6 +12,9 @@ export default defineConfig({
     resolve: {
         alias: {
             '@': path.resolve(pathSegments, './src'),
+            // picomatch (przez micromatch z @jsx-email/doiuse-email) importuje node'owy "path";
+            // w przeglądarce podstawiamy path-browserify zamiast pustego modułu "externalized".
+            path: 'path-browserify',
         },
         extensions: ['.mjs', '.js', '.ts', '.jsx', '.tsx', '.json'],
     },
@@ -41,11 +44,14 @@ export default defineConfig({
     },
     css: {
         preprocessorOptions: {
+            // Vite 5.2 używa jeszcze starego JS API Sass; ostrzeżenie zniknie po aktualizacji Vite (>= 5.4 z api: 'modern').
             sass: {
-                api: 'modern'
+                api: 'modern',
+                silenceDeprecations: ['legacy-js-api']
             },
             scss: {
-                api: 'modern'
+                api: 'modern',
+                silenceDeprecations: ['legacy-js-api']
             }
         },
         devSourcemap: true // Enable CSS source maps in development

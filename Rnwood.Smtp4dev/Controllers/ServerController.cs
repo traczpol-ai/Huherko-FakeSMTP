@@ -197,7 +197,10 @@ namespace Rnwood.Smtp4dev.Controllers
                 CommandValidationExpression = serverOptionsCurrentValue.CommandValidationExpression,
                 DisableIPv6 = serverOptionsCurrentValue.DisableIPv6,
                 WebAuthenticationRequired = serverOptionsCurrentValue.WebAuthenticationRequired,
+                // Opcja [Obsolete] w upstream, ale nadal obsługiwana i edytowalna w ustawieniach.
+#pragma warning disable CS0618
                 DeliverMessagesToUsersDefaultMailbox = serverOptionsCurrentValue.DeliverMessagesToUsersDefaultMailbox,
+#pragma warning restore CS0618
                 Users = serverOptionsCurrentValue.Users,
                 Mailboxes = serverOptionsCurrentValue.Mailboxes,
                 DesktopMinimiseToTrayIcon = desktopOptions.CurrentValue.MinimiseToTrayIcon,

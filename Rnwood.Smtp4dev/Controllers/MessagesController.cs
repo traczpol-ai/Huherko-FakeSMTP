@@ -564,6 +564,7 @@ namespace Rnwood.Smtp4dev.Controllers
         /// </summary>
         /// <param name="id">Message ID</param>
         /// <param name="partid">Part ID</param>
+        /// <param name="download">True to return the part as a file download (Content-Disposition: attachment).</param>
         /// <returns></returns>
         [HttpGet("{id}/part/{partid}/content")]
         [SwaggerResponse(System.Net.HttpStatusCode.OK, typeof(string), Description = "")]
@@ -680,6 +681,7 @@ namespace Rnwood.Smtp4dev.Controllers
         /// Returns the HTML text body of the specified message if one exists.
         /// </summary>
         /// <param name="id">The ID of the message to get body of.</param>
+        /// <param name="sanitize">Sanitize the HTML (default). Only administrators may pass false to get the raw HTML.</param>
         /// <returns></returns>
 
         [HttpGet("{id}/html")]

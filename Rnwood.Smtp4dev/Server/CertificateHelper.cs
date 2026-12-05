@@ -14,7 +14,7 @@ namespace Rnwood.Smtp4dev.Server
     {
         public static X509Certificate2 LoadCertificateWithKey(string certificatePath, string certificateKeyPath, string password)
         {
-            var certNoKey = new X509Certificate2(certificatePath);
+            var certNoKey = LoadFromFile(certificatePath, null, X509KeyStorageFlags.DefaultKeySet);
             string keyAlgo = certNoKey.GetKeyAlgorithm();
 
             byte[] pfxData;
@@ -51,14 +51,8 @@ namespace Rnwood.Smtp4dev.Server
 
             
 
-            if (string.IsNullOrEmpty(password))
-            {
-                return new X509Certificate2(pfxData);
-            }
-            else
-            {
-                return new X509Certificate2(pfxData, password);
-            }
+            // pfxData powstało wyżej przez Export(Pfx) bez hasła, więc ładujemy je bez hasła (parametr password dotyczy plików PFX).
+            return X509CertificateLoader.LoadPkcs12(pfxData, null);
         }
 
         public static X509Certificate2 GetTlsCertificate(ServerOptions options, ILogger logger)
@@ -120,8 +114,7 @@ namespace Rnwood.Smtp4dev.Server
 
                     if (File.Exists(pfxPath))
                     {
-                        cert = new X509Certificate2(File.ReadAllBytes(pfxPath), "",
-                            X509KeyStorageFlags.PersistKeySet | X509KeyStorageFlags.Exportable);
+                        cert = LoadSelfSignedPfx(pfxPath);
 
                         if (cert.Subject != $"CN={options.HostName}" ||
                             DateTime.Parse(cert.GetExpirationDateString()) < DateTime.Now.AddDays(30)
@@ -206,8 +199,7 @@ namespace Rnwood.Smtp4dev.Server
 
                     if (File.Exists(pfxPath))
                     {
-                        cert = new X509Certificate2(File.ReadAllBytes(pfxPath), "",
-                            X509KeyStorageFlags.PersistKeySet | X509KeyStorageFlags.Exportable);
+                        cert = LoadSelfSignedPfx(pfxPath);
 
                         if (cert.Subject != $"CN={options.HostName}" ||
                             DateTime.Parse(cert.GetExpirationDateString()) < DateTime.Now.AddDays(30)
@@ -246,15 +238,28 @@ namespace Rnwood.Smtp4dev.Server
 
         public static X509Certificate2 LoadCertificate(string certificatePath, string password)
         {
-            if (string.IsNullOrEmpty(password))
-            {
-                return new X509Certificate2(certificatePath);
-            }
-            else
-            {
+            return LoadFromFile(certificatePath, string.IsNullOrEmpty(password) ? null : password, X509KeyStorageFlags.DefaultKeySet);
+        }
 
-                return new X509Certificate2(certificatePath, password);
+        /// <summary>
+        /// Odpowiednik dawnego konstruktora X509Certificate2(path[, password]) (SYSLIB0057): PFX/PKCS#12 ładuje z kluczem,
+        /// inne formaty (DER, PEM) jako sam certyfikat.
+        /// </summary>
+        private static X509Certificate2 LoadFromFile(string certificatePath, string password, X509KeyStorageFlags flags)
+        {
+            if (X509Certificate2.GetCertContentType(certificatePath) == X509ContentType.Pkcs12)
+            {
+                return X509CertificateLoader.LoadPkcs12FromFile(certificatePath, password, flags);
             }
+
+            return X509CertificateLoader.LoadCertificateFromFile(certificatePath);
+        }
+
+        /// <summary>Wczytuje zapisany samopodpisany certyfikat (PFX bez hasła).</summary>
+        private static X509Certificate2 LoadSelfSignedPfx(string pfxPath)
+        {
+            return X509CertificateLoader.LoadPkcs12(File.ReadAllBytes(pfxPath), "",
+                X509KeyStorageFlags.PersistKeySet | X509KeyStorageFlags.Exportable);
         }
 
         public static X509Certificate2 LoadCertificateWithThumbprint(string thumbprint)

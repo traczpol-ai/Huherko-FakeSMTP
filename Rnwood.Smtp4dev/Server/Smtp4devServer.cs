@@ -662,7 +662,11 @@ namespace Rnwood.Smtp4dev.Server
             
             // Legacy support: If DeliverMessagesToUsersDefaultMailbox is enabled and user is authenticated,
             // route all messages to user's default mailbox (bypassing all other routing rules)
-            if (serverOptions.CurrentValue.DeliverMessagesToUsersDefaultMailbox && !string.IsNullOrWhiteSpace(authenticatedUsername))
+            // Opcja jest [Obsolete] w upstream, ale nadal obsługiwana (domyślnie true), więc świadomie ją czytamy.
+#pragma warning disable CS0618
+            bool deliverToUsersDefaultMailbox = serverOptions.CurrentValue.DeliverMessagesToUsersDefaultMailbox;
+#pragma warning restore CS0618
+            if (deliverToUsersDefaultMailbox && !string.IsNullOrWhiteSpace(authenticatedUsername))
             {
                 MailboxOptions defaultMailboxOptions = new MailboxOptions { Name = MailboxOptions.DEFAULTNAME, Recipients = "*" };
                 MailboxOptions mailboxOption = defaultMailboxOptions;

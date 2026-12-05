@@ -29,6 +29,8 @@ namespace Rnwood.Smtp4dev.Server.Listeners
         /// <param name="input">Dane z API.</param>
         /// <param name="id">Id listenera (nowy albo edytowany).</param>
         /// <param name="others">Pozostałe listenery: domyślne i z bazy, bez edytowanego.</param>
+        /// <param name="serverOptions">Bieżące ustawienia serwera (np. DisableIPv6 przy sprawdzaniu adresu).</param>
+        /// <param name="version">Wersja rekordu listenera (optymistyczna współbieżność).</param>
         public (IDictionary<string, string[]> Errors, ListenerSpec Spec) Validate(ListenerInput input, Guid id, IEnumerable<ListenerSpec> others,
             ServerOptions serverOptions, int version)
         {

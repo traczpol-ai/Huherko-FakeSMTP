@@ -34,6 +34,7 @@
     "eslint-plugin-vue": "^9",
     "html-validate": "^10.0.0",
     "node-polyfill-webpack-plugin": "^4.0.0",
+    "path-browserify": "^1.0.1",
     "sanitize-html": "^2.13.0",
     "sass": "^1.75.0",
     "splitpanes": "^4.0.0",

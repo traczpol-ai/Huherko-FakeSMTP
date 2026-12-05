@@ -325,7 +325,12 @@ namespace Rnwood.Smtp4dev
 #if NET5_0_OR_GREATER
                 if (relayOptions.SslCipherSuitesPolicy.Length > 0)
                 {
-                    try
+                    if (OperatingSystem.IsWindows())
+                    {
+                        // CipherSuitesPolicy nie jest obsługiwane na Windows (wcześniej kończyło się PlatformNotSupportedException).
+                        Log.Logger.Warning("Ssl cipher suites policy is not supported on this platform");
+                    }
+                    else try
                     {
                         var suites = new List<TlsCipherSuite>(relayOptions.SslCipherSuitesPolicy.Length);
                         foreach (var suite in relayOptions.SslCipherSuitesPolicy)
