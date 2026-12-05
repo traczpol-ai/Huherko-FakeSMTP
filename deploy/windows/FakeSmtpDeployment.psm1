@@ -1013,7 +1013,9 @@ function Stop-FakeSmtpService {
     $cim = Get-FakeSmtpServiceCim -Name $Name
     if ($null -ne $cim) { $servicePid = [int] $cim.ProcessId }
 
-    Stop-Service -Name $Name -Force
+    # Stop-Service co kilka sekund wypisuje "WARNING: Waiting for service ... to stop";
+    # to tylko postęp, a na zatrzymanie czekamy niżej (WaitForStatus + Wait-Process).
+    Stop-Service -Name $Name -Force -WarningAction SilentlyContinue
     $service.WaitForStatus('Stopped', [TimeSpan]::FromSeconds($TimeoutSeconds))
     if ($servicePid -gt 0) {
         Wait-Process -Id $servicePid -Timeout $TimeoutSeconds -ErrorAction SilentlyContinue

@@ -173,6 +173,9 @@ jobs:
           dotnet-version: '11.0.x'
 
       - uses: actions/download-artifact@v8
+        env:
+          # download-artifact@v8 (najnowsze) uzywa wewnetrznie Buffer(); wyciszamy tylko DEP0005.
+          NODE_OPTIONS: --disable-warning=DEP0005
         with:
           name: huherko-fakesmtp-win-x64
           path: pkg
@@ -282,6 +285,9 @@ jobs:
           dotnet-version: '11.0.x'
 
       - uses: actions/download-artifact@v8
+        env:
+          # download-artifact@v8 (najnowsze) uzywa wewnetrznie Buffer(); wyciszamy tylko DEP0005.
+          NODE_OPTIONS: --disable-warning=DEP0005
         with:
           name: app-win-x64
           path: out/app
@@ -336,11 +342,17 @@ jobs:
           dotnet-version: '11.0.x'
 
       - uses: actions/download-artifact@v8
+        env:
+          # download-artifact@v8 (najnowsze) uzywa wewnetrznie Buffer(); wyciszamy tylko DEP0005.
+          NODE_OPTIONS: --disable-warning=DEP0005
         with:
           name: huherko-fakesmtp-msi
           path: msi
 
       - uses: actions/download-artifact@v8
+        env:
+          # download-artifact@v8 (najnowsze) uzywa wewnetrznie Buffer(); wyciszamy tylko DEP0005.
+          NODE_OPTIONS: --disable-warning=DEP0005
         with:
           name: msi-upgrade-test
           path: msi-upgrade
@@ -376,11 +388,17 @@ jobs:
       contents: write
     steps:
       - uses: actions/download-artifact@v8
+        env:
+          # download-artifact@v8 (najnowsze) uzywa wewnetrznie Buffer(); wyciszamy tylko DEP0005.
+          NODE_OPTIONS: --disable-warning=DEP0005
         with:
           name: huherko-fakesmtp-win-x64
           path: pkg
 
       - uses: actions/download-artifact@v8
+        env:
+          # download-artifact@v8 (najnowsze) uzywa wewnetrznie Buffer(); wyciszamy tylko DEP0005.
+          NODE_OPTIONS: --disable-warning=DEP0005
         with:
           name: huherko-fakesmtp-msi
           path: pkg
