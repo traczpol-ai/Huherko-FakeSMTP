@@ -233,4 +233,8 @@
     </ItemGroup>
   </Target>
 
+  <!-- Etap 16 (ADR-044): licencja smtp4dev (BSD 3-Clause) musi trafić do każdej paczki binarnej. -->
+  <ItemGroup>
+    <None Include="..\LICENSE.md" Link="LICENSE.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

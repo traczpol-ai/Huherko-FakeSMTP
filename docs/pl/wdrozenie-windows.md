@@ -8,13 +8,13 @@ Tu skrót i zasady.
 - Windows Server 2016+ / Windows 10+, x64.
 - **PowerShell 7+ (`pwsh`)**, konsola jako administrator. Windows PowerShell 5.1 nie jest obsługiwany (decyzja
   właściciela); skrypty mają `#Requires -Version 7.0` i `#Requires -RunAsAdministrator`.
-- Paczka `smtp4dev-fork-win-x64-<wersja>.zip` (self-contained, bez instalacji .NET) z sumą `.sha256`.
+- Paczka `huherko-fakesmtp-win-x64-<wersja>.zip` (self-contained, bez instalacji .NET) z sumą `.sha256`.
 
 ## Instalacja
 
 ```powershell
-Get-FileHash .\smtp4dev-fork-win-x64-*.zip -Algorithm SHA256     # porównaj z .sha256
-Expand-Archive .\smtp4dev-fork-win-x64-*.zip -DestinationPath .\smtp4dev; cd .\smtp4dev
+Get-FileHash .\huherko-fakesmtp-win-x64-*.zip -Algorithm SHA256     # porównaj z .sha256
+Expand-Archive .\huherko-fakesmtp-win-x64-*.zip -DestinationPath .\smtp4dev; cd .\smtp4dev
 Get-ChildItem -Recurse | Unblock-File
 .\install-service.ps1 -AdminUser admin                            # pyta o hasło bez echa
 ```

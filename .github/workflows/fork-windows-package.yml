@@ -112,7 +112,7 @@ jobs:
       - name: Paczka zip + SHA256
         shell: pwsh
         run: |
-          $name = 'smtp4dev-fork-win-x64-${{ steps.version.outputs.version }}'
+          $name = 'huherko-fakesmtp-win-x64-${{ steps.version.outputs.version }}'
           $stage = Join-Path 'out/stage' $name
           New-Item -ItemType Directory -Path $stage | Out-Null
           Copy-Item -Path out/app -Destination (Join-Path $stage 'app') -Recurse
@@ -126,7 +126,7 @@ jobs:
 
       - uses: actions/upload-artifact@v7
         with:
-          name: smtp4dev-fork-win-x64
+          name: huherko-fakesmtp-win-x64
           path: |
             out/*.zip
             out/*.zip.sha256
@@ -140,7 +140,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v8
         with:
-          name: smtp4dev-fork-win-x64
+          name: huherko-fakesmtp-win-x64
           path: pkg
 
       - name: Rozpakowanie i kontrola sumy
@@ -151,6 +151,7 @@ jobs:
           if ((Get-FileHash $zip.FullName -Algorithm SHA256).Hash.ToLowerInvariant() -ne $expected) { throw 'Zla suma SHA256' }
           Expand-Archive $zip.FullName -DestinationPath pkg/x
           $root = (Get-ChildItem pkg/x -Directory | Select-Object -First 1).FullName
+          if (-not (Test-Path (Join-Path $root 'LICENSE.md'))) { throw 'Brak LICENSE.md (licencja smtp4dev) w paczce' }
           "PKG_ROOT=$root" >> $env:GITHUB_ENV
 
       - name: Instalacja, weryfikacja, poczta, restart, deinstalacja

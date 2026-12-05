@@ -3,7 +3,7 @@
         <el-card class="login-card" shadow="always">
             <template #header>
                 <div class="login-header">
-                    <img height="35" :src="'./logo.png'" class="logo" alt="smtp4dev" />
+                    <img height="35" :src="'./logo.svg'" class="logo" :alt="branding.productName" />
                     <span v-if="isChangePassword">Change password</span>
                     <span v-else>Sign in</span>
                 </div>
@@ -50,7 +50,13 @@
                     <el-button v-else @click="logout">Sign out</el-button>
                 </div>
             </el-form>
+
+            <div class="login-footer" id="login-attribution">
+                Oparte na {{ branding.upstreamName }} ({{ branding.upstreamLicense }}).
+                <el-link id="login-about-link" type="info" @click="aboutVisible = true">O programie i licencja</el-link>
+            </div>
         </el-card>
+        <aboutdialog v-model="aboutVisible" />
     </div>
 </template>
 
@@ -58,12 +64,17 @@
     import { defineComponent } from "vue";
     import AccountController, { getErrorMessages } from "@/ApiClient/AccountController";
     import { getAccount, setAccount } from "@/AccountState";
+    import AboutDialog from "@/components/aboutdialog.vue";
+    import branding from "@/branding";
 
     /** Strona logowania i zmiany hasła (etap 3c). */
     export default defineComponent({
         name: "LoginPage",
+        components: { aboutdialog: AboutDialog },
         data() {
             return {
+                branding,
+                aboutVisible: false,
                 userName: "",
                 password: "",
                 currentPassword: "",
@@ -192,5 +203,14 @@
     .login-buttons {
         display: flex;
         gap: 8px;
+    }
+    .login-footer {
+        margin-top: 16px;
+        font-size: 0.85em;
+        color: var(--el-text-color-secondary);
+        display: flex;
+        gap: 6px;
+        flex-wrap: wrap;
+        align-items: center;
     }
 </style>

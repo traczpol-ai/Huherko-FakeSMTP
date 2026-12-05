@@ -2,7 +2,7 @@
 
 ## Wymagania
 
-- Paczka win-x64 z CI (`smtp4dev-fork-win-x64-<wersja>.zip`) jest self-contained: nie wymaga instalacji .NET.
+- Paczka win-x64 z CI (`huherko-fakesmtp-win-x64-<wersja>.zip`) jest self-contained: nie wymaga instalacji .NET.
   Na Windows to zalecana droga, opisana w [Wdrożenie Windows](wdrozenie-windows.md).
 - Uruchomienie ze źródeł albo na Linuksie: .NET SDK 10 (`net10.0`) i Node.js 22 (build SPA przez Vite).
 - Przeglądarka z obsługą `iframe sandbox` i CSP (każda aktualna).

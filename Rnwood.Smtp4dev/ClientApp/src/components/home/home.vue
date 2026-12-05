@@ -2,10 +2,10 @@
     <el-container class="fill hfillpanel">
         <el-header height="35" style="display:flex; flex-wrap:wrap; align-items: end; column-gap: 12px;">
             <div style="flex: 0 0 content">
-                <a href="https://github.com/rnwood/smtp4dev/" target="_blank">
+                <a :href="branding.repositoryUrl" target="_blank" rel="noopener noreferrer">
 
                     <UseDark v-slot="{ isDark }">
-                        <img height="35" :src="isDark ? './logo-dark.png' : './logo.png'" class="logo" alt="smtp4dev" />
+                        <img height="35" :src="isDark ? './logo-dark.svg' : './logo.svg'" class="logo" :alt="branding.productName" />
                     </UseDark>
                 </a>
             </div>
@@ -27,6 +27,7 @@
                         <el-dropdown-item icon="Connection" command="api">API</el-dropdown-item>
                         <el-dropdown-item icon="QuestionFilled" command="help">Help</el-dropdown-item>
                         <el-dropdown-item icon="Service" command="issues">Issues</el-dropdown-item>
+                        <el-dropdown-item icon="InfoFilled" command="about" id="about-menuitem">About</el-dropdown-item>
                         <el-dropdown-item v-if="accountName" icon="Lock" command="changepassword" divided>Change password</el-dropdown-item>
                         <el-dropdown-item v-if="accountName" icon="Key" command="apitokens" id="apitokens-menuitem">API tokens</el-dropdown-item>
                         <el-dropdown-item v-if="accountName" icon="SwitchButton" command="logout" id="logout-menuitem">Sign out ({{ accountName }})</el-dropdown-item>
@@ -35,6 +36,7 @@
             </el-dropdown>
         </el-header>
         <apitokens v-if="accountName" v-model="apiTokensVisible" />
+        <aboutdialog v-model="aboutVisible" />
         <settingsdialog v-if="isAdministrator" v-model="settingsVisible" :connection="connection" v-on:closed="showSettings(false)" />
         <el-main class="fill vfillpanel">
             <el-tabs id="maintabs" class="fill" v-model="activeTabId" type="border-card">
@@ -152,6 +154,8 @@
     import ServerStatus from "@/components/serverstatus.vue";
     import SettingsDialog from "@/components/settingsdialog.vue";
     import ApiTokens from "@/components/apitokens.vue";
+    import AboutDialog from "@/components/aboutdialog.vue";
+    import branding from "@/branding";
     import HubConnectionStatus from "@/components/hubconnectionstatus.vue";
     import { Splitpanes, Pane } from 'splitpanes';
     import 'splitpanes/dist/splitpanes.css';
@@ -173,6 +177,7 @@
             serverstatus: ServerStatus,
             settingsdialog: SettingsDialog,
             apitokens: ApiTokens,
+            aboutdialog: AboutDialog,
             splitpanes: Splitpanes,
             pane: Pane,
             VersionInfo,
@@ -190,6 +195,10 @@
         settingsVisible: boolean = false;
 
         apiTokensVisible: boolean = false;
+
+        aboutVisible: boolean = false;
+
+        branding = branding;
 
         showSettings(visible: boolean) {
             this.settingsVisible = visible;
@@ -210,10 +219,13 @@
                     window.open("/api");
                     break;
                 case "help":
-                    window.open("https://github.com/rnwood/smtp4dev/blob/master/docs/README.md");
+                    window.open(branding.helpUrl);
                     break;
                 case "issues":
-                    window.open("https://github.com/rnwood/smtp4dev/issues");
+                    window.open(branding.issuesUrl);
+                    break;
+                case "about":
+                    this.aboutVisible = true;
                     break;
 
                 default:

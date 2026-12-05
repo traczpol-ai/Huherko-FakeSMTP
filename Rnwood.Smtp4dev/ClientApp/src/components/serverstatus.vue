@@ -60,9 +60,9 @@
         }
 
         get relayStateTitle(): string {
-            if (!this.server?.relayEnabled) return "No message leaves smtp4dev: auto-relay, Relay, Reply and Compose are blocked. Change in Settings > Message Relay.";
+            if (!this.server?.relayEnabled) return "No message leaves Huherko FakeSMTP: auto-relay, Relay, Reply and Compose are blocked. Change in Settings > Message Relay.";
             return this.server.relayExternalDeliveryAllowed
-                ? `Messages can leave smtp4dev via ${this.server.relaySmtpServer}:${this.server.relaySmtpPort}. Change in Settings > Message Relay.`
+                ? `Messages can leave Huherko FakeSMTP via ${this.server.relaySmtpServer}:${this.server.relaySmtpPort}. Change in Settings > Message Relay.`
                 : "External relay is allowed, but no relay SMTP server is configured, so nothing is sent.";
         }
 

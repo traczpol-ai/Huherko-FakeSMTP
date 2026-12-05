@@ -185,11 +185,12 @@ namespace Rnwood.Smtp4dev.Controllers
 
             string html = "<!doctype html><html lang=\"pl\"><head><meta charset=\"utf-8\">" +
                           "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">" +
-                          "<title>smtp4dev setup</title><style>" +
+                          "<title>" + Server.ProductBranding.ProductName + " - konfiguracja</title><style>" +
                           "body{font-family:system-ui,sans-serif;max-width:28rem;margin:3rem auto;padding:0 1rem;color:#222;background:#fff}" +
                           "label{display:block;margin-top:1rem;font-weight:600}input{width:100%;padding:.5rem;box-sizing:border-box}" +
                           "button{margin-top:1.5rem;padding:.6rem 1.2rem}.errors{color:#b00020}.hint{font-size:.85rem;color:#555}" +
-                          "</style></head><body>" + body + "</body></html>";
+                          "</style></head><body>" + body +
+                          "<p class=\"hint\">" + Server.ProductBranding.UpstreamAttribution + "</p></body></html>";
 
             return new ContentResult
             {

@@ -730,10 +730,10 @@
 
         get relayStateAlertText(): string {
             if (!this.server?.relayEnabled) {
-                return "No message leaves smtp4dev. Auto-relay, Relay, Reply and Compose are blocked, even if an SMTP server is configured below.";
+                return "No message leaves Huherko FakeSMTP. Auto-relay, Relay, Reply and Compose are blocked, even if an SMTP server is configured below.";
             }
             return this.isRelayEnabled && this.server.relaySmtpServer
-                ? `Messages can leave smtp4dev through ${this.server.relaySmtpServer}:${this.server.relaySmtpPort}: auto-relay recipients and expression below, and Relay, Reply and Compose for administrators.`
+                ? `Messages can leave Huherko FakeSMTP through ${this.server.relaySmtpServer}:${this.server.relaySmtpPort}: auto-relay recipients and expression below, and Relay, Reply and Compose for administrators.`
                 : "Nothing is sent until a relay SMTP server is configured below.";
         }
 
@@ -791,7 +791,7 @@
                     if (this.server!.relayEnabled && !this.initialRelayEnabled) {
                         try {
                             await ElMessageBox.confirm(
-                                "Messages will be able to leave smtp4dev through the relay SMTP server (auto-relay, Relay, Reply, Compose). Turn on external relay and delivery?",
+                                "Messages will be able to leave Huherko FakeSMTP through the relay SMTP server (auto-relay, Relay, Reply, Compose). Turn on external relay and delivery?",
                                 "Allow external relay and delivery",
                                 { confirmButtonText: "Turn on", cancelButtonText: "Cancel", type: "warning" });
                         } catch {

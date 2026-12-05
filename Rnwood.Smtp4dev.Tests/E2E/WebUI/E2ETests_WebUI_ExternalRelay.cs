@@ -47,7 +47,7 @@ namespace Rnwood.Smtp4dev.Tests.E2E.WebUI
                 await page.Locator(".el-tabs__item", new PageLocatorOptions { HasTextString = "Message Relay" }).ClickAsync();
                 var alert = page.Locator("#relay-state-alert");
                 await Assertions.Expect(alert).ToContainTextAsync("External relay and delivery: OFF");
-                await Assertions.Expect(alert).ToContainTextAsync("No message leaves smtp4dev");
+                await Assertions.Expect(alert).ToContainTextAsync("No message leaves Huherko FakeSMTP");
 
                 // Włączenie zgody bez serwera SMTP: formularz od razu mówi, że nic nie zostanie wysłane (bez zapisu).
                 await page.Locator(".el-form-item", new PageLocatorOptions { Has = page.Locator("#relay-enabled-switch") })

@@ -87,6 +87,7 @@ namespace Rnwood.Smtp4dev.Tests.Identity
 
             result.StatusCode.Should().Be(200);
             result.Content.Should().Contain("Administrator Login").And.Contain("Confirm Password").And.Contain("req-token");
+            result.Content.Should().Contain("<title>Huherko FakeSMTP - konfiguracja</title>").And.Contain("Oparte na smtp4dev (licencja BSD 3-Clause");
             result.Content.Should().NotContain("name=\"token\"");
             controller.Response.Headers.CacheControl.ToString().Should().Be("no-store");
             controller.Response.Headers.ContentSecurityPolicy.ToString().Should().Contain("frame-ancestors 'none'");

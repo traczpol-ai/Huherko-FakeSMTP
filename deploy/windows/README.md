@@ -1,25 +1,28 @@
-# smtp4dev (fork multi-user ACL) jako usługa Windows
+# Huherko FakeSMTP jako usługa Windows
+
+Huherko FakeSMTP jest oparty na smtp4dev (licencja BSD 3-Clause, plik `LICENSE.md` w paczce).
 
 Etap 12, decyzja architektoniczna ADR-032 (`docs/customization/ARCHITECTURE-DECISIONS.md`).
 
 ## Paczka
 
-CI (`.github/workflows/fork-windows-package.yml`) buduje `smtp4dev-fork-win-x64-<wersja>.zip` (+ `.sha256`):
+CI (`.github/workflows/fork-windows-package.yml`) buduje `huherko-fakesmtp-win-x64-<wersja>.zip` (+ `.sha256`):
 
 ```
-smtp4dev-fork-win-x64-<wersja>\
+huherko-fakesmtp-win-x64-<wersja>\
   app\                       program self-contained win-x64 (nie wymaga instalacji .NET)
   install-service.ps1        instalacja i aktualizacja
   update-firewall-rules.ps1  synchronizacja reguł zapory z listenerami
   verify-installation.ps1    kontrola instalacji (PASS/WARN/FAIL)
   uninstall-service.ps1      deinstalacja
   Smtp4devDeployment.psm1    wspólne funkcje
+  LICENSE.md                 licencja smtp4dev (BSD 3-Clause), wymagana przy redystrybucji
 ```
 
 Wymagania: Windows Server 2016+ / Windows 10+ i **PowerShell 7+ (`pwsh`)**, konsola uruchomiona jako administrator.
 Windows PowerShell 5.1 (`powershell.exe`) nie jest obsługiwany (decyzja właściciela); skrypty mają
 `#Requires -Version 7.0` i w 5.1 zatrzymają się z komunikatem. Instalacja pwsh: `winget install --id Microsoft.PowerShell`
-albo MSI z https://aka.ms/powershell-release?tag=lts. Przed rozpakowaniem sprawdź sumę: `Get-FileHash .\smtp4dev-fork-win-x64-*.zip -Algorithm SHA256`.
+albo MSI z https://aka.ms/powershell-release?tag=lts. Przed rozpakowaniem sprawdź sumę: `Get-FileHash .\huherko-fakesmtp-win-x64-*.zip -Algorithm SHA256`.
 Pliki z internetu odblokuj: `Get-ChildItem -Recurse | Unblock-File`.
 
 ## Instalacja

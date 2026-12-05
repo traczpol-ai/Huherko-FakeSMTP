@@ -29,3 +29,7 @@ declare module "splitpanes" {
     export const Splitpanes: any;
     export const Pane: any;
 }
+declare module "*?raw" {
+    const content: string;
+    export default content;
+}

@@ -130,7 +130,7 @@ namespace Rnwood.Smtp4dev
             services.AddOpenApiDocument(config =>
             {
                 config.DocumentName = "v1";
-                config.Title = "smtp4dev";
+                config.Title = ProductBranding.ProductName;
                 config.Version = "v1";
                 config.PostProcess = d =>
                 {
@@ -437,7 +437,7 @@ namespace Rnwood.Smtp4dev
                 {
                     c.Path = "/api";
                     c.DocumentPath = "/api/{documentName}/swagger.json";
-                    c.DocumentTitle = "smtp4dev API";
+                    c.DocumentTitle = ProductBranding.ProductName + " API";
                 });
                 subdir.UseDeveloperExceptionPage();
                 subdir.UseRequestLocalization();

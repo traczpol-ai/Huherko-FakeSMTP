@@ -14,7 +14,7 @@ trzeba ją scalić, inaczej punkt 2 się nie powiedzie.
 
 - Czysta maszyna wirtualna: Windows Server 2022 albo Windows 11, x64, bez zainstalowanego .NET.
 - PowerShell 7+ (`winget install Microsoft.PowerShell`), konsola **jako administrator**.
-- Paczka `smtp4dev-fork-win-x64-<wersja>.zip` i `.sha256` (artefakt workflow albo `dotnet publish -r win-x64 --self-contained`).
+- Paczka `huherko-fakesmtp-win-x64-<wersja>.zip` i `.sha256` (artefakt workflow albo `dotnet publish -r win-x64 --self-contained`).
 - Druga maszyna w tej samej podsieci (albo host VM) do testów z sieci; klient pocztowy lub `curl`/`openssl`.
 - Zapisuj wynik każdego punktu (OK / błąd + zrzut ekranu lub wyjście konsoli). Wyniki dołącz do raportu
   bezpieczeństwa (sprawa O6).
@@ -23,7 +23,7 @@ trzeba ją scalić, inaczej punkt 2 się nie powiedzie.
 
 | # | Krok | Oczekiwany wynik |
 |---|---|---|
-| 1.1 | `Get-FileHash .\smtp4dev-fork-win-x64-*.zip -Algorithm SHA256` | zgodny z `.sha256` |
+| 1.1 | `Get-FileHash .\huherko-fakesmtp-win-x64-*.zip -Algorithm SHA256` | zgodny z `.sha256` |
 | 1.2 | `Expand-Archive`, `Get-ChildItem -Recurse \| Unblock-File` | bez błędów |
 | 1.3 | `.\app\Rnwood.Smtp4dev.exe --help` | lista opcji, bez instalacji .NET |
 

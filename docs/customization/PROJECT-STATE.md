@@ -399,6 +399,13 @@ Szczegóły: ADR-036. Pierwszy przebieg CI na prawdziwym Windows (run 4740159090
 - **2026-12-05: zadanie `smoke` na prawdziwym Windows Server 2025 zielone** (run 47498374961, commit 98bd2d1): instalacja domyślna (tylko SMTP), aktualizacja z `-EnableImap`, SMTP → IMAP administratora, restart, `update-firewall-rules.ps1`, deinstalacja z `-RemoveData`. Test `Get-Smtp4devSid` (fallback `sc.exe showsid`) nie jest już pomijany na Windows: tłumaczenie przez LSA wydzielone do `ConvertTo-Smtp4devSidFromAccountName`, które test podmienia.
 - Logi: `/mnt/project-files/smtp4dev-etap12b/`.
 
+## Etap 16: branding Huherko FakeSMTP (ADR-044)
+
+- Decyzja właściciela 2026-12-05: nazwa „Huherko FakeSMTP”, nowe logo SVG, kolory bez zmian.
+- `ClientApp/src/branding.ts`, `Server/ProductBranding.cs`, `ClientApp/public/logo.svg`, `logo-dark.svg`, `favicon.svg` (logo PNG smtp4dev usunięte), `components/aboutdialog.vue` (okno About z pełnym `LICENSE.md`), stopka atrybucji na stronie logowania, nota na `/setup`, `LICENSE.md` w wyjściu budowania/publikacji, paczka `huherko-fakesmtp-win-x64-<wersja>.zip`, kontrola `LICENSE.md` w `smoke`.
+- Nazwy techniczne (usługa, Event Log, katalog danych, cookie, exe, namespace) bez zmian.
+- Wynik (Release, `SMTP4DEV_E2E_ARGS=--disableipv6`): `FullyQualifiedName!~E2E` 1006 / 0 / 1; E2E 79 / 0 / 0 (77 + 2 nowe); lint 3 / 34 (baseline). Logi i zrzuty: `/mnt/project-files/smtp4dev-etap16/`.
+
 ## Następne zadanie (dokładnie jedno)
 
-**Etap 16: Branding (tylko UI/teksty)** (`GAP-ANALYSIS.md`, mapa etapów): nazwa/logo/teksty w ClientApp i `appsettings.json`, z zachowaniem licencji i atrybucji upstream. Czeka na zgodę właściciela i jego materiały (nazwa, logo, kolory). Sprawy bezpieczeństwa O1–O8 przerobione przed etapem 16 (ADR-037…043): O1, O2, O3, O4, O7, O8 zamknięte, O5 ograniczone ostrzeżeniem, O6 otwarte do scalenia etapu 12b i testu na Windows.
+**Końcowa regresja i wydanie** (decyzja właściciela): wszystkie etapy 0–16 zrobione (13 pominięty). Do ustalenia z właścicielem: wypchnięcie etapu 16, pierwszy tag `fork-v*` (paczka Windows z CI) i ewentualny ręczny test na Windows według `docs/pl/windows-test-reczny.md`.

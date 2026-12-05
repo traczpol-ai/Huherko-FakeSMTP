@@ -1,4 +1,11 @@
-# smtp4dev — fork wieloużytkownikowy z ACL: dokumentacja
+# Huherko FakeSMTP: dokumentacja
+
+Huherko FakeSMTP to wieloużytkownikowy serwer pocztowy do testów (mail sink) z kontrolą dostępu, oparty na
+projekcie [smtp4dev](https://github.com/rnwood/smtp4dev) (licencja BSD 3-Clause, `LICENSE.md` w katalogu głównym
+i w każdej paczce). Autorzy smtp4dev nie odpowiadają za tę wersję i jej nie popierają. Nazwę zmieniono tylko
+w tekstach widocznych dla użytkownika (etap 16, ADR-044); nazwy techniczne (usługa Windows `Smtp4dev`, Event Log,
+katalog danych, plik `Rnwood.Smtp4dev.exe`, namespace) zostały bez zmian.
+
 
 Fork `rnwood/smtp4dev` (baza upstream `efbf4b29`) z kontami użytkowników, rolami, regułami dostępu do wiadomości
 (ACL) egzekwowanymi w Web/API, IMAP, POP3 i SignalR, dynamicznymi listenerami, kontrolą relay, bezpiecznym

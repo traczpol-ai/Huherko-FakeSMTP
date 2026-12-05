@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="232" height="40" viewBox="0 0 232 40" role="img" aria-label="Huherko FakeSMTP">
+  <title>Huherko FakeSMTP</title>
+  <rect x="1" y="4" width="40" height="32" rx="6" fill="#1f4e8c"/>
+  <path d="M8 12h26v16H8z" fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linejoin="round"/>
+  <path d="M8 12l13 10 13-10" fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linejoin="round"/>
+  <circle cx="35" cy="9" r="5" fill="#f2a900" stroke="#141414" stroke-width="1.5"/>
+  <text x="50" y="27" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="19" fill="#e8edf3"><tspan font-weight="700">Huherko</tspan><tspan font-weight="400" dx="5">FakeSMTP</tspan></text>
+</svg>
