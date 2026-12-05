@@ -1,9 +1,10 @@
 # Etap 12 (ADR-032): paczka self-contained win-x64 forka (multi-user ACL) ze skryptami deploy/windows.
-# Trzy zadania na windows-latest:
+# Trzy zadania na windows-latest (plus release dla tagow fork-v*):
 #   scripts - PSScriptAnalyzer + testy Pester logiki w PowerShell 7 (Windows PowerShell 5.1 nieobslugiwany),
 #   package - dotnet publish win-x64 self-contained, testy integracyjne Pester z prawdziwym exe, zip + SHA256,
 #   smoke   - instalacja uslugi z paczki (install-service.ps1, domyslnie bez IMAP/POP3), aktualizacja z -EnableImap,
 #             verify-installation.ps1, poczta SMTP -> IMAP administratora, restart uslugi, aktualizacja zapory, deinstalacja z usunieciem danych.
+#   release - tylko dla tagu fork-v* (ubuntu-latest): wydanie GitHub z paczka zip i plikiem .sha256.
 name: fork - Windows package (win-x64)
 
 on:
@@ -234,3 +235,42 @@ jobs:
           Get-CimInstance Win32_Service -Filter "Name='HuherkoFakeSMTP'" | Format-List Name, State, StartMode, StartName, PathName, ProcessId
           Get-WinEvent -LogName Application -MaxEvents 200 | Where-Object ProviderName -match 'HuherkoFakeSMTP|\.NET Runtime' | Format-List TimeCreated, ProviderName, Message
           Get-WinEvent -FilterHashtable @{ LogName = 'System'; ProviderName = 'Service Control Manager'; StartTime = (Get-Date).AddHours(-1) } -ErrorAction SilentlyContinue | Format-List TimeCreated, Id, Message
+
+  release:
+    name: Wydanie GitHub (tylko tag fork-v*)
+    needs: smoke
+    if: startsWith(github.ref, 'refs/tags/fork-v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: huherko-fakesmtp-win-x64
+          path: pkg
+
+      - name: Utworzenie wydania z paczka win-x64
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          ls -l pkg
+          zip=$(ls pkg/*.zip)
+          (cd pkg && sha256sum -c "$(basename "$zip").sha256")
+          cat > notes.md <<NOTES
+          Huherko FakeSMTP ${TAG#fork-v}: wieloużytkownikowy serwer-pułapka poczty z kontrolą dostępu (ACL), na bazie smtp4dev (licencja BSD 3-Clause, pełny tekst w LICENSE.md w paczce).
+
+          Paczka self-contained Windows x64 (nie wymaga instalacji .NET). Instalacja usługi: rozpakuj zip i w PowerShell 7 jako administrator uruchom \`.\install-service.ps1 -AdminUser admin\`. IMAP i POP3 są domyślnie wyłączone (\`-EnableImap\`, \`-EnablePop3\`).
+
+          Dokumentacja: docs/pl/instalacja.md, docs/pl/wdrozenie-windows.md, test ręczny: docs/pl/windows-test-reczny.md.
+
+          Paczka przeszła w CI: PSScriptAnalyzer, Pester, testy integracyjne z prawdziwym exe oraz instalację usługi na Windows (smoke).
+          NOTES
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" pkg/*.zip pkg/*.zip.sha256 --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$TAG" pkg/*.zip pkg/*.zip.sha256 --repo "$GITHUB_REPOSITORY" \
+              --title "Huherko FakeSMTP ${TAG#fork-v}" --notes-file notes.md --verify-tag
+          fi

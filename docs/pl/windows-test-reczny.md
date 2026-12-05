@@ -4,11 +4,18 @@ Lista do jednorazowego przejścia na prawdziwym Windows przed pierwszym wdrożen
 `deploy/windows` przeszły PSScriptAnalyzer i testy Pester, ale część zachowań (SCM, ACL NTFS, zapora, konto
 wirtualne) da się sprawdzić tylko na Windows. Decyzje: ADR-032, ADR-043.
 
-**Stan na 2026-12-04.** Zadanie `smoke` w `.github/workflows/fork-windows-package.yml` uruchomiło się raz na
-GitHubie (run 47401590902) i znalazło błąd: rejestracja usługi z kontem `NT SERVICE\HuherkoFakeSMTP` kończyła się kodem
-22 (WMI przekazywało puste hasło). Poprawka (`sc.exe config obj=` bez hasła) jest w etapie 12b (ADR-036, commit
-`c1cd4a7` na gałęzi `claude/project-thread-kl18hz`) i **nie jest jeszcze w tej gałęzi**. Przed testem ręcznym
-trzeba ją scalić, inaczej punkt 2 się nie powiedzie.
+**Stan na 2026-12-05.** Zadanie `smoke` w `.github/workflows/fork-windows-package.yml` przechodzi na
+prawdziwym Windows Server 2025 (instalacja usługi z kontem `NT SERVICE\HuherkoFakeSMTP`, IMAP włączany przez
+`-EnableImap`, restart, zapora, deinstalacja). Ten test ręczny sprawdza to samo na Twojej maszynie oraz punkty,
+których CI nie obejmuje (dostęp z sieci, panel WWW, uprawnienia użytkowników, restart maszyny).
+
+**Skąd paczka.** Wydanie `fork-v1.0.0` na GitHubie (Releases): `huherko-fakesmtp-win-x64-1.0.0.zip` i
+`huherko-fakesmtp-win-x64-1.0.0.zip.sha256`. Paczka zawiera `app\` (program), skrypty `*.ps1`,
+`FakeSmtpDeployment.psm1`, `README.md` i `LICENSE.md`.
+
+**IMAP i POP3 są domyślnie wyłączone** (decyzja właściciela 2026-12-05). Włączasz je przy instalacji albo
+aktualizacji: `-EnableImap` (port 143), `-EnablePop3` (port 110) albo `-ImapPort` / `-Pop3Port`; wyłączasz
+`-DisableImap` / `-DisablePop3`. Ponowne uruchomienie `install-service.ps1` bez tych parametrów nie zmienia stanu.
 
 ## Środowisko
 
@@ -25,7 +32,8 @@ trzeba ją scalić, inaczej punkt 2 się nie powiedzie.
 |---|---|---|
 | 1.1 | `Get-FileHash .\huherko-fakesmtp-win-x64-*.zip -Algorithm SHA256` | zgodny z `.sha256` |
 | 1.2 | `Expand-Archive`, `Get-ChildItem -Recurse \| Unblock-File` | bez błędów |
-| 1.3 | `.\app\Huherko.FakeSmtp.exe --help` | lista opcji, bez instalacji .NET |
+| 1.3 | `Test-Path .\LICENSE.md`, `Get-ChildItem .\app\Huherko.FakeSmtp.exe` | `True`, plik istnieje |
+| 1.4 | `.\app\Huherko.FakeSmtp.exe --help` | lista opcji, bez instalacji .NET |
 
 ## 2. Instalacja
 
@@ -37,7 +45,8 @@ trzeba ją scalić, inaczej punkt 2 się nie powiedzie.
 | 2.4 | `sc.exe qfailure HuherkoFakeSMTP` | restart po awarii |
 | 2.5 | `Get-Acl "$env:ProgramData\HuherkoFakeSMTP" \| Format-List` | tylko SYSTEM, Administrators, `NT SERVICE\HuherkoFakeSMTP`; bez Users/Everyone |
 | 2.6 | `Get-Acl "$env:ProgramFiles\HuherkoFakeSMTP"` | Users tylko odczyt |
-| 2.7 | `Get-NetFirewallRule -Group HuherkoFakeSMTP \| Get-NetFirewallAddressFilter` | jedna reguła na port, `LocalSubnet`, brak `Any` |
+| 2.7 | `Get-NetFirewallRule -Group HuherkoFakeSMTP \| Get-NetFirewallAddressFilter` | jedna reguła (tylko SMTP), `LocalSubnet`, brak `Any` |
+| 2.7a | `Get-NetTCPConnection -State Listen \| Where-Object LocalPort -in 25,143,110` | nasłuchuje tylko SMTP (25); 143 i 110 zamknięte |
 | 2.8 | Dziennik zdarzeń Application, źródło HuherkoFakeSMTP | wpis o starcie, brak błędów |
 | 2.9 | Historia PowerShell (`Get-History`, `(Get-PSReadLineOption).HistorySavePath`) | hasło administratora nigdzie nie występuje |
 
@@ -56,7 +65,8 @@ trzeba ją scalić, inaczej punkt 2 się nie powiedzie.
 | 4.2 | Utwórz użytkownika `user1`, reguła `RECIPIENT_EMAIL = user1@test.local` | Preview pokazuje 0 wiadomości |
 | 4.3 | Z drugiej maszyny wyślij 2 maile SMTP (do `user1@test.local` i do `inny@test.local`, BCC do `ukryty@test.local`) | oba w panelu administratora |
 | 4.4 | Zaloguj się jako `user1` | widzi 1 wiadomość, bez adresu BCC |
-| 4.5 | Zakładka Diagnostics jako administrator | ostrzeżenie o IMAP/POP3 bez TLS (O5), jeśli domyślne listenery są włączone |
+| 4.5 | `.\install-service.ps1 -EnableImap` (aktualizacja, bez innych parametrów) | IMAP nasłuchuje na 143, druga reguła zapory, POP3 nadal wyłączony, wiadomości zostają |
+| 4.5a | Zakładka Diagnostics jako administrator | ostrzeżenie o IMAP bez TLS (O5) |
 | 4.6 | IMAP z drugiej maszyny kontem `user1` | widzi tylko swoją wiadomość |
 | 4.7 | Dodaj listener IMAP z TLS (Listeners), potem `update-firewall-rules.ps1 -WhatIf` i bez `-WhatIf` | nowa reguła zapory dla portu TLS |
 | 4.8 | Token API: menu → API tokens → Create, potem `curl -H "Authorization: Bearer <token>" http://127.0.0.1:5000/api/messages` | 200; po Revoke 401 |
