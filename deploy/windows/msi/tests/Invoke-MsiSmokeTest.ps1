@@ -92,7 +92,14 @@ function Assert-NoPasswordInFile([string[]] $Paths) {
         if (-not (Test-Path -LiteralPath $root)) { continue }
         foreach ($f in Get-ChildItem -LiteralPath $root -Recurse -File -ErrorAction SilentlyContinue) {
             if ($f.Length -gt 50MB) { continue }
-            $bytesOfFile = [IO.File]::ReadAllBytes($f.FullName)
+            # Baza SQLite jest otwarta przez działającą usługę: czytanie z FileShare.ReadWrite (jak kopia zapasowa).
+            $stream = [IO.FileStream]::new($f.FullName, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete)
+            try {
+                $buffer = [IO.MemoryStream]::new()
+                $stream.CopyTo($buffer)
+                $bytesOfFile = $buffer.ToArray()
+            }
+            finally { $stream.Dispose() }
             $hex = [BitConverter]::ToString($bytesOfFile)
             if ($hex.Contains([BitConverter]::ToString($needle)) -or $hex.Contains([BitConverter]::ToString($needle16))) { throw "Hasło w pliku $($f.FullName)!" }
         }
