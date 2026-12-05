@@ -7,7 +7,9 @@ namespace Huherko.FakeSmtp
     internal class PunyCodeReplacer
     {
 
-        private static Regex punycodeRegex = new Regex("xn--[a-z0-9]+", RegexOptions.Compiled);
+        // Cała etykieta ACE: znaki LDH, z myślnikami wewnątrz (np. xn--bcher-kva). Wcześniej wzorzec kończył się
+        // na pierwszym myślniku i psuł domeny typu "bücher" (xn--bcher-kva -> "≆≎≈-kva").
+        private static Regex punycodeRegex = new Regex("(?<![a-z0-9-])xn--[a-z0-9-]*[a-z0-9]", RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
         public static string DecodePunycode(string value)
         {
@@ -20,7 +22,7 @@ namespace Huherko.FakeSmtp
             {
                 try
                 {
-                    return new IdnMapping().GetUnicode(m.Value);
+                    return new IdnMapping().GetUnicode(m.Value.ToLowerInvariant());
                 }
                 catch (ArgumentException)
                 {

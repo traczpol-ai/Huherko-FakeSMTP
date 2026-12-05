@@ -138,7 +138,7 @@ namespace Huherko.FakeSmtp.Tests.E2E.WebUI.PageModel
 
             await smtpClient.ConnectAsync("localhost", smtpPort, SecureSocketOptions.StartTls,
                 new CancellationTokenSource(TimeSpan.FromSeconds(10)).Token);
-            await smtpClient.SendAsync(message);
+            await smtpClient.SendAsync(new MailKit.SendRequest(message));
             await smtpClient.DisconnectAsync(true, new CancellationTokenSource(TimeSpan.FromSeconds(10)).Token);
         }
 

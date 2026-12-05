@@ -117,7 +117,7 @@ namespace Huherko.FakeSmtp.Tests.E2E.WebUI
             logo.ContentId = "logo";
             message.Body = body.ToMessageBody();
             smtp.Connect("localhost", smtpPort, SecureSocketOptions.StartTls, new CancellationTokenSource(TimeSpan.FromSeconds(10)).Token);
-            smtp.Send(message);
+            smtp.Send(new MailKit.SendRequest(message));
             smtp.Disconnect(true);
         }
 

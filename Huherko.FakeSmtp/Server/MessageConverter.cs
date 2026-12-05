@@ -68,7 +68,7 @@ namespace Huherko.FakeSmtp.Server
                     {
                         CancellationTokenSource cts = new CancellationTokenSource();
                         cts.CancelAfter(TimeSpan.FromSeconds(30));
-                        MimeMessage mime = await MimeMessage.LoadAsync(messageData, true, cts.Token).ConfigureAwait(false);
+                        MimeMessage mime = await MimeMessage.LoadAsync(messageData, MimeContentStorage.Source, cts.Token).ConfigureAwait(false);
                         subject = mime.Subject;
 
                         // Extract MIME metadata

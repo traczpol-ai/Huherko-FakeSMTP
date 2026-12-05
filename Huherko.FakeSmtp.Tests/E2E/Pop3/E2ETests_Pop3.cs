@@ -52,7 +52,7 @@ namespace Huherko.FakeSmtp.Tests.E2E.Pop3
                         smtp.ServerCertificateValidationCallback = (s, c, h, e) => true;
 
                         smtp.Connect("localhost", context.SmtpPortNumber, SecureSocketOptions.StartTls, new CancellationTokenSource(TimeSpan.FromSeconds(10)).Token);
-                        smtp.Send(msg);
+                        smtp.Send(new MailKit.SendRequest(msg));
                         smtp.Disconnect(true);
                     }
 

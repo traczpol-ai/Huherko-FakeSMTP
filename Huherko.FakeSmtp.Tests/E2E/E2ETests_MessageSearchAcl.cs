@@ -70,7 +70,7 @@ namespace Huherko.FakeSmtp.Tests.E2E
             message.Body = new TextPart("plain") { Text = "Body " + subject };
             smtp.Connect("localhost", context.SmtpPortNumber, SecureSocketOptions.StartTls, new CancellationTokenSource(TimeSpan.FromSeconds(10)).Token);
             // Koperta: odbiorcą jest tylko adres To (Cc jest wyłącznie nagłówkiem).
-            smtp.Send(message, MailboxAddress.Parse("sender@sender.example"), new[] { MailboxAddress.Parse(to) });
+            smtp.Send(new MailKit.SendRequest(message, MailboxAddress.Parse("sender@sender.example"), new[] { MailboxAddress.Parse(to) }));
             smtp.Disconnect(true);
         }
 

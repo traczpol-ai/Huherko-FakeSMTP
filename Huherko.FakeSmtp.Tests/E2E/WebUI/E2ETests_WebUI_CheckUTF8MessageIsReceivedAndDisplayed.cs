@@ -50,7 +50,7 @@ namespace Huherko.FakeSmtp.Tests.E2E.WebUI
 
                     FormatOptions formatOptions = FormatOptions.Default.Clone();
                     formatOptions.International = true;
-                    smtpClient.Send(formatOptions, message);
+                    smtpClient.Send(formatOptions, new MailKit.SendRequest(message));
                     smtpClient.Disconnect(true, new CancellationTokenSource(TimeSpan.FromSeconds(10)).Token);
                 }
 

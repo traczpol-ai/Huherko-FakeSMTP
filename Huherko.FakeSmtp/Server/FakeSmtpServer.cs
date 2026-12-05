@@ -728,9 +728,9 @@ namespace Huherko.FakeSmtp.Server
                 using (Stream messageData = await message.GetData())
                 {
                     // Use MimeKit to parse headers efficiently
-                    // The 'true' parameter tells MimeKit to parse only headers, not the entire message body,
-                    // which is more efficient for routing decisions
-                    var mimeMessage = await MimeMessage.LoadAsync(messageData, true);
+                    // MimeContentStorage.Source (dawniej persistent: true): treść części odwołuje się do strumienia
+                    // zamiast kopiowania do pamięci, co wystarcza do odczytu nagłówków przy routingu.
+                    var mimeMessage = await MimeMessage.LoadAsync(messageData, MimeContentStorage.Source);
                     
                     foreach (var header in mimeMessage.Headers)
                     {
@@ -948,7 +948,7 @@ namespace Huherko.FakeSmtp.Server
                         newEmail.From.Add(sender);
                     }
                     
-                    relaySmtpClient.Send(newEmail, sender, new[] { recipient });
+                    relaySmtpClient.Send(new MailKit.SendRequest(newEmail, sender, new[] { recipient }));
                     result.RelayRecipients.Add(new RelayRecipientResult() { Email = recipient.Address, RelayDate = DateTime.UtcNow });
                     relaySmtpClient.Disconnect(true);
                 }
@@ -1121,7 +1121,7 @@ namespace Huherko.FakeSmtp.Server
                 message.Cc.Add(InternetAddress.Parse(toItem));
             }
 
-            relaySmtpClient.Send(message, MailboxAddress.Parse(from), envelopeRecipients.Select(t => MailboxAddress.Parse(t)));
+            relaySmtpClient.Send(new MailKit.SendRequest(message, MailboxAddress.Parse(from), envelopeRecipients.Select(t => MailboxAddress.Parse(t))));
         }
     }
 }

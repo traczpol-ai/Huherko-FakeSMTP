@@ -80,7 +80,7 @@ namespace Huherko.FakeSmtp.Tests.E2E
             body.Attachments.Add("secret.txt", System.Text.Encoding.UTF8.GetBytes("SECRET-" + subject), new ContentType("text", "plain"));
             message.Body = body.ToMessageBody();
             smtp.Connect("localhost", context.SmtpPortNumber, SecureSocketOptions.StartTls, new CancellationTokenSource(TimeSpan.FromSeconds(10)).Token);
-            smtp.Send(message);
+            smtp.Send(new MailKit.SendRequest(message));
             smtp.Disconnect(true);
         }
 

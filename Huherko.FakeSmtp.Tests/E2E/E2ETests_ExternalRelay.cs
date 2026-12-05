@@ -45,7 +45,7 @@ namespace Huherko.FakeSmtp.Tests.E2E
             message.Subject = subject;
             message.Body = new TextPart("plain") { Text = "Body " + subject };
             smtp.Connect("localhost", context.SmtpPortNumber, SecureSocketOptions.StartTls, new CancellationTokenSource(TimeSpan.FromSeconds(10)).Token);
-            smtp.Send(message);
+            smtp.Send(new MailKit.SendRequest(message));
             smtp.Disconnect(true);
         }
 

@@ -90,7 +90,7 @@ namespace Huherko.FakeSmtp.Tests.E2E.WebUI
 
             smtpClient.Connect("localhost", smtpPortNumber, SecureSocketOptions.StartTls,
                 new CancellationTokenSource(TimeSpan.FromSeconds(10)).Token);
-            smtpClient.Send(message);
+            smtpClient.Send(new MailKit.SendRequest(message));
             smtpClient.Disconnect(true, new CancellationTokenSource(TimeSpan.FromSeconds(10)).Token);
         }
 

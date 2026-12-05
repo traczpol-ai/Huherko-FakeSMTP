@@ -104,7 +104,7 @@ namespace Huherko.FakeSmtp.Tests.Server
             message.To.Add(MailboxAddress.Parse("someone@example.com"));
             message.Subject = "auth " + user;
             message.Body = new TextPart("plain") { Text = "x" };
-            smtp.Send(message);
+            smtp.Send(new MailKit.SendRequest(message));
             smtp.Disconnect(true);
         }
 

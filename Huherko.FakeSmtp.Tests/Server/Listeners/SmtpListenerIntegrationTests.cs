@@ -80,7 +80,7 @@ namespace Huherko.FakeSmtp.Tests.Server.Listeners
             message.To.Add(MailboxAddress.Parse("someone@example.com"));
             message.Subject = subject;
             message.Body = new TextPart("plain") { Text = subject };
-            smtp.Send(message);
+            smtp.Send(new MailKit.SendRequest(message));
             smtp.Disconnect(true);
         }
 

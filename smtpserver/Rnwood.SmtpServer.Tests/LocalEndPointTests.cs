@@ -97,7 +97,7 @@ public class LocalEndPointTests
             message.To.Add(MailboxAddress.Parse("to@example.com"));
             message.Subject = "Test";
             message.Body = new TextPart("plain") { Text = "Body" };
-            await client.SendAsync(message);
+            await client.SendAsync(new MailKit.SendRequest(message));
             await client.DisconnectAsync(true);
         }
 

@@ -195,7 +195,7 @@ public partial class ClientTests
                         {
                             MimeMessage message = NewMessage(i + "@" + localThreadId, "from@from.com");
 
-                            await client.SendAsync(message);
+                            await client.SendAsync(new MailKit.SendRequest(message));
                         }
 
                         await client.DisconnectAsync(true);
@@ -253,7 +253,7 @@ public partial class ClientTests
 
 
             await client.ConnectAsync("localhost", server.ListeningEndpoints.First().Port, secureSocketOptions);
-            await client.SendAsync(new FormatOptions { International = true }, message);
+            await client.SendAsync(new FormatOptions { International = true }, new MailKit.SendRequest(message));
             await client.DisconnectAsync(true);
         }
     }
