@@ -4,6 +4,7 @@
 [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '', Justification = 'Zmienne z BeforeAll używane w blokach It (Pester).')]
 [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '', Justification = 'Pomocnicze fabryki danych testowych.')]
 [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', '', Justification = 'Zaślepki poleceń Windows muszą mieć ich parametry, żeby Pester mógł je mockować.')]
+[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidAssignmentToAutomaticVariable', '', Justification = 'Zaślepka New-NetFirewallRule musi mieć parametr -Profile jak prawdziwe polecenie.')]
 param()
 
 
@@ -16,6 +17,8 @@ BeforeAll {
             'New-Service'      = { [CmdletBinding()] param([string] $Name, [string] $BinaryPathName, [string] $DisplayName, [string] $Description, [string] $StartupType) $null = $Name }
             'Set-Service'      = { [CmdletBinding()] param([string] $Name, [string] $Description) $null = $Name }
             'Stop-Service'     = { [CmdletBinding()] param([string] $Name, [switch] $Force) $null = $Name }
+            'New-NetFirewallRule'    = { [CmdletBinding()] param([string] $Name, [string] $DisplayName, [string] $Group, [string] $Description, [string] $Direction, [string] $Action, [string] $Protocol, [string[]] $LocalPort, [string[]] $LocalAddress, [string[]] $RemoteAddress, [string] $Profile, [string[]] $Program, [string] $Enabled) $null = $Name }
+            'Remove-NetFirewallRule' = { [CmdletBinding()] param([string[]] $Name) $null = $Name }
         }
         foreach ($name in $stubs.Keys) {
             # Prawdziwe polecenie (Windows) zostaje; zaślepkę z innego pliku testów (np. bez parametrów) nadpisujemy.
@@ -193,6 +196,39 @@ Describe 'Get-Smtp4devFirewallPlan' {
         $p = Get-Smtp4devFirewallPlan -DeploymentInfo $dup -ProgramPath $exe -RemoteAddress 'LocalSubnet'
         $p.Rules.Count | Should -Be 1
         $p.Rules[0].Sources | Should -Be @('A', 'B')
+    }
+}
+
+Describe 'Sync-Smtp4devFirewallRule' {
+    BeforeAll {
+        Add-WindowsCommandStub
+        $script:planRules = (Get-Smtp4devFirewallPlan -DeploymentInfo (New-TestDeploymentInfo -Listeners @((New-TestListener -Name 'smtp' -Port 2525))) -ProgramPath 'C:\p\Rnwood.Smtp4dev.exe' -RemoteAddress '10.0.0.0/8').Rules
+    }
+    It 'pierwsza instalacja: brak reguł w grupie (pusta lista, nie $null) - dodaje regułę (błąd z CI 84aac549)' {
+        Mock -ModuleName Smtp4devDeployment Assert-Smtp4devWindows {}
+        # Jak prawdziwy Get-NetFirewallRule bez wyników: funkcja zwraca @(), co w potoku daje $null.
+        Mock -ModuleName Smtp4devDeployment Get-Smtp4devFirewallRule { return @() }
+        Mock -ModuleName Smtp4devDeployment New-NetFirewallRule {}
+        Mock -ModuleName Smtp4devDeployment Remove-NetFirewallRule {}
+        $diff = Sync-Smtp4devFirewallRule -Rule $planRules -Confirm:$false
+        @($diff.ToAdd).Count | Should -Be 1
+        Should -Invoke -ModuleName Smtp4devDeployment New-NetFirewallRule -Times 1 -ParameterFilter { $Name -eq 'smtp4dev-smtp-tcp2525-any' -and ($RemoteAddress -join ',') -eq '10.0.0.0/8' }
+        Should -Invoke -ModuleName Smtp4devDeployment Remove-NetFirewallRule -Times 0
+    }
+    It 'pusty plan i brak reguł: nic nie robi' {
+        Mock -ModuleName Smtp4devDeployment Assert-Smtp4devWindows {}
+        Mock -ModuleName Smtp4devDeployment Get-Smtp4devFirewallRule { return @() }
+        Mock -ModuleName Smtp4devDeployment New-NetFirewallRule {}
+        $diff = Sync-Smtp4devFirewallRule -Rule @() -Confirm:$false
+        @($diff.ToAdd).Count | Should -Be 0
+        Should -Invoke -ModuleName Smtp4devDeployment New-NetFirewallRule -Times 0
+    }
+    It 'Remove-Smtp4devFirewallRule przy braku reguł nie zgłasza błędu' {
+        Mock -ModuleName Smtp4devDeployment Assert-Smtp4devWindows {}
+        Mock -ModuleName Smtp4devDeployment Get-Smtp4devFirewallRule { return @() }
+        Mock -ModuleName Smtp4devDeployment Remove-NetFirewallRule {}
+        { Remove-Smtp4devFirewallRule -Confirm:$false } | Should -Not -Throw
+        Should -Invoke -ModuleName Smtp4devDeployment Remove-NetFirewallRule -Times 0
     }
 }
 

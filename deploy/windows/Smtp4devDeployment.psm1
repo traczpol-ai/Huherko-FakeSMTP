@@ -1117,11 +1117,18 @@ function Set-Smtp4devDataDirAcl {
     Set-Acl -LiteralPath $Path -AclObject $acl
 
     # Pliki utworzone wcześniej (np. baza z poprzedniej instalacji) dostają uprawnienia z katalogu.
+    # Tylko sekcja DACL: Set-Acl zapisuje cały deskryptor razem z właścicielem, a plików utworzonych przez usługę
+    # (właściciel NT SERVICE\<usługa>, np. *.db-wal) administrator nie może zapisać z cudzym właścicielem
+    # ("The security identifier is not allowed to be the owner of this object").
+    $accessOnly = [System.Security.AccessControl.AccessControlSections]::Access
     Get-ChildItem -LiteralPath $Path -Recurse -Force | ForEach-Object {
-        $itemAcl = Get-Acl -LiteralPath $_.FullName
+        $item = $_
+        if ($item -is [System.IO.DirectoryInfo]) { $itemAcl = [System.IO.FileSystemAclExtensions]::GetAccessControl([System.IO.DirectoryInfo] $item, $accessOnly) }
+        else { $itemAcl = [System.IO.FileSystemAclExtensions]::GetAccessControl([System.IO.FileInfo] $item, $accessOnly) }
         $itemAcl.SetAccessRuleProtection($false, $false)
-        foreach ($r in @($itemAcl.Access | Where-Object { -not $_.IsInherited })) { [void] $itemAcl.RemoveAccessRule($r) }
-        Set-Acl -LiteralPath $_.FullName -AclObject $itemAcl
+        foreach ($r in @($itemAcl.GetAccessRules($true, $false, [System.Security.Principal.SecurityIdentifier]))) { [void] $itemAcl.RemoveAccessRuleSpecific($r) }
+        if ($item -is [System.IO.DirectoryInfo]) { [System.IO.FileSystemAclExtensions]::SetAccessControl([System.IO.DirectoryInfo] $item, [System.Security.AccessControl.DirectorySecurity] $itemAcl) }
+        else { [System.IO.FileSystemAclExtensions]::SetAccessControl([System.IO.FileInfo] $item, [System.Security.AccessControl.FileSecurity] $itemAcl) }
     }
 }
 
@@ -1214,7 +1221,8 @@ function Sync-Smtp4devFirewallRule {
     param([Parameter(Mandatory)] [AllowEmptyCollection()] [object[]] $Rule)
     Assert-Smtp4devWindows
 
-    $diff = Compare-Smtp4devFirewallRule -Desired $Rule -Existing (Get-Smtp4devFirewallRule)
+    # @(): funkcja zwracająca pustą tablicę daje w potoku $null, a -Existing jest obowiązkowy.
+    $diff = Compare-Smtp4devFirewallRule -Desired @($Rule) -Existing @(Get-Smtp4devFirewallRule)
     foreach ($r in $diff.ToRemove) {
         if ($PSCmdlet.ShouldProcess($r.Name, 'Remove-NetFirewallRule')) { Remove-NetFirewallRule -Name $r.Name }
     }
@@ -1236,7 +1244,7 @@ function Remove-Smtp4devFirewallRule {
     [CmdletBinding(SupportsShouldProcess)]
     param()
     Assert-Smtp4devWindows
-    foreach ($r in (Get-Smtp4devFirewallRule)) {
+    foreach ($r in @(Get-Smtp4devFirewallRule)) {
         if ($PSCmdlet.ShouldProcess($r.Name, 'Remove-NetFirewallRule')) { Remove-NetFirewallRule -Name $r.Name }
     }
 }
