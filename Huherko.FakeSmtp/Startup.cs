@@ -16,7 +16,6 @@ using Huherko.FakeSmtp.DbModel;
 using Huherko.FakeSmtp.Hubs;
 using Huherko.FakeSmtp.Server;
 using Huherko.FakeSmtp.Server.Identity;
-using VueCliMiddleware;
 using Microsoft.Extensions.Hosting;
 using Microsoft.AspNetCore.SpaServices;
 using MailKit.Net.Smtp;
@@ -463,22 +462,22 @@ namespace Huherko.FakeSmtp
                      });
                     e.MapControllers();
 
-#if DEBUG
-                    if (env.IsDevelopment())
-                    {
-
-                        e.MapToVueCliProxy(
-                            "{*path}",
-                            new SpaOptions { SourcePath = Path.Join(env.ContentRootPath, "ClientApp"), DevServerPort = 5173 },
-                            npmScript: "dev",
-                            regex: "VITE.*ready in",
-                            forceKill: true,
-                            port: 5173
-                        );
-
-                    }
-#endif
                 });
+
+#if DEBUG
+                if (env.IsDevelopment())
+                {
+                    // Tryb deweloperski: wszystko, czego nie obsłużyły kontrolery, idzie do serwera Vite
+                    // (uruchamianego w razie potrzeby przez ViteDevServer). Zastępuje porzucony VueCliMiddleware.
+                    string clientAppPath = Path.Join(env.ContentRootPath, "ClientApp");
+                    subdir.UseSpa(spa =>
+                    {
+                        spa.Options.SourcePath = clientAppPath;
+                        spa.Options.DevServerPort = ViteDevServer.Port;
+                        spa.UseProxyToSpaDevelopmentServer(() => ViteDevServer.EnsureStartedAsync(clientAppPath));
+                    });
+                }
+#endif
             };
 
             if (!string.IsNullOrEmpty(serverOptions.BasePath) && serverOptions.BasePath != "/")

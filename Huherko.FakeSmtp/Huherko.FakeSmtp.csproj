@@ -74,7 +74,7 @@
     <PackageReference Include="Microsoft.IdentityModel.Protocols.OpenIdConnect" Version="8.25.0" />
     <PackageReference Include="System.Linq.Dynamic.Core" Version="1.8.0" />
     <PackageReference Include="System.Reactive" Version="6.1.0" />
-    <PackageReference Include="VueCliMiddleware" Version="6.0.0" />
+    <PackageReference Include="Microsoft.AspNetCore.SpaServices.Extensions" Version="11.0.0" />
     </ItemGroup>
 
   <ItemGroup>
