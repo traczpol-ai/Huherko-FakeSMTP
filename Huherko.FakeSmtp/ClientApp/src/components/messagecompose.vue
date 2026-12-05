@@ -130,7 +130,7 @@
         @Watch("replyAll")
         async onReplyToMessageChanged() {
 
-            let body="";
+            let body: string;
 
             if (this.replyToMessage) {
 

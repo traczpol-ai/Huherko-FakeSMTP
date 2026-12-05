@@ -373,7 +373,7 @@ class ExpressionBuilder extends Vue {
                 continue;
             }
             
-            let conditionStr = '';
+            let conditionStr: string;
             
             // Handle special operators
             if (condition.operator.includes('.includes(')) {
