@@ -31,7 +31,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
       - name: Moduly testowe
         shell: pwsh
@@ -55,7 +55,7 @@ jobs:
           $c.TestResult.OutputPath = 'pester-pwsh.xml'
           Invoke-Pester -Configuration $c
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: pester-scripts
@@ -67,13 +67,13 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: '10.0.x'
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: '22'
 
@@ -123,7 +123,7 @@ jobs:
           "$hash  $name.zip" | Set-Content "out/$name.zip.sha256" -Encoding ascii
           Get-Content "out/$name.zip.sha256"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: smtp4dev-fork-win-x64
           path: |
@@ -137,7 +137,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: smtp4dev-fork-win-x64
           path: pkg
