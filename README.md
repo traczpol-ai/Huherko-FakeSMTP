@@ -70,5 +70,9 @@ BSD 3-Clause. Pełny tekst licencji z notą „Copyright (c) 2009-2018, smtp4dev
 w [LICENSE.md](LICENSE.md) i w każdej paczce, a także w oknie „O programie”. Autorzy smtp4dev nie odpowiadają
 za tę wersję i jej nie popierają.
 
+**Wesprzyj projekt źródłowy.** Bez smtp4dev i pracy jego autorów Huherko FakeSMTP by nie powstał. Jeśli ten
+program Ci się przydaje, rozważ wsparcie autora smtp4dev:
+[Patreon](https://www.patreon.com/bePatron?u=38204828) albo [PayPal](https://www.paypal.me/rnwood).
+
 Biblioteki w katalogach `smtpserver/` i `imapserver/` mają własne licencje (`smtpserver/LICENSE.md`,
 `imapserver/New.LumiSoft.Net/license.txt`).
