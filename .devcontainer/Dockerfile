@@ -1,5 +1,5 @@
 FROM mcr.microsoft.com/devcontainers/dotnet
 
 COPY .devcontainer/installcustom.sh /
-COPY Rnwood.Smtp4dev.Tests/Rnwood.Smtp4dev.Tests.csproj /Rnwood.Smtp4dev.Tests/Rnwood.Smtp4dev.Tests.csproj
+COPY Huherko.FakeSmtp.Tests/Huherko.FakeSmtp.Tests.csproj /Huherko.FakeSmtp.Tests/Huherko.FakeSmtp.Tests.csproj
 RUN /bin/sh /installcustom.sh

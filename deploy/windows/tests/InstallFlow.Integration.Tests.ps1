@@ -4,34 +4,34 @@
 # Polecenia tylko dla Windows (SCM, ACL NTFS, zapora, usługi) są atrapami; reszta (walidacja, kopia, ustawienia,
 # --deployment-info, bootstrap przez stdin, plan zapory, deployment.json) działa naprawdę.
 # Na Windows ten przebieg sprawdza zadanie "smoke" w CI na prawdziwej usłudze, więc tu jest pomijany.
-# Wymaga SMTP4DEV_EXE (program dla Linuksa), opcjonalnie SMTP4DEV_INSTALLPATH i SMTP4DEV_EXTRA_ARGS.
+# Wymaga FAKESMTP_EXE (program dla Linuksa), opcjonalnie FAKESMTP_INSTALLPATH i FAKESMTP_EXTRA_ARGS.
 [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingConvertToSecureStringWithPlainText', '', Justification = 'Hasła testowe.')]
 [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '', Justification = 'Pomocnik ustawiający atrapy Pester.')]
 [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '', Justification = 'Zmienne z BeforeAll używane w blokach It (Pester).')]
 param()
 
 BeforeDiscovery {
-    $script:skip = $IsWindows -or [string]::IsNullOrEmpty($env:SMTP4DEV_EXE)
+    $script:skip = $IsWindows -or [string]::IsNullOrEmpty($env:FAKESMTP_EXE)
 }
 
 Describe 'install-service.ps1 (Linux, atrapy poleceń Windows)' -Skip:$skip {
     BeforeAll {
         $deployDir = Split-Path -Path $PSScriptRoot -Parent
-        Import-Module (Join-Path -Path $deployDir -ChildPath 'Smtp4devDeployment.psm1') -Force
+        Import-Module (Join-Path -Path $deployDir -ChildPath 'FakeSmtpDeployment.psm1') -Force
 
-        # Paczka: app/Rnwood.Smtp4dev.exe to skrypt uruchamiający prawdziwy program (nazwa jak na Windows).
+        # Paczka: app/Huherko.FakeSmtp.exe to skrypt uruchamiający prawdziwy program (nazwa jak na Windows).
         $source = Join-Path $TestDrive 'pkg/app'
         New-Item -ItemType Directory -Path $source -Force | Out-Null
         $extra = @()
-        if ($env:SMTP4DEV_INSTALLPATH) { $extra += "--installpath=$($env:SMTP4DEV_INSTALLPATH)" }
-        if ($env:SMTP4DEV_EXTRA_ARGS) { $extra += @($env:SMTP4DEV_EXTRA_ARGS -split ' ' | Where-Object { $_ }) }
-        $wrapper = "#!/bin/sh`nexec '$($env:SMTP4DEV_EXE)' $($extra -join ' ') `"`$@`"`n"
-        Set-Content -LiteralPath (Join-Path $source 'Rnwood.Smtp4dev.exe') -Value $wrapper -NoNewline
-        & chmod +x (Join-Path $source 'Rnwood.Smtp4dev.exe')
+        if ($env:FAKESMTP_INSTALLPATH) { $extra += "--installpath=$($env:FAKESMTP_INSTALLPATH)" }
+        if ($env:FAKESMTP_EXTRA_ARGS) { $extra += @($env:FAKESMTP_EXTRA_ARGS -split ' ' | Where-Object { $_ }) }
+        $wrapper = "#!/bin/sh`nexec '$($env:FAKESMTP_EXE)' $($extra -join ' ') `"`$@`"`n"
+        Set-Content -LiteralPath (Join-Path $source 'Huherko.FakeSmtp.exe') -Value $wrapper -NoNewline
+        & chmod +x (Join-Path $source 'Huherko.FakeSmtp.exe')
 
-        $script:installDir = Join-Path $TestDrive 'Program Files/smtp4dev'
-        $script:dataDir = Join-Path $TestDrive 'ProgramData/smtp4dev'
-        $script:exe = Join-Path $installDir 'Rnwood.Smtp4dev.exe'
+        $script:installDir = Join-Path $TestDrive 'Program Files/HuherkoFakeSMTP'
+        $script:dataDir = Join-Path $TestDrive 'ProgramData/HuherkoFakeSMTP'
+        $script:exe = Join-Path $installDir 'Huherko.FakeSmtp.exe'
         $script:password = 'Fl0w-Test-Passw0rd!'
         $script:cred = [pscredential]::new('flowadmin', (ConvertTo-SecureString $password -AsPlainText -Force))
         $script:installScript = Join-Path $deployDir 'install-service.ps1'
@@ -44,24 +44,24 @@ Describe 'install-service.ps1 (Linux, atrapy poleceń Windows)' -Skip:$skip {
         }
 
         function Set-WindowsMock {
-            Mock Assert-Smtp4devWindows {}
+            Mock Assert-FakeSmtpWindows {}
             Mock Get-Service { $null }
             Mock Stop-Service {}
             Mock Start-Service {}
-            Mock Set-Smtp4devInstallDirAcl {}
-            Mock Stop-Smtp4devService {}
-            Mock Register-Smtp4devEventSource {}
+            Mock Set-FakeSmtpInstallDirAcl {}
+            Mock Stop-FakeSmtpService {}
+            Mock Register-FakeSmtpEventSource {}
             # Copy-Item w pwsh na Linuksie nie zawsze zachowuje bit wykonywania.
-            Mock Set-Smtp4devService { & chmod +x (Join-Path $installDir 'Rnwood.Smtp4dev.exe') }
-            Mock Set-Smtp4devDataDirAcl { New-Item -ItemType Directory -Path $Path -Force | Out-Null }
-            Mock Sync-Smtp4devFirewallRule { [pscustomobject]@{ ToAdd = $Rule; ToRemove = @(); Unchanged = @() } }
+            Mock Set-FakeSmtpService { & chmod +x (Join-Path $installDir 'Huherko.FakeSmtp.exe') }
+            Mock Set-FakeSmtpDataDirAcl { New-Item -ItemType Directory -Path $Path -Force | Out-Null }
+            Mock Sync-FakeSmtpFirewallRule { [pscustomobject]@{ ToAdd = $Rule; ToRemove = @(); Unchanged = @() } }
         }
     }
 
     It 'odrzuca RemoteAddress Any przed jakąkolwiek zmianą' {
         Set-WindowsMock
         { & $installScript -SourcePath $sourceDir -InstallDir $installDir -DataDir $dataDir -AdminCredential $cred -FirewallRemoteAddress Any -NoStart } | Should -Throw '*Any*'
-        Should -Invoke Set-Smtp4devService -Times 0
+        Should -Invoke Set-FakeSmtpService -Times 0
         Test-Path -LiteralPath $installDir | Should -BeFalse
     }
 
@@ -78,11 +78,11 @@ Describe 'install-service.ps1 (Linux, atrapy poleceń Windows)' -Skip:$skip {
         Test-Path -LiteralPath $exe | Should -BeTrue
         Test-Path -LiteralPath (Join-Path $installDir 'deploy/verify-installation.ps1') | Should -BeTrue
 
-        Should -Invoke Set-Smtp4devService -Times 1 -ParameterFilter {
-            $Name -eq 'Smtp4dev' -and $Account.StartName -eq 'NT SERVICE\Smtp4dev' -and
+        Should -Invoke Set-FakeSmtpService -Times 1 -ParameterFilter {
+            $Name -eq 'HuherkoFakeSMTP' -and $Account.StartName -eq 'NT SERVICE\HuherkoFakeSMTP' -and
             $BinaryPath -like "*--service*--baseappdatapath=*" -and $BinaryPath -notmatch 'Passw0rd'
         }
-        Should -Invoke Set-Smtp4devDataDirAcl -Times 1 -ParameterFilter { $ServiceIdentity -eq 'NT SERVICE\Smtp4dev' }
+        Should -Invoke Set-FakeSmtpDataDirAcl -Times 1 -ParameterFilter { $ServiceIdentity -eq 'NT SERVICE\HuherkoFakeSMTP' }
 
         $settings = Get-Content -LiteralPath (Join-Path $dataDir 'appsettings.json') -Raw | ConvertFrom-Json
         $settings.ServerOptions.Port | Should -Be 2525
@@ -91,18 +91,18 @@ Describe 'install-service.ps1 (Linux, atrapy poleceń Windows)' -Skip:$skip {
         $settings.ServerOptions.PSObject.Properties.Name | Should -Contain 'ImapPort'
         $settings.ServerOptions.ImapPort | Should -BeNullOrEmpty
 
-        $info = Get-Smtp4devDeploymentInfo -ExePath $exe -DataDir $dataDir
+        $info = Get-FakeSmtpDeploymentInfo -ExePath $exe -DataDir $dataDir
         $info.bootstrapOpen | Should -BeFalse
         @($info.listeners | Where-Object enabled).protocol | Should -Be @('SMTP')
 
-        Should -Invoke Sync-Smtp4devFirewallRule -Times 1 -ParameterFilter {
+        Should -Invoke Sync-FakeSmtpFirewallRule -Times 1 -ParameterFilter {
             ($Rule.LocalPort -join ',') -eq '2525' -and
             @($Rule | Where-Object { ($_.RemoteAddress -join ',') -ne '10.0.0.0/8' }).Count -eq 0 -and
             @($Rule | Where-Object { $_.Program -ne $exe }).Count -eq 0
         }
 
-        $config = Read-Smtp4devInstallConfig -InstallDir $installDir
-        $config.serviceAccount | Should -Be 'NT SERVICE\Smtp4dev'
+        $config = Read-FakeSmtpInstallConfig -InstallDir $installDir
+        $config.serviceAccount | Should -Be 'NT SERVICE\HuherkoFakeSMTP'
         $config.firewallRemoteAddress | Should -Be @('10.0.0.0/8')
         (Get-Content -LiteralPath (Join-Path $installDir 'deployment.json') -Raw) | Should -Not -Match 'Passw0rd'
         Should -Invoke Start-Service -Times 0
@@ -132,16 +132,16 @@ Describe 'install-service.ps1 (Linux, atrapy poleceń Windows)' -Skip:$skip {
         $settings = (Get-Content -LiteralPath (Join-Path $dataDir 'appsettings.json') -Raw | ConvertFrom-Json).ServerOptions
         $settings.ImapPort | Should -Be 143
         $settings.Pop3Port | Should -BeNullOrEmpty
-        Should -Invoke Sync-Smtp4devFirewallRule -Times 1 -ParameterFilter { ($Rule.LocalPort -join ',') -eq '2525,143' }
+        Should -Invoke Sync-FakeSmtpFirewallRule -Times 1 -ParameterFilter { ($Rule.LocalPort -join ',') -eq '2525,143' }
     }
 
     It 'update-firewall-rules.ps1 bierze nową listę adresów i zapisuje ją w deployment.json' {
         Set-WindowsMock
         & $updateScript -InstallDir $installDir -FirewallRemoteAddress 'LocalSubnet', '192.168.5.0/24' 6>&1 | Out-Null
-        Should -Invoke Sync-Smtp4devFirewallRule -Times 1 -ParameterFilter {
+        Should -Invoke Sync-FakeSmtpFirewallRule -Times 1 -ParameterFilter {
             @($Rule | Where-Object { ($_.RemoteAddress -join ',') -ne 'LocalSubnet,192.168.5.0/24' }).Count -eq 0 -and $Rule.Count -eq 2
         }
-        (Read-Smtp4devInstallConfig -InstallDir $installDir).firewallRemoteAddress | Should -Be @('LocalSubnet', '192.168.5.0/24')
+        (Read-FakeSmtpInstallConfig -InstallDir $installDir).firewallRemoteAddress | Should -Be @('LocalSubnet', '192.168.5.0/24')
     }
 
     It 'update-firewall-rules.ps1 -WhatIf nie zmienia deployment.json' {

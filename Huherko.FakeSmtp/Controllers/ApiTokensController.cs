@@ -1,0 +1,102 @@
+using System;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using Huherko.FakeSmtp.Data;
+using Huherko.FakeSmtp.Server.Identity;
+
+namespace Huherko.FakeSmtp.Controllers
+{
+    /// <summary>
+    /// O2 (ADR-042): własne tokeny API. Tylko z sesji przeglądarki (cookie + antiforgery): token nie może wydać
+    /// ani unieważnić tokenu. Pełny token jest zwracany wyłącznie w odpowiedzi na utworzenie.
+    /// </summary>
+    [Route("api/account/tokens")]
+    [ApiController]
+    [Authorize(Policy = AppAuth.InteractiveUserPolicy)]
+    public class AccountTokensController : ControllerBase
+    {
+        private readonly IApiTokenService tokens;
+
+        public AccountTokensController(IApiTokenService tokens)
+        {
+            this.tokens = tokens;
+        }
+
+        public class CreateTokenRequest
+        {
+            public string Name { get; set; }
+
+            /// <summary>Ważność w dniach (1–365, domyślnie 90).</summary>
+            public int? ExpiresInDays { get; set; }
+        }
+
+        public class CreatedToken
+        {
+            public ApiTokenView Token { get; set; }
+
+            /// <summary>Pełny token, pokazywany jeden raz.</summary>
+            public string Value { get; set; }
+        }
+
+        [HttpGet]
+        public async Task<IReadOnlyList<ApiTokenView>> List()
+        {
+            Response.Headers.CacheControl = "no-store";
+            return await tokens.ListAsync(UserId, HttpContext.RequestAborted);
+        }
+
+        [HttpPost]
+        public async Task<IActionResult> Create([FromBody] CreateTokenRequest request)
+        {
+            Response.Headers.CacheControl = "no-store";
+            ApiTokenCreateResult result = await tokens.CreateAsync(UserId, request?.Name, request?.ExpiresInDays, HttpContext.RequestAborted);
+            if (!result.Succeeded)
+            {
+                return BadRequest(new AccountController.ErrorResponse { Errors = result.Errors });
+            }
+
+            return Ok(new CreatedToken { Token = result.Token, Value = result.Secret });
+        }
+
+        [HttpDelete("{tokenId:guid}")]
+        public async Task<IActionResult> Revoke(Guid tokenId) =>
+            await tokens.RevokeAsync(UserId, tokenId, byAdministrator: false, HttpContext.RequestAborted) ? NoContent() : NotFound();
+
+        private Guid UserId => AppAuth.GetUserId(User) ?? Guid.Empty;
+    }
+
+    /// <summary>O2 (ADR-042): administrator widzi i unieważnia tokeny dowolnego konta (bez wydawania w czyimś imieniu).</summary>
+    [Route("api/admin/users/{userId:guid}/tokens")]
+    [ApiController]
+    [Authorize(Policy = AppAuth.InteractiveAdminPolicy)]
+    public class AdminApiTokensController : ControllerBase
+    {
+        private readonly IApiTokenService tokens;
+        private readonly FakeSmtpDbContext dbContext;
+
+        public AdminApiTokensController(IApiTokenService tokens, FakeSmtpDbContext dbContext)
+        {
+            this.tokens = tokens;
+            this.dbContext = dbContext;
+        }
+
+        [HttpGet]
+        public async Task<ActionResult<IReadOnlyList<ApiTokenView>>> List(Guid userId)
+        {
+            Response.Headers.CacheControl = "no-store";
+            if (!await dbContext.AppUsers.AnyAsync(u => u.Id == userId, HttpContext.RequestAborted))
+            {
+                return NotFound();
+            }
+
+            return Ok(await tokens.ListAsync(userId, HttpContext.RequestAborted));
+        }
+
+        [HttpDelete("{tokenId:guid}")]
+        public async Task<IActionResult> Revoke(Guid userId, Guid tokenId) =>
+            await tokens.RevokeAsync(userId, tokenId, byAdministrator: true, HttpContext.RequestAborted) ? NoContent() : NotFound();
+    }
+}

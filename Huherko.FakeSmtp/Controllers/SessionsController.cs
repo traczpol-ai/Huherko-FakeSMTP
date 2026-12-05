@@ -1,0 +1,95 @@
+﻿using System;
+using System.Linq;
+using System.Threading.Tasks;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using NSwag.Annotations;
+using Huherko.FakeSmtp.ApiModel;
+using Huherko.FakeSmtp.Data;
+using Huherko.FakeSmtp.Server;
+using Session = Huherko.FakeSmtp.DbModel.Session;
+
+namespace Huherko.FakeSmtp.Controllers
+{
+    [Route("api/[controller]")]
+    [Microsoft.AspNetCore.Authorization.Authorize(Policy = Huherko.FakeSmtp.Server.Identity.AppAuth.AdminOnlyPolicy)] // etap 4: tylko Administrator
+    [ApiController]
+    [UseEtagFilterAttribute]
+    public class SessionsController : Controller
+    {
+        private readonly FakeSmtpDbContext dbContext;
+        private readonly IFakeSmtpServer server;
+
+        public SessionsController(FakeSmtpDbContext dbContext, IFakeSmtpServer server)
+        {
+            this.dbContext = dbContext;
+            this.server = server;
+        }
+
+        /// <summary>
+        /// Gets a a list of SMTP session summaries (without the details).
+        /// </summary>
+        /// <param name="page">The page number to get</param>
+        /// <param name="pageSize">Maximum number of items to get</param>
+        /// <returns></returns>
+        [HttpGet]
+        public PagedResult<SessionSummary> GetSummaries(int page = 1, int pageSize = 5)
+        {
+            return dbContext.Sessions.AsNoTracking().OrderByDescending(x => x.StartDate)
+                .Select(m => new SessionSummary(m)).GetPaged(page, pageSize);
+        }
+
+        /// <summary>
+        /// Gets the details for the specified session.
+        /// This does not include the session log - <see cref="GetSessionLog"/>. 
+        /// </summary>
+        /// <param name="id">The ID of the session to get</param>
+        /// <returns></returns>
+        [HttpGet("{id}")]
+        [SwaggerResponse(System.Net.HttpStatusCode.OK, typeof(ApiModel.Session), Description = "")]
+        [SwaggerResponse(System.Net.HttpStatusCode.NotFound, typeof(void), Description = "If the session does not exist")]
+        public ActionResult<ApiModel.Session> GetSession(Guid id)
+        {
+            Session result = dbContext.Sessions.AsNoTracking().SingleOrDefault(m => m.Id == id);
+            // Etap 6: brak sesji = 404 zamiast wyjątku 500.
+            if (result == null) return NotFound();
+            return new ApiModel.Session(result);
+        }
+
+        /// <summary>
+        /// Gets the session log for the specified session.
+        /// </summary>
+        /// <param name="id">The ID for the session to get.</param>
+        /// <returns></returns>
+        /// 
+        [SwaggerResponse(System.Net.HttpStatusCode.OK, typeof(string), Description = "")]
+        [SwaggerResponse(System.Net.HttpStatusCode.NotFound, typeof(void), Description = "If the session does not exist")]
+        [HttpGet("{id}/log")]
+        public ActionResult<string> GetSessionLog(Guid id)
+        {
+            Session result = dbContext.Sessions.AsNoTracking().SingleOrDefault(m => m.Id == id);
+            if (result == null) return NotFound();
+            return result.Log;
+        }
+
+        /// <summary>
+        /// Deletes the specified session.
+        /// </summary>
+        /// <param name="id">The ID of the session to delete.</param>
+        /// <returns></returns>
+        [HttpDelete("{id}")]
+        public async Task Delete(Guid id)
+        {
+            await server.DeleteSession(id);
+        }
+        /// <summary>
+        /// Deletes all sessions.
+        /// </summary>
+        /// <returns></returns>
+        [HttpDelete("*")]
+        public async Task DeleteAll()
+        {
+            await server.DeleteAllSessions();
+        }
+    }
+}

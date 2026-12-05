@@ -1,10 +1,10 @@
-# VS Code Debugging Guide for smtp4dev
+# VS Code Debugging Guide for Huherko FakeSMTP
 
-This document explains how to use the enhanced debugging setup for smtp4dev in VS Code.
+This document explains how to use the enhanced debugging setup for Huherko FakeSMTP in VS Code.
 
 ## Architecture
 
-The smtp4dev application uses an integrated development setup where:
+The Huherko FakeSMTP application uses an integrated development setup where:
 - **ASP.NET Core backend** runs on http://localhost:5000
 - **Vite dev server** is automatically launched by the .NET app on port 5173 (in development mode only)
 - **Vue CLI middleware** proxies frontend requests from :5000 to the Vite dev server
@@ -50,7 +50,7 @@ The smtp4dev application uses an integrated development setup where:
 
 ### For Full-Stack Development (Most Common)
 
-1. Open VS Code in the smtp4dev repository root
+1. Open VS Code in the Huherko FakeSMTP repository root
 2. Press `F5` or go to Run and Debug → "Full Stack (Development)"
 3. Wait for the .NET server to start (it will auto-launch Vite)
 4. Chrome will open automatically at http://localhost:5000
@@ -123,7 +123,7 @@ If you get port conflicts:
 ├── settings.json   # VS Code settings for better debugging
 └── DEBUG.md        # This file
 
-Rnwood.Smtp4dev/
+Huherko.FakeSmtp/
 ├── ClientApp/
 │   ├── vite.config.js  # Updated with proxy and source map config
 │   └── src/            # Frontend source files

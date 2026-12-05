@@ -31,11 +31,11 @@ Rebase tylko dopóki gałąź nie jest współdzielona.
 
 ## Zasady minimalizacji konfliktów
 
-1. **Nowy kod w nowych plikach/katalogach**: `Rnwood.Smtp4dev/Server/Access/`, `Server/Identity/`, `Server/Listeners/`, `Server/Audit/`, `Controllers/Admin/`, `ClientApp/src/components/admin/`, `deploy/windows/`, `docs/customization/`.
+1. **Nowy kod w nowych plikach/katalogach**: `Huherko.FakeSmtp/Server/Access/`, `Server/Identity/`, `Server/Listeners/`, `Server/Audit/`, `Controllers/Admin/`, `ClientApp/src/components/admin/`, `deploy/windows/`, `docs/customization/`.
 2. **W plikach upstream tylko punkty wpięcia** (rejestracja DI, wywołanie serwisu, atrybut `[Authorize]`), bez reformatowania i porządków stylistycznych.
-3. **Migracje EF**: własne migracje z prefiksem czasu późniejszym niż ostatnia upstream; nazwa z prefiksem `Custom_` (np. `20261204120000_Custom_AddAppUsers`). Po merge upstream z nową migracją — regenerować tylko `Smtp4devDbContextModelSnapshot.cs` (konflikt oczekiwany, rozwiązywany przez `dotnet ef migrations add` na pustej zmianie lub ręczne scalenie), testy `DBMigrations` muszą przejść.
+3. **Migracje EF**: własne migracje z prefiksem czasu późniejszym niż ostatnia upstream; nazwa z prefiksem `Custom_` (np. `20261204120000_Custom_AddAppUsers`). Po merge upstream z nową migracją — regenerować tylko `FakeSmtpDbContextModelSnapshot.cs` (konflikt oczekiwany, rozwiązywany przez `dotnet ef migrations add` na pustej zmianie lub ręczne scalenie), testy `DBMigrations` muszą przejść.
 4. **Domyślne ustawienia**: nie edytować `appsettings.json` upstream tam, gdzie da się użyć osobnego pliku/profilu dystrybucji; zmiany domyślnych wartości opisane w `GAP-ANALYSIS.md`.
-5. **Bez zmian nazw** solution, projektów, namespace do etapu brandingu; branding tylko w UI/tekstach.
+5. **Nazwy zmienione (ADR-045):** projekty, namespace, usługa i katalogi mają nazwy Huherko FakeSMTP. Po scaleniu upstream nowe pliki trzeba przenieść do katalogów `Huherko.FakeSmtp*` i zamienić namespace według mapy nazw z ADR-045.
 6. **Biblioteka SMTP** (`smtpserver/`): zmiany ogólnie użyteczne (np. `LocalEndPoint` w sesji) robić tak, aby mogły trafić do upstream jako osobny, mały PR — **tylko po wyraźnym poleceniu właściciela**.
 7. Każdy commit w konwencji Conventional Commits (wymóg upstream).
 
@@ -61,8 +61,8 @@ Uwaga: upstream wymaga podpisania CLA (`CLA.md`) przed przyjęciem PR. Nie tworz
 
 ## Śledzenie zmian upstream istotnych dla nas
 
-Przy każdej synchronizacji przejrzeć zmiany w: `Startup.cs`, `UserValidationService.cs`, `Controllers/*`, `Data/*`, `DbModel/*`, `Migrations/*`, `Server/Imap/*`, `Server/Pop3/*`, `Server/Smtp4devServer.cs`, `ClientApp/src/components/messageviewhtml.vue`, `settingsdialog.vue`.
+Przy każdej synchronizacji przejrzeć zmiany w: `Startup.cs`, `UserValidationService.cs`, `Controllers/*`, `Data/*`, `DbModel/*`, `Migrations/*`, `Server/Imap/*`, `Server/Pop3/*`, `Server/FakeSmtpServer.cs`, `ClientApp/src/components/messageviewhtml.vue`, `settingsdialog.vue`.
 
 ```bash
-git diff --stat <ostatni-merge>..upstream/master -- Rnwood.Smtp4dev/Startup.cs Rnwood.Smtp4dev/Controllers Rnwood.Smtp4dev/Data Rnwood.Smtp4dev/DbModel Rnwood.Smtp4dev/Migrations Rnwood.Smtp4dev/Server
+git diff --stat <ostatni-merge>..upstream/master -- Huherko.FakeSmtp/Startup.cs Huherko.FakeSmtp/Controllers Huherko.FakeSmtp/Data Huherko.FakeSmtp/DbModel Huherko.FakeSmtp/Migrations Huherko.FakeSmtp/Server
 ```

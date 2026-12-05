@@ -1,0 +1,854 @@
+﻿using LumiSoft.Net.IMAP;
+using LumiSoft.Net.IMAP.Server;
+using LumiSoft.Net.Mail;
+using Microsoft.Extensions.Options;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reactive.Linq;
+using Microsoft.Extensions.DependencyInjection;
+using Huherko.FakeSmtp.Data;
+using Serilog;
+using Huherko.FakeSmtp.Server.Settings;
+using Huherko.FakeSmtp.Server.Imap;
+using Huherko.FakeSmtp.Server.MailAccess;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Data.Sqlite;
+using System.IO;
+using Huherko.FakeSmtp.DbModel;
+using Huherko.FakeSmtp.Hubs;
+using Huherko.FakeSmtp.Server.Acl;
+using Huherko.FakeSmtp.Server.Identity;
+
+namespace Huherko.FakeSmtp.Server
+{
+    public partial class ImapServer
+    {
+        class SessionHandler
+        {
+            private readonly ILogger log = Log.ForContext<SessionHandler>();
+            public SessionHandler(IMAP_Session session, ScriptingHost scriptingHost, IOptionsMonitor<ServerOptions> serverOptions, IServiceScopeFactory serviceScopeFactory, IMAP_Server imapServer)
+            {
+                this.session = session;
+                this.imapServer = imapServer;
+                session.Create += Session_Create;
+                session.Delete += Session_Delete;
+                session.Rename += Session_Rename;
+                session.Copy += Session_Copy;
+                session.Append += Session_Append;
+                session.List += Session_List;
+                session.LSub += Session_LSub;
+                session.Login += Session_Login;
+                session.Fetch += Session_Fetch;
+                session.GetMessagesInfo += Session_GetMessagesInfo;
+                session.Capabilities.Remove("QUOTA");
+                session.Capabilities.Remove("NAMESPACE");
+                session.Capabilities.Remove("UTF8=ACCEPT");
+                session.Store += Session_Store;
+                session.Select += Session_Select;
+                session.Search += Session_Search;
+                this.scriptingHost = scriptingHost;
+                this.serverOptions = serverOptions;
+                this.serviceScopeFactory = serviceScopeFactory;
+            }
+
+            /// <summary>Tożsamość z LOGIN (etap 8). Null = sesja bez logowania: widok <see cref="MailView.None"/>.</summary>
+            private MailIdentity identity;
+
+            /// <summary>
+            /// Zakres DI jednego polecenia IMAP z widokiem wyliczonym z bazy w tej chwili (etap 8, ADR-025): wyłączenie konta,
+            /// zmiana hasła, roli, uprawnień albo reguł działa od następnego polecenia, jak w Web.
+            /// </summary>
+            private sealed class CommandScope : IDisposable
+            {
+                public CommandScope(IServiceScope scope, MailIdentity identity, ServerOptions options)
+                {
+                    Scope = scope;
+                    Repository = scope.ServiceProvider.GetRequiredService<IMessagesRepository>();
+                    DbContext = Repository.DbContext;
+                    Access = scope.ServiceProvider.GetService<IMessageAccessService>() ?? new MessageAccessService(DbContext);
+                    View = MailAccessResolver.ResolveAsync(DbContext, Access, identity, options).GetAwaiter().GetResult();
+                }
+
+                public IServiceScope Scope { get; }
+
+                public IMessagesRepository Repository { get; }
+
+                public FakeSmtpDbContext DbContext { get; }
+
+                public IMessageAccessService Access { get; }
+
+                public MailView View { get; }
+
+                public INotificationsSender Notifications => Scope.ServiceProvider.GetService<INotificationsSender>();
+
+                public Huherko.FakeSmtp.Server.Audit.IAuditLog Audit => Scope.ServiceProvider.GetService<Huherko.FakeSmtp.Server.Audit.IAuditLog>() ?? Huherko.FakeSmtp.Server.Audit.NullAuditLog.Instance;
+
+                public void Dispose() => Scope.Dispose();
+            }
+
+            private CommandScope OpenCommandScope() =>
+                new CommandScope(this.serviceScopeFactory.CreateScope(), this.identity, this.serverOptions.CurrentValue);
+
+            /// <summary>Etap 14: zdarzenie audytu z kontem i adresem klienta tej sesji IMAP.</summary>
+            private Huherko.FakeSmtp.Server.Audit.AuditEntry ImapAudit(Huherko.FakeSmtp.Server.Audit.AuditEntry entry) =>
+                entry.Actor(this.identity?.UserId, this.identity?.UserName)
+                    .Source(Huherko.FakeSmtp.Server.Audit.AuditChannels.Imap, Huherko.FakeSmtp.Server.Audit.AuditLog.FormatIp(session.RemoteEndPoint));
+
+            private static IMAP_r_ServerStatus NoPermission(string tag, string text) =>
+                new IMAP_r_ServerStatus(tag, "NO", new IMAP_t_orc_Unknown("NOPERM"), text);
+
+            private const string ModifyDenied = "Permission denied: only administrators can change folders or add messages over IMAP";
+
+
+            private void Session_Create(object sender, IMAP_e_Folder e)
+            {
+                var folderName = ImapFolderNames.Normalize(e.Folder);
+                if (string.IsNullOrEmpty(folderName))
+                {
+                    e.Response = new IMAP_r_ServerStatus(e.Response.CommandTag, "NO", "Invalid folder name");
+                    return;
+                }
+
+                using (var command = OpenCommandScope())
+                {
+                    if (!command.View.CanModifyMailbox)
+                    {
+                        e.Response = NoPermission(e.Response.CommandTag, ModifyDenied);
+                        return;
+                    }
+
+                    var scope = command.Scope;
+                    var dbContext = command.DbContext;
+                    var mailbox = GetMailbox(dbContext, command.View);
+
+                    if (mailbox.MailboxFolders.Any(f => f.Name == folderName))
+                    {
+                        e.Response = new IMAP_r_ServerStatus(e.Response.CommandTag, "NO", $"Folder '{folderName}' already exists");
+                        return;
+                    }
+
+                    // Create any superior hierarchical names that are needed (RFC 3501 6.3.3)
+                    foreach (var name in ImapFolderNames.GetAncestors(folderName).Append(folderName)
+                        .Where(n => !mailbox.MailboxFolders.Any(f => f.Name == n)))
+                    {
+                        log.Information("Creating folder {folder} in mailbox {mailboxName}", name, mailbox.Name);
+                        mailbox.MailboxFolders.Add(new MailboxFolder
+                        {
+                            Name = name,
+                            MailboxId = mailbox.Id,
+                            Mailbox = mailbox
+                        });
+                    }
+
+                    try
+                    {
+                        dbContext.SaveChanges();
+                    }
+                    catch (DbUpdateException ex) when (IsUniqueConstraintViolation(ex))
+                    {
+                        log.Information(ex, "Folder {folder} was created concurrently in mailbox {mailboxName}", folderName, mailbox.Name);
+                        e.Response = new IMAP_r_ServerStatus(e.Response.CommandTag, "NO", $"Folder '{folderName}' already exists");
+                        return;
+                    }
+
+                    NotifyMessagesChanged(scope, mailbox.Name);
+                    NotifyFoldersChanged(scope, mailbox.Name);
+                }
+            }
+
+            private void Session_Delete(object sender, IMAP_e_Folder e)
+            {
+                var folderName = ImapFolderNames.Normalize(e.Folder);
+                if (ImapFolderNames.IsDefaultFolder(folderName))
+                {
+                    e.Response = new IMAP_r_ServerStatus(e.Response.CommandTag, "NO", $"Folder '{folderName}' cannot be deleted");
+                    return;
+                }
+
+                using (var command = OpenCommandScope())
+                {
+                    if (!command.View.CanModifyMailbox)
+                    {
+                        e.Response = NoPermission(e.Response.CommandTag, ModifyDenied);
+                        return;
+                    }
+
+                    var dbContext = command.DbContext;
+                    var mailbox = GetMailbox(dbContext, command.View);
+
+                    var folder = mailbox.MailboxFolders.FirstOrDefault(f => f.Name == folderName);
+                    if (folder == null)
+                    {
+                        e.Response = new IMAP_r_ServerStatus(e.Response.CommandTag, "NO", $"Folder '{folderName}' does not exist");
+                        return;
+                    }
+
+                    if (ImapFolderNames.Normalize(this.session.SelectedFolderName) == folderName)
+                    {
+                        e.Response = new IMAP_r_ServerStatus(e.Response.CommandTag, "NO", $"Folder '{folderName}' is currently selected");
+                        return;
+                    }
+
+                    if (mailbox.MailboxFolders.Any(f => ImapFolderNames.IsDescendantOf(f.Name, folderName)))
+                    {
+                        e.Response = new IMAP_r_ServerStatus(e.Response.CommandTag, "NO", $"Folder '{folderName}' has inferior hierarchical names");
+                        return;
+                    }
+
+                    log.Information("Deleting folder {folder} in mailbox {mailboxName}", folderName, mailbox.Name);
+                    var removed = dbContext.Messages.Where(m => m.MailboxFolderId == folder.Id).ToList();
+
+                    // Etap 8: odbiorcy liczeni przed usunięciem (jak w Web), więc zdarzenie dostaje też użytkownik,
+                    // któremu usunięcie zabrało ostatnią widoczną wiadomość mailboxa.
+                    var notifications = command.Notifications;
+                    var audienceBefore = notifications?.GetAudienceAsync(dbContext, removed.Select(m => m.Id).ToArray()).GetAwaiter().GetResult()
+                        ?? Array.Empty<Guid>();
+
+                    dbContext.Messages.RemoveRange(removed);
+                    dbContext.MailboxFolders.Remove(folder);
+                    dbContext.SaveChanges();
+
+                    command.Audit.RecordAsync(ImapAudit(new Huherko.FakeSmtp.Server.Audit.AuditEntry(Huherko.FakeSmtp.Server.Audit.AuditActions.FolderDeleted))
+                        .Target(Huherko.FakeSmtp.Server.Audit.AuditTargets.Folder, $"{mailbox.Name}/{folderName}", folderName)
+                        .With("mailbox", mailbox.Name)
+                        .With("messageCount", removed.Count)).GetAwaiter().GetResult();
+
+                    if (notifications != null)
+                    {
+                        var audienceAfter = notifications.GetMailboxAudienceAsync(dbContext, mailbox.Name).GetAwaiter().GetResult();
+                        var audience = audienceBefore.Union(audienceAfter).ToArray();
+                        notifications.SendMessagesChangedAsync(mailbox.Name, audience).Wait();
+                        notifications.SendFoldersChangedAsync(mailbox.Name, audience).Wait();
+                    }
+                }
+            }
+
+            private void Session_Rename(object sender, IMAP_e_Rename e)
+            {
+                var currentName = ImapFolderNames.Normalize(e.CurrentFolder);
+                var newName = ImapFolderNames.Normalize(e.NewFolder);
+
+                if (ImapFolderNames.IsDefaultFolder(currentName))
+                {
+                    e.Response = new IMAP_r_ServerStatus(e.CmdTag, "NO", $"Folder '{currentName}' cannot be renamed");
+                    return;
+                }
+
+                if (string.IsNullOrEmpty(newName) || newName == currentName || ImapFolderNames.IsDescendantOf(newName, currentName))
+                {
+                    e.Response = new IMAP_r_ServerStatus(e.CmdTag, "NO", "Invalid new folder name");
+                    return;
+                }
+
+                using (var command = OpenCommandScope())
+                {
+                    if (!command.View.CanModifyMailbox)
+                    {
+                        e.Response = NoPermission(e.CmdTag, ModifyDenied);
+                        return;
+                    }
+
+                    if (HasSelectedFolderInRenameScope(command.View.MailboxName, currentName))
+                    {
+                        e.Response = new IMAP_r_ServerStatus(e.CmdTag, "NO", $"Folder '{currentName}' or one of its descendants is currently selected");
+                        return;
+                    }
+
+                    var scope = command.Scope;
+                    var dbContext = command.DbContext;
+                    var mailbox = GetMailbox(dbContext, command.View);
+
+                    var folder = mailbox.MailboxFolders.FirstOrDefault(f => f.Name == currentName);
+                    if (folder == null)
+                    {
+                        e.Response = new IMAP_r_ServerStatus(e.CmdTag, "NO", $"Folder '{currentName}' does not exist");
+                        return;
+                    }
+
+                    if (ImapFolderNames.HasRenameCollision(mailbox.MailboxFolders.Select(f => f.Name), currentName, newName))
+                    {
+                        e.Response = new IMAP_r_ServerStatus(e.CmdTag, "NO", $"Renaming '{currentName}' would overwrite an existing folder");
+                        return;
+                    }
+
+                    log.Information("Renaming folder {folder} to {newFolder} in mailbox {mailboxName}", currentName, newName, mailbox.Name);
+
+                    // Create superior hierarchical names
+                    foreach (var ancestorName in ImapFolderNames.GetAncestors(newName)
+                        .Where(n => !mailbox.MailboxFolders.Any(f => f.Name == n)))
+                    {
+                        mailbox.MailboxFolders.Add(new MailboxFolder
+                        {
+                            Name = ancestorName,
+                            MailboxId = mailbox.Id,
+                            Mailbox = mailbox
+                        });
+                    }
+
+                    // Inferior hierarchical names must also be renamed (RFC 3501 6.3.5)
+                    foreach (var descendant in mailbox.MailboxFolders.Where(f => ImapFolderNames.IsDescendantOf(f.Name, currentName)))
+                    {
+                        descendant.Name = newName + descendant.Name.Substring(currentName.Length);
+                    }
+                    folder.Name = newName;
+
+                    try
+                    {
+                        dbContext.SaveChanges();
+                    }
+                    catch (DbUpdateException ex) when (IsUniqueConstraintViolation(ex))
+                    {
+                        log.Information(ex, "Folder {folder} could not be renamed to {newFolder} because the name was taken concurrently", currentName, newName);
+                        e.Response = new IMAP_r_ServerStatus(e.CmdTag, "NO", $"Folder '{newName}' already exists");
+                        return;
+                    }
+
+                    NotifyMessagesChanged(scope, mailbox.Name);
+                    NotifyFoldersChanged(scope, mailbox.Name);
+                }
+
+                e.Response = new IMAP_r_ServerStatus(e.CmdTag, "OK", "RENAME completed");
+            }
+
+            private void Session_Copy(object sender, IMAP_e_Copy e)
+            {
+                var targetFolderName = ImapFolderNames.Normalize(e.TargetFolder);
+
+                using (var command = OpenCommandScope())
+                {
+                    if (!command.View.CanModifyMailbox)
+                    {
+                        e.Response = NoPermission(e.Response.CommandTag, ModifyDenied);
+                        return;
+                    }
+
+                    var dbContext = command.DbContext;
+                    var mailbox = GetMailbox(dbContext, command.View);
+                    var targetFolder = mailbox.MailboxFolders.FirstOrDefault(f => f.Name == targetFolderName);
+                    if (targetFolder == null)
+                    {
+                        e.Response = new IMAP_r_ServerStatus(e.Response.CommandTag, "NO", new IMAP_t_orc_Unknown("TRYCREATE"), $"Folder '{targetFolderName}' does not exist");
+                        return;
+                    }
+
+                    var sourceIds = e.MessagesInfo.Select(m => new Guid(m.ID)).ToList();
+                    // Źródło tylko z widoku sesji (wybrany folder), nie z całej bazy.
+                    var visibleSourceIds = command.View.GetMessages(dbContext, ImapFolderNames.Normalize(e.SourceFolder))
+                        .Where(m => sourceIds.Contains(m.Id)).Select(m => m.Id).ToList();
+                    var sourceMessages = dbContext.Messages
+                        .Include(m => m.Session)
+                        .Include(m => m.Recipients)
+                        .Where(m => visibleSourceIds.Contains(m.Id))
+                        .OrderBy(m => m.ImapUid)
+                        .ToList();
+                    var copiedIds = new List<Guid>();
+                    foreach (var source in sourceMessages)
+                    {
+                        var copiedMessage = new DbModel.Message
+                        {
+                            Id = Guid.NewGuid(),
+                            ImapUid = ImapUidAllocator.AllocateNextUid(dbContext),
+                            Mailbox = mailbox,
+                            MailboxFolder = targetFolder,
+                            MailboxFolderId = targetFolder.Id,
+                            Session = source.Session,
+                            From = source.From,
+                            To = source.To,
+                            DeliveredTo = source.DeliveredTo,
+                            ReceivedDate = source.ReceivedDate,
+                            Subject = source.Subject,
+                            Data = source.Data,
+                            MimeParseError = source.MimeParseError,
+                            SessionEncoding = source.SessionEncoding,
+                            AttachmentCount = source.AttachmentCount,
+                            IsUnread = source.IsUnread,
+                            RelayError = source.RelayError,
+                            SecureConnection = source.SecureConnection,
+                            EightBitTransport = source.EightBitTransport,
+                            HasBareLineFeed = source.HasBareLineFeed,
+                            MimeMetadata = source.MimeMetadata,
+                            BodyText = source.BodyText
+                        };
+                        Acl.MessageAclDataBuilder.CopyTo(source, copiedMessage);
+                        dbContext.Messages.Add(copiedMessage);
+                        copiedIds.Add(copiedMessage.Id);
+                    }
+
+                    dbContext.SaveChanges();
+                    command.Notifications?.NotifyMessagesChangedAsync(dbContext, mailbox.Name, copiedIds).Wait();
+                    log.Information("Copied {count} message(s) from folder {sourceFolder} to folder {targetFolder}", sourceMessages.Count, e.SourceFolder, targetFolderName);
+                }
+            }
+
+            private void Session_Append(object sender, IMAP_e_Append e)
+            {
+                var folderName = ImapFolderNames.Normalize(e.Folder);
+                string appendMailboxName;
+                using (var command = OpenCommandScope())
+                {
+                    if (!command.View.CanModifyMailbox)
+                    {
+                        e.Response = NoPermission(e.Response.CommandTag, ModifyDenied);
+                        return;
+                    }
+
+                    appendMailboxName = command.View.MailboxName;
+                    if (!command.View.FolderExists(command.DbContext, folderName))
+                    {
+                        appendMailboxName = null;
+                    }
+                }
+
+                if (appendMailboxName != null)
+                {
+                    // Provide a memory stream for the IMAP server to write message data to
+                    var messageStream = new MemoryStream();
+                    e.Stream = messageStream;
+
+                    // Subscribe to the Completed event to process the message after data is received
+                    e.Completed += (completedSender, completedArgs) =>
+                    {
+                        try
+                        {
+                            using (var scope = this.serviceScopeFactory.CreateScope())
+                            {
+                                var messagesRepository = scope.ServiceProvider.GetService<IMessagesRepository>();
+                                if (messagesRepository == null)
+                                {
+                                    log.Error("IMAP APPEND failed - MessagesRepository service not available");
+                                    e.Response = new IMAP_r_ServerStatus(e.Response.CommandTag, "NO", "Internal server error during message processing");
+                                    return;
+                                }
+
+                                var dbContext = messagesRepository.DbContext;
+                                if (dbContext == null)
+                                {
+                                    log.Error("IMAP APPEND failed - Database context not available");
+                                    e.Response = new IMAP_r_ServerStatus(e.Response.CommandTag, "NO", "Internal server error during message processing");
+                                    return;
+                                }
+
+                                // Read message data from stream
+                                messageStream.Position = 0;
+                                byte[] messageData = messageStream.ToArray();
+
+                                if (messageData.Length == 0)
+                                {
+                                    log.Error("IMAP APPEND failed - No message data received in stream");
+                                    e.Response = new IMAP_r_ServerStatus(e.Response.CommandTag, "NO", "No message data received");
+                                    return;
+                                }
+
+                                // Parse the message
+                                var mail = Mail_Message.ParseFromByte(messageData);
+
+                                // Convert to our Message entity
+                                var message = new DbModel.Message
+                                {
+                                    Id = Guid.NewGuid(),
+                                    Data = messageData,
+                                    ReceivedDate = e.InternalDate != DateTime.MinValue ? e.InternalDate : DateTime.UtcNow,
+                                    From = mail.From?.ToString() ?? "",
+                                    To = mail.To?.ToString() ?? "",
+                                    Subject = mail.Subject ?? "",
+                                    IsUnread = !e.Flags.Contains("Seen", StringComparer.OrdinalIgnoreCase),
+                                    AttachmentCount = mail.Attachments.Count()
+                                };
+                                Acl.MessageAclDataBuilder.Populate(message, new Acl.MessageAclInput
+                                {
+                                    Source = DbModel.MessageAclDataSource.ImapAppend,
+                                    Data = messageData,
+                                });
+
+                                // Find the mailbox and folder
+                                var mailboxName = appendMailboxName;
+                                var mailbox = dbContext.Mailboxes.Include(m => m.MailboxFolders)
+                                    .FirstOrDefault(m => m.Name == mailboxName);
+
+                                if (mailbox == null)
+                                {
+                                    log.Error("IMAP APPEND failed - Mailbox not found. MailboxName: {mailboxName}", mailboxName);
+                                    e.Response = new IMAP_r_ServerStatus(e.Response.CommandTag, "NO", "Internal server error during message processing");
+                                    return;
+                                }
+
+                                var folder = mailbox.MailboxFolders?.FirstOrDefault(f => f.Name == folderName);
+                                if (folder == null)
+                                {
+                                    log.Error("Folder {folder} not found in mailbox {mailboxName}", folderName, mailboxName);
+                                    e.Response = new IMAP_r_ServerStatus(e.Response.CommandTag, "NO", new IMAP_t_orc_Unknown("TRYCREATE"), $"Folder '{folderName}' does not exist");
+                                    return;
+                                }
+
+                                message.Mailbox = mailbox;
+                                message.MailboxFolder = folder;
+                                message.MailboxFolderId = folder.Id;
+
+                                message.ImapUid = ImapUidAllocator.AllocateNextUid(dbContext);
+
+                                dbContext.SaveChanges();
+
+                                messagesRepository.AddMessage(message).Wait();
+
+                                e.Response = new IMAP_r_ServerStatus(e.Response.CommandTag, "OK", $"APPEND completed");
+                                log.Information("Successfully appended message to folder {folder} with UID {uid}", e.Folder, message.ImapUid);
+                            }
+                        }
+                        catch (Exception ex)
+                        {
+                            log.Error(ex, "Error processing APPEND command for folder {folder}", e.Folder);
+                            e.Response = new IMAP_r_ServerStatus(e.Response.CommandTag, "NO", "Internal server error during message processing");
+                        }
+                        finally
+                        {
+                            messageStream?.Dispose();
+                        }
+                    };
+                }
+                else
+                {
+                    e.Response = new IMAP_r_ServerStatus(e.Response.CommandTag, "NO", new IMAP_t_orc_Unknown("TRYCREATE"), $"Folder '{folderName}' does not exist");
+                }
+            }
+
+            private void Session_Search(object sender, IMAP_e_Search e)
+            {
+                try
+                {
+                    var condition = new ImapSearchTranslator().Translate(e.Criteria);
+
+                    using (var command = OpenCommandScope())
+                    {
+                        var folderName = ImapFolderNames.Normalize(this.session.SelectedFolderName ?? MailboxFolder.INBOX);
+                        // Zakres ACL (User) albo mailbox/folder sesji jest pierwszym warunkiem, kryteria SEARCH dopiero po nim.
+                        foreach (long uid in command.View.GetMessages(command.DbContext, folderName).Where(condition)
+                            .OrderBy(m => m.ImapUid).Select(m => m.ImapUid).ToList())
+                        {
+                            e.AddMessage(uid);
+                        }
+                    }
+                }
+                catch (ImapSearchCriteriaNotSupportedException ex)
+                {
+                    e.Response = new IMAP_r_ServerStatus(e.Response.CommandTag, "NO", ex.Message);
+                }
+
+
+
+
+            }
+
+            private void Session_Select(object sender, IMAP_e_Select e)
+            {
+                var folderName = ImapFolderNames.Normalize(e.Folder);
+                MailView view;
+                bool exists;
+                using (var command = OpenCommandScope())
+                {
+                    view = command.View;
+                    exists = view.FolderExists(command.DbContext, folderName);
+                }
+
+                // Folder spoza widoku (np. folder mailboxa dla User) = ta sama odpowiedź co folder nieistniejący.
+                if (!exists)
+                {
+                    e.ErrorResponse = new IMAP_r_ServerStatus(e.CmdTag, "NO", $"Folder '{folderName}' does not exist");
+                    return;
+                }
+
+                e.Flags.Clear();
+                e.Flags.Add("\\Deleted");
+                e.Flags.Add("\\Seen");
+
+                // PERMANENTFLAGS tylko to, co sesja może zmienić (uprawnienia nadane przez administratora).
+                e.PermanentFlags.Clear();
+                if (view.CanDelete)
+                {
+                    e.PermanentFlags.Add("\\Deleted");
+                }
+
+                if (view.CanMarkRead)
+                {
+                    e.PermanentFlags.Add("\\Seen");
+                }
+
+                e.IsReadOnly = view.IsReadOnly;
+
+                // UIDVALIDITY. IMAP UIDs come from a global counter and are never reused, so a constant is sufficient
+                // for mailbox folders; the virtual INBOX of a User changes with the user's rules (ADR-025).
+                e.FolderUID = view.GetUidValidity(folderName);
+            }
+
+            private void Session_Store(object sender, IMAP_e_Store e)
+            {
+                if (e.FlagsSetType != IMAP_Flags_SetType.Add && e.FlagsSetType != IMAP_Flags_SetType.Replace)
+                {
+                    // Zdejmowanie flag nie jest zapisywane (jak w upstream).
+                    return;
+                }
+
+                bool markRead = e.Flags.Contains("Seen", StringComparer.OrdinalIgnoreCase);
+                bool delete = e.Flags.Contains("Deleted", StringComparer.OrdinalIgnoreCase);
+                if (!markRead && !delete)
+                {
+                    return;
+                }
+
+                using (var command = OpenCommandScope())
+                {
+                    var view = command.View;
+
+                    // Uprawnienia od administratora (decyzja właściciela nr 1) egzekwowane także w IMAP.
+                    // FETCH BODY[] bez PEEK też trafia tutaj (niejawne \Seen); odmowa jest wtedy cicha.
+                    if ((markRead && !view.CanMarkRead) || (delete && !view.CanDelete))
+                    {
+                        e.Response = NoPermission(e.Response.CommandTag,
+                            delete && !view.CanDelete ? "Permission denied: deleting messages is not allowed for this account"
+                                : "Permission denied: marking messages as read is not allowed for this account");
+                        return;
+                    }
+
+                    Guid id = new Guid(e.MessageInfo.ID);
+                    string folderName = ImapFolderNames.Normalize(this.session.SelectedFolderName ?? MailboxFolder.INBOX);
+                    if (!view.GetMessages(command.DbContext, folderName).Any(m => m.Id == id))
+                    {
+                        // Wiadomość zniknęła z widoku (usunięta albo poza zakresem po zmianie reguł): nic nie zmieniamy.
+                        return;
+                    }
+
+                    // Operacje przez warianty *InScope: zakres jest sprawdzany drugi raz w tym samym zapytaniu,
+                    // a powiadomienia SignalR idą po ID (odbiorcy liczeni przed usunięciem).
+                    if (markRead)
+                    {
+                        command.Repository.MarkMessageReadInScope(id, view.Principal).Wait();
+                    }
+
+                    if (delete)
+                    {
+                        // Jak w upstream: \Deleted usuwa od razu, EXPUNGE tylko zdejmuje wiadomość z sesji.
+                        var info = Huherko.FakeSmtp.Server.Audit.MessageAudit.DescribeAsync(command.Access.ApplyScope(command.DbContext.Messages.AsNoTracking(), view.Principal), id)
+                            .GetAwaiter().GetResult();
+                        if (command.Repository.DeleteMessageInScope(id, view.Principal).GetAwaiter().GetResult())
+                        {
+                            command.Audit.RecordAsync(ImapAudit(Huherko.FakeSmtp.Server.Audit.MessageAudit.Deleted(id, info))).GetAwaiter().GetResult();
+                        }
+                    }
+                }
+            }
+
+            private readonly ScriptingHost scriptingHost;
+            private readonly IOptionsMonitor<ServerOptions> serverOptions;
+            private readonly IServiceScopeFactory serviceScopeFactory;
+            private readonly IMAP_Session session;
+            private readonly IMAP_Server imapServer;
+
+            private void Session_GetMessagesInfo(object sender, IMAP_e_MessagesInfo e)
+            {
+                using (var command = OpenCommandScope())
+                {
+                    e.UidNext = ImapUidAllocator.GetNextUid(command.DbContext);
+                    var messages = command.View.GetMessages(command.DbContext, ImapFolderNames.Normalize(e.Folder))
+                        .OrderBy(m => m.ImapUid)
+                        .Select(m => new { m.Id, m.ImapUid, m.IsUnread, Size = m.Data.Length, m.ReceivedDate })
+                        .ToList();
+                    foreach (var message in messages)
+                    {
+                        List<string> flags = new List<string>();
+                        if (!message.IsUnread)
+                        {
+                            flags.Add("Seen");
+                        }
+
+                        e.MessagesInfo.Add(new IMAP_MessageInfo(message.Id.ToString(), message.ImapUid, flags.ToArray(), message.Size, message.ReceivedDate));
+                    }
+                }
+            }
+
+            private static Mailbox GetMailbox(FakeSmtpDbContext dbContext, MailView view)
+            {
+                var mailboxName = view.MailboxName;
+                return dbContext.Mailboxes.Include(m => m.MailboxFolders).Single(m => m.Name == mailboxName);
+            }
+
+            private List<(string Name, string[] Attributes)> GetMatchingFolders(string referenceName, string pattern)
+            {
+                if (string.IsNullOrEmpty(pattern))
+                {
+                    return new List<(string Name, string[] Attributes)>
+                    {
+                        (referenceName ?? string.Empty, new[] { "\\Noselect" })
+                    };
+                }
+
+                using (var command = OpenCommandScope())
+                {
+                    // User widzi tylko wirtualny INBOX; brak dostępu = pusta lista.
+                    var folderNames = command.View.GetFolderNames(command.DbContext)
+                        .OrderBy(SortDefaultFoldersFirst).ThenBy(f => f, StringComparer.Ordinal)
+                        .ToList();
+                    var foldersWithChildren = folderNames
+                        .SelectMany(ImapFolderNames.GetAncestors)
+                        .ToHashSet(StringComparer.Ordinal);
+
+                    return folderNames
+                        .Where(f => ImapFolderNames.IsMatch(f, referenceName, pattern))
+                        .Select(f => (f, new[] { foldersWithChildren.Contains(f) ? "\\HasChildren" : "\\HasNoChildren" }))
+                        .ToList();
+                }
+            }
+
+            private static int SortDefaultFoldersFirst(string folderName)
+            {
+                if (folderName == MailboxFolder.INBOX)
+                {
+                    return 0;
+                }
+
+                if (folderName == MailboxFolder.SENT)
+                {
+                    return 1;
+                }
+
+                return 2;
+            }
+
+            private static void NotifyMessagesChanged(IServiceScope scope, string mailboxName)
+            {
+                // Tylko operacje administratora na folderach (CREATE/RENAME), które nie usuwają wiadomości: odbiorcy =
+                // widzący cokolwiek w mailboxie. Usuwanie, flagi i COPY/APPEND powiadamiają po ID (etap 8, ADR-025).
+                scope.ServiceProvider.GetService<INotificationsSender>()?.NotifyMailboxMessagesChangedAsync(
+                    scope.ServiceProvider.GetRequiredService<FakeSmtpDbContext>(), mailboxName).Wait();
+            }
+
+            private static void NotifyFoldersChanged(IServiceScope scope, string mailboxName)
+            {
+                scope.ServiceProvider.GetService<INotificationsSender>()?.NotifyFoldersChangedAsync(
+                    scope.ServiceProvider.GetRequiredService<FakeSmtpDbContext>(), mailboxName).Wait();
+            }
+
+            private bool HasSelectedFolderInRenameScope(string mailboxName, string folderName)
+            {
+                foreach (var activeSession in this.imapServer.Sessions.ToArray().OfType<IMAP_Session>())
+                {
+                    var selectedFolderName = activeSession.SelectedFolderName;
+                    if (string.IsNullOrEmpty(selectedFolderName))
+                    {
+                        continue;
+                    }
+
+                    string selectedMailboxName;
+                    try
+                    {
+                        selectedMailboxName = GetMailboxName(activeSession);
+                    }
+                    catch (ObjectDisposedException)
+                    {
+                        continue;
+                    }
+
+                    if (!string.Equals(selectedMailboxName, mailboxName, StringComparison.Ordinal))
+                    {
+                        continue;
+                    }
+
+                    selectedFolderName = ImapFolderNames.Normalize(selectedFolderName);
+                    if (selectedFolderName == folderName || ImapFolderNames.IsDescendantOf(selectedFolderName, folderName))
+                    {
+                        return true;
+                    }
+                }
+
+                return false;
+            }
+
+            private static bool IsUniqueConstraintViolation(DbUpdateException exception)
+            {
+                return exception.GetBaseException() is SqliteException sqliteException
+                    && sqliteException.SqliteExtendedErrorCode == 2067;
+            }
+
+            private string GetMailboxName(IMAP_Session session)
+            {
+                // Mailbox innej sesji (blokada RENAME wybranego folderu): Administrator i anonimowy jak w upstream;
+                // wirtualny INBOX User nie może być celem RENAME (folder domyślny).
+                return MailAccessResolver.GetLegacyMailboxName(session.AuthenticatedUserIdentity?.Name, this.serverOptions.CurrentValue);
+            }
+
+            private void Session_Fetch(object sender, IMAP_e_Fetch e)
+            {
+                using (var command = OpenCommandScope())
+                {
+                    // ID pochodzą z listy sesji (SELECT), ale FETCH sprawdza je ponownie w widoku: zakres ACL dla User,
+                    // mailbox i folder sesji dla Administratora. Wiadomość spoza widoku nie zwraca danych (etap 8, wym. 24).
+                    var ids = e.MessagesInfo.Select(m => new Guid(m.ID)).ToList();
+                    string folderName = ImapFolderNames.Normalize(this.session.SelectedFolderName ?? MailboxFolder.INBOX);
+                    var visible = command.View.GetMessages(command.DbContext, folderName)
+                        .Where(m => ids.Contains(m.Id))
+                        .ToDictionary(m => m.Id.ToString());
+
+                    foreach (var msgInfo in e.MessagesInfo)
+                    {
+                        if (visible.TryGetValue(msgInfo.ID, out var dbMessage))
+                        {
+                            ApiModel.Message apiMessage = new ApiModel.Message(dbMessage);
+                            Mail_Message message = Mail_Message.ParseFromByte(apiMessage.Data);
+                            e.AddData(msgInfo, message);
+                        }
+                    }
+                }
+            }
+
+            private void Session_Login(object sender, IMAP_e_Login e)
+            {
+                // Etap 8 (ADR-025): zawsze konto z bazy (hasher i blokada jak w Web); AuthenticationRequired i hasła
+                // z ServerOptions.Users nie dotyczą IMAP. Anonimowo tylko przy jawnym ImapAllowAnonymous.
+                this.identity = null;
+                try
+                {
+                    using (var scope = this.serviceScopeFactory.CreateScope())
+                    {
+                        var accountService = scope.ServiceProvider.GetRequiredService<IAccountService>();
+                        var dbContext = scope.ServiceProvider.GetRequiredService<IMessagesRepository>().DbContext;
+                        var (outcome, loggedIn) = MailAuthenticator.LoginAsync(accountService, dbContext, e.UserName, e.Password,
+                            this.serverOptions.CurrentValue, MailProtocol.Imap, Huherko.FakeSmtp.Server.Audit.AuditLog.FormatIp(session.RemoteEndPoint)).GetAwaiter().GetResult();
+
+                        if (outcome == MailLoginOutcome.Failed)
+                        {
+                            log.Warning("IMAP authentication failed. RemoteEndpoint: {remoteEndpoint}", session.RemoteEndPoint);
+                            e.IsAuthenticated = false;
+                            return;
+                        }
+
+                        this.identity = loggedIn;
+                        log.Information("IMAP authentication successful. Account: {userId}, Anonymous: {anonymous}, RemoteEndpoint: {remoteEndpoint}",
+                            loggedIn.UserId, loggedIn.IsAnonymous, session.RemoteEndPoint);
+                        e.IsAuthenticated = true;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    log.Error(ex, "IMAP authentication error. RemoteEndpoint: {remoteEndpoint}", session.RemoteEndPoint);
+                    e.IsAuthenticated = false;
+                }
+            }
+
+            private void Session_List(object sender, IMAP_e_List e)
+            {
+                foreach (var folder in GetMatchingFolders(e.FolderReferenceName, e.FolderFilter))
+                {
+                    e.Folders.Add(new IMAP_r_u_List(folder.Name, ImapFolderNames.Delimiter, folder.Attributes));
+                }
+            }
+
+            private void Session_LSub(object sender, IMAP_e_LSub e)
+            {
+                // Subscriptions are not tracked, so all folders are treated as subscribed
+                foreach (var folder in GetMatchingFolders(e.FolderReferenceName, e.FolderFilter))
+                {
+                    e.Folders.Add(new IMAP_r_u_LSub(folder.Name, ImapFolderNames.Delimiter, folder.Attributes));
+                }
+            }
+        }
+    }
+}

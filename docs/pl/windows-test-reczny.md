@@ -5,7 +5,7 @@ Lista do jednorazowego przejścia na prawdziwym Windows przed pierwszym wdrożen
 wirtualne) da się sprawdzić tylko na Windows. Decyzje: ADR-032, ADR-043.
 
 **Stan na 2026-12-04.** Zadanie `smoke` w `.github/workflows/fork-windows-package.yml` uruchomiło się raz na
-GitHubie (run 47401590902) i znalazło błąd: rejestracja usługi z kontem `NT SERVICE\Smtp4dev` kończyła się kodem
+GitHubie (run 47401590902) i znalazło błąd: rejestracja usługi z kontem `NT SERVICE\HuherkoFakeSMTP` kończyła się kodem
 22 (WMI przekazywało puste hasło). Poprawka (`sc.exe config obj=` bez hasła) jest w etapie 12b (ADR-036, commit
 `c1cd4a7` na gałęzi `claude/project-thread-kl18hz`) i **nie jest jeszcze w tej gałęzi**. Przed testem ręcznym
 trzeba ją scalić, inaczej punkt 2 się nie powiedzie.
@@ -25,28 +25,28 @@ trzeba ją scalić, inaczej punkt 2 się nie powiedzie.
 |---|---|---|
 | 1.1 | `Get-FileHash .\huherko-fakesmtp-win-x64-*.zip -Algorithm SHA256` | zgodny z `.sha256` |
 | 1.2 | `Expand-Archive`, `Get-ChildItem -Recurse \| Unblock-File` | bez błędów |
-| 1.3 | `.\app\Rnwood.Smtp4dev.exe --help` | lista opcji, bez instalacji .NET |
+| 1.3 | `.\app\Huherko.FakeSmtp.exe --help` | lista opcji, bez instalacji .NET |
 
 ## 2. Instalacja
 
 | # | Krok | Oczekiwany wynik |
 |---|---|---|
 | 2.1 | `.\install-service.ps1 -AdminUser admin` (hasło dwa razy) | `==>` kroki bez błędu, na końcu podsumowanie |
-| 2.2 | `Get-Service Smtp4dev \| Format-List *` | `Running`, `StartType Automatic` |
-| 2.3 | `sc.exe qc Smtp4dev` | `SERVICE_START_NAME : NT SERVICE\Smtp4dev`, ścieżka w cudzysłowie |
-| 2.4 | `sc.exe qfailure Smtp4dev` | restart po awarii |
-| 2.5 | `Get-Acl "$env:ProgramData\smtp4dev" \| Format-List` | tylko SYSTEM, Administrators, `NT SERVICE\Smtp4dev`; bez Users/Everyone |
-| 2.6 | `Get-Acl "$env:ProgramFiles\smtp4dev"` | Users tylko odczyt |
-| 2.7 | `Get-NetFirewallRule -Group smtp4dev \| Get-NetFirewallAddressFilter` | jedna reguła na port, `LocalSubnet`, brak `Any` |
-| 2.8 | Dziennik zdarzeń Application, źródło smtp4dev | wpis o starcie, brak błędów |
+| 2.2 | `Get-Service HuherkoFakeSMTP \| Format-List *` | `Running`, `StartType Automatic` |
+| 2.3 | `sc.exe qc HuherkoFakeSMTP` | `SERVICE_START_NAME : NT SERVICE\HuherkoFakeSMTP`, ścieżka w cudzysłowie |
+| 2.4 | `sc.exe qfailure HuherkoFakeSMTP` | restart po awarii |
+| 2.5 | `Get-Acl "$env:ProgramData\HuherkoFakeSMTP" \| Format-List` | tylko SYSTEM, Administrators, `NT SERVICE\HuherkoFakeSMTP`; bez Users/Everyone |
+| 2.6 | `Get-Acl "$env:ProgramFiles\HuherkoFakeSMTP"` | Users tylko odczyt |
+| 2.7 | `Get-NetFirewallRule -Group HuherkoFakeSMTP \| Get-NetFirewallAddressFilter` | jedna reguła na port, `LocalSubnet`, brak `Any` |
+| 2.8 | Dziennik zdarzeń Application, źródło HuherkoFakeSMTP | wpis o starcie, brak błędów |
 | 2.9 | Historia PowerShell (`Get-History`, `(Get-PSReadLineOption).HistorySavePath`) | hasło administratora nigdzie nie występuje |
 
 ## 3. Kontrola instalacji
 
 | # | Krok | Oczekiwany wynik |
 |---|---|---|
-| 3.1 | `& "$env:ProgramFiles\smtp4dev\deploy\verify-installation.ps1"` | wszystkie PASS (WARN tylko świadome), kod 0 |
-| 3.2 | Zatrzymaj usługę, uruchom 3.1 jeszcze raz | FAIL dla usługi i portów, kod 1; potem `Start-Service Smtp4dev` |
+| 3.1 | `& "$env:ProgramFiles\HuherkoFakeSMTP\deploy\verify-installation.ps1"` | wszystkie PASS (WARN tylko świadome), kod 0 |
+| 3.2 | Zatrzymaj usługę, uruchom 3.1 jeszcze raz | FAIL dla usługi i portów, kod 1; potem `Start-Service HuherkoFakeSMTP` |
 
 ## 4. Funkcje po instalacji
 
@@ -66,10 +66,10 @@ trzeba ją scalić, inaczej punkt 2 się nie powiedzie.
 
 | # | Krok | Oczekiwany wynik |
 |---|---|---|
-| 5.1 | Odzyskanie dostępu: `Rnwood.Smtp4dev.exe --reset-admin-password --admin-user admin --baseappdatapath=C:\ProgramData\smtp4dev` przy zatrzymanej usłudze | kod 0, logowanie nowym hasłem, wpis `user.admin_recovered` w Audit |
+| 5.1 | Odzyskanie dostępu: `Huherko.FakeSmtp.exe --reset-admin-password --admin-user admin --baseappdatapath=C:\ProgramData\HuherkoFakeSMTP` przy zatrzymanej usłudze | kod 0, logowanie nowym hasłem, wpis `user.admin_recovered` w Audit |
 | 5.2 | Aktualizacja: `install-service.ps1` z tej samej (albo nowszej) paczki, te same parametry | konta, reguły i wiadomości zostają |
 | 5.3 | Restart maszyny | usługa startuje sama, 3.1 = PASS |
-| 5.4 | `uninstall-service.ps1` | usługa i reguły zapory usunięte, `C:\ProgramData\smtp4dev` zostaje |
+| 5.4 | `uninstall-service.ps1` | usługa i reguły zapory usunięte, `C:\ProgramData\HuherkoFakeSMTP` zostaje |
 | 5.5 | `uninstall-service.ps1 -RemoveData` (z potwierdzeniem) | katalog danych usunięty |
 
 ## Po teście

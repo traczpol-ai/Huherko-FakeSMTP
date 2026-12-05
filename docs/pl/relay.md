@@ -1,7 +1,7 @@
 # Relay i wysyłka na zewnątrz
 
-smtp4dev domyślnie niczego nie wysyła poza siebie. Jedna flaga **`RelayOptions.Enabled`** (domyślnie `false`)
-obejmuje wszystkie drogi wysyłki, bo w smtp4dev to ten sam serwer relay:
+Huherko FakeSMTP domyślnie niczego nie wysyła poza siebie. Jedna flaga **`RelayOptions.Enabled`** (domyślnie `false`)
+obejmuje wszystkie drogi wysyłki, bo w Huherko FakeSMTP to ten sam serwer relay:
 
 - auto-relay (`AutomaticEmails`, `AutomaticRelayExpression`),
 - ręczny relay wiadomości (`POST api/messages/{id}/relay`),

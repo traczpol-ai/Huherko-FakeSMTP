@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <Description>Rnwood.SmtpServer is an SMTP server component that can be embedded in application to allow them to receive and process emails using the SMTP protocol. This component powers the popular Smtp4dev application.</Description>
+    <Description>Rnwood.SmtpServer is an SMTP server component that can be embedded in application to allow them to receive and process emails using the SMTP protocol. This component powers the popular Huherko FakeSMTP application.</Description>
     <Copyright>Robert N. Wood</Copyright>
     <VersionPrefix>3.0</VersionPrefix>
     <Authors>Robert N. Wood &lt;rob@rnwood.co.uk&gt;</Authors>

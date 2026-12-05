@@ -1,0 +1,172 @@
+﻿using System;
+using System.ComponentModel;
+using System.Diagnostics.CodeAnalysis;
+using System.Dynamic;
+using System.Net;
+using System.Net.Security;
+using System.Security.Authentication;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
+using Esprima.Ast;
+
+namespace Huherko.FakeSmtp.Server.Settings
+{
+    public record ServerOptions
+    {
+        private string database = "database.db";
+
+        public string Urls { get; set; }
+
+        public int Port { get; set; } = 25;
+        public bool AllowRemoteConnections { get; set; } = true;
+        public string BindAddress { get; set; }
+
+        public string Database { get => database?.Trim('"'); set => database = value; }
+        /// <summary>Limit wiadomości na mailbox. Etap 14 (ADR-034): 0 = bez limitu (domyślnie); upstream miał 100 i 0 kasowało wszystko.</summary>
+        public int NumberOfMessagesToKeep { get; set; } = 0;
+        public int NumberOfSessionsToKeep { get; set; } = 100;
+
+        public string BasePath { get; set; } = "/";
+
+        public TlsMode TlsMode { get; set; } = TlsMode.None;
+
+        public TlsMode Pop3TlsMode { get; set; } = TlsMode.None;
+
+        [AllowNull]
+        public string SslProtocols { get; set; } = null;
+
+        public string TlsCipherSuites { get; set; } = "";
+
+        public string TlsCertificateStoreThumbprint { get; set; }
+        public string TlsCertificate { get; set; }
+        public string TlsCertificatePrivateKey { get; set; }
+
+        public string TlsCertificatePassword { get; set; } = "";
+
+        public string HostName { get; set; } = Dns.GetHostName();
+
+        public int? ImapPort { get; set; } = 143;
+        public int? Pop3Port { get; set; } = 110;
+
+        public bool RecreateDb { get; set; }
+
+        public bool LockSettings { get; set; } = false;
+
+        public bool DisableMessageSanitisation { get; set; } = false;
+        public string CredentialsValidationExpression { get; set; }
+        public bool AuthenticationRequired { get; set; } = false;
+        public bool SecureConnectionRequired { get; set; } = false;
+
+        public bool SmtpAllowAnyCredentials { get; set; }
+        public string RecipientValidationExpression { get; set; }
+
+        public string MessageValidationExpression { get; set; }
+
+        public string CommandValidationExpression { get; set; }
+        public bool DisableIPv6 { get; set; } = false;
+
+        /// <summary>
+        /// Etap 8 (ADR-025): anonimowy IMAP (dowolny login spoza kont z bazy) dostaje widok mailboxa jak w upstream,
+        /// tylko do odczytu. Domyślnie wyłączone; włączenie wyłącznie przez konfigurację (nie przez API/UI).
+        /// </summary>
+        public bool ImapAllowAnonymous { get; set; } = false;
+
+        /// <summary>
+        /// Etap 9 (ADR-026): anonimowy POP3 (dowolny login spoza kont z bazy) dostaje widok mailboxa jak w upstream,
+        /// tylko do odczytu (bez DELE). Domyślnie wyłączone; włączenie wyłącznie przez konfigurację (nie przez API/UI).
+        /// </summary>
+        public bool Pop3AllowAnonymous { get; set; } = false;
+
+        /// <summary>
+        /// Etap 9 (ADR-009, ADR-026): POP3 <c>DELE</c> w ogóle dozwolone. Domyślnie wyłączone (<c>-ERR</c>). Po włączeniu
+        /// usuwać może Administrator i User z uprawnieniem <c>CanDeleteMessages</c>, tylko w swoim zakresie, przy QUIT.
+        /// </summary>
+        public bool Pop3DeleteEnabled { get; set; } = false;
+
+        public UserOptions[] Users { get; set; } = [];
+
+        public bool WebAuthenticationRequired { get; set; } = false;
+        
+        /// <summary>
+        /// DEPRECATED: Use mailbox configuration with AuthenticatedUsers property instead for better flexibility.
+        /// When true, authenticated SMTP sessions will deliver messages to the user's DefaultMailbox, 
+        /// bypassing all mailbox routing rules including header filters.
+        /// For more flexible routing that allows header-based filtering even for authenticated users,
+        /// configure mailboxes with the AuthenticatedUsers property and position them in the desired order.
+        /// </summary>
+        [Obsolete("Use mailbox configuration with AuthenticatedUsers property instead for better flexibility")]
+        public bool DeliverMessagesToUsersDefaultMailbox { get; set; } = true;
+
+        public string SmtpEnabledAuthTypesWhenNotSecureConnection { get; set; } = "PLAIN,LOGIN,CRAM-MD5";
+
+        public string SmtpEnabledAuthTypesWhenSecureConnection { get; set; } = "PLAIN,LOGIN,CRAM-MD5";
+
+        public MailboxOptions[] Mailboxes { get; set; } = [];
+
+        public string HtmlValidateConfig { get; set; }
+
+        public bool DisableHtmlValidation { get; set; } = false;
+
+        public bool DisableHtmlCompatibilityCheck { get; set; } = false;
+
+        public long? MaxMessageSize { get; set; }
+
+        /// <summary>Etap 14 (ADR-034): wiadomości starsze niż tyle dni są usuwane przez zadanie retencji; 0 = bez limitu wieku.</summary>
+        public int MessageRetentionDays { get; set; } = 0;
+
+        /// <summary>Etap 14 (ADR-034): limit miejsca na treść wiadomości w MB; 0 = bez limitu.</summary>
+        public int MessageRetentionMaxStorageMb { get; set; } = 0;
+
+        /// <summary>Etap 14 (ADR-034): co zrobić po przekroczeniu limitu miejsca. Domyślnie tylko ostrzeżenie.</summary>
+        public RetentionOverflowAction MessageRetentionOverflowAction { get; set; } = RetentionOverflowAction.WarnOnly;
+
+        /// <summary>Etap 14 (ADR-033, ADR-034): wpisy audit logu starsze niż tyle dni są usuwane; 0 = przechowuj zawsze, inaczej co najmniej 30.</summary>
+        public int AuditRetentionDays { get; set; } = 365;
+
+        /// <summary>Etap 14 (ADR-034): odstęp między przebiegami zadania retencji w minutach (tylko konfiguracja).</summary>
+        public int RetentionCheckIntervalMinutes { get; set; } = 60;
+        
+        public bool ValidateBareLineFeed { get; set; } = false;
+
+        public bool Pop3SecureConnectionRequired { get; set; } = false;
+
+        public string DeliverToStdout { get; set; } = "";
+
+        public int? ExitAfterMessages { get; set; }
+
+        /// <summary>
+        /// OAuth2/XOAUTH2 Identity Provider (IDP) Authority URL for token validation.
+        /// Example: https://login.microsoftonline.com/common/v2.0 for Azure AD
+        /// When SmtpAllowAnyCredentials is false, tokens will be validated against this IDP.
+        /// </summary>
+        public string OAuth2Authority { get; set; }
+
+        /// <summary>
+        /// OAuth2/XOAUTH2 Audience value for token validation.
+        /// The token must be issued for this audience to be accepted.
+        /// </summary>
+        public string OAuth2Audience { get; set; }
+
+        /// <summary>
+        /// OAuth2/XOAUTH2 Issuer value for token validation.
+        /// The token must be issued by this issuer to be accepted.
+        /// If not specified, issuer validation is performed using the authority's discovery document.
+        /// </summary>
+        public string OAuth2Issuer { get; set; }
+    }
+
+}
+
+namespace Huherko.FakeSmtp.Server.Settings
+{
+    /// <summary>Reakcja na przekroczenie limitu miejsca wiadomości (etap 14, ADR-034).</summary>
+    public enum RetentionOverflowAction
+    {
+        /// <summary>Tylko ostrzeżenie w logu, audycie i diagnostyce; nic nie jest usuwane.</summary>
+        WarnOnly,
+
+        /// <summary>Usuwanie najstarszych wiadomości, aż zajętość spadnie poniżej limitu.</summary>
+        DeleteOldest,
+    }
+}

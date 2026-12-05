@@ -1,0 +1,63 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <ApplicationIcon>app\icon.ico</ApplicationIcon>
+    <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
+  </PropertyGroup>
+
+
+  <ItemGroup>
+    <SupportedPlatform Include="Windows" />
+  </ItemGroup>
+  
+  <ItemGroup>
+    <None Remove="icon.ico" />
+    <None Remove="icon.svg" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Content Include="app\icon.ico">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="app\icon.svg">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="H.NotifyIcon" Version="2.4.1" />
+    <PackageReference Include="ParallelExtensionsExtras.NetFxStandard" Version="2.1.0" />
+    <PackageReference Include="Photino.NET" Version="4.0.16" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Folder Include="Properties\" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Huherko.FakeSmtp\Huherko.FakeSmtp.csproj" />
+  </ItemGroup>
+
+
+
+  <Target Name="CopyMainApp" BeforeTargets="BeforeBuild">
+    <Message Importance="high" Text="Publishing Huherko.FakeSmtp to $(MSBuildProjectDirectory)\$(BaseIntermediateOutputPath)\server" />
+    <MSBuild Projects="../Huherko.FakeSmtp/Huherko.FakeSmtp.csproj" Targets="Publish" Properties="Configuration=$(Configuration);Platform=$(Platform);RuntimeIdentifier=$(RuntimeIdentifier);SelfContained=$(SelfContained);PublishDir=$(MSBuildProjectDirectory)\$(BaseIntermediateOutputPath)\server"></MSBuild>
+
+    <ItemGroup>
+      <FakeSmtpRuntimeFiles Include="$(MSBuildProjectDirectory)\$(BaseIntermediateOutputPath)\server\wwwroot\**\*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(FakeSmtpRuntimeFiles)" DestinationFolder="$(MSBuildProjectDirectory)\wwwroot\%(RecursiveDir)" />
+    <ItemGroup>
+      <Content Include="$(MSBuildProjectDirectory)\wwwroot\**">
+        <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+      </Content>
+    </ItemGroup>
+    
+  </Target>
+  
+  
+
+</Project>

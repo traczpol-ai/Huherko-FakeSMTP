@@ -9,7 +9,7 @@ Stan po etapie 15 (2026-12-04). Pozycje oznaczone **[otwarte]** mają propozycj�
   z nagłówków To/Cc i własne (ADR-037). Jeśli nadawca sam umieścił nagłówek `Bcc:` w treści (większość klientów go
   usuwa przed wysłaniem), nagłówek ten jest częścią wiadomości i jest widoczny w źródle, IMAP i POP3.
   Wiadomości sprzed aktualizacji są uzupełniane przy starcie; do tego czasu User widzi tylko własne adresy.
-- **[naprawione, O2] Tokeny API** (decyzja właściciela nr 4, ADR-042): `Authorization: Bearer smtp4dev_…`, wydawane
+- **[naprawione, O2] Tokeny API** (decyzja właściciela nr 4, ADR-042): `Authorization: Bearer fakesmtp_…`, wydawane
   w menu „API tokens”. Ograniczenia: ważność najwyżej 365 dni (bez tokenów bezterminowych), najwyżej 20 aktywnych na
   konto, brak zakresów węższych niż konto (token = pełny zakres właściciela), token nie zarządza kontami, regułami
   ACL, tokenami ani hasłem, nie działa w IMAP/POP3/SMTP. Zmiana hasła nie unieważnia tokenów (unieważnia je
@@ -62,7 +62,7 @@ Stan po etapie 15 (2026-12-04). Pozycje oznaczone **[otwarte]** mają propozycj�
 
 ## Testy
 
-- `New.LumiSoft.Net.Tests` (`netcoreapp3.1`) i `Rnwood.Smtp4dev.Desktop.Tests` (Windows) nie są uruchamiane.
+- `New.LumiSoft.Net.Tests` (`netcoreapp3.1`) i `Huherko.FakeSmtp.Desktop.Tests` (Windows) nie są uruchamiane.
 - 6 testów `Rnwood.SmtpServer.Tests` wymaga IPv6 i drugiego interfejsu sieciowego; w kontenerze bez IPv6 są czerwone
   (stan bazowy upstream, nie regresja).
 - `npm run lint` ma 3 błędy w plikach konfiguracyjnych upstream (stan bazowy).

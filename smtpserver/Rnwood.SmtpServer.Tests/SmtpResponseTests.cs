@@ -138,10 +138,10 @@ public class SmtpResponseTests
     [Fact]
     public void RFC5321_MultiLineResponse_HyphenForContinuation()
     {
-        var response = new SmtpResponse(250, "smtp4dev ready\r\nSIZE 10240000\r\n8BITMIME\r\nOK");
+        var response = new SmtpResponse(250, "Huherko FakeSMTP ready\r\nSIZE 10240000\r\n8BITMIME\r\nOK");
         var result = response.ToString();
         
-        var expected = "250-smtp4dev ready\r\n" +
+        var expected = "250-Huherko FakeSMTP ready\r\n" +
                       "250-SIZE 10240000\r\n" +
                       "250-8BITMIME\r\n" +
                       "250 OK\r\n";

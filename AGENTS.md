@@ -1,8 +1,8 @@
-# smtp4dev Development Instructions
+# Huherko FakeSMTP Development Instructions
 
 **Always follow these instructions first and fallback to additional search and context gathering only if the information in the instructions is incomplete or found to be in error.**
 
-smtp4dev is a fake SMTP email server for development and testing, built as a .NET 10.0 web application with a Vue.js 3 frontend. It provides SMTP, IMAP, and web interfaces for testing email functionality during development.
+Huherko FakeSMTP is a fake SMTP email server for development and testing, built as a .NET 10.0 web application with a Vue.js 3 frontend. It provides SMTP, IMAP, and web interfaces for testing email functionality during development.
 
 ## Working Effectively
 
@@ -26,7 +26,7 @@ smtp4dev is a fake SMTP email server for development and testing, built as a .NE
 2. **Build the application:**
    ```bash
    # Build main web application (recommended for development)
-   dotnet build Rnwood.Smtp4dev/Rnwood.Smtp4dev.csproj
+   dotnet build Huherko.FakeSmtp/Huherko.FakeSmtp.csproj
    ```
    - Takes approximately 3-5 seconds after initial frontend build
    - NEVER CANCEL - Set timeout to 60+ seconds
@@ -36,16 +36,16 @@ smtp4dev is a fake SMTP email server for development and testing, built as a .NE
 
 **Development mode (with live reload):**
 ```bash
-dotnet run --project Rnwood.Smtp4dev/Rnwood.Smtp4dev.csproj --urls="http://localhost:5000" --smtpport=2525 --imapport=1143
+dotnet run --project Huherko.FakeSmtp/Huherko.FakeSmtp.csproj --urls="http://localhost:5000" --smtpport=2525 --imapport=1143
 ```
 
 **Published mode:**
 ```bash
 
-dotnet publish Rnwood.Smtp4dev/Rnwood.Smtp4dev.csproj -c Release -o ./published
+dotnet publish Huherko.FakeSmtp/Huherko.FakeSmtp.csproj -c Release -o ./published
 
 cd ./published
-./Rnwood.Smtp4dev --urls="http://localhost:5000" --smtpport=2525 --imapport=1143
+./Huherko.FakeSmtp --urls="http://localhost:5000" --smtpport=2525 --imapport=1143
 ```
 
 **Key startup arguments:**
@@ -73,7 +73,7 @@ dotnet test smtpserver/Rnwood.SmtpServer.Tests -c Release
 
 **Frontend Linting:**
 ```bash
-cd Rnwood.Smtp4dev/ClientApp
+cd Huherko.FakeSmtp/ClientApp
 npm run lint
 ```
 - Takes approximately 10-15 seconds
@@ -96,7 +96,7 @@ npm run lint
    From: test@example.com
    To: user@example.com
 
-   This is a test email to validate smtp4dev functionality.
+   This is a test email to validate Huherko FakeSMTP functionality.
    .
    QUIT
    EOF
@@ -122,24 +122,24 @@ npm run lint
 ## Project Structure
 
 ### Key Projects
-- `Rnwood.Smtp4dev/` - Main web application (ASP.NET Core + Vue.js)
-- `Rnwood.Smtp4dev.Tests/` - Unit and E2E tests
-- `Rnwood.Smtp4dev.Desktop/` - Desktop application (Windows only)
+- `Huherko.FakeSmtp/` - Main web application (ASP.NET Core + Vue.js)
+- `Huherko.FakeSmtp.Tests/` - Unit and E2E tests
+- `Huherko.FakeSmtp.Desktop/` - Desktop application (Windows only)
 - `smtpserver/Rnwood.SmtpServer/` - SMTP server library
 - `imapserver/New.LumiSoft.Net/` - IMAP server library
 
 ### Important Files
-- `Rnwood.Smtp4dev/appsettings.json` - Main configuration with extensive documentation
-- `Rnwood.Smtp4dev/ClientApp/package.json` - Frontend dependencies and scripts
-- `azure-pipelines.yml` - CI/CD pipeline configuration
-- `Rnwood.Smtp4dev/ClientApp/vite.config.js` - Frontend build configuration
+- `Huherko.FakeSmtp/appsettings.json` - Main configuration with extensive documentation
+- `Huherko.FakeSmtp/ClientApp/package.json` - Frontend dependencies and scripts
+- `.github/workflows/fork-windows-package.yml` - CI: Pester, PSScriptAnalyzer, Windows package and smoke test
+- `Huherko.FakeSmtp/ClientApp/vite.config.js` - Frontend build configuration
 - `docs/` - Documentation for users
 
 ### Frontend Structure
 - Built with Vue.js 3, TypeScript, and Vite
-- Located in `Rnwood.Smtp4dev/ClientApp/`
+- Located in `Huherko.FakeSmtp/ClientApp/`
 - Uses Element Plus UI components
-- Build output goes to `Rnwood.Smtp4dev/wwwroot/`
+- Build output goes to `Huherko.FakeSmtp/wwwroot/`
 
 ## Development Workflow
 
@@ -151,13 +151,13 @@ npm run lint
 
 ### Full Stack Development
 ```bash
-dotnet watch run --project Rnwood.Smtp4dev/Rnwood.Smtp4dev.csproj
+dotnet watch run --project Huherko.FakeSmtp/Huherko.FakeSmtp.csproj
 ```
 Both the front end and backend will reload on changes.
 
 ### Configuration
 - Default configuration in `appsettings.json` with extensive inline documentation
-- User configuration stored in `~/.config/smtp4dev/appsettings.json` on Linux
+- User configuration stored in `~/.config/HuherkoFakeSMTP/appsettings.json` on Linux
 - Environment variables: Use `ServerOptions__PropertyName` format
 - Command line arguments: Use `--propertyname=value` format
 
@@ -170,7 +170,7 @@ Both the front end and backend will reload on changes.
 type(optional-scope): description
 ```
 
-#### Valid Types for smtp4dev
+#### Valid Types for Huherko FakeSMTP
 - `feat`: New features (e.g., `feat: add IMAP search functionality`)
 - `fix`: Bug fixes (e.g., `fix(smtp): resolve memory leak in session handling`)
 - `docs`: Documentation changes (e.g., `docs: update API documentation`)
@@ -229,13 +229,7 @@ type(optional-scope): description
 
 ## Integration with CI/CD
 
-The project uses Azure Pipelines (`azure-pipelines.yml`) with:
-- Multi-platform builds (Windows, Linux, macOS)
-- Docker image creation
-- NuGet package publishing
-- GitHub releases
-
-**Build matrix includes:**
-- `win-x64`, `linux-x64`, `linux-musl-x64`, `linux-arm`, `win-arm64`
-- Desktop variants (Windows only)
-- Docker images (Linux and Windows)
+The project uses GitHub Actions (`.github/workflows/fork-windows-package.yml`) with:
+- PowerShell deployment scripts checked by PSScriptAnalyzer and Pester
+- self-contained `win-x64` package (`huherko-fakesmtp-win-x64`)
+- smoke test on real Windows: install the service, verify, update firewall rules, uninstall

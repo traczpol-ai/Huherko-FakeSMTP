@@ -10,19 +10,19 @@
 ## Build ze źródeł
 
 ```bash
-dotnet build Rnwood.Smtp4dev -c Release          # buduje też ClientApp (npm install + vite build)
-cd Rnwood.Smtp4dev && dotnet bin/Release/net10.0/Rnwood.Smtp4dev.dll
+dotnet build Huherko.FakeSmtp -c Release          # buduje też ClientApp (npm install + vite build)
+cd Huherko.FakeSmtp && dotnet bin/Release/net10.0/Huherko.FakeSmtp.dll
 ```
 
-Program uruchamiany z `bin` musi mieć katalog roboczy `Rnwood.Smtp4dev` (tam jest `wwwroot`). Po przebudowie SPA
+Program uruchamiany z `bin` musi mieć katalog roboczy `Huherko.FakeSmtp` (tam jest `wwwroot`). Po przebudowie SPA
 pierwszy `dotnet build` może zgłosić nieaktualne statyczne zasoby; drugi build przechodzi.
 
-Paczka Windows: `dotnet publish Rnwood.Smtp4dev -c Release -r win-x64 --self-contained -p:PublishSingleFile=true`.
+Paczka Windows: `dotnet publish Huherko.FakeSmtp -c Release -r win-x64 --self-contained -p:PublishSingleFile=true`.
 
 ## Katalog danych
 
-Domyślnie `%APPDATA%\smtp4dev` (Windows) albo `~/.config/smtp4dev` (Linux); zmiana: `--baseappdatapath=<katalog>`.
-Usługa Windows instalowana skryptem używa `C:\ProgramData\smtp4dev`. W katalogu są:
+Domyślnie `%APPDATA%\HuherkoFakeSMTP` (Windows) albo `~/.config/HuherkoFakeSMTP` (Linux); zmiana: `--baseappdatapath=<katalog>`.
+Usługa Windows instalowana skryptem używa `C:\ProgramData\HuherkoFakeSMTP`. W katalogu są:
 
 | Plik | Zawartość | Ochrona |
 |---|---|---|
@@ -35,7 +35,7 @@ Usługa Windows instalowana skryptem używa `C:\ProgramData\smtp4dev`. W katalog
 Dopóki w bazie nie ma administratora, bootstrap jest otwarty. Po utworzeniu pierwszego administratora zamyka się
 na stałe (także gdy administratora później usunięto). Trzy drogi:
 
-1. **CLI (zalecane na serwerze):** `Rnwood.Smtp4dev --bootstrap-admin --admin-user admin`. Hasło i potwierdzenie
+1. **CLI (zalecane na serwerze):** `Huherko.FakeSmtp --bootstrap-admin --admin-user admin`. Hasło i potwierdzenie
    tylko ze stdin (interaktywnie bez echa albo dwie linie przekierowane). Argumenty typu `--admin-password` są
    odrzucane. Kody wyjścia: 0 utworzono, 1 błędne dane, 2 bootstrap zamknięty, 64 błąd użycia.
 2. **Strona `/setup` z tego samego komputera:** `http://localhost:5000/setup`. Żądanie musi być lokalne (loopback,
@@ -53,7 +53,7 @@ Gdy żaden administrator nie może się zalogować (zapomniane hasło, konto wy�
 uruchom na serwerze, z tym samym katalogiem danych co usługa:
 
 ```
-Rnwood.Smtp4dev --reset-admin-password --admin-user admin [--baseappdatapath=<katalog danych>]
+Huherko.FakeSmtp --reset-admin-password --admin-user admin [--baseappdatapath=<katalog danych>]
 ```
 
 Hasło i potwierdzenie tylko ze stdin, jak przy bootstrapie. Konto staje się aktywnym, odblokowanym administratorem
@@ -65,7 +65,7 @@ działa tylko dla kogoś, kto ma dostęp do programu i pliku bazy na serwerze. K
 ## Logowanie
 
 Web UI i całe API wymagają logowania zawsze (`WebAuthenticationRequired` jest ignorowane). Sesja to ciasteczko
-`smtp4dev.auth` (HttpOnly, SameSite=Strict, Secure przy HTTPS), ważne 8 h z przesuwaniem. Pięć nieudanych prób
+`fakesmtp.auth` (HttpOnly, SameSite=Strict, Secure przy HTTPS), ważne 8 h z przesuwaniem. Pięć nieudanych prób
 z rzędu blokuje konto na 15 minut (licznik wspólny dla Web, IMAP i POP3). Konto z hasłem tymczasowym musi je
 zmienić przy pierwszym logowaniu; do tego czasu nie zaloguje się też przez IMAP/POP3.
 

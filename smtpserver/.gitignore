@@ -5,5 +5,5 @@ bin
 packages
 _ncrunch_*
 *.user
-/Rnwood.Smtp4dev/node_modules
+/Huherko.FakeSmtp/node_modules
 .idea

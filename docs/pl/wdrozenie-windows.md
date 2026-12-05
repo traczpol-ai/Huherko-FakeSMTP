@@ -14,7 +14,7 @@ Tu skrót i zasady.
 
 ```powershell
 Get-FileHash .\huherko-fakesmtp-win-x64-*.zip -Algorithm SHA256     # porównaj z .sha256
-Expand-Archive .\huherko-fakesmtp-win-x64-*.zip -DestinationPath .\smtp4dev; cd .\smtp4dev
+Expand-Archive .\huherko-fakesmtp-win-x64-*.zip -DestinationPath .\HuherkoFakeSMTP; cd .\HuherkoFakeSMTP
 Get-ChildItem -Recurse | Unblock-File
 .\install-service.ps1 -AdminUser admin                            # pyta o hasło bez echa
 ```
@@ -23,12 +23,12 @@ Efekt:
 
 | Element | Wartość |
 |---|---|
-| Program | `C:\Program Files\smtp4dev` (Users tylko odczyt), skrypty w `deploy\` |
-| Usługa | `Smtp4dev`, start automatyczny, restart po awarii |
-| Konto usługi | wirtualne `NT SERVICE\Smtp4dev` (LocalSystem odrzucane) |
-| Dane | `C:\ProgramData\smtp4dev` (ACL: SYSTEM, Administrators, konto usługi) |
+| Program | `C:\Program Files\HuherkoFakeSMTP` (Users tylko odczyt), skrypty w `deploy\` |
+| Usługa | `HuherkoFakeSMTP`, start automatyczny, restart po awarii |
+| Konto usługi | wirtualne `NT SERVICE\HuherkoFakeSMTP` (LocalSystem odrzucane) |
+| Dane | `C:\ProgramData\HuherkoFakeSMTP` (ACL: SYSTEM, Administrators, konto usługi) |
 | Pierwszy administrator | przez stdin `--bootstrap-admin`, hasło nie trafia do plików, logów ani historii |
-| Zapora | grupa `smtp4dev`, jedna reguła na port, tylko program smtp4dev, domyślnie `LocalSubnet`, profile Domain/Private; Any odrzucane |
+| Zapora | grupa `HuherkoFakeSMTP`, jedna reguła na port, tylko program Huherko FakeSMTP, domyślnie `LocalSubnet`, profile Domain/Private; Any odrzucane |
 | Panel WWW | `http://127.0.0.1:5000` (bez reguły zapory) |
 | IMAP i POP3 | **wyłączone** (decyzja właściciela); włączenie: `-EnableImap` / `-EnablePop3` albo `-ImapPort` / `-Pop3Port` |
 
@@ -48,12 +48,12 @@ Instalacja nienadzorowana: `-AdminCredential $cred` (np. z SecretManagement), po
 
 | Zadanie | Polecenie |
 |---|---|
-| Zmiana listenerów/portów | `& "$env:ProgramFiles\smtp4dev\deploy\update-firewall-rules.ps1"` (`-WhatIf` = podgląd) |
-| Kontrola | `& "$env:ProgramFiles\smtp4dev\deploy\verify-installation.ps1"` (kod 1 przy FAIL) |
+| Zmiana listenerów/portów | `& "$env:ProgramFiles\HuherkoFakeSMTP\deploy\update-firewall-rules.ps1"` (`-WhatIf` = podgląd) |
+| Kontrola | `& "$env:ProgramFiles\HuherkoFakeSMTP\deploy\verify-installation.ps1"` (kod 1 przy FAIL) |
 | Aktualizacja | `install-service.ps1` z nowej paczki, te same parametry; dane i konta zostają |
 | Deinstalacja | `uninstall-service.ps1` (dane zostają), `-RemoveData` z potwierdzeniem |
-| Odzyskanie dostępu administratora | PowerShell jako administrator: `& "$env:ProgramFiles\smtp4dev\Rnwood.Smtp4dev.exe" --reset-admin-password --admin-user admin --baseappdatapath=C:\ProgramData\smtp4dev` (katalog danych bez cudzysłowów i końcowego `\`), hasło dwa razy (bez echa) |
-| Kopia zapasowa | zatrzymaj usługę, skopiuj `C:\ProgramData\smtp4dev` (baza + ustawienia) |
+| Odzyskanie dostępu administratora | PowerShell jako administrator: `& "$env:ProgramFiles\HuherkoFakeSMTP\Huherko.FakeSmtp.exe" --reset-admin-password --admin-user admin --baseappdatapath=C:\ProgramData\HuherkoFakeSMTP` (katalog danych bez cudzysłowów i końcowego `\`), hasło dwa razy (bez echa) |
+| Kopia zapasowa | zatrzymaj usługę, skopiuj `C:\ProgramData\HuherkoFakeSMTP` (baza + ustawienia) |
 
 ## Panel zdalnie
 

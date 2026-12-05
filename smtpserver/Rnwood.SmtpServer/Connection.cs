@@ -212,7 +212,7 @@ public class Connection : IConnection
 
             await WriteResponse(new SmtpResponse(
                 StandardSmtpResponseCode.ServiceReady,
-                Server.Options.DomainName + " smtp4dev ready")).ConfigureAwait(false);
+                Server.Options.DomainName + " Huherko FakeSMTP ready")).ConfigureAwait(false);
 
             while (ConnectionChannel.IsConnected)
             {

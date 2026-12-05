@@ -1,14 +1,14 @@
-# Terminal User Interface (TUI) for smtp4dev
+# Terminal User Interface (TUI) for Huherko FakeSMTP
 
-The smtp4dev TUI provides a feature-complete terminal-based interface using Terminal.Gui, offering an alternative to the web interface for server environments or terminal-based workflows.
+The Huherko FakeSMTP TUI provides a feature-complete terminal-based interface using Terminal.Gui, offering an alternative to the web interface for server environments or terminal-based workflows.
 
 ## Starting the TUI
 
 ```bash
-smtp4dev --tui --smtpport=2525 --imapport=1143
+Huherko.FakeSmtp --tui --smtpport=2525 --imapport=1143
 ```
 
-The TUI starts alongside the SMTP and IMAP servers, providing full access to smtp4dev functionality through a rich terminal interface.
+The TUI starts alongside the SMTP and IMAP servers, providing full access to Huherko FakeSMTP functionality through a rich terminal interface.
 
 ## Features
 
@@ -38,7 +38,7 @@ The TUI mirrors the web UI layout with:
 **Compose Message:**
 - Click "Compose" button
 - Fill in From, To, Subject, and Body
-- Send via smtp4dev server
+- Send via Huherko FakeSMTP server
 - Integrates with message tracking
 
 ### Sessions Tab
@@ -134,7 +134,7 @@ TUI → Repository/Service → NotificationsHub → SignalR → All Connected Cl
 ### Integration
 
 - Uses `IMessagesRepository` for message operations
-- Uses `ISmtp4devServer` for session and sending operations
+- Uses `IFakeSmtpServer` for session and sending operations
 - Proper SignalR integration via task queue
 - Consistent with web UI data flow
 
@@ -142,7 +142,7 @@ TUI → Repository/Service → NotificationsHub → SignalR → All Connected Cl
 
 ### Viewing Messages
 
-1. Start TUI: `smtp4dev --tui`
+1. Start TUI: `Huherko.FakeSmtp --tui`
 2. Navigate to Messages tab (default)
 3. Use search field to filter messages
 4. Select a message to view details

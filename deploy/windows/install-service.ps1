@@ -2,27 +2,27 @@
 #Requires -RunAsAdministrator
 <#
 .SYNOPSIS
-    Instaluje albo aktualizuje smtp4dev jako usługę Windows (etap 12, ADR-032).
+    Instaluje albo aktualizuje Huherko FakeSMTP jako usługę Windows (etap 12, ADR-032).
 
 .DESCRIPTION
     Kroki:
       1. kopiuje program (self-contained win-x64) do -InstallDir i zabezpiecza ACL katalogu programu,
       2. tworzy albo aktualizuje usługę (domyślnie konto wirtualne NT SERVICE\<usługa>, start automatyczny,
          restart po awarii), wiersz poleceń: "<exe>" --service "--baseappdatapath=<DataDir>",
-         i rejestruje źródło "smtp4dev" w dzienniku zdarzeń Application (konto usługi nie może zrobić tego samo),
+         i rejestruje źródło "HuherkoFakeSMTP" w dzienniku zdarzeń Application (konto usługi nie może zrobić tego samo),
       3. tworzy -DataDir z ACL bez dziedziczenia (SYSTEM, Administrators, konto usługi),
       4. zapisuje podane porty/adresy do <DataDir>\appsettings.json (tylko jawnie podane parametry);
          IMAP i POP3 są domyślnie WYŁĄCZONE (pierwsza instalacja zapisuje ImapPort/Pop3Port = null); włącz je
          świadomie: -EnableImap / -EnablePop3 (porty 143 / 110) albo -ImapPort / -Pop3Port,
       5. tworzy pierwszego administratora, jeśli jeszcze go nie ma: hasło z Read-Host -AsSecureString
-         (albo z -AdminCredential) trafia do smtp4dev wyłącznie przez stdin,
-      6. synchronizuje reguły zapory (grupa "smtp4dev", tylko TCP, tylko program smtp4dev, tylko -FirewallRemoteAddress),
+         (albo z -AdminCredential) trafia do Huherko FakeSMTP wyłącznie przez stdin,
+      6. synchronizuje reguły zapory (grupa "HuherkoFakeSMTP", tylko TCP, tylko program Huherko FakeSMTP, tylko -FirewallRemoteAddress),
       7. uruchamia usługę i wywołuje verify-installation.ps1.
 
     Ponowne uruchomienie aktualizuje instalację (program, konfigurację usługi, reguły zapory), dane zostają.
 
 .PARAMETER SourcePath
-    Katalog z opublikowanym programem (Rnwood.Smtp4dev.exe + wwwroot). Domyślnie .\app obok skryptu (układ paczki z CI).
+    Katalog z opublikowanym programem (Huherko.FakeSmtp.exe + wwwroot). Domyślnie .\app obok skryptu (układ paczki z CI).
 
 .PARAMETER ServiceAccount
     Virtual (domyślnie: NT SERVICE\<ServiceName>), LocalService, NetworkService, gMSA (DOMENA\nazwa$) albo konto
@@ -61,10 +61,10 @@
 [CmdletBinding()]
 param(
     [string] $SourcePath = (Join-Path $PSScriptRoot 'app'),
-    [string] $InstallDir = (Join-Path $env:ProgramFiles 'smtp4dev'),
-    [string] $DataDir = (Join-Path $env:ProgramData 'smtp4dev'),
+    [string] $InstallDir = (Join-Path $env:ProgramFiles 'HuherkoFakeSMTP'),
+    [string] $DataDir = (Join-Path $env:ProgramData 'HuherkoFakeSMTP'),
     [ValidatePattern('^[A-Za-z0-9_.-]{1,64}$')]
-    [string] $ServiceName = 'Smtp4dev',
+    [string] $ServiceName = 'HuherkoFakeSMTP',
     [string] $ServiceAccount = 'Virtual',
     [System.Management.Automation.PSCredential] $ServiceCredential,
     [string] $AdminUser,
@@ -87,18 +87,18 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-Import-Module (Join-Path $PSScriptRoot 'Smtp4devDeployment.psm1') -Force
+Import-Module (Join-Path $PSScriptRoot 'FakeSmtpDeployment.psm1') -Force
 
 function Write-Step([string] $Text) { Write-Host "==> $Text" -ForegroundColor Cyan }
 
 # --- Walidacja przed jakąkolwiek zmianą ---------------------------------------------------------------
-Assert-Smtp4devWindows
-$account = Resolve-Smtp4devServiceAccount -ServiceName $ServiceName -Account $ServiceAccount
+Assert-FakeSmtpWindows
+$account = Resolve-FakeSmtpServiceAccount -ServiceName $ServiceName -Account $ServiceAccount
 if ($account.NeedsPassword -and $null -eq $ServiceCredential) {
     throw "Konto $($account.StartName) wymaga -ServiceCredential (Get-Credential). Hasło nie jest przyjmowane jawnym tekstem."
 }
 $remote = @()
-if (-not $SkipFirewall) { $remote = Assert-Smtp4devFirewallRemoteAddress -RemoteAddress $FirewallRemoteAddress }
+if (-not $SkipFirewall) { $remote = Assert-FakeSmtpFirewallRemoteAddress -RemoteAddress $FirewallRemoteAddress }
 if ($DisableImap -and ($EnableImap -or $PSBoundParameters.ContainsKey('ImapPort'))) { throw 'Podaj -EnableImap/-ImapPort albo -DisableImap, nie oba.' }
 if ($DisablePop3 -and ($EnablePop3 -or $PSBoundParameters.ContainsKey('Pop3Port'))) { throw 'Podaj -EnablePop3/-Pop3Port albo -DisablePop3, nie oba.' }
 if ($BindAddress) {
@@ -112,33 +112,33 @@ if ($null -ne $AdminCredential -and $AdminUser -and $AdminUser -ne $AdminCredent
 $SourcePath = [System.IO.Path]::GetFullPath($SourcePath)
 $InstallDir = [System.IO.Path]::GetFullPath($InstallDir)
 $DataDir = [System.IO.Path]::GetFullPath($DataDir)
-$sourceExe = Join-Path $SourcePath 'Rnwood.Smtp4dev.exe'
+$sourceExe = Join-Path $SourcePath 'Huherko.FakeSmtp.exe'
 if (-not (Test-Path -LiteralPath $sourceExe)) {
     throw "Nie znaleziono $sourceExe. Podaj -SourcePath z opublikowanym programem (self-contained win-x64)."
 }
 if ($DataDir.TrimEnd('\') -ieq $InstallDir.TrimEnd('\') -or $DataDir.StartsWith($InstallDir.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase)) {
     throw 'Katalog danych nie może leżeć w katalogu programu (inne uprawnienia i aktualizacje programu).'
 }
-$exePath = Join-Path $InstallDir 'Rnwood.Smtp4dev.exe'
+$exePath = Join-Path $InstallDir 'Huherko.FakeSmtp.exe'
 
 # --- 1. Program -----------------------------------------------------------------------------------------
 $existing = Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
 if ($null -ne $existing -and $existing.Status -ne 'Stopped') {
     Write-Step "Zatrzymanie usługi $ServiceName (aktualizacja)"
-    # Czeka także na koniec procesu, żeby kopiowanie nie trafiło na zablokowany Rnwood.Smtp4dev.exe.
-    Stop-Smtp4devService -Name $ServiceName -Confirm:$false
+    # Czeka także na koniec procesu, żeby kopiowanie nie trafiło na zablokowany Huherko.FakeSmtp.exe.
+    Stop-FakeSmtpService -Name $ServiceName -Confirm:$false
 }
 
 Write-Step "Kopiowanie programu do $InstallDir"
 if (-not (Test-Path -LiteralPath $InstallDir)) { New-Item -ItemType Directory -Path $InstallDir | Out-Null }
-Set-Smtp4devInstallDirAcl -Path $InstallDir
+Set-FakeSmtpInstallDirAcl -Path $InstallDir
 if ($SourcePath.TrimEnd('\') -ine $InstallDir.TrimEnd('\')) {
     Copy-Item -Path (Join-Path $SourcePath '*') -Destination $InstallDir -Recurse -Force
 }
 $deployDir = Join-Path $InstallDir 'deploy'
 if ($PSScriptRoot.TrimEnd('\') -ine $deployDir.TrimEnd('\')) {
     if (-not (Test-Path -LiteralPath $deployDir)) { New-Item -ItemType Directory -Path $deployDir | Out-Null }
-    foreach ($f in @('Smtp4devDeployment.psm1', 'install-service.ps1', 'uninstall-service.ps1', 'update-firewall-rules.ps1', 'verify-installation.ps1', 'README.md')) {
+    foreach ($f in @('FakeSmtpDeployment.psm1', 'install-service.ps1', 'uninstall-service.ps1', 'update-firewall-rules.ps1', 'verify-installation.ps1', 'README.md')) {
         $src = Join-Path $PSScriptRoot $f
         if (Test-Path -LiteralPath $src) { Copy-Item -LiteralPath $src -Destination $deployDir -Force }
     }
@@ -146,13 +146,13 @@ if ($PSScriptRoot.TrimEnd('\') -ine $deployDir.TrimEnd('\')) {
 
 # --- 2. Usługa ------------------------------------------------------------------------------------------
 Write-Step "Usługa $ServiceName jako $($account.StartName)"
-$binaryPath = Get-Smtp4devServiceBinaryPath -ExePath $exePath -DataDir $DataDir
-Set-Smtp4devService -Name $ServiceName -BinaryPath $binaryPath -Account $account -Credential $ServiceCredential
-Register-Smtp4devEventSource
+$binaryPath = Get-FakeSmtpServiceBinaryPath -ExePath $exePath -DataDir $DataDir
+Set-FakeSmtpService -Name $ServiceName -BinaryPath $binaryPath -Account $account -Credential $ServiceCredential
+Register-FakeSmtpEventSource
 
 # --- 3. Katalog danych ----------------------------------------------------------------------------------
 Write-Step "Katalog danych $DataDir (ACL: SYSTEM, Administrators, $($account.StartName))"
-Set-Smtp4devDataDirAcl -Path $DataDir -ServiceIdentity $account.AclIdentity
+Set-FakeSmtpDataDirAcl -Path $DataDir -ServiceIdentity $account.AclIdentity
 
 # --- 4. Ustawienia --------------------------------------------------------------------------------------
 $settingsFile = Join-Path $DataDir 'appsettings.json'
@@ -162,18 +162,18 @@ $settings = @{}
 if ($PSBoundParameters.ContainsKey('WebUrls')) { $settings['Urls'] = $WebUrls }
 if ($PSBoundParameters.ContainsKey('SmtpPort')) { $settings['Port'] = $SmtpPort }
 # IMAP i POP3 domyślnie wyłączone (decyzja właściciela 2026-12-05); włączenie tylko jawnym parametrem.
-$imap = Get-Smtp4devMailProtocolSetting -ExistingJson $current -Key ImapPort -DefaultPort 143 -Port $(if ($PSBoundParameters.ContainsKey('ImapPort')) { $ImapPort } else { 0 }) -Enable:$EnableImap -Disable:$DisableImap
+$imap = Get-FakeSmtpMailProtocolSetting -ExistingJson $current -Key ImapPort -DefaultPort 143 -Port $(if ($PSBoundParameters.ContainsKey('ImapPort')) { $ImapPort } else { 0 }) -Enable:$EnableImap -Disable:$DisableImap
 if ($imap.Change) { $settings['ImapPort'] = $imap.Value }
-$pop3 = Get-Smtp4devMailProtocolSetting -ExistingJson $current -Key Pop3Port -DefaultPort 110 -Port $(if ($PSBoundParameters.ContainsKey('Pop3Port')) { $Pop3Port } else { 0 }) -Enable:$EnablePop3 -Disable:$DisablePop3
+$pop3 = Get-FakeSmtpMailProtocolSetting -ExistingJson $current -Key Pop3Port -DefaultPort 110 -Port $(if ($PSBoundParameters.ContainsKey('Pop3Port')) { $Pop3Port } else { 0 }) -Enable:$EnablePop3 -Disable:$DisablePop3
 if ($pop3.Change) { $settings['Pop3Port'] = $pop3.Value }
 if ($PSBoundParameters.ContainsKey('BindAddress')) { $settings['BindAddress'] = $BindAddress }
 if ($settings.Count -gt 0) {
     Write-Step "Zapis ustawień ($(($settings.Keys | Sort-Object | ForEach-Object { '{0}={1}' -f $_, $(if ($null -eq $settings[$_]) { 'wyłączony' } else { $settings[$_] }) }) -join ', ')) do $settingsFile"
-    $json = Merge-Smtp4devSettingsJson -ExistingJson $current -ServerOptions $settings
+    $json = Merge-FakeSmtpSettingsJson -ExistingJson $current -ServerOptions $settings
     [System.IO.File]::WriteAllText($settingsFile, $json, (New-Object System.Text.UTF8Encoding($false)))
 }
 
-$info = Get-Smtp4devDeploymentInfo -ExePath $exePath -DataDir $DataDir
+$info = Get-FakeSmtpDeploymentInfo -ExePath $exePath -DataDir $DataDir
 foreach ($w in @($info.web)) {
     if (-not $w.loopbackOnly -and $w.scheme -eq 'http') {
         Write-Warning "Panel WWW nasłuchuje zdalnie po HTTP ($($w.url)): hasła i wiadomości idą otwartym tekstem. Użyj https albo reverse proxy z TLS."
@@ -201,7 +201,7 @@ if ($info.bootstrapOpen -and -not $SkipBootstrap) {
             $confirm = Read-Host 'Confirm Password' -AsSecureString
         }
 
-        $result = Invoke-Smtp4devBootstrapAdmin -ExePath $exePath -DataDir $DataDir -AdminUser $login -Password $password -ConfirmPassword $confirm
+        $result = Invoke-FakeSmtpBootstrapAdmin -ExePath $exePath -DataDir $DataDir -AdminUser $login -Password $password -ConfirmPassword $confirm
         switch ($result.ExitCode) {
             0 { Write-Host "Utworzono administratora '$login'. Bootstrap jest zamknięty na stałe."; $done = $true }
             2 { Write-Host 'Administrator już istnieje; bootstrap zamknięty, nic nie zmieniono.'; $done = $true }
@@ -219,15 +219,15 @@ elseif ($info.bootstrapOpen) {
 
 # --- 6. Zapora ------------------------------------------------------------------------------------------
 if (-not $SkipFirewall) {
-    Write-Step "Reguły zapory (grupa smtp4dev, z: $($remote -join ', '), profile: $($FirewallProfile -join ','))"
-    $plan = Get-Smtp4devFirewallPlan -DeploymentInfo $info -ProgramPath $exePath -RemoteAddress $remote -FirewallProfile $FirewallProfile
-    $diff = Sync-Smtp4devFirewallRule -Rule $plan.Rules
+    Write-Step "Reguły zapory (grupa HuherkoFakeSMTP, z: $($remote -join ', '), profile: $($FirewallProfile -join ','))"
+    $plan = Get-FakeSmtpFirewallPlan -DeploymentInfo $info -ProgramPath $exePath -RemoteAddress $remote -FirewallProfile $FirewallProfile
+    $diff = Sync-FakeSmtpFirewallRule -Rule $plan.Rules
     foreach ($r in $plan.Rules) { Write-Host ("    TCP {0,-5} lokalnie {1,-15} <- {2}  ({3})" -f $r.LocalPort, $r.LocalAddress, ($r.RemoteAddress -join ','), ($r.Sources -join ', ')) }
     foreach ($s in $plan.Skipped) { Write-Host "    pominięto $($s.Name) port $($s.Port): $($s.Reason)" }
     Write-Host "    dodano $($diff.ToAdd.Count), usunięto $($diff.ToRemove.Count), bez zmian $($diff.Unchanged.Count)"
 }
 
-Save-Smtp4devInstallConfig -InstallDir $InstallDir -Config @{
+Save-FakeSmtpInstallConfig -InstallDir $InstallDir -Config @{
     schemaVersion         = 1
     serviceName           = $ServiceName
     serviceAccount        = $account.StartName

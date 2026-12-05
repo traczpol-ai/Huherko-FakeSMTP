@@ -1,0 +1,22 @@
+{
+  "profiles": {
+    "Huherko.FakeSmtp": {
+      "commandName": "Project",
+      "commandLineArgs": "",
+      "launchBrowser": true,
+      "environmentVariables": {
+        "ASPNETCORE_ENVIRONMENT": "Development",
+        "SERVEROPTIONS__URLS": "http://*:5005"
+      },
+      "applicationUrl": "http://localhost:5005/"
+    }
+  },
+  "iisSettings": {
+    "windowsAuthentication": false,
+    "anonymousAuthentication": true,
+    "iisExpress": {
+      "applicationUrl": "http://localhost:28260",
+      "sslPort": 0
+    }
+  }
+}

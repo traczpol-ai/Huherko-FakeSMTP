@@ -35,7 +35,7 @@ Obj/
 
 # Visual Studio 2015 cache/options directory
 .vs/
-Rnwood.Smtp4dev/wwwroot/*
+Huherko.FakeSmtp/wwwroot/*
 
 /yarn.lock
 
@@ -250,13 +250,13 @@ _Pvt_Extensions
 # FAKE - F# Make
 .fake/
 node_modules
-/Rnwood.Smtp4dev/wwwroot/*
-/Rnwood.Smtp4dev/database.db
-/Rnwood.Smtp4dev/out
-/Rnwood.Smtp4dev/selfsigned-certificate.cer
-/Rnwood.Smtp4dev/ClientApp/.idea/*
-/Rnwood.Smtp4dev.Desktop/server
-/Rnwood.Smtp4dev.Desktop/wwwroot/*
+/Huherko.FakeSmtp/wwwroot/*
+/Huherko.FakeSmtp/database.db
+/Huherko.FakeSmtp/out
+/Huherko.FakeSmtp/selfsigned-certificate.cer
+/Huherko.FakeSmtp/ClientApp/.idea/*
+/Huherko.FakeSmtp.Desktop/server
+/Huherko.FakeSmtp.Desktop/wwwroot/*
 published/
 out/
 

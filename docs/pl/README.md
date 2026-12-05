@@ -1,16 +1,13 @@
 # Huherko FakeSMTP: dokumentacja
 
-Huherko FakeSMTP to wieloużytkownikowy serwer pocztowy do testów (mail sink) z kontrolą dostępu, oparty na
-projekcie [smtp4dev](https://github.com/rnwood/smtp4dev) (licencja BSD 3-Clause, `LICENSE.md` w katalogu głównym
-i w każdej paczce). Autorzy smtp4dev nie odpowiadają za tę wersję i jej nie popierają. Nazwę zmieniono tylko
-w tekstach widocznych dla użytkownika (etap 16, ADR-044); nazwy techniczne (usługa Windows `Smtp4dev`, Event Log,
-katalog danych, plik `Rnwood.Smtp4dev.exe`, namespace) zostały bez zmian.
+Huherko FakeSMTP to wieloużytkownikowy serwer pocztowy do testów (mail sink) z kontrolą dostępu: konta użytkowników,
+role, reguły dostępu do wiadomości (ACL) egzekwowane w Web/API, IMAP, POP3 i SignalR, tokeny API, dynamiczne
+listenery, kontrola relay, bezpieczne renderowanie HTML, dziennik audytu i wdrożenie jako usługa Windows
+(`HuherkoFakeSMTP`, plik `Huherko.FakeSmtp.exe`).
 
-
-Fork `rnwood/smtp4dev` (baza upstream `efbf4b29`) z kontami użytkowników, rolami, regułami dostępu do wiadomości
-(ACL) egzekwowanymi w Web/API, IMAP, POP3 i SignalR, dynamicznymi listenerami, kontrolą relay, bezpiecznym
-renderowaniem HTML, dziennikiem audytu i wdrożeniem jako usługa Windows. Dokumentacja upstream (po angielsku)
-zostaje w `docs/`; tutaj opisane jest to, co fork zmienia lub dodaje.
+Licencja i pochodzenie: program powstał na bazie projektu smtp4dev (licencja BSD 3-Clause, pełny tekst
+w [`LICENSE.md`](../../LICENSE.md), dołączany do każdej paczki). Autorzy smtp4dev nie odpowiadają za tę wersję
+i jej nie popierają.
 
 | Dokument | Dla kogo | Zawartość |
 |---|---|---|

@@ -9,12 +9,12 @@
             "type": "coreclr",
             "request": "launch",
             // If you have changed target frameworks, make sure to update the program path.
-            "program": "${workspaceFolder}/Rnwood.Smtp4dev/bin/Debug/net10.0/Rnwood.Smtp4dev.dll",
-            "cwd": "${workspaceFolder}/Rnwood.Smtp4dev",
+            "program": "${workspaceFolder}/Huherko.FakeSmtp/bin/Debug/net10.0/Huherko.FakeSmtp.dll",
+            "cwd": "${workspaceFolder}/Huherko.FakeSmtp",
             "args": ["--recreatedb", "--urls", "http://localhost:5000", "--debugsettings"],
             "stopAtEntry": false,
             "internalConsoleOptions": "openOnSessionStart",
-            "preLaunchTask": "build Rnwood.Smtp4dev",
+            "preLaunchTask": "build Huherko.FakeSmtp",
             "env": {
                 "ASPNETCORE_ENVIRONMENT": "Development",
                 "ASPNETCORE_URLS": "http://localhost:5000"
@@ -25,13 +25,13 @@
             "type": "coreclr",
             "request": "launch",
             // If you have changed target frameworks, make sure to update the program path.
-            "program": "${workspaceFolder}/Rnwood.Smtp4dev/bin/Debug/net10.0/Rnwood.Smtp4dev.dll",
-            "cwd": "${workspaceFolder}/Rnwood.Smtp4dev",
+            "program": "${workspaceFolder}/Huherko.FakeSmtp/bin/Debug/net10.0/Huherko.FakeSmtp.dll",
+            "cwd": "${workspaceFolder}/Huherko.FakeSmtp",
             "args": ["--recreatedb", "--urls", "http://localhost:5000", "--debugsettings", "--tui"],
             "stopAtEntry": false,
             "internalConsoleOptions": "openOnSessionStart",
             "console": "externalTerminal",
-            "preLaunchTask": "build Rnwood.Smtp4dev",
+            "preLaunchTask": "build Huherko.FakeSmtp",
             "env": {
                 "ASPNETCORE_ENVIRONMENT": "Development",
                 "ASPNETCORE_URLS": "http://localhost:5000"
@@ -47,8 +47,8 @@
             "name": "Chrome (Client Debug)",
             "type": "chrome",
             "request": "launch",
-            "url": "http://localhost:5000/smtp4dev",
-            "webRoot": "${workspaceFolder}/Rnwood.Smtp4dev/ClientApp/src",
+            "url": "http://localhost:5000/fakesmtp",
+            "webRoot": "${workspaceFolder}/Huherko.FakeSmtp/ClientApp/src",
             "sourceMapPathOverrides": {
                 "../../ClientApp/src/*": "${webRoot}/*",
                 "../ClientApp/src/*": "${webRoot}/*",
@@ -63,12 +63,12 @@
             "type": "chrome",
             "request": "launch",
             "url": "http://localhost:5000",
-            "webRoot": "${workspaceFolder}/Rnwood.Smtp4dev/wwwroot",
+            "webRoot": "${workspaceFolder}/Huherko.FakeSmtp/wwwroot",
             "sourceMapPathOverrides": {
-                "../../ClientApp/src/*": "${workspaceFolder}/Rnwood.Smtp4dev/ClientApp/src/*",
-                "../ClientApp/src/*": "${workspaceFolder}/Rnwood.Smtp4dev/ClientApp/src/*",
-                "./src/*": "${workspaceFolder}/Rnwood.Smtp4dev/ClientApp/src/*",
-                "src/*": "${workspaceFolder}/Rnwood.Smtp4dev/ClientApp/src/*"
+                "../../ClientApp/src/*": "${workspaceFolder}/Huherko.FakeSmtp/ClientApp/src/*",
+                "../ClientApp/src/*": "${workspaceFolder}/Huherko.FakeSmtp/ClientApp/src/*",
+                "./src/*": "${workspaceFolder}/Huherko.FakeSmtp/ClientApp/src/*",
+                "src/*": "${workspaceFolder}/Huherko.FakeSmtp/ClientApp/src/*"
             },
             "userDataDir": "${workspaceFolder}/.chrome-debug-profile-prod"
         },
@@ -77,7 +77,7 @@
             "type": "msedge",
             "request": "launch",
             "url": "http://localhost:5000",
-            "webRoot": "${workspaceFolder}/Rnwood.Smtp4dev/ClientApp/src",
+            "webRoot": "${workspaceFolder}/Huherko.FakeSmtp/ClientApp/src",
             "sourceMapPathOverrides": {
                 "../../ClientApp/src/*": "${webRoot}/*",
                 "../ClientApp/src/*": "${webRoot}/*",

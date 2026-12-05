@@ -22,13 +22,13 @@ Zamrożony stan testów upstream przed jakąkolwiek zmianą kodu aplikacji. Każ
 
 | Krok | Polecenie | Wynik | Czas |
 |---|---|---|---|
-| Restore | `dotnet restore Rnwood.Smtp4dev/Rnwood.Smtp4dev.csproj` | OK (ostrzeżenia NU1902/NU1903 o podatnościach: AngleSharp 1.4.0, MailKit 4.15.1, System.Security.Cryptography.Pkcs 10.0.0) | 49 s |
-| Build | `dotnet build Rnwood.Smtp4dev/Rnwood.Smtp4dev.csproj` (z `npm install` + `vite build`) | **OK**, 0 błędów, 28 ostrzeżeń (m.in. SYSLIB0057, NU1902/1903, NU1510, CS0618) | 72 s |
+| Restore | `dotnet restore Huherko.FakeSmtp/Huherko.FakeSmtp.csproj` | OK (ostrzeżenia NU1902/NU1903 o podatnościach: AngleSharp 1.4.0, MailKit 4.15.1, System.Security.Cryptography.Pkcs 10.0.0) | 49 s |
+| Build | `dotnet build Huherko.FakeSmtp/Huherko.FakeSmtp.csproj` (z `npm install` + `vite build`) | **OK**, 0 błędów, 28 ostrzeżeń (m.in. SYSLIB0057, NU1902/1903, NU1510, CS0618) | 72 s |
 | SmtpServer | `dotnet test smtpserver/Rnwood.SmtpServer.Tests -c Release` | 231 passed, **6 failed**, 1 skipped (238) | 9 s |
-| Smtp4dev bez E2E | `dotnet test Rnwood.Smtp4dev.Tests -c Release --filter "FullyQualifiedName!~E2E"` | 174 passed, **1 failed**, 1 skipped (176) | 3 min 27 s |
-| Smtp4dev E2E + MemoryLeak | `SMTP4DEV_E2E_ARGS=--disableipv6 dotnet test Rnwood.Smtp4dev.Tests -c Release --filter "FullyQualifiedName~E2E\|FullyQualifiedName~MemoryLeak"` | **53 passed**, 0 failed, 1 skipped (54) | 4 min 39 s |
+| HuherkoFakeSMTP bez E2E | `dotnet test Huherko.FakeSmtp.Tests -c Release --filter "FullyQualifiedName!~E2E"` | 174 passed, **1 failed**, 1 skipped (176) | 3 min 27 s |
+| HuherkoFakeSMTP E2E + MemoryLeak | `FAKESMTP_E2E_ARGS=--disableipv6 dotnet test Huherko.FakeSmtp.Tests -c Release --filter "FullyQualifiedName~E2E\|FullyQualifiedName~MemoryLeak"` | **53 passed**, 0 failed, 1 skipped (54) | 4 min 39 s |
 | LumiSoft IMAP | `dotnet test imapserver/New.LumiSoft.Net.Tests` | **nie uruchomione**: projekt celuje w `netcoreapp3.1`, brak runtime 3.1 (roll-forward też przerywa testhost). CI upstream też tego projektu nie uruchamia. | — |
-| Desktop | `Rnwood.Smtp4dev.Desktop.Tests` | nie uruchamiane (tylko Windows) | — |
+| Desktop | `Huherko.FakeSmtp.Desktop.Tests` | nie uruchamiane (tylko Windows) | — |
 | Frontend lint | `npm run lint` w `ClientApp` | **3 errors, 34 warnings** (errors: `'module' is not defined` w `jest.config.js`, `src/jest.config.js`, `src/babel.config.js`) | 2 s |
 | Frontend jest | `npx jest` | **nie działa**: konfiguracja CommonJS w pakiecie `"type": "module"`; w `src/` brak plików testów | — |
 
@@ -40,7 +40,7 @@ Wszystkie wynikają z braku IPv6 i braku drugiego interfejsu sieciowego w konten
 
 - `Rnwood.SmtpServer.Tests.ServerTests.Start_CanConnect` ×3 (warianty `testIpV6: True`): `SocketException: Address family not supported by protocol`.
 - `Rnwood.SmtpServer.Tests.ServerTests.Start_CanNotConnect` ×3 (warianty `testRemoteConnection: True`): brak adresu innego niż loopback (`Sequence contains no matching element`) lub brak IPv6, więc oczekiwany `SocketException` nie występuje.
-- `Rnwood.Smtp4dev.Tests.MemoryLeakStressTests.MessageSearchStressTest_QuickCI_ShouldNotLeakMemory` bez `--disableipv6`: serwer IMAP nie startuje (patrz niżej), test czeka 180 s na port IMAP i pada. Z `SMTP4DEV_E2E_ARGS=--disableipv6` przechodzi.
+- `Huherko.FakeSmtp.Tests.MemoryLeakStressTests.MessageSearchStressTest_QuickCI_ShouldNotLeakMemory` bez `--disableipv6`: serwer IMAP nie startuje (patrz niżej), test czeka 180 s na port IMAP i pada. Z `FAKESMTP_E2E_ARGS=--disableipv6` przechodzi.
 
 Pominięte z założenia upstream: `MessageSearchStressTest_ShouldNotLeakMemory` (`Skip = "Long running test"`), `StartOnInusePort_StartupExceptionThrown` (`SkippableFact`).
 
@@ -56,7 +56,7 @@ Pominięte z założenia upstream: `MessageSearchStressTest_ShouldNotLeakMemory`
 apt-get install -y dotnet-sdk-10.0            # dot.net / builds.dotnet.microsoft.com są zablokowane
 mkdir -p ~/pw-1200 && ln -s /opt/pw-browsers/chromium-1243 ~/pw-1200/chromium-1200 \
   && ln -s /opt/pw-browsers/chromium_headless_shell-1243 ~/pw-1200/chromium_headless_shell-1200
-export PLAYWRIGHT_BROWSERS_PATH=~/pw-1200 SMTP4DEV_E2E_ARGS=--disableipv6
+export PLAYWRIGHT_BROWSERS_PATH=~/pw-1200 FAKESMTP_E2E_ARGS=--disableipv6
 ```
 
-Na maszynie z IPv6 i oficjalnym Chromium 1200 (`playwright.ps1 install chromium`) oczekiwany wynik to 0 czerwonych testów w SmtpServer i Smtp4dev bez obejść.
+Na maszynie z IPv6 i oficjalnym Chromium 1200 (`playwright.ps1 install chromium`) oczekiwany wynik to 0 czerwonych testów w SmtpServer i HuherkoFakeSMTP bez obejść.

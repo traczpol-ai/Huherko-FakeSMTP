@@ -1,41 +1,41 @@
-smtp4dev configuration can be performed via the `appsettings.json` file, environment variables and command-line arguments. 
+Huherko FakeSMTP configuration can be performed via the `appsettings.json` file, environment variables and command-line arguments. 
 
 ## In the User Interface
 
 **✨Many of the basic settings can be edited in the UI** 
 
-To configure, simply start up smtp4dev and click the settings icon at the top-right of the screen.
+To configure, simply start up Huherko FakeSMTP and click the settings icon at the top-right of the screen.
 
-When saved, these are written to the settings file at `{AppData}/smtp4dev/appsettings.json`
+When saved, these are written to the settings file at `{AppData}/fakesmtp/appsettings.json`
 
 ## Configuration Files
 
-You can find the default configuration file at `<installlocation>/appsettings.json`. This file is included in every release and will be overwritten when you update. To avoid this, create a 'user' configuration file at `{AppData}/smtp4dev/appsettings.json` and make your customisations there.
+You can find the default configuration file at `<installlocation>/appsettings.json`. This file is included in every release and will be overwritten when you update. To avoid this, create a 'user' configuration file at `{AppData}/fakesmtp/appsettings.json` and make your customisations there.
 
 `{AppData}` is platform dependent but normally:
 - Windows - environment variable: `APPDATA`
 - Linux & Mac - environment variable: `XDG_CONFIG_HOME`
 
-The search path of these files is printed when smtp4dev starts up. So the easiest way to find them is to look there:
+The search path of these files is printed when Huherko FakeSMTP starts up. So the easiest way to find them is to look there:
 
 ```
-smtp4dev version 3.3.6-ci20240419116+60aff5ea69aa19c6fb9afa8573fd5f77ab40de3a
-https://github.com/rnwood/smtp4dev
+Huherko FakeSMTP version 3.3.6-ci20240419116+60aff5ea69aa19c6fb9afa8573fd5f77ab40de3a
+https://github.com/traczpol-ai/Huherko-FakeSMTP
 .NET Core runtime version: .NET 10.0
 
  > For help use argument --help
 
-Install location: C:\Users\rob
-DataDir: C:\Users\rob\AppData\Roaming\smtp4dev
-Default settings file: C:\Users\rob\.dotnet\tools\.store\rnwood.smtp4dev\3.3.6-ci20240419116\rnwood.smtp4dev\3.3.6-ci20240419116\tools\net10.0\any\appsettings.json
-User settings file: C:\Users\rob\AppData\Roaming\smtp4dev\appsettings.json
+Install location: C:\Users\uzytkownik
+DataDir: C:\Users\uzytkownik\AppData\Roaming\HuherkoFakeSMTP
+Default settings file: C:\Users\uzytkownik\.dotnet\tools\.store\huherko.fakesmtp\3.3.6-ci20240419116\huherko.fakesmtp\3.3.6-ci20240419116\tools\net10.0\any\appsettings.json
+User settings file: C:\Users\uzytkownik\AppData\Roaming\HuherkoFakeSMTP\appsettings.json
 ```
 
 Version 3.1.2 onwards will automatically reload and apply any edits to the configuration file without restarting. 
 
-[List of app settings](https://github.com/rnwood/smtp4dev/blob/master/Rnwood.Smtp4dev/appsettings.json)
+[List of app settings](../Huherko.FakeSmtp/appsettings.json)
 
-Note that this will vary by version of smtp4dev, so for best results, open the settings file you have!
+Note that this will vary by version of Huherko FakeSMTP, so for best results, open the settings file you have!
 
 ## Environment Variables
 
@@ -47,11 +47,11 @@ For arrays, use the format `ServerOptions__Users__0__User` where `Users` is the 
 
 ## Command Line Options
 
-To see the command line options, run `Rnwood.Smtp4dev(.exe)` or `Rnwood.Smtp4dev.Desktop(.exe)` with `--help`.
+To see the command line options, run `Huherko.FakeSmtp(.exe)` or `Huherko.FakeSmtp.Desktop(.exe)` with `--help`.
 
 ## Mailbox Configuration
 
-smtp4dev supports multiple virtual mailboxes to organize incoming messages. This is particularly useful for testing applications that send different types of emails.
+Huherko FakeSMTP supports multiple virtual mailboxes to organize incoming messages. This is particularly useful for testing applications that send different types of emails.
 
 ### How Mailbox Routing Works
 
@@ -168,7 +168,7 @@ If you want to customize the default mailbox behavior, you can explicitly config
 
 ### Header-Based Message Routing
 
-In addition to recipient-based routing, smtp4dev supports routing messages based on email headers. This is useful when:
+In addition to recipient-based routing, Huherko FakeSMTP supports routing messages based on email headers. This is useful when:
 - Multiple applications share the same SMTP credentials but need separate mailboxes
 - You want to filter by spam scores, antivirus headers, or custom application headers
 - Messages need to be routed based on metadata that isn't in the recipient address
@@ -277,8 +277,8 @@ Only messages to `@sales.com` with BOTH `X-Priority: high` (or `urgent`) AND `X-
 
 ### Source-Based Message Routing
 
-In addition to recipient and header-based routing, smtp4dev supports routing messages based on the source of the connection. This is useful when:
-- Multiple test environments send emails through the same smtp4dev instance
+In addition to recipient and header-based routing, Huherko FakeSMTP supports routing messages based on the source of the connection. This is useful when:
+- Multiple test environments send emails through the same Huherko FakeSMTP instance
 - You want to compare outputs from different application stacks
 - Messages need to be stratified based on the sending host or IP address
 
@@ -553,7 +553,7 @@ This routes messages to `TeamMailbox` from multiple sources while maintaining a 
 
 ## Deliver to Stdout Feature
 
-smtp4dev can output raw message content to stdout for automated processing or testing scenarios. This feature is useful for CI/CD pipelines, automated testing, or integrating with other tools.
+Huherko FakeSMTP can output raw message content to stdout for automated processing or testing scenarios. This feature is useful for CI/CD pipelines, automated testing, or integrating with other tools.
 
 ### Configuration Options
 
@@ -596,9 +596,9 @@ Automatically exit the application after delivering a specified number of messag
 Messages delivered to stdout are wrapped with delimiters to separate multiple messages:
 
 ```
---- BEGIN SMTP4DEV MESSAGE ---
+--- BEGIN FAKESMTP MESSAGE ---
 <raw message content>
---- END SMTP4DEV MESSAGE ---
+--- END FAKESMTP MESSAGE ---
 ```
 
 ### Logging Behavior
@@ -609,18 +609,18 @@ When using deliver to stdout, all diagnostic and application logs are automatica
 
 **Capture all messages and exit after 10:**
 ```bash
-smtp4dev --delivertostdout="*" --exitafter=10 --smtpport=2525 > messages.txt 2> logs.txt
+Huherko.FakeSmtp --delivertostdout="*" --exitafter=10 --smtpport=2525 > messages.txt 2> logs.txt
 ```
 
 **Capture only Sales mailbox messages:**
 ```bash
-smtp4dev --mailbox="Sales=*sales*@*" --delivertostdout="Sales" --smtpport=2525 > sales-messages.txt
+Huherko.FakeSmtp --mailbox="Sales=*sales*@*" --delivertostdout="Sales" --smtpport=2525 > sales-messages.txt
 ```
 
 **Use in CI/CD pipeline:**
 ```bash
-# Start smtp4dev in background, send test emails, capture output
-smtp4dev --delivertostdout="*" --exitafter=3 --smtpport=2525 --imapport=0 --pop3port=0 > captured-emails.txt 2>&1 &
+# Start Huherko FakeSMTP in background, send test emails, capture output
+Huherko.FakeSmtp --delivertostdout="*" --exitafter=3 --smtpport=2525 --imapport=0 --pop3port=0 > captured-emails.txt 2>&1 &
 # ... send test emails ...
 # Process captured-emails.txt
 ```
@@ -630,7 +630,7 @@ smtp4dev --delivertostdout="*" --exitafter=3 --smtpport=2525 --imapport=0 --pop3
 
 ## OAuth2/XOAUTH2 Authentication
 
-smtp4dev supports OAuth2/XOAUTH2 authentication for SMTP connections, allowing you to validate access tokens against an Identity Provider (IDP) such as Azure AD, Google, Okta, or any OpenID Connect compatible provider.
+Huherko FakeSMTP supports OAuth2/XOAUTH2 authentication for SMTP connections, allowing you to validate access tokens against an Identity Provider (IDP) such as Azure AD, Google, Okta, or any OpenID Connect compatible provider.
 
 ### How OAuth2 Authentication Works
 

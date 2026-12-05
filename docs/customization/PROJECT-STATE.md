@@ -14,26 +14,26 @@
 
 | Obszar | Pliki |
 |---|---|
-| Start, DI, auth, pipeline | `Rnwood.Smtp4dev/Startup.cs`, `Program.cs`, `UserValidationService.cs` |
+| Start, DI, auth, pipeline | `Huherko.FakeSmtp/Startup.cs`, `Program.cs`, `UserValidationService.cs` |
 | Ustawienia | `Server/Settings/ServerOptions.cs`, `RelayOptions.cs`, `UserOptions.cs`, `MailboxOptions.cs`, `appsettings.json`, `Controllers/ServerController.cs` |
-| SMTP | `Server/Smtp4devServer.cs`, `Server/MessageConverter.cs`, `Server/MailboxRouter.cs`, `smtpserver/Rnwood.SmtpServer/` |
-| Listenery | `Server/Listeners/ListenerManager.cs` (transakcje, stan), `ListenerValidator.cs`, `ListenerAddress.cs` (konflikty), `DefaultListeners.cs` (domyślne z `ServerOptions`), `ListenerStore.cs`, `Controllers/AdminListenersController.cs`, ClientApp `listeneradmin.vue`, `ApiClient/ListenersController.ts`; hosty: `Smtp4devServer`, `ImapServer`, `Pop3Server` |
+| SMTP | `Server/FakeSmtpServer.cs`, `Server/MessageConverter.cs`, `Server/MailboxRouter.cs`, `smtpserver/Rnwood.SmtpServer/` |
+| Listenery | `Server/Listeners/ListenerManager.cs` (transakcje, stan), `ListenerValidator.cs`, `ListenerAddress.cs` (konflikty), `DefaultListeners.cs` (domyślne z `ServerOptions`), `ListenerStore.cs`, `Controllers/AdminListenersController.cs`, ClientApp `listeneradmin.vue`, `ApiClient/ListenersController.ts`; hosty: `FakeSmtpServer`, `ImapServer`, `Pop3Server` |
 | IMAP/POP3 wspólne | `Server/MailAccess/MailAccess.cs` (logowanie kontem z bazy, widok ACL sesji: `MailIdentity`, `MailView`, `MailAccessResolver`, `MailAuthenticator`) |
 | IMAP | `Server/ImapServer.cs`, `Server/Imap/SessionHandler.cs`, `Server/Imap/ImapSearchTranslator.cs`, `imapserver/New.LumiSoft.Net/` |
 | POP3 | `Server/Pop3/Pop3Server.cs`, `Server/Pop3/Pop3Access.cs` (maildrop, widok per polecenie), `Server/Pop3/Pop3Security.cs`, `Server/Pop3/CommandHandlers/*.cs` |
-| Dane | `Data/Smtp4devDbContext.cs`, `Data/MessagesRepository.cs`, `DbModel/*.cs`, `Migrations/` |
+| Dane | `Data/FakeSmtpDbContext.cs`, `Data/MessagesRepository.cs`, `DbModel/*.cs`, `Migrations/` |
 | API | `Controllers/MessagesController.cs`, `SessionsController.cs`, `MailboxesController.cs`, `ServerLogController.cs`, `AdminUsersController.cs`, `AdminAccessRulesController.cs`, `AdminListenersController.cs` |
-| Relay | `Server/Settings/RelayOptions.cs` (`Enabled`, `IsExternalDeliveryAllowed`), `Server/Relay/ExternalDeliveryDisabledException.cs`, `Smtp4devServer.TryRelayMessage`/`Send` |
+| Relay | `Server/Settings/RelayOptions.cs` (`Enabled`, `IsExternalDeliveryAllowed`), `Server/Relay/ExternalDeliveryDisabledException.cs`, `FakeSmtpServer.TryRelayMessage`/`Send` |
 | HTML wiadomości | `Server/Html/MessageHtmlSanitizer.cs` (sanitizacja, cid → data:), `Server/Html/ContentSecurityHeaders.cs` (CSP, nosniff, typy inline), `MessagesController.GetMessageHtml`/`GetPartContent`, ClientApp `messageviewhtml.vue`, `messagepartpreview.vue` |
 | ACL | `Server/Acl/MessageAccessService.cs` (zakres), `RecipientVisibility.cs` (ukrywanie odbiorców koperty, O1), `AccessRuleValueNormalizer.cs`, `AccessRuleAdministrationService.cs` (API reguł, podgląd), `AclAddressNormalizer.cs` |
 | Realtime | `Hubs/NotificationsHub.cs` (endpoint), `Hubs/NotificationsSender.cs` (wysyłka per użytkownik), `Hubs/ConnectedUsersRegistry.cs` |
 | Wyszukiwanie | `Server/Search/MessageSearchQuery.cs` (kryteria → predykat SQL), `Server/Search/InvalidSearchQueryException.cs` (400) |
 | Audyt | `Server/Audit/` (`AuditEntry.cs` akcje i szczegóły bez sekretów, `AuditLog.cs` zapis, `AuditQuery.cs` odczyt/CSV, `SettingsAuditDiff.cs`, `MessageAudit.cs`), `DbModel/AuditEvent.cs`, `Data/AuditModelConfiguration.cs`, `Controllers/AdminAuditController.cs`, ClientApp `auditlog.vue` |
-| Retencja, diagnostyka | `Server/Retention/Retention.cs` (`RetentionRunner`, zadanie w tle), `Smtp4devServer.TrimMessages`, `Server/Diagnostics/DiagnosticsService.cs`, `Controllers/AdminDiagnosticsController.cs`, ClientApp `diagnostics.vue`, zakładka Retention w `settingsdialog.vue` |
-| UI | `Rnwood.Smtp4dev/ClientApp/src/components/*.vue`, `router.ts`, `ApiClient/` |
+| Retencja, diagnostyka | `Server/Retention/Retention.cs` (`RetentionRunner`, zadanie w tle), `FakeSmtpServer.TrimMessages`, `Server/Diagnostics/DiagnosticsService.cs`, `Controllers/AdminDiagnosticsController.cs`, ClientApp `diagnostics.vue`, zakładka Retention w `settingsdialog.vue` |
+| UI | `Huherko.FakeSmtp/ClientApp/src/components/*.vue`, `router.ts`, `ApiClient/` |
 | TLS | `Server/CertificateHelper.cs`, `Server/SSCertGenerator.cs` |
 | Windows Service | `WindowsServiceManager.cs`, `Program.cs` (`--install-service`, `--service`, `--deployment-info`), `Server/Deployment/DeploymentInfo.cs`, `deploy/windows/` (skrypty, moduł, testy Pester), `.github/workflows/fork-windows-package.yml` |
-| Testy | `Rnwood.Smtp4dev.Tests/` (Controllers, Data, DBMigrations, Server/Pop3, E2E/{Imap,Pop3,WebUI}), `smtpserver/Rnwood.SmtpServer.Tests/`, `imapserver/New.LumiSoft.Net.Tests/`, `Rnwood.Smtp4dev.Desktop.Tests/` (Windows) |
+| Testy | `Huherko.FakeSmtp.Tests/` (Controllers, Data, DBMigrations, Server/Pop3, E2E/{Imap,Pop3,WebUI}), `smtpserver/Rnwood.SmtpServer.Tests/`, `imapserver/New.LumiSoft.Net.Tests/`, `Huherko.FakeSmtp.Desktop.Tests/` (Windows) |
 
 ## Status etapów
 
@@ -41,7 +41,7 @@
 |---|---|
 | 0. Analiza i dokumentacja | ✅ Zakończony (dokumenty w `docs/customization/`) |
 | 1. Baseline testów upstream | ✅ Zakończony 2026-12-03 (`BASELINE.md`) |
-| 2. Testy charakteryzujące luki bezpieczeństwa | ✅ Zakończony 2026-12-03 (`Rnwood.Smtp4dev.Tests/SecurityGaps/`) |
+| 2. Testy charakteryzujące luki bezpieczeństwa | ✅ Zakończony 2026-12-03 (`Huherko.FakeSmtp.Tests/SecurityGaps/`) |
 | 3a. Encje `AppUser`/`Role`, migracja, hasher | ✅ Zakończony 2026-12-03 |
 | 3b. Bootstrap pierwszego administratora | ✅ Zakończony 2026-12-03 |
 | 3c. Logowanie Web (cookie), polityki ról | ✅ Zakończony 2026-12-03 |
@@ -85,15 +85,15 @@ Szczegóły i polecenia: `BASELINE.md`. Skrót (SDK 10.0.115, Node 22.23.5, kod 
 
 - Build: OK, 0 błędów, 28 ostrzeżeń.
 - `Rnwood.SmtpServer.Tests`: 231 passed / 6 failed / 1 skipped. 6 czerwonych to testy IPv6 i połączeń zdalnych (`ServerTests.Start_CanConnect`, `Start_CanNotConnect`), środowiskowe.
-- `Rnwood.Smtp4dev.Tests` bez E2E: 174 / 1 / 1. Czerwony `MemoryLeakStressTests...QuickCI` tylko bez `--disableipv6`.
-- `Rnwood.Smtp4dev.Tests` E2E + MemoryLeak (z `SMTP4DEV_E2E_ARGS=--disableipv6`): 53 / 0 / 1.
+- `Huherko.FakeSmtp.Tests` bez E2E: 174 / 1 / 1. Czerwony `MemoryLeakStressTests...QuickCI` tylko bez `--disableipv6`.
+- `Huherko.FakeSmtp.Tests` E2E + MemoryLeak (z `FAKESMTP_E2E_ARGS=--disableipv6`): 53 / 0 / 1.
 - LumiSoft (`netcoreapp3.1`) i Desktop (Windows): nieuruchamiane.
 - `npm run lint`: 3 errors / 34 warnings (stan upstream).
 - Reguła: każdy etap musi zostawić te liczby bez nowych czerwonych testów i bez nowych błędów lint.
 
 ## Testy charakteryzujące luki (etap 2)
 
-Katalog `Rnwood.Smtp4dev.Tests/SecurityGaps/`. Każda klasa ma `[Trait("Category", "SecurityGapCharacterization")]`, `[Trait("ExpectedToChangeIn", "...")]` i `[Trait("GapRequirement", "...")]`, a każdy test ma prefiks `SecurityGap_`. Testy **przechodzą dziś celowo**, bo opisują obecne, niebezpieczne zachowanie. Uruchomienie: `dotnet test Rnwood.Smtp4dev.Tests --filter "Category=SecurityGapCharacterization"`.
+Katalog `Huherko.FakeSmtp.Tests/SecurityGaps/`. Każda klasa ma `[Trait("Category", "SecurityGapCharacterization")]`, `[Trait("ExpectedToChangeIn", "...")]` i `[Trait("GapRequirement", "...")]`, a każdy test ma prefiks `SecurityGap_`. Testy **przechodzą dziś celowo**, bo opisują obecne, niebezpieczne zachowanie. Uruchomienie: `dotnet test Huherko.FakeSmtp.Tests --filter "Category=SecurityGapCharacterization"`.
 
 **Zasada odwracania:** etap, który naprawia lukę, odwraca asercje w danym teście (komentarz `DOCELOWO:` przy każdej asercji mówi jak), zmienia nazwę na opis docelowego zachowania i `Category` na `SecurityGapFixed`. Test, który zaczyna padać bez świadomej naprawy, oznacza zmianę zachowania do wyjaśnienia.
 
@@ -105,18 +105,18 @@ Katalog `Rnwood.Smtp4dev.Tests/SecurityGaps/`. Każda klasa ma `[Trait("Category
 | ~~`SignalRBroadcastsToAllClientsTests` (2)~~ → `SignalRPerUserMessageEventsTests` (7, `SecurityGapFixed`); sesje/log w `SignalRAdministrativeEventsTests` (etap 4) | `NotificationsHub` wysyłał `messageschanged`/`folderschanged` (z nazwą mailboxa) do `Clients.All`, a jego publiczne metody wysyłające mógł wywołać każdy klient | ✅ Odwrócony w etapie 6 |
 | `HtmlIframeWithoutSandboxTests` (2 → 4, `SecurityGapFixed`) | `<iframe>` w `messageviewhtml.vue` i `messagepartpreview.vue` bez `sandbox` (test statyczny na plikach `.vue`); teraz sandbox bez `allow-scripts`/`allow-same-origin`, wyjątek tylko podgląd PDF, brak `contentDocument` | ✅ Odwrócony w etapie 10c |
 
-Wynik po etapie 2 (2026-12-03, kod aplikacji bez zmian): nowe testy 12/12 zielone; `Rnwood.Smtp4dev.Tests` bez E2E 186 / 1 / 1 (baseline 174 + 12 nowych, ten sam środowiskowy czerwony `MemoryLeak...QuickCI`); E2E + MemoryLeak z `--disableipv6` 53 / 0 / 1; lint 3 errors / 34 warnings (bez zmian). `Rnwood.SmtpServer.Tests` nieuruchamiane ponownie (projekt i jego zależności bez zmian).
+Wynik po etapie 2 (2026-12-03, kod aplikacji bez zmian): nowe testy 12/12 zielone; `Huherko.FakeSmtp.Tests` bez E2E 186 / 1 / 1 (baseline 174 + 12 nowych, ten sam środowiskowy czerwony `MemoryLeak...QuickCI`); E2E + MemoryLeak z `--disableipv6` 53 / 0 / 1; lint 3 errors / 34 warnings (bez zmian). `Rnwood.SmtpServer.Tests` nieuruchamiane ponownie (projekt i jego zależności bez zmian).
 
 ## Model użytkowników (etap 3a)
 
-- Encje: `DbModel/AppUser.cs`, `DbModel/Role.cs`, `DbModel/ApiToken.cs`; konfiguracja EF w `Data/IdentityModelConfiguration.cs` (w `Smtp4devDbContext` jedna linia wpięcia + `DbSet`: `AppUsers`, `Roles`, `ApiTokens`).
+- Encje: `DbModel/AppUser.cs`, `DbModel/Role.cs`, `DbModel/ApiToken.cs`; konfiguracja EF w `Data/IdentityModelConfiguration.cs` (w `FakeSmtpDbContext` jedna linia wpięcia + `DbSet`: `AppUsers`, `Roles`, `ApiTokens`).
 - Migracja `20261203230243_AddAppUsersAndRoles`: tabele `Roles` (seed `1 Administrator`, `2 User`), `AppUsers` (unikalny `NormalizedUserName`, FK do roli `RESTRICT`), `ApiTokens` (unikalny `TokenHash`, kaskada z użytkownikiem). Upstream nie ma tych tabel, więc brak kolizji schematu.
 - Uprawnienia nadawane przez admina: `AppUser.CanMarkMessagesRead`, `AppUser.CanDeleteMessages` (domyślnie `false`). Egzekwowanie w etapach ACL.
 - Hasher: `Server/Identity/AppPasswordHasher` (`IAppPasswordHasher`), `PasswordHasher<AppUser>` w formacie Identity v3 (PBKDF2). Od etapu 3b zarejestrowany w DI jako singleton. Uwierzytelnianie bez zmian.
 - Login normalizowany przez `AppUser.NormalizeUserName` (trim + upper invariant).
 - Decyzje właściciela z 2026-12-03 wpisane w `ARCHITECTURE-DECISIONS.md` („Rozstrzygnięte pytania właściciela”, ADR-017).
-- Testy: `Rnwood.Smtp4dev.Tests/Identity/` (23: hasher, model na SQLite po migracjach, Down/Up migracji).
-- Wynik po etapie 3a: build 0 błędów; `Rnwood.Smtp4dev.Tests` bez E2E 210 / 0 / 1 (z `SMTP4DEV_E2E_ARGS=--disableipv6`, więc `MemoryLeak...QuickCI` też zielony); E2E + MemoryLeak 53 / 0 / 1; `SecurityGaps/` bez zmian, zielone. SmtpServer i lint nieuruchamiane ponownie (bez zmian w tych projektach). Logi: `/mnt/project-files/smtp4dev-etap3a/`.
+- Testy: `Huherko.FakeSmtp.Tests/Identity/` (23: hasher, model na SQLite po migracjach, Down/Up migracji).
+- Wynik po etapie 3a: build 0 błędów; `Huherko.FakeSmtp.Tests` bez E2E 210 / 0 / 1 (z `FAKESMTP_E2E_ARGS=--disableipv6`, więc `MemoryLeak...QuickCI` też zielony); E2E + MemoryLeak 53 / 0 / 1; `SecurityGaps/` bez zmian, zielone. SmtpServer i lint nieuruchamiane ponownie (bez zmian w tych projektach). Logi: `/mnt/project-files/smtp4dev-etap3a/`.
 - Uwaga dla `dotnet ef`: przed `migrations add/remove --no-build` zawsze zbuduj projekt, inaczej narzędzie działa na starym assembly.
 
 ## Bootstrap administratora (etap 3b)
@@ -128,9 +128,9 @@ Szczegóły i uzasadnienia: ADR-018. Pliki: `DbModel/SystemState.cs`, migracja `
 - Po utworzeniu administratora: `SystemState.BootstrapCompleted = true`, `/setup` zwraca 404 na stałe, token unieważniony i plik skasowany, kolejne uruchomienie CLI kończy się kodem 2.
 - Brak domyślnego konta i hasła. Polityka haseł: min. 12 znaków, lista trywialnych, bez loginu w haśle.
 - **Granica etapu:** nie ma jeszcze logowania Web UI ani sesji; utworzony administrator nie daje dziś dostępu do niczego, a Web UI/API działają jak upstream (bez logowania przy `WebAuthenticationRequired=false`). Logowanie cookie, `FallbackPolicy` i ochrona SignalR/Swagger to etap 3c. `install-service.ps1` z ADR-004 pkt 1 nie istnieje w repo; instalacja usługi (`--install-service`) bez zmian.
-- Testy: `Rnwood.Smtp4dev.Tests/Identity/` +65 (`PasswordPolicyTests`, `BootstrapTokenStoreTests`, `AdminBootstrapServiceTests`, `AdminBootstrapCliTests`, `SetupControllerTests`): zamknięcie po użyciu i trwałość po usunięciu admina, token jednorazowy, odmowa zdalna bez tokenu i ze złym tokenem, reverse proxy i obcy `Host` traktowane jak zdalne, antiforgery, równoległe próby = jeden admin, hasło nigdy w komunikatach.
+- Testy: `Huherko.FakeSmtp.Tests/Identity/` +65 (`PasswordPolicyTests`, `BootstrapTokenStoreTests`, `AdminBootstrapServiceTests`, `AdminBootstrapCliTests`, `SetupControllerTests`): zamknięcie po użyciu i trwałość po usunięciu admina, token jednorazowy, odmowa zdalna bez tokenu i ze złym tokenem, reverse proxy i obcy `Host` traktowane jak zdalne, antiforgery, równoległe próby = jeden admin, hasło nigdy w komunikatach.
 - Smoke test na prawdziwym procesie (2026-12-03): CLI tworzy admina, drugi raz kod 2, hasło w argumencie odrzucone; web: zdalny POST bez tokenu/ze złym tokenem 403, lokalny przez `X-Forwarded-For` 403, lokalny bez antiforgery 400, zdalny z tokenem 200 i plik tokenu skasowany, potem 404 także po restarcie; plik tokenu `0600`; ani hasło, ani token nie występują w logu.
-- Wynik po etapie 3b: build 0 błędów (bez nowych ostrzeżeń w nowych plikach); `Rnwood.Smtp4dev.Tests` bez E2E 275 / 0 / 1 (210 + 65 nowych, z `SMTP4DEV_E2E_ARGS=--disableipv6`); E2E + MemoryLeak 53 / 0 / 1 (bez zmian, bootstrap nie blokuje Web UI); `SecurityGaps/` bez zmian, zielone. SmtpServer i lint nieuruchamiane ponownie (bez zmian w tych projektach i w ClientApp). Logi: `/mnt/project-files/smtp4dev-etap3b/`.
+- Wynik po etapie 3b: build 0 błędów (bez nowych ostrzeżeń w nowych plikach); `Huherko.FakeSmtp.Tests` bez E2E 275 / 0 / 1 (210 + 65 nowych, z `FAKESMTP_E2E_ARGS=--disableipv6`); E2E + MemoryLeak 53 / 0 / 1 (bez zmian, bootstrap nie blokuje Web UI); `SecurityGaps/` bez zmian, zielone. SmtpServer i lint nieuruchamiane ponownie (bez zmian w tych projektach i w ClientApp). Logi: `/mnt/project-files/smtp4dev-etap3b/`.
 
 ## Logowanie Web (etap 3c)
 
@@ -138,7 +138,7 @@ Szczegóły i uzasadnienia: ADR-019. Pliki: `Server/Identity/{AccountService,App
 
 - Logowanie zawsze wymagane, `WebAuthenticationRequired` ignorowane. Upstreamowy Basic Auth (`ServerOptions.Users`, plaintext) wyłączony dla Web/API.
 - Anonimowo tylko: pliki SPA (strona logowania), `GET /api/account/me`, `POST /api/account/login|logout`, `/setup`. API, Swagger (`/api`, `/api/v1/swagger.json`) i hub SignalR bez sesji = 401.
-- Cookie `smtp4dev.auth` (`HttpOnly`, `SameSite=Strict`, `Secure` przy HTTPS, 8 h przesuwne); sesja sprawdzana w bazie przy każdym żądaniu (`SecurityStamp`, `IsEnabled`).
+- Cookie `fakesmtp.auth` (`HttpOnly`, `SameSite=Strict`, `Secure` przy HTTPS, 8 h przesuwne); sesja sprawdzana w bazie przy każdym żądaniu (`SecurityStamp`, `IsEnabled`).
 - CSRF: nagłówek `X-XSRF-TOKEN` z cookie `XSRF-TOKEN` dla wszystkich POST/PUT/PATCH/DELETE z sesją cookie i dla logowania.
 - Blokada: 5 nieudanych prób = 15 min; jeden ogólny komunikat błędu.
 - Zmiana własnego hasła (`POST /api/account/change-password`, widok `#/change-password`) i wymuszona zmiana przy `MustChangePassword` (inne API = 403) — zrobione, bo koszt był mały. Ustawianie flagi przez admina w etapie 4.
@@ -146,7 +146,7 @@ Szczegóły i uzasadnienia: ADR-019. Pliki: `Server/Identity/{AccountService,App
 - E2E: `E2E/E2EAuthHelper.cs` zakłada administratora przez `/setup` (localhost) i loguje Playwright/HttpClient; `E2ETestsWebUIBase` loguje domyślnie (`UITestOptions.SkipLogin` wyłącza), `DarkModeRendering` i `MemoryLeakStressTests` też. Nowe: `E2ETests_WebAuth` (3) i `E2ETests_WebUI_Login` (1).
 - `SecurityGaps/`: żaden test nie odwrócony (żadna luka nie jest zamknięta w całości). `SignalRBroadcastsToAllClientsTests` ma dopisek, że luka jest zawężona do zalogowanych i zostaje do etapu 6.
 - Testy jednostkowe: `Identity/AccountServiceTests` (logowanie, blokada z zegarem testowym, zmiana hasła), `Identity/WebAuthorizationTests` (polityki, claimy, filtr CSRF, test architektoniczny listy `[AllowAnonymous]`).
-- Wynik po etapie 3c: build 0 błędów; `Rnwood.Smtp4dev.Tests` bez E2E 308 / 0 / 1 (275 + 33 nowe); E2E + MemoryLeak 57 / 0 / 1 (53 + 4 nowe); lint 3 errors / 34 warnings (bez zmian); `SecurityGaps/` zielone. SmtpServer nieuruchamiany ponownie (bez zmian). Smoke test na procesie: anonimowo 401 na API/Swagger/negocjacji huba, logowanie bez tokenu 400, złe hasło 401, po zalogowaniu 200, DELETE bez nagłówka 400 i z nagłówkiem 200, po wylogowaniu 401. Logi: `/mnt/project-files/smtp4dev-etap3c/`.
+- Wynik po etapie 3c: build 0 błędów; `Huherko.FakeSmtp.Tests` bez E2E 308 / 0 / 1 (275 + 33 nowe); E2E + MemoryLeak 57 / 0 / 1 (53 + 4 nowe); lint 3 errors / 34 warnings (bez zmian); `SecurityGaps/` zielone. SmtpServer nieuruchamiany ponownie (bez zmian). Smoke test na procesie: anonimowo 401 na API/Swagger/negocjacji huba, logowanie bez tokenu 400, złe hasło 401, po zalogowaniu 200, DELETE bez nagłówka 400 i z nagłówkiem 200, po wylogowaniu 401. Logi: `/mnt/project-files/smtp4dev-etap3c/`.
 - Uwaga dla wdrożeń: po aktualizacji Web UI i API wymagają konta; bez administratora najpierw `/setup` albo `--bootstrap-admin`. Aplikacja Desktop (WebView) też pokaże stronę logowania.
 
 ## Użytkownicy i role (etap 4)
@@ -161,7 +161,7 @@ Szczegóły i uzasadnienia: ADR-020. Pliki: `Server/Identity/UserAdministrationS
 - `GET /api/server` bez haseł dla wszystkich; dla User bez kont SMTP/IMAP, relay i skryptów. Zapis ustawień: puste hasło = bez zmian.
 - SPA: zakładka Users dla admina; User nie widzi Sessions, Server Log, ustawień, Compose/Import/Relay/Reply; przyciski usuwania i oznaczania zgodne z uprawnieniami.
 - Testy: `Identity/UserAdministrationServiceTests` (17), `WebAuthorizationTests` +2 (polityki uprawnień, mapa `AdminOnly`), `SecurityGaps/ServerApiHidesSecretsTests` (12), `SecurityGaps/SignalRAdministrativeEventsTests` (3); E2E `E2ETests_AdminUsers` (2: pełny cykl admin/User z 403 dla User, CSRF) i `WebUI/E2ETests_WebUI_AdminUsers` (1: tworzenie konta w UI, User bez zakładek admina).
-- Wynik po etapie 4: build 0 błędów; `Rnwood.Smtp4dev.Tests` bez E2E 339 / 0 / 1 (308 + 31 nowych) (z `SMTP4DEV_E2E_ARGS=--disableipv6`); E2E + MemoryLeak 60 / 0 / 1 (57 + 3 nowe); lint 3 errors / 34 warnings (bez zmian); `SecurityGaps/` zielone. SmtpServer nieuruchamiany ponownie (bez zmian). Logi: `/mnt/project-files/smtp4dev-etap4/`.
+- Wynik po etapie 4: build 0 błędów; `Huherko.FakeSmtp.Tests` bez E2E 339 / 0 / 1 (308 + 31 nowych) (z `FAKESMTP_E2E_ARGS=--disableipv6`); E2E + MemoryLeak 60 / 0 / 1 (57 + 3 nowe); lint 3 errors / 34 warnings (bez zmian); `SecurityGaps/` zielone. SmtpServer nieuruchamiany ponownie (bez zmian). Logi: `/mnt/project-files/smtp4dev-etap4/`.
 - Uwaga dla E2E: hasło nie może zawierać loginu (polityka), stąd hasła testowe bez imion kont.
 
 ## Pola wiadomości pod ACL (etap 5a)
@@ -172,27 +172,27 @@ Szczegóły i uzasadnienia: ADR-021. Pliki: `DbModel/{Message.Acl.cs,MessageReci
 - `AclDataSource` mówi, skąd są dane (`Pending`/`Smtp`/`Backfilled`/`Imported`/`ImapAppend`), `AclDataGaps` jawnie oznacza braki. Wiadomości sprzed etapu po backfillu mają zawsze brak `LocalEndpoint` i `AuthenticatedUser`, a bez zachowanej sesji także brak IP i HELO.
 - Normalizacja: małe litery, domena w Unicode (Punycode zdekodowany), NFC. **Etap 5c musi używać `AclAddressNormalizer` do wartości reguł.**
 - Bez reguł, bez egzekwowania i bez zmian w API/UI.
-- Testy: `Rnwood.Smtp4dev.Tests/Acl/` (49: normalizacja, konwerter, migracja w górę i w dół na bazie ze starymi wierszami, backfill z brakami, kopie per mailbox, idempotencja, IP po przycięciu sesji, zapytanie CIDR w SQL, kaskada), `smtpserver/Rnwood.SmtpServer.Tests/LocalEndPointTests.cs` (4).
-- Wynik po etapie 5a: build 0 błędów; `Rnwood.SmtpServer.Tests` 235 / 6 / 1 (231 + 4 nowe, te same 6 środowiskowych IPv6); `Rnwood.Smtp4dev.Tests` bez E2E 388 / 0 / 1 (339 + 49 nowych, z `SMTP4DEV_E2E_ARGS=--disableipv6`); E2E + MemoryLeak 60 / 0 / 1 (bez zmian); `SecurityGaps/` zielone; lint nieuruchamiany (bez zmian w ClientApp). Smoke test na procesie: wysyłka SMTP z kopertą różną od nagłówka i odbiorcą IDN zapisuje wszystkie pola (`AclDataSource=Smtp`, brak braków, port listenera 2526), a po ręcznym cofnięciu wiersza do `Pending` restart uzupełnia go backfillem z brakami `LocalEndpoint`+`AuthenticatedUser`.
+- Testy: `Huherko.FakeSmtp.Tests/Acl/` (49: normalizacja, konwerter, migracja w górę i w dół na bazie ze starymi wierszami, backfill z brakami, kopie per mailbox, idempotencja, IP po przycięciu sesji, zapytanie CIDR w SQL, kaskada), `smtpserver/Rnwood.SmtpServer.Tests/LocalEndPointTests.cs` (4).
+- Wynik po etapie 5a: build 0 błędów; `Rnwood.SmtpServer.Tests` 235 / 6 / 1 (231 + 4 nowe, te same 6 środowiskowych IPv6); `Huherko.FakeSmtp.Tests` bez E2E 388 / 0 / 1 (339 + 49 nowych, z `FAKESMTP_E2E_ARGS=--disableipv6`); E2E + MemoryLeak 60 / 0 / 1 (bez zmian); `SecurityGaps/` zielone; lint nieuruchamiany (bez zmian w ClientApp). Smoke test na procesie: wysyłka SMTP z kopertą różną od nagłówka i odbiorcą IDN zapisuje wszystkie pola (`AclDataSource=Smtp`, brak braków, port listenera 2526), a po ręcznym cofnięciu wiersza do `Pending` restart uzupełnia go backfillem z brakami `LocalEndpoint`+`AuthenticatedUser`.
 - Znane ograniczenie: stare wiadomości z domeną IDN z myślnikiem w etykiecie ACE mają adresy zepsute przez upstreamowy `PunyCodeReplacer` i backfill ich nie naprawi (ADR-021).
 - Logi: `/mnt/project-files/smtp4dev-etap5a/`.
 
 ## Reguły ACL i zakres wiadomości (etap 5c)
 
-Szczegóły i uzasadnienia: ADR-022. Pliki: `DbModel/AccessRule.cs` (`AccessRuleGroup`, `AccessRule`, `AccessRuleType`, `AccessRuleGroupOperator`), `Data/AccessRuleModelConfiguration.cs`, `Data/AclDbFunctions.cs` (`BytesBetween` → porównanie BLOB w SQL), migracja `20261204073046_AddAccessRules`, `Server/Acl/{AccessRuleValueNormalizer,AccessPrincipal,MessageAccessService}.cs`, wpięcia: jedna linia w `Smtp4devDbContext` (+2 `DbSet`), rejestracja `IMessageAccessService` (scoped) w `Startup.cs`.
+Szczegóły i uzasadnienia: ADR-022. Pliki: `DbModel/AccessRule.cs` (`AccessRuleGroup`, `AccessRule`, `AccessRuleType`, `AccessRuleGroupOperator`), `Data/AccessRuleModelConfiguration.cs`, `Data/AclDbFunctions.cs` (`BytesBetween` → porównanie BLOB w SQL), migracja `20261204073046_AddAccessRules`, `Server/Acl/{AccessRuleValueNormalizer,AccessPrincipal,MessageAccessService}.cs`, wpięcia: jedna linia w `FakeSmtpDbContext` (+2 `DbSet`), rejestracja `IMessageAccessService` (scoped) w `Startup.cs`.
 
 - Typy: `RECIPIENT_EMAIL` (odbiorca z koperty dostarczony do tej kopii, `EXISTS` na `MessageRecipients`), `ENVELOPE_SENDER`, `HEADER_FROM`, `SENDER_DOMAIN` (koperta OR nagłówek), `SOURCE_IP`, `SOURCE_IP_SUBNET` (zakres na `ClientAddressBytes`), `SMTP_LISTENER` (`port` albo `adres:port`). Dopasowanie dokładne po normalizacji `AclAddressNormalizer`, bez wildcardów.
 - `IMessageAccessService`: `GetPrincipalAsync(userId)` → `AccessPrincipal` (Administrator / User z drzewem grup / `None`), `GetScopePredicate`, `ApplyScope(IQueryable<Message>, principal)`. Administrator = wszystko; User bez reguł, wyłączony albo nieznany = nic; reguły w grupie głównej łączone OR; model ma grupy zagnieżdżone i AND (UI v1 pokaże tylko OR).
 - Braki danych: flaga w `AclDataGaps` wyłącza dopasowanie reguł danego typu dla tego wiersza; wiersze `Pending` niewidoczne dla User; niepoprawna wartość reguły nie dopasowuje niczego.
 - Predykat jest tłumaczony w całości na SQL (test `ToQueryString` + `Count`/`Skip`/`Take` na SQLite).
 - **Granica etapu:** nic jeszcze nie woła `ApplyScope`; brak API/UI do zarządzania regułami (UI admina to etap 10; testy etapu 6 mogą zakładać reguły bezpośrednio w bazie). `GetAuthorizedMessageAsync` z ADR-005 dojdzie w etapie 6.
-- Testy: `Rnwood.Smtp4dev.Tests/Acl/AccessRuleValueNormalizerTests.cs` (44) i `MessageAccessServiceTests.cs` (30): każdy typ reguły, OR, AND i grupy zagnieżdżone, braki danych (import, backfill, flagi), `Pending`, kopie per mailbox, reguły innego użytkownika, ładowanie z bazy, kaskada przy usunięciu użytkownika, typ zapisany jako tekst, migracja w dół i w górę.
-- Wynik po etapie 5c: build 0 błędów; `Rnwood.Smtp4dev.Tests` bez E2E 462 / 0 / 1 (388 + 74 nowe, z `SMTP4DEV_E2E_ARGS=--disableipv6`); E2E + MemoryLeak 60 / 0 / 1 (bez zmian); `SecurityGaps/` zielone (bez zmian, żadna luka jeszcze nie zamknięta). SmtpServer i lint nieuruchamiane (bez zmian w tych projektach i w ClientApp).
+- Testy: `Huherko.FakeSmtp.Tests/Acl/AccessRuleValueNormalizerTests.cs` (44) i `MessageAccessServiceTests.cs` (30): każdy typ reguły, OR, AND i grupy zagnieżdżone, braki danych (import, backfill, flagi), `Pending`, kopie per mailbox, reguły innego użytkownika, ładowanie z bazy, kaskada przy usunięciu użytkownika, typ zapisany jako tekst, migracja w dół i w górę.
+- Wynik po etapie 5c: build 0 błędów; `Huherko.FakeSmtp.Tests` bez E2E 462 / 0 / 1 (388 + 74 nowe, z `FAKESMTP_E2E_ARGS=--disableipv6`); E2E + MemoryLeak 60 / 0 / 1 (bez zmian); `SecurityGaps/` zielone (bez zmian, żadna luka jeszcze nie zamknięta). SmtpServer i lint nieuruchamiane (bez zmian w tych projektach i w ClientApp).
 - Logi: `/mnt/project-files/smtp4dev-etap5c/`.
 
 ## ACL w Web API i SignalR (etap 6)
 
-Szczegóły i uzasadnienia: ADR-023. Pliki: `Data/{IMessagesRepository,MessagesRepository}.cs` (metody `*InScope`), `Server/Acl/MessageAccessService.cs` (`GetPrincipalAsync(ClaimsPrincipal)`, `GetAuthorizedMessageAsync`), `Controllers/{MessagesController,MailboxesController,SessionsController}.cs`, `Hubs/{NotificationsHub,NotificationsSender,ConnectedUsersRegistry}.cs`, wpięcia: `Startup.cs` (DI), `Server/Smtp4devServer.cs` (odbiór + retencja), `Server/Imap/SessionHandler.cs` (powiadomienia).
+Szczegóły i uzasadnienia: ADR-023. Pliki: `Data/{IMessagesRepository,MessagesRepository}.cs` (metody `*InScope`), `Server/Acl/MessageAccessService.cs` (`GetPrincipalAsync(ClaimsPrincipal)`, `GetAuthorizedMessageAsync`), `Controllers/{MessagesController,MailboxesController,SessionsController}.cs`, `Hubs/{NotificationsHub,NotificationsSender,ConnectedUsersRegistry}.cs`, wpięcia: `Startup.cs` (DI), `Server/FakeSmtpServer.cs` (odbiór + retencja), `Server/Imap/SessionHandler.cs` (powiadomienia).
 
 - Każdy odczyt i zmiana wiadomości w Web/API idzie przez zakres principala z cookie, ładowany z bazy przy każdym żądaniu. Kolejność: scope → mailbox/folder → wyszukiwanie → sortowanie → stronicowanie; `RowCount` po zakresie.
 - Wszystkie endpointy `{id}` (treść, RAW, źródło, EML, plaintext, HTML, części/załączniki, `markRead`, `DELETE`): wiadomość spoza zakresu = 404 identyczne jak dla nieistniejącej. `markAllRead` i `DELETE /*` tylko w zakresie. Uprawnienia z etapu 4 nadal wymagane.
@@ -201,7 +201,7 @@ Szczegóły i uzasadnienia: ADR-023. Pliki: `Data/{IMessagesRepository,MessagesR
 - Sesje SMTP zostają `AdminOnly`; brak sesji = 404 zamiast 500.
 - SignalR: hub bez publicznych metod; `messageschanged`/`folderschanged` tylko do podłączonych użytkowników z wiadomością w zakresie (`Clients.Users`), odbiorcy przy usuwaniu liczeni przed usunięciem. IMAP powiadamia po mailboxie (ograniczenie do etapu 8).
 - Testy: `Acl/MessageAccessControllerTests.cs` (30: dwóch użytkowników, każdy endpoint `{id}` cudzy vs nieistniejący vs własny, wyszukiwanie, stronicowanie, mailboxy, foldery, markRead/delete/markAll/deleteAll, użytkownik bez reguł, wyłączony, anonimowy, zmiana reguł), `Acl/ControllersUseOnlyScopedAccessTests.cs` (test architektoniczny na źródłach kontrolerów), `SecurityGaps/SignalRPerUserMessageEventsTests.cs` (7, odwrócony test luki), `SignalRAdministrativeEventsTests` przepisany na `NotificationsSender`, E2E `E2ETests_MessageAcl` (prawdziwy proces: reguły w pliku bazy, API po ID/RAW/załącznik, SignalR alice vs bob, próba wywołania metody huba). `E2ETestContext.DbPath` dodany dla testów zakładających reguły w bazie. Stare testy kontrolerów dostają `TestAccess.Administrator`.
-- Wynik po etapie 6 (Release, `SMTP4DEV_E2E_ARGS=--disableipv6`): build 0 błędów; `Rnwood.Smtp4dev.Tests` bez E2E 510 / 0 / 1 (462 + 48 nowych); E2E + MemoryLeak 61 / 0 / 1 (60 + 1 nowy); `SecurityGaps/` zielone. SmtpServer i lint nieuruchamiane (bez zmian w tych projektach i w ClientApp). Kontrola testu E2E: podmiana wysyłki na `Clients.All` daje czerwony test (bob dostaje zdarzenie alice).
+- Wynik po etapie 6 (Release, `FAKESMTP_E2E_ARGS=--disableipv6`): build 0 błędów; `Huherko.FakeSmtp.Tests` bez E2E 510 / 0 / 1 (462 + 48 nowych); E2E + MemoryLeak 61 / 0 / 1 (60 + 1 nowy); `SecurityGaps/` zielone. SmtpServer i lint nieuruchamiane (bez zmian w tych projektach i w ClientApp). Kontrola testu E2E: podmiana wysyłki na `Clients.All` daje czerwony test (bob dostaje zdarzenie alice).
 - Logi: `/mnt/project-files/smtp4dev-etap6/`.
 
 ## Wyszukiwanie i liczniki w zakresie ACL (etap 7)
@@ -214,7 +214,7 @@ Szczegóły i uzasadnienia: ADR-024. Pliki: `Server/Search/{MessageSearchQuery,I
 - UI: przycisk **Filters** z panelem pól, liczba aktywnych kryteriów, błędy przy polach; liczba nieprzeczytanych przy mailboxach i folderach.
 - `rcptTo` dopasowuje tylko odbiorców dostarczonych do tej kopii; `mailFrom` pomija kopertę oznaczoną jako brak danych (import).
 - Testy: `Acl/MessageSearchAclTests.cs` (49: każde kryterium dla alice/bob/admin, zakres dat, AND z `searchTerms`, inne mailboxy/foldery, ukryci odbiorcy, braki danych, znaki specjalne, cały filtr w SQL, stronicowanie i sortowanie po 7 kolumnach/kierunkach, walidacja 400, liczniki zgodne z widocznymi mailboxami/folderami, liczniki po oznaczeniu wspólnej wiadomości, `HeaderCc` z IDN), `Acl/MessageHeaderCcMigrationTests.cs` (1: backfill z `MimeMetadata`, w dół i w górę), E2E `E2ETests_MessageSearchAcl` (prawdziwy proces, dwóch użytkowników, kryteria, liczniki, 400, 401) i `E2ETests_WebUI_SearchMessages.FiltersPanelSearchesBySubject`. `AclWorld.AddMessage(TestMessageSpec)` pozwala ustawić kopertę, Cc, Message-ID, IP, listener i datę. Testy migracji etapu 5a migrują teraz do najnowszej migracji (model EF ma kolumny z kolejnych etapów). Kontrola: liczniki liczone bez zakresu dają czerwone testy.
-- Wynik po etapie 7 (Release, `SMTP4DEV_E2E_ARGS=--disableipv6`): build 0 błędów; `Rnwood.Smtp4dev.Tests` bez E2E 560 / 0 / 1 (510 + 50 nowych); E2E + MemoryLeak 63 / 0 / 1 (61 + 2 nowe); lint 3 errors / 34 warnings (bez zmian); `SecurityGaps/` zielone. SmtpServer nieuruchamiany (bez zmian w bibliotece).
+- Wynik po etapie 7 (Release, `FAKESMTP_E2E_ARGS=--disableipv6`): build 0 błędów; `Huherko.FakeSmtp.Tests` bez E2E 560 / 0 / 1 (510 + 50 nowych); E2E + MemoryLeak 63 / 0 / 1 (61 + 2 nowe); lint 3 errors / 34 warnings (bez zmian); `SecurityGaps/` zielone. SmtpServer nieuruchamiany (bez zmian w bibliotece).
 - Logi: `/mnt/project-files/smtp4dev-etap9/` (wcześniejsze w `smtp4dev-etapN/`).
 
 ## IMAP z kontami z bazy i ACL (etap 8)
@@ -230,7 +230,7 @@ Szczegóły i uzasadnienia: ADR-025. Pliki: `Server/Imap/ImapAccess.cs` (`ImapId
 - IMAP startuje bez IPv6 w systemie (tylko IPv4, ostrzeżenie w logu); `--disableipv6` nie jest już potrzebne dla IMAP. Kandydat na osobny PR upstream razem z poprawką APPEND w LumiSoft.
 - Upstreamowe E2E IMAP logują się teraz jako administrator E2E (`AuthenticateImapAsAdmin`, `ImapAdminLoginCommand` w `E2ETests`), bo anonimowy IMAP jest wyłączony. POP3 E2E od etapu 9 też na koncie administratora (`AuthenticatePop3AsAdmin`).
 - Testy: `Acl/ImapAclTests.cs` (32 z klientem MailKit i surową sesją IMAP przeciw serwerowi IMAP w procesie testu: logowanie, blokada, konto wyłączone, wymuszona zmiana hasła, hasła z konfiguracji odrzucone, dwóch użytkowników, LIST/SELECT/SEARCH/STATUS/FETCH po UID cudzej wiadomości, uprawnienia `\Seen`/`\Deleted`, niejawne `\Seen`, operacje modyfikujące, administrator, zmiany konta i reguł w trakcie sesji, UIDVALIDITY, powiadomienia, APPEND nie zawiesza sesji, anonimowy po włączeniu), `TestHelpers/ImapAclHarness.cs` (serwer IMAP w procesie + `RawImapSession`), `SecurityGaps/ImapFetchIgnoresMailboxTests` odwrócony (3, `SecurityGapFixed`), E2E `E2ETests_ImapAcl` (prawdziwy proces: anonimowy i hasło tymczasowe odrzucone, alice/bob z różnymi regułami i uprawnieniami, FETCH cudzej, odmowa STORE/APPEND, usunięcie przez IMAP wysyła `messageschanged` do boba). `AclWorld` zapisuje wiadomości z CRLF (parser LumiSoft wymaga CRLF) i ma `UpdateUser`/`SetPassword`. Kontrola: FETCH z całej bazy i widok User bez zakresu dają 11 czerwonych testów.
-- Wynik po etapie 8 (Release): build 0 błędów; `Rnwood.Smtp4dev.Tests` bez E2E 594 / 0 / 1 (560 + 34: 32 nowe w `Acl/ImapAclTests.cs`, test luki FETCH 1 → 3); E2E + MemoryLeak (z `SMTP4DEV_E2E_ARGS=--disableipv6`) 64 / 0 / 1 (63 + 1 nowy); bez `--disableipv6` `MemoryLeak...QuickCI` i `E2ETests_ImapAcl` też zielone (dawny czerwony z baseline wynikał z IMAP bez IPv4). `SecurityGaps/` zielone. SmtpServer i lint nieuruchamiane (bez zmian w bibliotece SMTP i w ClientApp). Smoke test na procesie bez `--disableipv6`: IMAP nasłuchuje na `0.0.0.0` z ostrzeżeniem o braku IPv6, `LOGIN user password` = NO, administrator z bazy loguje się i widzi `INBOX`/`Sent`, hasło nie trafia do logu.
+- Wynik po etapie 8 (Release): build 0 błędów; `Huherko.FakeSmtp.Tests` bez E2E 594 / 0 / 1 (560 + 34: 32 nowe w `Acl/ImapAclTests.cs`, test luki FETCH 1 → 3); E2E + MemoryLeak (z `FAKESMTP_E2E_ARGS=--disableipv6`) 64 / 0 / 1 (63 + 1 nowy); bez `--disableipv6` `MemoryLeak...QuickCI` i `E2ETests_ImapAcl` też zielone (dawny czerwony z baseline wynikał z IMAP bez IPv4). `SecurityGaps/` zielone. SmtpServer i lint nieuruchamiane (bez zmian w bibliotece SMTP i w ClientApp). Smoke test na procesie bez `--disableipv6`: IMAP nasłuchuje na `0.0.0.0` z ostrzeżeniem o braku IPv6, `LOGIN user password` = NO, administrator z bazy loguje się i widzi `INBOX`/`Sent`, hasło nie trafia do logu.
 - Logi: `/mnt/project-files/smtp4dev-etap8/`.
 
 ## POP3 z kontami z bazy i ACL (etap 9)
@@ -245,7 +245,7 @@ Szczegóły i uzasadnienia: ADR-026. Pliki: `Server/MailAccess/MailAccess.cs` (d
 - Przy okazji: `TOP` (ogłaszany w CAPA, a nieobsługiwany) działa; `Pop3SecureConnectionRequired` wreszcie działa (bez TLS USER/PASS odrzucone, CAPA bez USER); STLS tylko przed logowaniem i raz; usunięte diagnostyczne liczenie całej bazy w STAT/LIST/RETR.
 - Upstreamowe E2E `E2ETests_Pop3_RetrieveAnd_Delete` (3 tryby TLS) loguje się jako administrator E2E (`AuthenticatePop3AsAdmin`) i włącza `--pop3deleteenabled`. Testy jednostkowe handlerów (`Server/Pop3/CommandHandlersTests`) i integracyjny RETR działają na prawdziwych usługach (`AclWorld`) i koncie z bazy.
 - Testy: `Acl/Pop3AclTests.cs` (36 z MailKit i surową sesją POP3 przeciw serwerowi POP3 w procesie: logowanie, jednakowa odpowiedź dla nieznanego konta, blokada, konto wyłączone, wymuszona zmiana hasła, hasła z konfiguracji, USER/PASS poza stanem AUTHORIZATION, polecenia przed logowaniem, CAPA, dwóch użytkowników, brak reguł, administrator, STAT/LIST/UIDL/RETR/TOP poza zakresem, stabilne UIDL, TOP, DELE wyłączone, brak uprawnienia, usunięcie przy QUIT z powiadomieniami, RSET, zerwane połączenie, utrata uprawnienia lub zakresu przed QUIT, administrator usuwa, zmiany konta/reguł/wiadomości w trakcie sesji, anonimowy po włączeniu, `Pop3SecureConnectionRequired`), `TestHelpers/Pop3AclHarness.cs` (serwer POP3 w procesie + `RawPop3Session`), `TestHelpers/AclServerServices.cs` (usługi wspólne z `ImapAclHarness`), `SecurityGaps/Pop3PassAcceptsAnyPasswordTests` odwrócony (4, `SecurityGapFixed`), E2E `E2ETests_Pop3Acl` (prawdziwy proces: anonimowy i hasło tymczasowe odrzucone, alice/bob z różnymi regułami, bob bez uprawnienia dostaje odmowę DELE, alice usuwa wspólną wiadomość przy QUIT i bob dostaje `messageschanged`). Kontrola: POP3 bez zawężenia (widok = cała baza) daje 8 czerwonych testów.
-- Wynik po etapie 9 (Release): build 0 błędów; `Rnwood.Smtp4dev.Tests` bez E2E 638 / 0 / 1 (594 + 44: 36 nowych w `Acl/Pop3AclTests.cs`, test luki POP3 3 → 4, handlery POP3 +7: DELE wyłączone, TOP, 5 przypadków cięcia TOP); E2E + MemoryLeak (z `SMTP4DEV_E2E_ARGS=--disableipv6`) 65 / 0 / 1 (64 + 1 nowy `E2ETests_Pop3Acl`, 3 upstreamowe POP3 zielone na koncie administratora). `SecurityGaps/` zielone. SmtpServer i lint nieuruchamiane (bez zmian w bibliotece SMTP i w ClientApp).
+- Wynik po etapie 9 (Release): build 0 błędów; `Huherko.FakeSmtp.Tests` bez E2E 638 / 0 / 1 (594 + 44: 36 nowych w `Acl/Pop3AclTests.cs`, test luki POP3 3 → 4, handlery POP3 +7: DELE wyłączone, TOP, 5 przypadków cięcia TOP); E2E + MemoryLeak (z `FAKESMTP_E2E_ARGS=--disableipv6`) 65 / 0 / 1 (64 + 1 nowy `E2ETests_Pop3Acl`, 3 upstreamowe POP3 zielone na koncie administratora). `SecurityGaps/` zielone. SmtpServer i lint nieuruchamiane (bez zmian w bibliotece SMTP i w ClientApp).
 - Logi: `/mnt/project-files/smtp4dev-etap9/`.
 
 ## API i UI reguł dostępu (etap 10a)
@@ -259,12 +259,12 @@ Szczegóły i uzasadnienia: ADR-027. Pliki: `Server/Acl/AccessRuleAdministration
 - UI: zakładka Users ma kolumnę „Access” (liczba reguł / „No rules” / „All messages”) i przycisk „Access rules” z edytorem jednej grupy OR, podglądem i zapisem; drzewo spoza v1 tylko do odczytu. Zrzut: `/mnt/project-files/smtp4dev-etap10a/access-rules-dialog.png`.
 - E2E etapów 6–9 ustawiają reguły przez API (`E2EAuthHelper.SetRecipientRulesAsync`) zamiast zapisu do pliku bazy (`E2ETestContext.DbPath` zostaje, nieużywany przez te testy).
 - Testy: `Acl/AccessRuleAdministrationTests.cs` (27), `Identity/WebAuthorizationTests` (mapa polityk + nowy kontroler), E2E `E2ETests_AccessRules` (API, 403 dla User, 400, 409, Web + otwarta sesja IMAP + POP3 od razu po zmianie, SignalR) i `WebUI/E2ETests_WebUI_AccessRules` (administrator ustawia regułę w UI, użytkownik bez przeładowania widzi tylko swoje).
-- Wynik po etapie 10a (Release): build 0 błędów; `Rnwood.Smtp4dev.Tests` z filtrem `FullyQualifiedName!~E2E` (z `MemoryLeakStressTests`) 666 / 0 / 1 (+27 w `AccessRuleAdministrationTests`), E2E (`FullyQualifiedName~E2E`, `SMTP4DEV_E2E_ARGS=--disableipv6`) 66 / 0 / 0 (+2 nowe; E2E etapów 6–9 zielone na API reguł). `npm run lint` 3 errors / 34 warnings (bez zmian), `jest` nie startuje jak w baseline (`jest.config.js` jako ES module). SmtpServer nieuruchamiany (bez zmian w bibliotece).
+- Wynik po etapie 10a (Release): build 0 błędów; `Huherko.FakeSmtp.Tests` z filtrem `FullyQualifiedName!~E2E` (z `MemoryLeakStressTests`) 666 / 0 / 1 (+27 w `AccessRuleAdministrationTests`), E2E (`FullyQualifiedName~E2E`, `FAKESMTP_E2E_ARGS=--disableipv6`) 66 / 0 / 0 (+2 nowe; E2E etapów 6–9 zielone na API reguł). `npm run lint` 3 errors / 34 warnings (bez zmian), `jest` nie startuje jak w baseline (`jest.config.js` jako ES module). SmtpServer nieuruchamiany (bez zmian w bibliotece).
 - Logi: `/mnt/project-files/smtp4dev-etap10a/`.
 
 ## Relay za zgodą administratora i bezpieczne domyślne (etap 10b)
 
-Szczegóły i uzasadnienia: ADR-028. Pliki: `Server/Settings/RelayOptions.cs`, `RelayOptionsSource.cs`, `Server/Relay/ExternalDeliveryDisabledException.cs`, `Server/RelayResult.cs`, `Server/Smtp4devServer.cs` (blokada w `TryRelayMessage` i `Send`, `serverchanged` po zmianie `RelayOptions`), `Startup.cs` (fabryka `SmtpClient`), `Controllers/MessagesController.cs` (409), `Controllers/ServerController.cs` i `ApiModel/Server.cs` (`relayEnabled`, `relayExternalDeliveryAllowed`, `maxMessageSize`), `CommandLineParser.cs` (`--relayenabled`), `Service/HostingEnvironmentHelper.cs`, `appsettings.json`, ClientApp: `settingsdialog.vue`, `serverstatus.vue`, `messagelist.vue`, `messageview.vue`, `ApiClient/Server.ts`.
+Szczegóły i uzasadnienia: ADR-028. Pliki: `Server/Settings/RelayOptions.cs`, `RelayOptionsSource.cs`, `Server/Relay/ExternalDeliveryDisabledException.cs`, `Server/RelayResult.cs`, `Server/FakeSmtpServer.cs` (blokada w `TryRelayMessage` i `Send`, `serverchanged` po zmianie `RelayOptions`), `Startup.cs` (fabryka `SmtpClient`), `Controllers/MessagesController.cs` (409), `Controllers/ServerController.cs` i `ApiModel/Server.cs` (`relayEnabled`, `relayExternalDeliveryAllowed`, `maxMessageSize`), `CommandLineParser.cs` (`--relayenabled`), `Service/HostingEnvironmentHelper.cs`, `appsettings.json`, ClientApp: `settingsdialog.vue`, `serverstatus.vue`, `messagelist.vue`, `messageview.vue`, `ApiClient/Server.ts`.
 
 - `RelayOptions.Enabled` domyślnie `false`: bez niej nic nie łączy się z serwerem relay, nawet przy ustawionym `SmtpServer`, `AutomaticEmails` i `AutomaticRelayExpression` (skrypt nie jest nawet uruchamiany). Dotyczy auto-relay, Relay, Reply i Compose. Druga warstwa w fabryce `SmtpClient`.
 - Administrator przy wyłączonej fladze: `409 ProblemDetails` („External relay and delivery are disabled”, wskazówka „Settings > Message Relay”). User: 403 na `send`/`reply`/`relay` i `POST /api/server` (bez zmian od etapu 4), nie widzi konfiguracji relay.
@@ -273,7 +273,7 @@ Szczegóły i uzasadnienia: ADR-028. Pliki: `Server/Settings/RelayOptions.cs`, `
 - Naprawiony błąd upstream: `--baseappdatapath`/`--nousersettings` były ignorowane przy zapisie ustawień z Web (zapis szedł do `%APPDATA%/smtp4dev`, którego proces nie czytał). Przy `--nousersettings` ustawienia są teraz zablokowane; E2E zapisujące ustawienia używają `E2ETestOptions.UserSettingsDir`.
 - Co zostaje: Remote HTML/JavaScript (ADR-011: `sandbox` iframe, CSP, sanitizacja po stronie serwera, przełącznik sanitizacji tylko dla Administratora) to etap 10c; TUI nie ma przełącznika relay (zachowuje bieżącą wartość); audyt w DB w etapie 14.
 - Testy: `Relay/ExternalRelayTests.cs` (12: domyślne w kodzie i `appsettings.json`, CLI, blokada auto-relay i ręcznego relay bez połączenia, „not configured”, kontrola pozytywna z próbą połączenia, `Send`), `Relay/ExternalRelayApiTests.cs` (8: 409 na Relay/Send/Reply, 200 gdy dozwolone, stan relay w `GET /api/server`, User bez konfiguracji relay), `Hosting/HostingEnvironmentHelperTests.cs` (2), E2E `E2ETests_ExternalRelay` (prawdziwy proces z udawanym serwerem SMTP `TestHelpers/FakeSmtpRelayServer`: auto-relay, Relay, Reply, Compose bez połączenia; 409; User 403; po włączeniu przez administratora w ustawieniach te same ścieżki dostarczają 3 wiadomości; po wyłączeniu znowu nic), `WebUI/E2ETests_WebUI_ExternalRelay` (znacznik OFF, Compose wyłączony, alert w ustawieniach, niezapisany przełącznik nie zmienia paska, User bez znacznika/ustawień/Compose). Kontrola: wyłączenie blokady w `TryRelayMessage` daje 6 czerwonych testów, w tym E2E.
-- Wynik po etapie 10b (Release, `SMTP4DEV_E2E_ARGS=--disableipv6`): build 0 błędów; `Rnwood.Smtp4dev.Tests` z filtrem `FullyQualifiedName!~E2E` 688 / 0 / 1 (666 + 22 nowe), E2E (`FullyQualifiedName~E2E`) 68 / 0 / 0 (66 + 2 nowe); po poprawce kopii obiektu serwera w dialogu ponownie wszystkie `WebUI` 38 / 0 / 0. `npm run lint` 3 errors / 34 warnings (bez zmian). SmtpServer nieuruchamiany (bez zmian w bibliotece).
+- Wynik po etapie 10b (Release, `FAKESMTP_E2E_ARGS=--disableipv6`): build 0 błędów; `Huherko.FakeSmtp.Tests` z filtrem `FullyQualifiedName!~E2E` 688 / 0 / 1 (666 + 22 nowe), E2E (`FullyQualifiedName~E2E`) 68 / 0 / 0 (66 + 2 nowe); po poprawce kopii obiektu serwera w dialogu ponownie wszystkie `WebUI` 38 / 0 / 0. `npm run lint` 3 errors / 34 warnings (bez zmian). SmtpServer nieuruchamiany (bez zmian w bibliotece).
 - Logi i zrzut: `/mnt/project-files/smtp4dev-etap10b/` (`relay-settings.png`).
 
 ## Bezpieczne renderowanie HTML (etap 10c)
@@ -281,17 +281,17 @@ Szczegóły i uzasadnienia: ADR-028. Pliki: `Server/Settings/RelayOptions.cs`, `
 Szczegóły i uzasadnienia: ADR-029. Pliki: `Server/Html/MessageHtmlSanitizer.cs`, `Server/Html/ContentSecurityHeaders.cs`, `Controllers/MessagesController.cs` (`GetMessageHtml(id, sanitize)`, `GetPartContent`), `ApiModel/Message.cs` (`Content-Disposition`), `Startup.cs` (`nosniff` globalnie), ClientApp: `messageviewhtml.vue`, `messagepartpreview.vue`, `messagecompose.vue`, `messageclientanalysis.vue`, `messagehtmlvalidation.vue`, `ApiClient/MessagesController.ts` (`getMessageHtmlForDisplay`).
 
 - Podgląd HTML: `iframe` z `sandbox="allow-popups allow-popups-to-escape-sandbox"` (bez skryptów i bez dostępu do aplikacji; popups tylko dla klikniętych linków), CSP wstrzykiwane do `srcdoc` jako `<meta>`, `<base target="_blank">` w HTML zamiast w `@load`.
-- `GET /api/messages/{id}/html`: zawsze sanitizowany na serwerze; `?sanitize=false` tylko Administrator (inni 403), `DisableMessageSanitisation` działa tylko dla Administratora. Nagłówki: CSP z `sandbox`, `nosniff`, `X-Smtp4dev-Html-Sanitized`, `X-Smtp4dev-Html-Modified`, `Cache-Control: private, no-cache`. Obrazy `cid:` osadzane jako `data:` (do 5 MB/obraz, 20 MB/wiadomość), bo ramka sandbox nie wysyła ciasteczka `SameSite=Strict`.
+- `GET /api/messages/{id}/html`: zawsze sanitizowany na serwerze; `?sanitize=false` tylko Administrator (inni 403), `DisableMessageSanitisation` działa tylko dla Administratora. Nagłówki: CSP z `sandbox`, `nosniff`, `X-FakeSmtp-Html-Sanitized`, `X-FakeSmtp-Html-Modified`, `Cache-Control: private, no-cache`. Obrazy `cid:` osadzane jako `data:` (do 5 MB/obraz, 20 MB/wiadomość), bo ramka sandbox nie wysyła ciasteczka `SameSite=Strict`.
 - Przycisk „Disable (DANGER!)” tylko dla Administratora; po wyłączeniu nadal sandbox i CSP bez skryptów/ramek/formularzy, zdalne obrazy dozwolone.
 - Części: `nosniff` zawsze; `download=true` = `attachment`; inline tylko obrazy rastrowe, SVG, PDF, `text/plain`, `text/html`; reszta i części złożone jako `attachment`; CSP z `sandbox` poza PDF. Podgląd obrazów w `iframe sandbox=""`, PDF bez sandbox (przeglądarka PDF wymaga), `data-preview="pdf"`.
 - Walidacja HTML i analiza klientów dostają oryginał przez `/source`; cytat w odpowiedzi zawsze sanitizowany.
 - Testy: `Server/Html/MessageHtmlSanitizerTests` (60), `Controllers/MessageHtmlSecurityTests` (13), `SecurityGaps/HtmlIframeWithoutSandboxTests` odwrócony (4), E2E `WebUI/E2ETests_WebUI_SafeHtmlRendering` (2, lokalny serwer HTTP liczy żądania). `TestMessageSpec` ma `HtmlBody` i `Attachments`; `AclWorld.MessagesControllerFor(user, serverOptions)`. Zmieniona asercja w `Acl/MessageAccessControllerTests` (obraz `cid:` jako `data:` zamiast adresu części).
-- Wynik po etapie 10c (Release, `SMTP4DEV_E2E_ARGS=--disableipv6`): build 0 błędów; `Rnwood.Smtp4dev.Tests` z filtrem `FullyQualifiedName!~E2E` 763 / 0 / 1 (688 + 75 nowych); E2E (`FullyQualifiedName~E2E`) 70 / 0 / 0 (68 + 2 nowe). `npm run lint` 3 errors / 34 warnings (bez zmian). SmtpServer nieuruchamiany (bez zmian w bibliotece).
+- Wynik po etapie 10c (Release, `FAKESMTP_E2E_ARGS=--disableipv6`): build 0 błędów; `Huherko.FakeSmtp.Tests` z filtrem `FullyQualifiedName!~E2E` 763 / 0 / 1 (688 + 75 nowych); E2E (`FullyQualifiedName~E2E`) 70 / 0 / 0 (68 + 2 nowe). `npm run lint` 3 errors / 34 warnings (bez zmian). SmtpServer nieuruchamiany (bez zmian w bibliotece).
 - Logi i zrzut: `/mnt/project-files/smtp4dev-etap10c/` (`sanitized-html-user.png`).
 
 ## Listenery SMTP (etap 11a)
 
-Szczegóły i uzasadnienia: ADR-030. Pliki: `DbModel/Listener.cs`, `Data/ListenerModelConfiguration.cs`, migracja `20261204151815_AddListeners`, `Server/Listeners/` (`ListenerModel.cs`, `ListenerAddress.cs`, `DefaultListeners.cs`, `LocalAddressProvider.cs`, `ListenerValidator.cs`, `ListenerStore.cs`, `ListenerManager.cs`), `Server/Smtp4devServer.cs` (`IListenerHost`, instancja SMTP per listener), `Controllers/AdminListenersController.cs`, `Controllers/ServerController.cs` (konflikt portów przy zapisie ustawień), `Startup.cs` (DI).
+Szczegóły i uzasadnienia: ADR-030. Pliki: `DbModel/Listener.cs`, `Data/ListenerModelConfiguration.cs`, migracja `20261204151815_AddListeners`, `Server/Listeners/` (`ListenerModel.cs`, `ListenerAddress.cs`, `DefaultListeners.cs`, `LocalAddressProvider.cs`, `ListenerValidator.cs`, `ListenerStore.cs`, `ListenerManager.cs`), `Server/FakeSmtpServer.cs` (`IListenerHost`, instancja SMTP per listener), `Controllers/AdminListenersController.cs`, `Controllers/ServerController.cs` (konflikt portów przy zapisie ustawień), `Startup.cs` (DI).
 
 - Etap 11 podzielony: 11a = SMTP + model + walidacja + menedżer + API; 11b = IMAP/POP3 przez ten sam menedżer + UI.
 - Listener domyślny (każdy protokół) wynika z `ServerOptions` i nie ma wiersza w bazie (odstępstwo od seeda z ADR-010, powód w ADR-030): CLI, zmienne środowiskowe, ustawienia i `--smtpport=0` działają jak upstream. W bazie są tylko dodatkowe listenery administratora.
@@ -299,7 +299,7 @@ Szczegóły i uzasadnienia: ADR-030. Pliki: `DbModel/Listener.cs`, `Data/Listene
 - `SMTP_LISTENER` dalej dopasowuje `LocalPort`/`LocalAddress` wiadomości (bez `ListenerId`).
 - API: `GET/POST /api/admin/listeners`, `GET/PUT/DELETE /api/admin/listeners/{id}`, `POST /api/admin/listeners/validate`; tylko Administrator; `expectedVersion` → 409.
 - Testy: `Server/Listeners/` (`ListenerAddressTests`, `ListenerValidatorTests`, `ListenerManagerTests`, `SmtpListenerIntegrationTests`, `ServerSettingsListenerConflictTests`; razem 76), E2E `E2ETests_Listeners` (1). `Server/Listeners/ListenerTestDoubles.cs`: `InMemoryListenerStore` (wymuszenie błędu zapisu), `SocketListenerHost` (prawdziwy bind), `FakeLocalAddresses`, `ListenerTestPorts`.
-- Wynik po etapie 11a (Release, `SMTP4DEV_E2E_ARGS=--disableipv6`): build 0 błędów; `Rnwood.Smtp4dev.Tests` z filtrem `FullyQualifiedName!~E2E` 839 / 0 / 1 (763 + 76 nowych); E2E (`FullyQualifiedName~E2E`) 71 / 0 / 0 (70 + 1 nowy); `npm run lint` 3 errors / 34 warnings (bez zmian, ClientApp bez zmian). SmtpServer nieuruchamiany (bez zmian w bibliotece).
+- Wynik po etapie 11a (Release, `FAKESMTP_E2E_ARGS=--disableipv6`): build 0 błędów; `Huherko.FakeSmtp.Tests` z filtrem `FullyQualifiedName!~E2E` 839 / 0 / 1 (763 + 76 nowych); E2E (`FullyQualifiedName~E2E`) 71 / 0 / 0 (70 + 1 nowy); `npm run lint` 3 errors / 34 warnings (bez zmian, ClientApp bez zmian). SmtpServer nieuruchamiany (bez zmian w bibliotece).
 - Logi: `/mnt/project-files/smtp4dev-etap11/`.
 
 ## Listenery IMAP/POP3 i UI (etap 11b)
@@ -310,20 +310,20 @@ Szczegóły i uzasadnienia: ADR-031. Pliki: `Server/ImapServer.cs` i `Server/Pop
 - `GET /api/admin/listeners` pokazuje domyślne SMTP/IMAP/POP3 (tylko do odczytu) i dodatkowe ze stanem, punktami nasłuchu i ostatnim błędem.
 - Zakładka „Listeners” (tylko Administrator): lista, dodawanie/edycja/usuwanie, „Check” (walidacja + próbny bind), błędy przy polach, komunikat o rollbacku.
 - Testy: `Server/Listeners/ImapPop3ListenerIntegrationTests` (6), E2E `E2ETests_Listeners` (+1: IMAP STARTTLS i POP3 TLS na dodatkowych portach), `WebUI/E2ETests_WebUI_Listeners` (1). Harnessy IMAP/POP3 mają `Listeners`.
-- Wynik po etapie 11b (Release, `SMTP4DEV_E2E_ARGS=--disableipv6`): build 0 błędów; `Rnwood.Smtp4dev.Tests` z filtrem `FullyQualifiedName!~E2E` 845 / 0 / 1 (839 + 6 nowych); E2E (`FullyQualifiedName~E2E`) 73 / 0 / 0 (71 + 2 nowe); `npm run lint` 3 errors / 34 warnings (bez zmian). SmtpServer i LumiSoft bez zmian.
+- Wynik po etapie 11b (Release, `FAKESMTP_E2E_ARGS=--disableipv6`): build 0 błędów; `Huherko.FakeSmtp.Tests` z filtrem `FullyQualifiedName!~E2E` 845 / 0 / 1 (839 + 6 nowych); E2E (`FullyQualifiedName~E2E`) 73 / 0 / 0 (71 + 2 nowe); `npm run lint` 3 errors / 34 warnings (bez zmian). SmtpServer i LumiSoft bez zmian.
 - Logi i zrzuty: `/mnt/project-files/smtp4dev-etap11b/` (`listeners-list.png`, `listeners-rollback.png`).
 
 ## Wdrożenie Windows (etap 12)
 
-Szczegóły i uzasadnienia: ADR-032. Pliki: `Server/Deployment/DeploymentInfo.cs`, `Program.cs` (`RunDeploymentInfoAsync`, logi na stderr), `CommandLineParser.cs` (`--deployment-info`), `deploy/windows/` (`Smtp4devDeployment.psm1`, `install-service.ps1`, `update-firewall-rules.ps1`, `verify-installation.ps1`, `uninstall-service.ps1`, `README.md`, `PSScriptAnalyzerSettings.psd1`, `tests/`), `.github/workflows/fork-windows-package.yml`.
+Szczegóły i uzasadnienia: ADR-032. Pliki: `Server/Deployment/DeploymentInfo.cs`, `Program.cs` (`RunDeploymentInfoAsync`, logi na stderr), `CommandLineParser.cs` (`--deployment-info`), `deploy/windows/` (`FakeSmtpDeployment.psm1`, `install-service.ps1`, `update-firewall-rules.ps1`, `verify-installation.ps1`, `uninstall-service.ps1`, `README.md`, `PSScriptAnalyzerSettings.psd1`, `tests/`), `.github/workflows/fork-windows-package.yml`.
 
-- `Rnwood.Smtp4dev --deployment-info --baseappdatapath=<dir>`: JSON (listenery domyślne + z bazy, URL-e panelu, stan bootstrapu, relay) dla skryptów; bez sekretów.
-- Instalator: program do `Program Files\smtp4dev` (ACL bez zapisu dla Users), usługa `Smtp4dev` na koncie wirtualnym `NT SERVICE\Smtp4dev` (LocalSystem odrzucane), dane w `ProgramData\smtp4dev` z ACL bez dziedziczenia, porty tylko jawnie podane do `appsettings.json` użytkownika, pierwszy administrator z `Read-Host -AsSecureString`/`-AdminCredential` przez stdin `--bootstrap-admin`, zapora (grupa `smtp4dev`, TCP, `-Program`, domyślnie `LocalSubnet`, Any odrzucane), start i weryfikacja. Ponowne uruchomienie = aktualizacja.
+- `Huherko.FakeSmtp --deployment-info --baseappdatapath=<dir>`: JSON (listenery domyślne + z bazy, URL-e panelu, stan bootstrapu, relay) dla skryptów; bez sekretów.
+- Instalator: program do `Program Files\HuherkoFakeSMTP` (ACL bez zapisu dla Users), usługa `HuherkoFakeSMTP` na koncie wirtualnym `NT SERVICE\HuherkoFakeSMTP` (LocalSystem odrzucane), dane w `ProgramData\HuherkoFakeSMTP` z ACL bez dziedziczenia, porty tylko jawnie podane do `appsettings.json` użytkownika, pierwszy administrator z `Read-Host -AsSecureString`/`-AdminCredential` przez stdin `--bootstrap-admin`, zapora (grupa `HuherkoFakeSMTP`, TCP, `-Program`, domyślnie `LocalSubnet`, Any odrzucane), start i weryfikacja. Ponowne uruchomienie = aktualizacja.
 - Po zmianie listenerów w panelu: `update-firewall-rules.ps1` (usługa nie zmienia zapory sama); `verify-installation.ps1` zgłasza rozbieżność.
 - Tylko PowerShell 7+ (decyzja właściciela 2026-12-04, Windows PowerShell 5.1 nieobsługiwany).
 - CI (decyzja nr 5): analiza + Pester w pwsh, `dotnet publish -r win-x64 --self-contained -p:PublishSingleFile=true`, testy integracyjne z exe, zip + SHA256, smoke test instalacji usługi na `windows-latest` (SMTP → IMAP administratora, restart, deinstalacja). **Workflow nie był uruchomiony** (fork bez remote na GitHubie).
-- Zweryfikowane w kontenerze Linux: build i testy .NET; cross-publish win-x64 (`Rnwood.Smtp4dev.exe` PE32+ 65 MB + `wwwroot`); PSScriptAnalyzer 1.24 z profilem zgodności PowerShell 7 na Windows (0 uwag); Pester 5.9.1 w pwsh 7.7: 85 testów = 70 logiki + 8 integracyjnych z prawdziwym programem (bootstrap przez stdin, brak hasła w plikach, `--deployment-info`, SMTP 220, API 401) + 7 przebiegu `install-service.ps1`/`update-firewall-rules.ps1` w pwsh z prawdziwym programem (atrapy tylko SCM/ACL/zapory). **Niezweryfikowane** (wymaga Windows): SCM (`New-Service`, `Win32_Service.Change`, `sc.exe`), ACL NTFS, `New-NetFirewallRule`, `Get-NetTCPConnection`, `verify-installation.ps1`, `uninstall-service.ps1`. Pokrywa to zadanie `smoke` w CI albo ręczna instalacja wg `deploy/windows/README.md`.
-- Wynik po etapie 12 (Release, `SMTP4DEV_E2E_ARGS=--disableipv6`): build 0 błędów; `Rnwood.Smtp4dev.Tests` z filtrem `FullyQualifiedName!~E2E` 864 / 0 / 1 (845 + 19 nowych); E2E (`FullyQualifiedName~E2E`) 73 / 0 / 0 (bez zmian); Pester 85 / 0; PSScriptAnalyzer 0 uwag. ClientApp bez zmian (lint nieuruchamiany).
+- Zweryfikowane w kontenerze Linux: build i testy .NET; cross-publish win-x64 (`Huherko.FakeSmtp.exe` PE32+ 65 MB + `wwwroot`); PSScriptAnalyzer 1.24 z profilem zgodności PowerShell 7 na Windows (0 uwag); Pester 5.9.1 w pwsh 7.7: 85 testów = 70 logiki + 8 integracyjnych z prawdziwym programem (bootstrap przez stdin, brak hasła w plikach, `--deployment-info`, SMTP 220, API 401) + 7 przebiegu `install-service.ps1`/`update-firewall-rules.ps1` w pwsh z prawdziwym programem (atrapy tylko SCM/ACL/zapory). **Niezweryfikowane** (wymaga Windows): SCM (`New-Service`, `Win32_Service.Change`, `sc.exe`), ACL NTFS, `New-NetFirewallRule`, `Get-NetTCPConnection`, `verify-installation.ps1`, `uninstall-service.ps1`. Pokrywa to zadanie `smoke` w CI albo ręczna instalacja wg `deploy/windows/README.md`.
+- Wynik po etapie 12 (Release, `FAKESMTP_E2E_ARGS=--disableipv6`): build 0 błędów; `Huherko.FakeSmtp.Tests` z filtrem `FullyQualifiedName!~E2E` 864 / 0 / 1 (845 + 19 nowych); E2E (`FullyQualifiedName~E2E`) 73 / 0 / 0 (bez zmian); Pester 85 / 0; PSScriptAnalyzer 0 uwag. ClientApp bez zmian (lint nieuruchamiany).
 - Logi: `/mnt/project-files/smtp4dev-etap12/`.
 
 ## Audyt, retencja, diagnostyka (etap 14)
@@ -335,14 +335,14 @@ Etap 13 (certyfikaty ze Store) pominięty decyzją właściciela 2026-12-04. Szc
 - Odczyt tylko dla Administratora: `api/admin/audit` (filtry, szczegóły, CSV), zakładka Audit. Diagnostyka: `api/admin/diagnostics` (+ `integrity-check`, `retention/run`), zakładka Diagnostics.
 - Retencja w ustawieniach (odstępstwo od ADR-014/015): `MessageRetentionDays`, `MessageRetentionMaxStorageMb`, `MessageRetentionOverflowAction`, `AuditRetentionDays` (365), `RetentionCheckIntervalMinutes`; `NumberOfMessagesToKeep` domyślnie 0 = bez limitu.
 - Uwaga dla E2E: zapis ustawień przez `api/server` restartuje serwery, a przeładowanie ustawień jest asynchroniczne; test wysyła pocztę przed zapisem i czeka na nowe wartości.
-- Wynik (Release, `SMTP4DEV_E2E_ARGS=--disableipv6`): build 0 błędów; `FullyQualifiedName!~E2E` 919 / 0 / 1 (866 + 53 nowe); E2E 75 / 0 / 0 (73 + 2); lint ClientApp 3 błędy / 34 ostrzeżenia (jak baseline upstream).
+- Wynik (Release, `FAKESMTP_E2E_ARGS=--disableipv6`): build 0 błędów; `FullyQualifiedName!~E2E` 919 / 0 / 1 (866 + 53 nowe); E2E 75 / 0 / 0 (73 + 2); lint ClientApp 3 błędy / 34 ostrzeżenia (jak baseline upstream).
 - Logi i zrzuty: `/mnt/project-files/smtp4dev-etap14/`.
 
 ## Pełna regresja i dokumentacja (etap 15)
 
-Szczegóły: ADR-035. Pliki: `Rnwood.Smtp4dev.Tests/Acl/CrossChannelAclMatrixTests.cs`, `Rnwood.Smtp4dev.Tests/SecurityGaps/EnvelopeRecipientsVisibleToUserTests.cs`, `Rnwood.Smtp4dev.Tests/TestHelpers/Pop3AclHarness.cs` (parametr `sharedWorld`), `docs/pl/` (9 dokumentów: README, instalacja, konfiguracja, role-i-acl, listenery, relay, audyt, wdrozenie-windows, ograniczenia, raport-bezpieczenstwa). Kod aplikacji bez zmian.
+Szczegóły: ADR-035. Pliki: `Huherko.FakeSmtp.Tests/Acl/CrossChannelAclMatrixTests.cs`, `Huherko.FakeSmtp.Tests/SecurityGaps/EnvelopeRecipientsVisibleToUserTests.cs`, `Huherko.FakeSmtp.Tests/TestHelpers/Pop3AclHarness.cs` (parametr `sharedWorld`), `docs/pl/` (9 dokumentów: README, instalacja, konfiguracja, role-i-acl, listenery, relay, audyt, wdrozenie-windows, ograniczenia, raport-bezpieczenstwa). Kod aplikacji bez zmian.
 
-- Regresja (Release, `SMTP4DEV_E2E_ARGS=--disableipv6`): build 0 błędów; SmtpServer 235 / 6 / 1 (6 środowiskowych IPv6 jak baseline); `FullyQualifiedName!~E2E` 941 / 0 / 1 (919 + 22 nowe); E2E 75 / 0 / 0; Pester 85 / 0; PSScriptAnalyzer 0 uwag; lint 3 / 34 (baseline upstream). LumiSoft i Desktop nieuruchamiane (jak baseline).
+- Regresja (Release, `FAKESMTP_E2E_ARGS=--disableipv6`): build 0 błędów; SmtpServer 235 / 6 / 1 (6 środowiskowych IPv6 jak baseline); `FullyQualifiedName!~E2E` 941 / 0 / 1 (919 + 22 nowe); E2E 75 / 0 / 0; Pester 85 / 0; PSScriptAnalyzer 0 uwag; lint 3 / 34 (baseline upstream). LumiSoft i Desktop nieuruchamiane (jak baseline).
 - Środowisko kontenera: pwsh z `packages.microsoft.com` (apt), Pester 5.9.1 jako nupkg z `api.nuget.org/v3-flatcontainer` rozpakowany i importowany z `tools/Pester.psd1` (PSGallery i `globalcdn.nuget.org` zablokowane), PSScriptAnalyzer z nupkg GitHub releases jako lokalne repo PSResource.
 - Test przekrojowy: jeden świat, każdy typ reguły; Web/IMAP/POP3/SignalR dają ten sam zakres; IDOR na 8 endpointach dla każdej pary; mutacja `SENDER_DOMAIN` wykryta.
 - Logi: `/mnt/project-files/smtp4dev-etap15/`.
@@ -355,11 +355,11 @@ Decyzja właściciela 2026-12-04: najpierw O1–O8 z `docs/pl/raport-bezpieczens
 
 - `AppUser.CanViewAllRecipients` (domyślnie wyłączone, audytowane, unieważnia sesje), `Message.HeaderRecipients` (`,a,b,` z To/Cc), migracja `AddRecipientVisibility`, `HeaderRecipientsBackfill` przy starcie, `AccessPrincipal.CanViewAllRecipients`/`OwnRecipientAddresses`, `Server/Acl/RecipientVisibility.cs`, filtr w `MessagesController` (lista, `/new`, widok, wyszukiwanie, sortowanie), checkbox w `useradmin.vue`.
 - MailKit/MimeKit 4.18.2, AngleSharp 1.11.0 (bezpośrednio), Pkcs 10.0.13 przechodnio; brak podatnych pakietów.
-- Wynik (Release, `SMTP4DEV_E2E_ARGS=--disableipv6`): build 0 błędów; SmtpServer 235 / 6 / 1 (jak baseline); `FullyQualifiedName!~E2E` 953 / 0 / 1 (941 + 12 nowe); E2E 75 / 0 / 0; lint 3 / 34 (baseline).
+- Wynik (Release, `FAKESMTP_E2E_ARGS=--disableipv6`): build 0 błędów; SmtpServer 235 / 6 / 1 (jak baseline); `FullyQualifiedName!~E2E` 953 / 0 / 1 (941 + 12 nowe); E2E 75 / 0 / 0; lint 3 / 34 (baseline).
 
 ### O8: wylogowanie unieważnia sesję (ADR-038)
 
-- `DbModel/WebSession`, migracja `AddWebSessions`, `Server/Identity/WebSessionService.cs`, claim `smtp4dev:sid`, walidacja w `AppCookieEvents`, `Login`/`Logout` w `AccountController`. Stare cookie bez `sid` = ponowne logowanie po aktualizacji.
+- `DbModel/WebSession`, migracja `AddWebSessions`, `Server/Identity/WebSessionService.cs`, claim `fakesmtp:sid`, walidacja w `AppCookieEvents`, `Login`/`Logout` w `AccountController`. Stare cookie bez `sid` = ponowne logowanie po aktualizacji.
 - Wynik (Release): `FullyQualifiedName!~E2E` 957 / 0 / 1 (953 + 4); E2E 75 / 0 / 0 (test wylogowania rozszerzony o kopię cookie i drugą sesję).
 
 ### O7: odzyskanie dostępu administratora (ADR-039)
@@ -380,7 +380,7 @@ Decyzja właściciela 2026-12-04: najpierw O1–O8 z `docs/pl/raport-bezpieczens
 
 ### O2: tokeny API (ADR-042)
 
-- `Server/Identity/ApiTokenService.cs` (format, SHA-256, ważność, limit, audyt), `ApiTokenAuthenticationHandler.cs`, schemat domyślny `smtp4dev` (policy scheme: Bearer → token, inaczej cookie), polityki `InteractiveUser`/`InteractiveAdmin`, `Controllers/ApiTokensController.cs` (`api/account/tokens`, `api/admin/users/{id}/tokens`), kanał audytu `API`, UI `apitokens.vue` (menu i Users).
+- `Server/Identity/ApiTokenService.cs` (format, SHA-256, ważność, limit, audyt), `ApiTokenAuthenticationHandler.cs`, schemat domyślny `fakesmtp` (policy scheme: Bearer → token, inaczej cookie), polityki `InteractiveUser`/`InteractiveAdmin`, `Controllers/ApiTokensController.cs` (`api/account/tokens`, `api/admin/users/{id}/tokens`), kanał audytu `API`, UI `apitokens.vue` (menu i Users).
 - `AdminUsersController` i `AdminAccessRulesController` tylko z sesji przeglądarki (`InteractiveAdmin`).
 - Wynik (Release): `FullyQualifiedName!~E2E` 1000 / 0 / 1 (986 + 14); E2E 77 / 0 / 0 (+2); lint 3 / 34.
 
@@ -390,13 +390,13 @@ Decyzja właściciela 2026-12-04: najpierw O1–O8 z `docs/pl/raport-bezpieczens
 
 ## Poprawka instalacji usługi Windows (etap 12b)
 
-Szczegóły: ADR-036. Pierwszy przebieg CI na prawdziwym Windows (run 47401590902) padł w `smoke`: `Win32_Service.Change = 22` przy ustawianiu konta `NT SERVICE\Smtp4dev` (WMI przekazuje puste hasło zamiast NULL, którego SCM wymaga dla kont wirtualnych i gMSA).
+Szczegóły: ADR-036. Pierwszy przebieg CI na prawdziwym Windows (run 47401590902) padł w `smoke`: `Win32_Service.Change = 22` przy ustawianiu konta `NT SERVICE\HuherkoFakeSMTP` (WMI przekazuje puste hasło zamiast NULL, którego SCM wymaga dla kont wirtualnych i gMSA).
 
 - Zmiany tylko w `deploy/windows/` (moduł, `install-service.ps1`, `uninstall-service.ps1`, `verify-installation.ps1`, testy) i w kroku diagnostycznym workflow: konto wirtualne/gMSA przez `sc.exe config obj=` bez hasła, kontrola konta po zmianie, rejestracja źródła dziennika zdarzeń `smtp4dev`, czekanie na koniec procesu przy stop/deinstalacji i na usunięcie wpisu z SCM, `verify-installation.ps1` czeka na otwarcie portów po starcie (`-StartupTimeoutSeconds`, domyślnie 60).
 - Zweryfikowane w kontenerze: Pester 99 / 0 (85 + 14: atrapa SCM zgodna z dokumentacją i logiem CI), PSScriptAnalyzer 0 uwag, odtworzenie kroków aplikacyjnych smoke testu z prawdziwym programem (bootstrap stdin, SMTP → IMAP administratora EXISTS=1, 3 reguły zapory, API 401). **Niezweryfikowane bez Windows:** SCM, `sc.exe`, ACL NTFS, zapora, dziennik zdarzeń; potwierdzi to ponowny przebieg workflow na GitHubie.
 - 2026-12-05: CIM przez funkcje pomocnicze (testy działają też na Windows); decyzja właściciela: IMAP i POP3 domyślnie wyłączone w instalatorze (`-EnableImap`/`-EnablePop3`). Pester 107 / 0, PSScriptAnalyzer 0 uwag.
-- 2026-12-05 (run na 84aac549): usługa, konto i bootstrap przeszły na Windows; padła synchronizacja zapory, bo pusta lista reguł z funkcji zamieniała się w `$null` (`-Existing` obowiązkowy). Poprawka `@(...)` + testy Pester (110). Przy okazji ACL plików w katalogu danych ustawiane tylko w sekcji DACL (pliki bazy tworzone przez usługę mają właściciela `NT SERVICE\Smtp4dev`, a `Set-Acl` zapisuje też właściciela).
-- **2026-12-05: zadanie `smoke` na prawdziwym Windows Server 2025 zielone** (run 47498374961, commit 98bd2d1): instalacja domyślna (tylko SMTP), aktualizacja z `-EnableImap`, SMTP → IMAP administratora, restart, `update-firewall-rules.ps1`, deinstalacja z `-RemoveData`. Test `Get-Smtp4devSid` (fallback `sc.exe showsid`) nie jest już pomijany na Windows: tłumaczenie przez LSA wydzielone do `ConvertTo-Smtp4devSidFromAccountName`, które test podmienia.
+- 2026-12-05 (run na 84aac549): usługa, konto i bootstrap przeszły na Windows; padła synchronizacja zapory, bo pusta lista reguł z funkcji zamieniała się w `$null` (`-Existing` obowiązkowy). Poprawka `@(...)` + testy Pester (110). Przy okazji ACL plików w katalogu danych ustawiane tylko w sekcji DACL (pliki bazy tworzone przez usługę mają właściciela `NT SERVICE\HuherkoFakeSMTP`, a `Set-Acl` zapisuje też właściciela).
+- **2026-12-05: zadanie `smoke` na prawdziwym Windows Server 2025 zielone** (run 47498374961, commit 98bd2d1): instalacja domyślna (tylko SMTP), aktualizacja z `-EnableImap`, SMTP → IMAP administratora, restart, `update-firewall-rules.ps1`, deinstalacja z `-RemoveData`. Test `Get-FakeSmtpSid` (fallback `sc.exe showsid`) nie jest już pomijany na Windows: tłumaczenie przez LSA wydzielone do `ConvertTo-FakeSmtpSidFromAccountName`, które test podmienia.
 - Logi: `/mnt/project-files/smtp4dev-etap12b/`.
 
 ## Etap 16: branding Huherko FakeSMTP (ADR-044)
@@ -404,7 +404,13 @@ Szczegóły: ADR-036. Pierwszy przebieg CI na prawdziwym Windows (run 4740159090
 - Decyzja właściciela 2026-12-05: nazwa „Huherko FakeSMTP”, nowe logo SVG, kolory bez zmian.
 - `ClientApp/src/branding.ts`, `Server/ProductBranding.cs`, `ClientApp/public/logo.svg`, `logo-dark.svg`, `favicon.svg` (logo PNG smtp4dev usunięte), `components/aboutdialog.vue` (okno About z pełnym `LICENSE.md`), stopka atrybucji na stronie logowania, nota na `/setup`, `LICENSE.md` w wyjściu budowania/publikacji, paczka `huherko-fakesmtp-win-x64-<wersja>.zip`, kontrola `LICENSE.md` w `smoke`.
 - Nazwy techniczne (usługa, Event Log, katalog danych, cookie, exe, namespace) bez zmian.
-- Wynik (Release, `SMTP4DEV_E2E_ARGS=--disableipv6`): `FullyQualifiedName!~E2E` 1006 / 0 / 1; E2E 79 / 0 / 0 (77 + 2 nowe); lint 3 / 34 (baseline). Logi i zrzuty: `/mnt/project-files/smtp4dev-etap16/`.
+- Wynik (Release, `FAKESMTP_E2E_ARGS=--disableipv6`): `FullyQualifiedName!~E2E` 1006 / 0 / 1; E2E 79 / 0 / 0 (77 + 2 nowe); lint 3 / 34 (baseline). Logi i zrzuty: `/mnt/project-files/smtp4dev-etap16/`.
+
+## Zmiana nazw technicznych na Huherko FakeSMTP (ADR-045)
+
+- Polecenie właściciela 2026-12-05: usunąć smtp4dev z nazw plików, usług, katalogów i kodu, zostawić tylko to, czego wymaga licencja; README opisuje naszą wersję.
+- Projekty i namespace `Huherko.FakeSmtp*`, solution `HuherkoFakeSmtp.sln`, usługa i katalogi `HuherkoFakeSMTP`, moduł `FakeSmtpDeployment.psm1`, zmienne `FAKESMTP_*`, cookie/claimy/tokeny `fakesmtp`. Usunięta infrastruktura upstream (Azure Pipelines, CLA, WinGet, FUNDING, przykład OAuth2, angielskie dokumenty o dystrybucji upstream). README i CONTRIBUTING po polsku.
+- Wyniki i logi: `/mnt/project-files/smtp4dev-etap17/`.
 
 ## Następne zadanie (dokładnie jedno)
 

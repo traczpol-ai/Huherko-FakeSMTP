@@ -7,6 +7,6 @@ EXPOSE 143
 EXPOSE 110
 ENV ASPNETCORE_HTTP_PORTS 80
 ENV SERVEROPTIONS__URLS http://*:80
-VOLUME c:\smtp4dev
+VOLUME c:\HuherkoFakeSMTP
 WORKDIR c:\
-ENTRYPOINT ["/app/Rnwood.Smtp4dev.exe"]
+ENTRYPOINT ["/app/Huherko.FakeSmtp.exe"]

@@ -26,7 +26,7 @@ The certificate provided must contain the private key. Either as part of a bundl
 ## Client Validation and Trust
 
 Clients often  validate that they trust the certificate presented by the server:
-* Make sure when you enter the SMTP server hostname into your client config, it matches that you have configured smtp4dev with. 
-  Clients will reject the certifiate if there is a mismatch, for instance if smtp4dev is configured with `mymachine` and the client connects using `localhost`.
+* Make sure when you enter the SMTP server hostname into your client config, it matches that you have configured Huherko FakeSMTP with. 
+  Clients will reject the certifiate if there is a mismatch, for instance if Huherko FakeSMTP is configured with `mymachine` and the client connects using `localhost`.
 * Configure your client to trust the certificate. The path of auto generated certificate is printed during start up.
   On Windows, import the certificate into the `Trusted Root Certification Authority` store. Check the documentation for the client/device to check how to do this. Alternatively, you may be able to disable certificate trust validation.

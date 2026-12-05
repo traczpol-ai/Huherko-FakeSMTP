@@ -13,7 +13,7 @@ write-host "Here"
 }
     write-host $i
 
-    Send-MailMessage -credential (get-credential) -verbose -Attachments ./smtp4dev.sln -To to@bar.com -Cc cc@bar.com -bcc bcc@bar.com -From from@from.com -Subject "Message $i" -SmtpServer localhost -BodyAsHtml -Body @"
+    Send-MailMessage -credential (get-credential) -verbose -Attachments ./HuherkoFakeSmtp.sln -To to@bar.com -Cc cc@bar.com -bcc bcc@bar.com -From from@from.com -Subject "Message $i" -SmtpServer localhost -BodyAsHtml -Body @"
 <!doctype html><html lang="en" xmlns="http://www.w3.org/1999/xhtml" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office"><head><title>test appt</title><!--[if !mso]><!--><meta http-equiv="X-UA-Compatible" content="IE=edge"><!--<![endif]--><meta http-equiv="Content-Type" content="text/html; charset=UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <style type="text/css">
 #outlook a { padding: 0; }

@@ -120,15 +120,15 @@ public class SmtpStreamWriterTests
         using var writer = new SmtpStreamWriter(memoryStream, leaveOpen: true);
         
         // Act
-        writer.WriteLine("220 smtp4dev ready");
-        writer.WriteLine("250-smtp4dev");
+        writer.WriteLine("220 Huherko FakeSMTP ready");
+        writer.WriteLine("250-fakesmtp");
         writer.WriteLine("250-8BITMIME");
         writer.WriteLine("250 OK");
         writer.Flush();
         
         // Assert
         var result = Encoding.UTF8.GetString(memoryStream.ToArray());
-        var expected = "220 smtp4dev ready\r\n250-smtp4dev\r\n250-8BITMIME\r\n250 OK\r\n";
+        var expected = "220 Huherko FakeSMTP ready\r\n250-fakesmtp\r\n250-8BITMIME\r\n250 OK\r\n";
         Assert.Equal(expected, result);
     }
 
@@ -289,8 +289,8 @@ public class SmtpStreamWriterTests
         using var writer = new SmtpStreamWriter(memoryStream, leaveOpen: true);
         
         // Act - Simulate a complete SMTP session
-        writer.WriteLine("220 smtp4dev ready");
-        writer.WriteLine("250-smtp4dev");
+        writer.WriteLine("220 Huherko FakeSMTP ready");
+        writer.WriteLine("250-fakesmtp");
         writer.WriteLine("250-SIZE 10240000");
         writer.WriteLine("250-8BITMIME");
         writer.WriteLine("250-AUTH LOGIN PLAIN");
@@ -304,8 +304,8 @@ public class SmtpStreamWriterTests
         
         // Assert
         var result = Encoding.UTF8.GetString(memoryStream.ToArray());
-        var expected = "220 smtp4dev ready\r\n" +
-                      "250-smtp4dev\r\n" +
+        var expected = "220 Huherko FakeSMTP ready\r\n" +
+                      "250-fakesmtp\r\n" +
                       "250-SIZE 10240000\r\n" +
                       "250-8BITMIME\r\n" +
                       "250-AUTH LOGIN PLAIN\r\n" +

@@ -6,7 +6,7 @@
     <Version>1.0.2</Version>
     <PackageRequireLicenseAcceptance>false</PackageRequireLicenseAcceptance>
     <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
-    <Description>Fork of New.Lumisoft.Net by rob@rnwood.co.uk. Use for IMAP server in Smtp4dev.
+    <Description>Fork of New.Lumisoft.Net by rob@rnwood.co.uk. Use for IMAP server in Huherko FakeSMTP.
     </Description>
     <PackageReleaseNotes></PackageReleaseNotes>
     <Authors>LumiSoft.Net and rob@rnwood.co.uk</Authors>

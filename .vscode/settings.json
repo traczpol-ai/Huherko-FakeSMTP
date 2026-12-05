@@ -5,10 +5,10 @@
     "vue"
   ],
   "eslint.workingDirectories": [
-    "Rnwood.Smtp4dev/ClientApp"
+    "Huherko.FakeSmtp/ClientApp"
   ],
   "npm.includeDirectories": [
-    "Rnwood.Smtp4dev/ClientApp"
+    "Huherko.FakeSmtp/ClientApp"
   ],
   "debug.allowBreakpointsEverywhere": true,
   "debug.showSubSessionsInToolBar": true,
@@ -16,7 +16,7 @@
   "typescript.preferences.includePackageJsonAutoImports": "auto",
   "typescript.suggest.autoImports": true,
   "typescript.updateImportsOnFileMove.enabled": "always",
-  "dotnet.defaultSolution": "./smtp4dev.sln",
+  "dotnet.defaultSolution": "./HuherkoFakeSmtp.sln",
   "dotnet.completion.showCompletionItemsFromUnimportedNamespaces": true,
   "dotnet.preferCSharpExtension": true,
   "omnisharp.enableEditorConfigSupport": true,

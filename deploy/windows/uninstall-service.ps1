@@ -2,11 +2,11 @@
 #Requires -RunAsAdministrator
 <#
 .SYNOPSIS
-    Odinstalowuje usługę smtp4dev (etap 12, ADR-032).
+    Odinstalowuje usługę Huherko FakeSMTP (etap 12, ADR-032).
 
 .DESCRIPTION
-    Zatrzymuje i usuwa usługę (czeka na koniec procesu), usuwa reguły zapory z grupy "smtp4dev", źródło dziennika
-    zdarzeń "smtp4dev" i katalog programu.
+    Zatrzymuje i usuwa usługę (czeka na koniec procesu), usuwa reguły zapory z grupy "HuherkoFakeSMTP", źródło dziennika
+    zdarzeń "HuherkoFakeSMTP" i katalog programu.
     Katalog danych (baza z kontami, regułami i wiadomościami, ustawienia) zostaje, chyba że podasz -RemoveData
     (wymaga potwierdzenia; usunięcie jest nieodwracalne).
 
@@ -17,28 +17,28 @@
 #>
 [CmdletBinding(SupportsShouldProcess, ConfirmImpact = 'High')]
 param(
-    [string] $InstallDir = (Join-Path $env:ProgramFiles 'smtp4dev'),
+    [string] $InstallDir = (Join-Path $env:ProgramFiles 'HuherkoFakeSMTP'),
     [string] $ServiceName,
     [switch] $KeepProgramFiles,
     [switch] $RemoveData
 )
 
 $ErrorActionPreference = 'Stop'
-Import-Module (Join-Path $PSScriptRoot 'Smtp4devDeployment.psm1') -Force
-Assert-Smtp4devWindows
+Import-Module (Join-Path $PSScriptRoot 'FakeSmtpDeployment.psm1') -Force
+Assert-FakeSmtpWindows
 
 $InstallDir = [System.IO.Path]::GetFullPath($InstallDir)
-$config = Read-Smtp4devInstallConfig -InstallDir $InstallDir
+$config = Read-FakeSmtpInstallConfig -InstallDir $InstallDir
 if (-not $ServiceName) {
-    if ($null -ne $config) { $ServiceName = $config.serviceName } else { $ServiceName = 'Smtp4dev' }
+    if ($null -ne $config) { $ServiceName = $config.serviceName } else { $ServiceName = 'HuherkoFakeSMTP' }
 }
 
-if (Remove-Smtp4devService -Name $ServiceName -Confirm:$false) { Write-Host "Usunięto usługę $ServiceName." } else { Write-Host "Usługa $ServiceName nie istnieje albo pominięto." }
+if (Remove-FakeSmtpService -Name $ServiceName -Confirm:$false) { Write-Host "Usunięto usługę $ServiceName." } else { Write-Host "Usługa $ServiceName nie istnieje albo pominięto." }
 
-Remove-Smtp4devFirewallRule -Confirm:$false
-Write-Host 'Usunięto reguły zapory z grupy smtp4dev.'
+Remove-FakeSmtpFirewallRule -Confirm:$false
+Write-Host 'Usunięto reguły zapory z grupy HuherkoFakeSMTP.'
 
-Unregister-Smtp4devEventSource -Confirm:$false
+Unregister-FakeSmtpEventSource -Confirm:$false
 
 if ($RemoveData) {
     $dataDir = $null
@@ -54,8 +54,8 @@ elseif ($null -ne $config) {
 }
 
 if (-not $KeepProgramFiles -and (Test-Path -LiteralPath $InstallDir)) {
-    if (-not (Test-Path -LiteralPath (Join-Path $InstallDir 'Rnwood.Smtp4dev.exe'))) {
-        throw "W $InstallDir nie ma Rnwood.Smtp4dev.exe; nie usuwam katalogu, który nie wygląda na instalację smtp4dev."
+    if (-not (Test-Path -LiteralPath (Join-Path $InstallDir 'Huherko.FakeSmtp.exe'))) {
+        throw "W $InstallDir nie ma Huherko.FakeSmtp.exe; nie usuwam katalogu, który nie wygląda na instalację Huherko FakeSMTP."
     }
     Set-Location -LiteralPath ([System.IO.Path]::GetTempPath())
     Remove-Item -LiteralPath $InstallDir -Recurse -Force -Confirm:$false

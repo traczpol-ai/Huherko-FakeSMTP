@@ -62,7 +62,7 @@ tworzy reguły tylko dla `LocalSubnet` albo podanych adresów) i listenery z TLS
 | `--service` | praca jako usługa Windows |
 | `--baseappdatapath=<katalog>` | katalog danych |
 
-Pełna lista: `Rnwood.Smtp4dev --help`.
+Pełna lista: `Huherko.FakeSmtp --help`.
 
 ## Routing do mailboxów a ACL
 

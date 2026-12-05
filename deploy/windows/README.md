@@ -1,6 +1,6 @@
 # Huherko FakeSMTP jako usługa Windows
 
-Huherko FakeSMTP jest oparty na smtp4dev (licencja BSD 3-Clause, plik `LICENSE.md` w paczce).
+Licencja i pochodzenie: program powstał na bazie smtp4dev (licencja BSD 3-Clause, pełny tekst w `LICENSE.md` w paczce).
 
 Etap 12, decyzja architektoniczna ADR-032 (`docs/customization/ARCHITECTURE-DECISIONS.md`).
 
@@ -15,8 +15,8 @@ huherko-fakesmtp-win-x64-<wersja>\
   update-firewall-rules.ps1  synchronizacja reguł zapory z listenerami
   verify-installation.ps1    kontrola instalacji (PASS/WARN/FAIL)
   uninstall-service.ps1      deinstalacja
-  Smtp4devDeployment.psm1    wspólne funkcje
-  LICENSE.md                 licencja smtp4dev (BSD 3-Clause), wymagana przy redystrybucji
+  FakeSmtpDeployment.psm1    wspólne funkcje
+  LICENSE.md                 licencja BSD 3-Clause (nota copyright projektu bazowego), wymagana przy redystrybucji
 ```
 
 Wymagania: Windows Server 2016+ / Windows 10+ i **PowerShell 7+ (`pwsh`)**, konsola uruchomiona jako administrator.
@@ -33,7 +33,7 @@ W `pwsh` uruchomionym jako administrator:
 .\install-service.ps1 -AdminUser admin
 ```
 
-Skrypt zapyta o `Administrator Password` i `Confirm Password` (bez echa). Hasło trafia do `Rnwood.Smtp4dev.exe
+Skrypt zapyta o `Administrator Password` i `Confirm Password` (bez echa). Hasło trafia do `Huherko.FakeSmtp.exe
 --bootstrap-admin` wyłącznie przez stdin procesu: nie ma go w argumentach, zmiennych środowiskowych, plikach,
 logach ani historii poleceń. Polityka haseł jak w panelu (min. długość, nie może zawierać loginu).
 
@@ -41,14 +41,14 @@ Co robi instalator:
 
 | Krok | Szczegóły |
 |---|---|
-| Program | kopiuje `app\` do `-InstallDir` (domyślnie `C:\Program Files\smtp4dev`), ACL: SYSTEM i Administrators pełna kontrola, Users odczyt; skrypty trafiają do `<InstallDir>\deploy` |
-| Usługa | nazwa `Smtp4dev`, start automatyczny, restart po awarii (1 min, 1 min, 5 min), wiersz poleceń `"<exe>" --service "--baseappdatapath=<DataDir>"` |
-| Konto usługi | domyślnie wirtualne `NT SERVICE\Smtp4dev` (bez hasła, bez uprawnień administratora). Inne: `-ServiceAccount LocalService`, `NetworkService`, gMSA `DOMENA\konto$`, albo `DOMENA\konto -ServiceCredential (Get-Credential)` (konto musi mieć prawo „Log on as a service”). LocalSystem jest odrzucane |
-| Dane | `-DataDir` (domyślnie `C:\ProgramData\smtp4dev`): baza SQLite (konta z hashami haseł, reguły, listenery, wiadomości), `appsettings.json` użytkownika, token bootstrapu. ACL bez dziedziczenia: SYSTEM, Administrators, konto usługi (Modify) |
+| Program | kopiuje `app\` do `-InstallDir` (domyślnie `C:\Program Files\HuherkoFakeSMTP`), ACL: SYSTEM i Administrators pełna kontrola, Users odczyt; skrypty trafiają do `<InstallDir>\deploy` |
+| Usługa | nazwa `HuherkoFakeSMTP`, start automatyczny, restart po awarii (1 min, 1 min, 5 min), wiersz poleceń `"<exe>" --service "--baseappdatapath=<DataDir>"` |
+| Konto usługi | domyślnie wirtualne `NT SERVICE\HuherkoFakeSMTP` (bez hasła, bez uprawnień administratora). Inne: `-ServiceAccount LocalService`, `NetworkService`, gMSA `DOMENA\konto$`, albo `DOMENA\konto -ServiceCredential (Get-Credential)` (konto musi mieć prawo „Log on as a service”). LocalSystem jest odrzucane |
+| Dane | `-DataDir` (domyślnie `C:\ProgramData\HuherkoFakeSMTP`): baza SQLite (konta z hashami haseł, reguły, listenery, wiadomości), `appsettings.json` użytkownika, token bootstrapu. ACL bez dziedziczenia: SYSTEM, Administrators, konto usługi (Modify) |
 | Ustawienia | tylko jawnie podane: `-WebUrls`, `-SmtpPort`, `-BindAddress`; zapis do `<DataDir>\appsettings.json` (tego samego pliku, który zmienia panel Settings) |
 | IMAP i POP3 | **domyślnie wyłączone** (pierwsza instalacja zapisuje `ImapPort`/`Pop3Port` = `null`). Włączenie świadomie: `-EnableImap` (143), `-EnablePop3` (110) albo `-ImapPort`/`-Pop3Port <port>`; wyłączenie: `-DisableImap`/`-DisablePop3`. Ponowna instalacja bez tych parametrów nie zmienia ich stanu (np. włączonego w panelu) |
 | Administrator | tylko gdy bootstrap jest otwarty (brak administratora). Ponowna instalacja nie zmienia kont |
-| Zapora | grupa `smtp4dev`: jedna reguła na port, tylko TCP, tylko program smtp4dev, tylko `-FirewallRemoteAddress` (domyślnie `LocalSubnet`) i profile `-FirewallProfile` (domyślnie Domain, Private). Any, Internet, `0.0.0.0/0` są odrzucane. Listenery na loopbacku nie dostają reguły |
+| Zapora | grupa `HuherkoFakeSMTP`: jedna reguła na port, tylko TCP, tylko program Huherko FakeSMTP, tylko `-FirewallRemoteAddress` (domyślnie `LocalSubnet`) i profile `-FirewallProfile` (domyślnie Domain, Private). Any, Internet, `0.0.0.0/0` są odrzucane. Listenery na loopbacku nie dostają reguły |
 | Kontrola | start usługi i `verify-installation.ps1` |
 
 Instalacja nienadzorowana (np. z sejfu sekretów), bez hasła w wierszu poleceń:
@@ -72,17 +72,17 @@ Usługa działa bez uprawnień administratora i nie zmienia zapory sama. Po doda
 (zakładka Listeners) albo zmianie portów w Settings:
 
 ```powershell
-& "$env:ProgramFiles\smtp4dev\deploy\update-firewall-rules.ps1"          # -WhatIf pokazuje zmiany
-& "$env:ProgramFiles\smtp4dev\deploy\update-firewall-rules.ps1" -FirewallRemoteAddress 10.20.0.0/16
+& "$env:ProgramFiles\HuherkoFakeSMTP\deploy\update-firewall-rules.ps1"          # -WhatIf pokazuje zmiany
+& "$env:ProgramFiles\HuherkoFakeSMTP\deploy\update-firewall-rules.ps1" -FirewallRemoteAddress 10.20.0.0/16
 ```
 
-Skrypt czyta efektywne listenery przez `Rnwood.Smtp4dev.exe --deployment-info` (JSON bez haseł, tokenów i wiadomości)
+Skrypt czyta efektywne listenery przez `Huherko.FakeSmtp.exe --deployment-info` (JSON bez haseł, tokenów i wiadomości)
 i doprowadza grupę reguł do zgodności. `verify-installation.ps1` zgłasza brakujące reguły jako FAIL.
 
 ## Weryfikacja
 
 ```powershell
-& "$env:ProgramFiles\smtp4dev\deploy\verify-installation.ps1"
+& "$env:ProgramFiles\HuherkoFakeSMTP\deploy\verify-installation.ps1"
 ```
 
 Sprawdza: usługę (działa, start automatyczny, konto, wiersz poleceń bez sekretów), ACL katalogu programu i danych,
@@ -93,16 +93,16 @@ Kod wyjścia 1 przy dowolnym FAIL; `-PassThru` zwraca obiekty.
 ## Deinstalacja
 
 ```powershell
-& "$env:ProgramFiles\smtp4dev\deploy\uninstall-service.ps1"               # dane zostają
-& "$env:ProgramFiles\smtp4dev\deploy\uninstall-service.ps1" -RemoveData   # także baza i ustawienia (pyta o potwierdzenie)
+& "$env:ProgramFiles\HuherkoFakeSMTP\deploy\uninstall-service.ps1"               # dane zostają
+& "$env:ProgramFiles\HuherkoFakeSMTP\deploy\uninstall-service.ps1" -RemoveData   # także baza i ustawienia (pyta o potwierdzenie)
 ```
 
 ## Rozwiązywanie problemów z usługą
 
-- Konto wirtualne `NT SERVICE\Smtp4dev` i gMSA są ustawiane przez `sc.exe config <usługa> obj= <konto>` bez hasła
+- Konto wirtualne `NT SERVICE\HuherkoFakeSMTP` i gMSA są ustawiane przez `sc.exe config <usługa> obj= <konto>` bez hasła
   (SCM wymaga wtedy hasła NULL; `Win32_Service.Change` z pustym hasłem kończy się kodem 22). Ręcznie:
-  `sc.exe config Smtp4dev obj= "NT SERVICE\Smtp4dev"`.
-- Stan usługi: `sc.exe qc Smtp4dev`, `sc.exe qsidtype Smtp4dev`, dziennik Application (źródło `smtp4dev`,
+  `sc.exe config HuherkoFakeSMTP obj= "NT SERVICE\HuherkoFakeSMTP"`.
+- Stan usługi: `sc.exe qc HuherkoFakeSMTP`, `sc.exe qsidtype HuherkoFakeSMTP`, dziennik Application (źródło `HuherkoFakeSMTP`,
   rejestrowane przez instalator) i dziennik System (Service Control Manager).
 - Po starcie `verify-installation.ps1` czeka do 60 s (`-StartupTimeoutSeconds`), aż usługa otworzy porty.
 
@@ -116,8 +116,8 @@ albo tokenem z `<DataDir>\bootstrap-token.txt` (plik czyta tylko konto usługi, 
 
 ```powershell
 ./deploy/windows/tests/Invoke-ScriptAnalysis.ps1      # profil zgodności PowerShell 7 na Windows
-Invoke-Pester deploy/windows/tests/Smtp4devDeployment.Tests.ps1
-$env:SMTP4DEV_EXE = 'C:\...\Rnwood.Smtp4dev.exe'; Invoke-Pester deploy/windows/tests/Smtp4devDeployment.Integration.Tests.ps1
+Invoke-Pester deploy/windows/tests/FakeSmtpDeployment.Tests.ps1
+$env:FAKESMTP_EXE = 'C:\...\Huherko.FakeSmtp.exe'; Invoke-Pester deploy/windows/tests/FakeSmtpDeployment.Integration.Tests.ps1
 ```
 
 Pliki są w UTF-8 (bez BOM); PowerShell 7 czyta je tak domyślnie. Testy działają też w pwsh na Linuksie (bez części Windows: SCM, zapora, ACL).

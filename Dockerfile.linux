@@ -2,8 +2,8 @@ FROM mcr.microsoft.com/dotnet/aspnet:10.0.14 AS runtime
 RUN apt update
 RUN apt install -y curl
 COPY out /app
-RUN mkdir -p /smtp4dev && chown -R app:app /smtp4dev
-VOLUME ["/smtp4dev"]
+RUN mkdir -p /fakesmtp && chown -R app:app /fakesmtp
+VOLUME ["/fakesmtp"]
 WORKDIR /
 ENV XDG_CONFIG_HOME /
 ENV ASPNETCORE_HTTP_PORTS 80
@@ -13,4 +13,4 @@ EXPOSE 80
 EXPOSE 25
 EXPOSE 143
 EXPOSE 110
-ENTRYPOINT ["dotnet", "/app/Rnwood.Smtp4dev.dll"]
+ENTRYPOINT ["dotnet", "/app/Huherko.FakeSmtp.dll"]

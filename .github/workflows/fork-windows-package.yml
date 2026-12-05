@@ -49,7 +49,7 @@ jobs:
         shell: pwsh
         run: |
           $c = New-PesterConfiguration
-          $c.Run.Path = 'deploy/windows/tests/Smtp4devDeployment.Tests.ps1'
+          $c.Run.Path = 'deploy/windows/tests/FakeSmtpDeployment.Tests.ps1'
           $c.Run.Exit = $true
           $c.Output.Verbosity = 'Detailed'
           $c.TestResult.Enabled = $true
@@ -90,21 +90,21 @@ jobs:
       - name: dotnet publish (win-x64, self-contained, single file)
         shell: pwsh
         run: |
-          dotnet publish Rnwood.Smtp4dev/Rnwood.Smtp4dev.csproj -c Release -r win-x64 --self-contained `
+          dotnet publish Huherko.FakeSmtp/Huherko.FakeSmtp.csproj -c Release -r win-x64 --self-contained `
             -p:PublishSingleFile=true -p:version=${{ steps.version.outputs.version }} -o out/app
           if ($LASTEXITCODE -ne 0) { throw 'dotnet publish failed' }
-          if (-not (Test-Path out/app/Rnwood.Smtp4dev.exe)) { throw 'Brak Rnwood.Smtp4dev.exe' }
+          if (-not (Test-Path out/app/Huherko.FakeSmtp.exe)) { throw 'Brak Huherko.FakeSmtp.exe' }
           if (-not (Test-Path out/app/wwwroot/index.html)) { throw 'Brak wwwroot/index.html' }
 
       - name: Pester (integracja z prawdziwym exe)
         shell: pwsh
         env:
-          SMTP4DEV_EXE: ${{ github.workspace }}\out\app\Rnwood.Smtp4dev.exe
+          FAKESMTP_EXE: ${{ github.workspace }}\out\app\Huherko.FakeSmtp.exe
         run: |
           Set-PSRepository PSGallery -InstallationPolicy Trusted
           Install-Module Pester -MinimumVersion 5.5.0 -MaximumVersion 5.99.99 -Scope CurrentUser -Force -SkipPublisherCheck
           $c = New-PesterConfiguration
-          $c.Run.Path = 'deploy/windows/tests/Smtp4devDeployment.Integration.Tests.ps1'
+          $c.Run.Path = 'deploy/windows/tests/FakeSmtpDeployment.Integration.Tests.ps1'
           $c.Run.Exit = $true
           $c.Output.Verbosity = 'Detailed'
           Invoke-Pester -Configuration $c
@@ -151,7 +151,7 @@ jobs:
           if ((Get-FileHash $zip.FullName -Algorithm SHA256).Hash.ToLowerInvariant() -ne $expected) { throw 'Zla suma SHA256' }
           Expand-Archive $zip.FullName -DestinationPath pkg/x
           $root = (Get-ChildItem pkg/x -Directory | Select-Object -First 1).FullName
-          if (-not (Test-Path (Join-Path $root 'LICENSE.md'))) { throw 'Brak LICENSE.md (licencja smtp4dev) w paczce' }
+          if (-not (Test-Path (Join-Path $root 'LICENSE.md'))) { throw 'Brak LICENSE.md (licencja BSD 3-Clause projektu bazowego) w paczce' }
           "PKG_ROOT=$root" >> $env:GITHUB_ENV
 
       - name: Instalacja, weryfikacja, poczta, restart, deinstalacja
@@ -169,22 +169,22 @@ jobs:
           .\install-service.ps1 -AdminCredential $cred -SmtpPort 2525 -FirewallRemoteAddress '10.0.0.0/8'
           if ($LASTEXITCODE -ne 0) { throw "install-service/verify: $LASTEXITCODE" }
 
-          $svc = Get-CimInstance Win32_Service -Filter "Name='Smtp4dev'"
-          if ($svc.StartName -ne 'NT SERVICE\Smtp4dev') { throw "Konto uslugi: $($svc.StartName)" }
+          $svc = Get-CimInstance Win32_Service -Filter "Name='HuherkoFakeSMTP'"
+          if ($svc.StartName -ne 'NT SERVICE\HuherkoFakeSMTP') { throw "Konto uslugi: $($svc.StartName)" }
           # Domyslnie IMAP i POP3 wylaczone (decyzja wlasciciela 2026-12-05): tylko SMTP nasluchuje i ma regule zapory.
           $listen = @(Get-NetTCPConnection -State Listen -OwningProcess $svc.ProcessId -ErrorAction SilentlyContinue).LocalPort
           foreach ($p in 143, 110) { if ($listen -contains $p) { throw "Port $p nasluchuje mimo domyslnego wylaczenia IMAP/POP3" } }
-          $rules = @(Get-NetFirewallRule -Group smtp4dev)
+          $rules = @(Get-NetFirewallRule -Group HuherkoFakeSMTP)
           if ($rules.Count -ne 1) { throw "Oczekiwano 1 reguly zapory (SMTP), jest $($rules.Count)" }
 
           # Aktualizacja istniejacej instalacji: swiadome wlaczenie IMAP (POP3 zostaje wylaczony).
           .\install-service.ps1 -EnableImap -FirewallRemoteAddress '10.0.0.0/8'
           if ($LASTEXITCODE -ne 0) { throw "install-service -EnableImap/verify: $LASTEXITCODE" }
-          $svc = Get-CimInstance Win32_Service -Filter "Name='Smtp4dev'"
+          $svc = Get-CimInstance Win32_Service -Filter "Name='HuherkoFakeSMTP'"
           $listen = @(Get-NetTCPConnection -State Listen -OwningProcess $svc.ProcessId -ErrorAction SilentlyContinue).LocalPort
           if ($listen -notcontains 143) { throw 'IMAP nie nasluchuje po -EnableImap' }
           if ($listen -contains 110) { throw 'POP3 nasluchuje, a mial zostac wylaczony' }
-          $rules = @(Get-NetFirewallRule -Group smtp4dev)
+          $rules = @(Get-NetFirewallRule -Group HuherkoFakeSMTP)
           if ($rules.Count -ne 2) { throw "Oczekiwano 2 regul zapory (SMTP, IMAP), jest $($rules.Count)" }
           foreach ($r in $rules) { if (@(($r | Get-NetFirewallAddressFilter).RemoteAddress) -contains 'Any') { throw "Regula Any: $($r.Name)" } }
 
@@ -208,29 +208,29 @@ jobs:
           $n = Get-ImapExists 'ciadmin' $pw
           if ($n -lt 1) { throw "Administrator nie widzi wiadomosci przez IMAP ($n)" }
 
-          Restart-Service Smtp4dev
-          (Get-Service Smtp4dev).WaitForStatus('Running', [TimeSpan]::FromSeconds(60))
+          Restart-Service HuherkoFakeSMTP
+          (Get-Service HuherkoFakeSMTP).WaitForStatus('Running', [TimeSpan]::FromSeconds(60))
           Start-Sleep -Seconds 5
-          & "$env:ProgramFiles\smtp4dev\deploy\verify-installation.ps1"
+          & "$env:ProgramFiles\HuherkoFakeSMTP\deploy\verify-installation.ps1"
           if ($LASTEXITCODE -ne 0) { throw "verify po restarcie: $LASTEXITCODE" }
           if ((Get-ImapExists 'ciadmin' $pw) -lt 1) { throw 'Wiadomosc nie przetrwala restartu' }
 
-          & "$env:ProgramFiles\smtp4dev\deploy\update-firewall-rules.ps1"
+          & "$env:ProgramFiles\HuherkoFakeSMTP\deploy\update-firewall-rules.ps1"
 
-          & "$env:ProgramFiles\smtp4dev\deploy\uninstall-service.ps1" -RemoveData -Confirm:$false
-          if (Get-Service Smtp4dev -ErrorAction SilentlyContinue) { throw 'Usluga nadal istnieje' }
-          if (@(Get-NetFirewallRule -Group smtp4dev -ErrorAction SilentlyContinue).Count -ne 0) { throw 'Reguly zapory nadal istnieja' }
-          if (Test-Path "$env:ProgramData\smtp4dev") { throw 'Katalog danych nadal istnieje' }
-          if (Test-Path "$env:ProgramFiles\smtp4dev") { throw 'Katalog programu nadal istnieje' }
+          & "$env:ProgramFiles\HuherkoFakeSMTP\deploy\uninstall-service.ps1" -RemoveData -Confirm:$false
+          if (Get-Service HuherkoFakeSMTP -ErrorAction SilentlyContinue) { throw 'Usluga nadal istnieje' }
+          if (@(Get-NetFirewallRule -Group HuherkoFakeSMTP -ErrorAction SilentlyContinue).Count -ne 0) { throw 'Reguly zapory nadal istnieja' }
+          if (Test-Path "$env:ProgramData\HuherkoFakeSMTP") { throw 'Katalog danych nadal istnieje' }
+          if (Test-Path "$env:ProgramFiles\HuherkoFakeSMTP") { throw 'Katalog programu nadal istnieje' }
           Write-Host 'Smoke test OK'
 
-      - name: Dziennik zdarzen smtp4dev (przy bledzie)
+      - name: Dziennik zdarzen Huherko FakeSMTP (przy bledzie)
         if: failure()
         shell: pwsh
         run: |
           # Konfiguracja usługi w SCM (konto, SID usługi, wiersz poleceń) - pierwsza rzecz do sprawdzenia przy błędzie instalacji.
-          sc.exe qc Smtp4dev
-          sc.exe qsidtype Smtp4dev
-          Get-CimInstance Win32_Service -Filter "Name='Smtp4dev'" | Format-List Name, State, StartMode, StartName, PathName, ProcessId
-          Get-WinEvent -LogName Application -MaxEvents 200 | Where-Object ProviderName -match 'smtp4dev|\.NET Runtime' | Format-List TimeCreated, ProviderName, Message
+          sc.exe qc HuherkoFakeSMTP
+          sc.exe qsidtype HuherkoFakeSMTP
+          Get-CimInstance Win32_Service -Filter "Name='HuherkoFakeSMTP'" | Format-List Name, State, StartMode, StartName, PathName, ProcessId
+          Get-WinEvent -LogName Application -MaxEvents 200 | Where-Object ProviderName -match 'HuherkoFakeSMTP|\.NET Runtime' | Format-List TimeCreated, ProviderName, Message
           Get-WinEvent -FilterHashtable @{ LogName = 'System'; ProviderName = 'Service Control Manager'; StartTime = (Get-Date).AddHours(-1) } -ErrorAction SilentlyContinue | Format-List TimeCreated, Id, Message

@@ -11,7 +11,7 @@ using Xunit;
 namespace Rnwood.SmtpServer.Tests;
 
 /// <summary>
-///     Fork smtp4dev, O3 (ADR-040): każdy handler walidacji danych logowania jest wywoływany dokładnie raz na próbę
+///     Fork Huherko FakeSMTP, O3 (ADR-040): każdy handler walidacji danych logowania jest wywoływany dokładnie raz na próbę
 ///     (wcześniej leniwe zapytanie LINQ wywoływało go dwa razy, co podwajało licznik nieudanych logowań).
 /// </summary>
 public class AuthenticationValidationInvocationTests

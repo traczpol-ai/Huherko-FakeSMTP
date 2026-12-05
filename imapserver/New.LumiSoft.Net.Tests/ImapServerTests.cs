@@ -17,7 +17,7 @@ namespace New.LumiSoft.Net.Tests
             IMAP_Server imapServer = new IMAP_Server()
             {
                 Bindings = new[] { new IPBindInfo(Dns.GetHostName(), BindInfoProtocol.TCP, IPAddress.Loopback, 0) },
-                GreetingText = "smtp4dev"
+                GreetingText = "Huherko FakeSMTP"
             };
 
             var errorTcs = new TaskCompletionSource<Error_EventArgs>();

@@ -2,7 +2,7 @@
 #Requires -RunAsAdministrator
 <#
 .SYNOPSIS
-    Sprawdza instalację smtp4dev jako usługi Windows (etap 12, ADR-032).
+    Sprawdza instalację Huherko FakeSMTP jako usługi Windows (etap 12, ADR-032).
 
 .DESCRIPTION
     Sprawdza: usługę (istnieje, działa, start automatyczny, konto, wiersz poleceń), ACL katalogu programu i danych,
@@ -21,25 +21,25 @@
 [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingPositionalParameters', 'Add-Check', Justification = 'Lokalny pomocnik: nazwa, status, opis czytelniejsze pozycyjnie.')]
 [CmdletBinding()]
 param(
-    [string] $InstallDir = (Join-Path $env:ProgramFiles 'smtp4dev'),
+    [string] $InstallDir = (Join-Path $env:ProgramFiles 'HuherkoFakeSMTP'),
     [ValidateRange(0, 600)] [int] $StartupTimeoutSeconds = 60,
     [switch] $PassThru
 )
 
 $ErrorActionPreference = 'Stop'
-Import-Module (Join-Path $PSScriptRoot 'Smtp4devDeployment.psm1') -Force
-Assert-Smtp4devWindows
+Import-Module (Join-Path $PSScriptRoot 'FakeSmtpDeployment.psm1') -Force
+Assert-FakeSmtpWindows
 
 $checks = New-Object System.Collections.Generic.List[object]
-function Add-Check([string] $Name, [string] $Status, [string] $Detail = '') { $checks.Add((ConvertTo-Smtp4devCheck -Name $Name -Status $Status -Detail $Detail)) }
+function Add-Check([string] $Name, [string] $Status, [string] $Detail = '') { $checks.Add((ConvertTo-FakeSmtpCheck -Name $Name -Status $Status -Detail $Detail)) }
 
-$config = Read-Smtp4devInstallConfig -InstallDir $InstallDir
+$config = Read-FakeSmtpInstallConfig -InstallDir $InstallDir
 if ($null -eq $config) {
     Add-Check 'Konfiguracja instalacji' 'FAIL' "Brak $InstallDir\deployment.json (uruchom install-service.ps1)."
 }
 else {
     $serviceName = $config.serviceName
-    $exePath = Join-Path $config.installDir 'Rnwood.Smtp4dev.exe'
+    $exePath = Join-Path $config.installDir 'Huherko.FakeSmtp.exe'
     $dataDir = $config.dataDir
 
     # --- Usługa --------------------------------------------------------------------------------------
@@ -54,14 +54,14 @@ else {
         if ($svc.StartMode -eq 'Auto') { Add-Check 'Start automatyczny' 'PASS' } else { Add-Check 'Start automatyczny' 'WARN' $svc.StartMode }
         if ($svc.StartName -ieq $config.serviceAccount) { Add-Check 'Konto usługi' 'PASS' $svc.StartName } else { Add-Check 'Konto usługi' 'FAIL' "jest $($svc.StartName), oczekiwano $($config.serviceAccount)" }
         if ($svc.StartName -match '^(?i)(LocalSystem|NT AUTHORITY\\SYSTEM)$') { Add-Check 'Konto usługi bez LocalSystem' 'FAIL' $svc.StartName }
-        $expectedPath = Get-Smtp4devServiceBinaryPath -ExePath $exePath -DataDir $dataDir
+        $expectedPath = Get-FakeSmtpServiceBinaryPath -ExePath $exePath -DataDir $dataDir
         if ($svc.PathName -eq $expectedPath) { Add-Check 'Wiersz poleceń usługi' 'PASS' $svc.PathName } else { Add-Check 'Wiersz poleceń usługi' 'FAIL' "jest: $($svc.PathName); oczekiwano: $expectedPath" }
         if ($svc.PathName -match '(?i)pass|user=') { Add-Check 'Brak sekretów w wierszu poleceń' 'FAIL' 'Wiersz poleceń usługi zawiera opcję z hasłem lub użytkownikiem.' }
     }
 
     if (Test-Path -LiteralPath $exePath) {
         Add-Check 'Program' 'PASS' "$exePath $((Get-Item -LiteralPath $exePath).VersionInfo.ProductVersion)"
-        $problems = Test-Smtp4devInstallDirAclRule -Rule (Get-Smtp4devDataDirAclRule -Path $config.installDir).Rules
+        $problems = Test-FakeSmtpInstallDirAclRule -Rule (Get-FakeSmtpDataDirAclRule -Path $config.installDir).Rules
         if ($problems.Count -eq 0) { Add-Check 'ACL katalogu programu' 'PASS' } else { Add-Check 'ACL katalogu programu' 'FAIL' ($problems -join ' ') }
     }
     else {
@@ -70,8 +70,8 @@ else {
 
     # --- Dane ----------------------------------------------------------------------------------------
     if (Test-Path -LiteralPath $dataDir) {
-        $acl = Get-Smtp4devDataDirAclRule -Path $dataDir
-        $problems = Test-Smtp4devDataDirAclRule -Rule $acl.Rules -InheritanceProtected $acl.Protected -ServiceSid (Get-Smtp4devSid -Identity $config.serviceAclIdentity)
+        $acl = Get-FakeSmtpDataDirAclRule -Path $dataDir
+        $problems = Test-FakeSmtpDataDirAclRule -Rule $acl.Rules -InheritanceProtected $acl.Protected -ServiceSid (Get-FakeSmtpSid -Identity $config.serviceAclIdentity)
         if ($problems.Count -eq 0) { Add-Check 'ACL katalogu danych' 'PASS' $dataDir } else { Add-Check 'ACL katalogu danych' 'FAIL' ($problems -join ' ') }
     }
     else {
@@ -80,7 +80,7 @@ else {
 
     $info = $null
     if (Test-Path -LiteralPath $exePath) {
-        try { $info = Get-Smtp4devDeploymentInfo -ExePath $exePath -DataDir $dataDir }
+        try { $info = Get-FakeSmtpDeploymentInfo -ExePath $exePath -DataDir $dataDir }
         catch { Add-Check 'Opis instalacji (--deployment-info)' 'FAIL' $_.Exception.Message }
     }
 
@@ -112,16 +112,16 @@ else {
             if ($ports.Count -eq 0) { Add-Check $label 'FAIL' 'proces usługi nie nasłuchuje na tym porcie'; continue }
             Add-Check $label 'PASS' (($ports | ForEach-Object { "$($_.LocalAddress):$($_.LocalPort)" } | Select-Object -Unique) -join ', ')
             if ($l.protocol -eq 'SMTP' -and $l.tlsMode -ne 'ImplicitTls') {
-                $probe = Test-Smtp4devSmtpBanner -Address (Get-Smtp4devLocalProbeAddress -BindAddress $l.bindAddress) -Port $l.port
+                $probe = Test-FakeSmtpSmtpBanner -Address (Get-FakeSmtpLocalProbeAddress -BindAddress $l.bindAddress) -Port $l.port
                 if ($probe.Ok) { Add-Check "Powitanie SMTP port $($l.port)" 'PASS' $probe.Banner } else { Add-Check "Powitanie SMTP port $($l.port)" 'FAIL' $probe.Banner }
             }
         }
 
         # --- Zapora ----------------------------------------------------------------------------------
-        $existing = @(Get-Smtp4devFirewallRule)
+        $existing = @(Get-FakeSmtpFirewallRule)
         if ($config.firewallManaged) {
-            $plan = Get-Smtp4devFirewallPlan -DeploymentInfo $info -ProgramPath $exePath -RemoteAddress @($config.firewallRemoteAddress) -FirewallProfile @($config.firewallProfile)
-            $diff = Compare-Smtp4devFirewallRule -Desired $plan.Rules -Existing $existing
+            $plan = Get-FakeSmtpFirewallPlan -DeploymentInfo $info -ProgramPath $exePath -RemoteAddress @($config.firewallRemoteAddress) -FirewallProfile @($config.firewallProfile)
+            $diff = Compare-FakeSmtpFirewallRule -Desired $plan.Rules -Existing $existing
             if ($diff.ToAdd.Count -eq 0) { Add-Check 'Reguły zapory dla listenerów' 'PASS' "$($plan.Rules.Count) reguł" } else { Add-Check 'Reguły zapory dla listenerów' 'FAIL' ("brak lub nieaktualne: " + (($diff.ToAdd | ForEach-Object { "TCP $($_.LocalPort)" }) -join ', ') + '. Uruchom update-firewall-rules.ps1.') }
             $stale = @($diff.ToRemove | Where-Object { $plan.Rules.Name -notcontains $_.Name })
             if ($stale.Count -gt 0) { Add-Check 'Brak zbędnych reguł zapory' 'WARN' (($stale | ForEach-Object { $_.Name }) -join ', ') }
@@ -142,17 +142,17 @@ else {
             $basePath = '/'
             if ($info.basePath) { $basePath = '/' + ([string] $info.basePath).Trim('/') + '/'; $basePath = $basePath.Replace('//', '/') }
             $base = "$($web[0].scheme)://$($hostPart):$($web[0].port)$($basePath.TrimEnd('/'))"
-            $root = Get-Smtp4devHttpStatus -Uri "$base/"
+            $root = Get-FakeSmtpHttpStatus -Uri "$base/"
             $webDeadline = [DateTime]::UtcNow.AddSeconds($StartupTimeoutSeconds)
-            while ($root -eq 0 -and [DateTime]::UtcNow -lt $webDeadline) { Start-Sleep -Milliseconds 500; $root = Get-Smtp4devHttpStatus -Uri "$base/" }
+            while ($root -eq 0 -and [DateTime]::UtcNow -lt $webDeadline) { Start-Sleep -Milliseconds 500; $root = Get-FakeSmtpHttpStatus -Uri "$base/" }
             if ($root -ge 200 -and $root -lt 400) { Add-Check 'Panel WWW odpowiada' 'PASS' "$base/ -> $root" } else { Add-Check 'Panel WWW odpowiada' 'FAIL' "$base/ -> $root" }
-            $api = Get-Smtp4devHttpStatus -Uri "$base/api/messages"
+            $api = Get-FakeSmtpHttpStatus -Uri "$base/api/messages"
             if ($api -eq 401) { Add-Check 'API wymaga logowania' 'PASS' "$base/api/messages -> 401" } else { Add-Check 'API wymaga logowania' 'FAIL' "$base/api/messages -> $api" }
         }
     }
 }
 
-$summary = Get-Smtp4devCheckSummary -Check $checks
+$summary = Get-FakeSmtpCheckSummary -Check $checks
 if ($PassThru) {
     $checks
 }
