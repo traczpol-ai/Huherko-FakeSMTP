@@ -5,31 +5,37 @@ import path from 'path';
 
 // Podział bibliotek z node_modules na kilka stałych grup (zamiast jednego pliku index.js ~4 MB).
 // Grupy są duże i stabilne, żeby uniknąć cyklicznych zależności między kawałkami.
+// Kolejność = priorytet: Rolldown dołącza do grupy także zależności złapanych modułów,
+// więc wspólne biblioteki (Vue, ikony) muszą mieć własne grupy przed element-plus.
 const vendorGroups = [
-    ['vendor-element-plus', /node_modules\/element-plus\//],
+    ['vendor-vue', /node_modules\/(vue|@vue)\//],
     ['vendor-element-plus-icons', /node_modules\/@element-plus\/icons-vue\//],
+    // Zależności element-plus osobno, żeby jego kawałek zawierał tylko sam element-plus.
+    ['vendor-element-plus-deps', /node_modules\/(lodash-es|lodash-unified|@floating-ui|@popperjs|dayjs|async-validator|@ctrl\/tinycolor|memoize-one|normalize-wheel-es|@sxzz|escape-html)\//],
+    ['vendor-element-plus', /node_modules\/element-plus\//],
     ['vendor-ace', /node_modules\/(ace-builds|brace|vue3-ace-editor)\//],
     ['vendor-quill', /node_modules\/(quill|parchment|quill-delta|@vueup)\//],
     ['vendor-csstree', /node_modules\/(css-tree|mdn-data)\//],
 ];
 
-function manualChunks(id) {
-    if (!id.includes('node_modules')) {
-        return undefined;
-    }
-    for (const [name, pattern] of vendorGroups) {
-        if (pattern.test(id)) {
-            return name;
-        }
-    }
-    return 'vendor';
-}
+// Vite 8 (Rolldown): grupy podziału kodu zamiast przestarzałego manualChunks.
+// Reszta node_modules trafia do "vendor".
+const codeSplittingGroups = [
+    ...vendorGroups.map(([name, test], index) => ({ name, test, priority: 100 - index })),
+    { name: 'vendor', test: /node_modules/, priority: 1 },
+];
 
 const filename = fileURLToPath(import.meta.url);
 const pathSegments = path.dirname(filename);
 
 export default defineConfig({
     plugins: [vue()],
+    // Komponenty używają dekoratorów vue-facing-decorator w starej składni TypeScript (experimentalDecorators).
+    // Vite 8 transpiluje przez Oxc, który bez tej opcji zostawia "@Component" w kodzie i przeglądarka
+    // zgłasza błąd składni (pusta strona).
+    oxc: {
+        decorator: { legacy: true }
+    },
     base: "./",
     resolve: {
         alias: {
@@ -49,14 +55,16 @@ export default defineConfig({
         outDir: process.env.VITE_OUTDIR || "../wwwroot",
         emptyOutDir: true,
         sourcemap: true, // Enable source maps for production debugging
-        rollupOptions: {
+        rolldownOptions: {
             output: {
                 sourcemapExcludeSources: false,
-                manualChunks
+                codeSplitting: {
+                    groups: codeSplittingGroups
+                }
             }
         },
-        // Dwie największe niepodzielne biblioteki (element-plus importowany w całości: ~755 kB,
-        // edytor ace: ~585 kB) przekraczają domyślne 500 kB; próg ustawiony tuż nad nimi,
+        // Dwie największe niepodzielne biblioteki (element-plus importowany w całości: ~770 kB,
+        // edytor ace: ~635 kB) przekraczają domyślne 500 kB; próg ustawiony tuż nad nimi,
         // żeby ostrzeżenie nadal łapało każdy nowy, nadmiernie urośnięty kawałek.
         chunkSizeWarningLimit: 800
     },
@@ -69,18 +77,8 @@ export default defineConfig({
     worker: {
         format: 'es'
     },
-    css: {
-        preprocessorOptions: {
-            // Vite 5.2 używa jeszcze starego JS API Sass; ostrzeżenie zniknie po aktualizacji Vite (>= 5.4 z api: 'modern').
-            sass: {
-                api: 'modern',
-                silenceDeprecations: ['legacy-js-api']
-            },
-            scss: {
-                api: 'modern',
-                silenceDeprecations: ['legacy-js-api']
-            }
-        },
-        devSourcemap: true // Enable CSS source maps in development
+    dev: {
+        // Mapy źródeł JS i CSS w trybie deweloperskim (dawne css.devSourcemap).
+        sourcemap: { js: true, css: true }
     }
 })
