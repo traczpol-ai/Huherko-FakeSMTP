@@ -19,9 +19,10 @@ aktualizacji: `-EnableImap` (port 143), `-EnablePop3` (port 110) albo `-ImapPort
 
 ## Środowisko
 
-- Czysta maszyna wirtualna: Windows Server 2022 albo Windows 11, x64, bez zainstalowanego .NET.
+- Czysta maszyna wirtualna: Windows Server 2019 lub nowszy albo Windows 10 1809+ / 11, x64.
+- **ASP.NET Core Runtime 11 (x64)** razem z .NET Runtime 11 (najprościej „ASP.NET Core Runtime 11 – Windows Hosting Bundle”). Od wersji 1.0.0 paczka jest zależna od frameworka, nie self-contained.
 - PowerShell 7+ (`winget install Microsoft.PowerShell`), konsola **jako administrator**.
-- Paczka `huherko-fakesmtp-win-x64-<wersja>.zip` i `.sha256` (artefakt workflow albo `dotnet publish -r win-x64 --self-contained`).
+- Paczka `huherko-fakesmtp-win-x64-<wersja>.zip` i `.sha256` z wydania `fork-v1.0.0` (Releases). Instalator MSI z tego samego wydania testujesz osobno według `instalator-msi.md`.
 - Druga maszyna w tej samej podsieci (albo host VM) do testów z sieci; klient pocztowy lub `curl`/`openssl`.
 - Zapisuj wynik każdego punktu (OK / błąd + zrzut ekranu lub wyjście konsoli). Wyniki dołącz do raportu
   bezpieczeństwa (sprawa O6).
@@ -33,7 +34,7 @@ aktualizacji: `-EnableImap` (port 143), `-EnablePop3` (port 110) albo `-ImapPort
 | 1.1 | `Get-FileHash .\huherko-fakesmtp-win-x64-*.zip -Algorithm SHA256` | zgodny z `.sha256` |
 | 1.2 | `Expand-Archive`, `Get-ChildItem -Recurse \| Unblock-File` | bez błędów |
 | 1.3 | `Test-Path .\LICENSE.md`, `Get-ChildItem .\app\Huherko.FakeSmtp.exe` | `True`, plik istnieje |
-| 1.4 | `.\app\Huherko.FakeSmtp.exe --help` | lista opcji, bez instalacji .NET |
+| 1.4 | `.\app\Huherko.FakeSmtp.exe --help` | lista opcji; bez ASP.NET Core Runtime 11 komunikat o brakującym frameworku |
 
 ## 2. Instalacja
 
