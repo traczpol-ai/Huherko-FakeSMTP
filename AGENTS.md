@@ -8,7 +8,7 @@ Huherko FakeSMTP is a fake SMTP email server for development and testing, built 
 
 ### Prerequisites and Dependencies
 - .NET 11.0 SDK
-- Node.js 20+ and npm 10+ (tested with Node.js 20.19.4, npm 10.8.2)
+- Node.js 26 LTS (minimum 20.19, required by Vite 7) and npm 11+
 - Git
 - Optional: Chrome/Chromium for E2E tests
 

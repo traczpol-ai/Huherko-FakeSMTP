@@ -26,7 +26,7 @@
     <Configuration>Debug</Configuration>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="Ardalis.GuardClauses" Version="5.0.0" />
+    <PackageReference Include="Ardalis.GuardClauses" Version="6.0.0" />
     <PackageReference Include="AspNetCore.Authentication.Basic" Version="9.0.0" />
     <!-- O4 (ADR-037): AngleSharp przypięty bezpośrednio, bo Html2Markdown ciągnie podatną 1.4.0 (GHSA-pgww-w46g-26qg). -->
     <PackageReference Include="AngleSharp" Version="1.11.0" />
@@ -67,13 +67,13 @@
     <PackageReference Include="Serilog.Sinks.Console" Version="6.1.2" />
     <PackageReference Include="Serilog.Sinks.EventLog" Version="4.0.0" />
     <PackageReference Include="Terminal.Gui" Version="1.19.0" />
-    <PackageReference Include="Html2Markdown" Version="7.1.2.20" />
-    <PackageReference Include="Serilog.Sinks.File" Version="7.0.0" />
+    <PackageReference Include="Html2Markdown" Version="8.1.2.24" />
+    <PackageReference Include="Serilog.Sinks.File" Version="8.0.0" />
     <PackageReference Include="StreamLib" Version="0.12.1" />
     <PackageReference Include="System.IdentityModel.Tokens.Jwt" Version="8.25.0" />
     <PackageReference Include="Microsoft.IdentityModel.Protocols.OpenIdConnect" Version="8.25.0" />
     <PackageReference Include="System.Linq.Dynamic.Core" Version="1.8.0" />
-    <PackageReference Include="System.Reactive" Version="6.1.0" />
+    <PackageReference Include="System.Reactive" Version="7.0.0" />
     <PackageReference Include="Microsoft.AspNetCore.SpaServices.Extensions" Version="11.0.0" />
     </ItemGroup>
 
