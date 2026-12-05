@@ -1,4 +1,16 @@
-# <img src='Rnwood.Smtp4dev/ClientApp/public/logo.png' alt='logo'/>
+# <img src='Rnwood.Smtp4dev/ClientApp/public/logo.svg' alt='Huherko FakeSMTP'/>
+**Huherko FakeSMTP - kontrolowany serwer pocztowy do testów (mail sink) z kontami użytkowników i regułami dostępu.**
+
+Huherko FakeSMTP jest oparty na projekcie [smtp4dev](https://github.com/rnwood/smtp4dev) (licencja BSD 3-Clause, zob. [LICENSE.md](LICENSE.md), dołączany do każdej paczki). Autorzy smtp4dev nie odpowiadają za tę wersję i jej nie popierają.
+
+Co dodaje ta wersja: logowanie i role, reguły dostępu do wiadomości (Web/API, IMAP, POP3), tokeny API, dynamiczne listenery, domyślnie wyłączony relay, bezpieczne renderowanie HTML, dziennik audytu i instalację jako usługę Windows.
+
+- Dokumentacja po polsku: [docs/pl/README.md](docs/pl/README.md) (instalacja, konfiguracja, role i ACL, wdrożenie na Windows)
+- Dokumentacja upstream (po angielsku): [docs/README.md](docs/README.md)
+
+---
+
+# Opis oryginalnego projektu smtp4dev (upstream)
 **smtp4dev - the fake SMTP email server for development and testing.**
 
 A dummy SMTP server for Windows, Linux, Mac OS-X (and maybe elsewhere where .NET Core is available). Lets you test your application without spamming your real customers.
