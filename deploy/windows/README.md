@@ -10,7 +10,7 @@ CI (`.github/workflows/fork-windows-package.yml`) buduje `huherko-fakesmtp-win-x
 
 ```
 huherko-fakesmtp-win-x64-<wersja>\
-  app\                       program self-contained win-x64 (nie wymaga instalacji .NET)
+  app\                       program win-x64 zależny od frameworka (wymaga ASP.NET Core Runtime 11)
   install-service.ps1        instalacja i aktualizacja
   update-firewall-rules.ps1  synchronizacja reguł zapory z listenerami
   verify-installation.ps1    kontrola instalacji (PASS/WARN/FAIL)
@@ -19,7 +19,11 @@ huherko-fakesmtp-win-x64-<wersja>\
   LICENSE.md                 licencja BSD 3-Clause (nota copyright projektu bazowego), wymagana przy redystrybucji
 ```
 
-Wymagania: Windows Server 2016+ / Windows 10+ i **PowerShell 7+ (`pwsh`)**, konsola uruchomiona jako administrator.
+Ten sam program jest też w instalatorze MSI (`HuherkoFakeSMTP-<wersja>-x64.msi`, kreator i cicha instalacja dla Intune/GPO/SCCM),
+który wywołuje te skrypty: [`docs/pl/instalator-msi.md`](../../docs/pl/instalator-msi.md).
+
+Wymagania: Windows Server 2016+ / Windows 10+, **ASP.NET Core Runtime 11 (x64)** (Hosting Bundle z
+https://dotnet.microsoft.com/download/dotnet/11.0; brak = kod wyjścia 10) i **PowerShell 7+ (`pwsh`)**, konsola uruchomiona jako administrator.
 Windows PowerShell 5.1 (`powershell.exe`) nie jest obsługiwany (decyzja właściciela); skrypty mają
 `#Requires -Version 7.0` i w 5.1 zatrzymają się z komunikatem. Instalacja pwsh: `winget install --id Microsoft.PowerShell`
 albo MSI z https://aka.ms/powershell-release?tag=lts. Przed rozpakowaniem sprawdź sumę: `Get-FileHash .\huherko-fakesmtp-win-x64-*.zip -Algorithm SHA256`.
@@ -59,7 +63,16 @@ $cred = Get-Credential admin          # albo PSCredential z SecretManagement
 .\install-service.ps1 -EnableImap -FirewallRemoteAddress 10.20.0.0/16,10.30.5.10                       # później: włączenie IMAP
 ```
 
-Aktualizacja: uruchom `install-service.ps1` z nowej paczki z tymi samymi parametrami. Usługa jest zatrzymywana,
+Z narzędzi automatyzacji (tak robi instalator MSI) hasło można podać jednym wierszem na standardowym wejściu:
+`-AdminUser admin -AdminPasswordFromStdin`.
+
+Kody wyjścia `install-service.ps1`: `0` sukces, `10` błędne parametry albo brak ASP.NET Core Runtime 11 (przed
+jakąkolwiek zmianą), `11` nie utworzono administratora, `12` weryfikacja po instalacji wykryła błąd, inne = nieoczekiwany
+błąd. Przyczyna jest w wierszu `BŁĄD (<kod>): ...` na stderr.
+
+Aktualizacja: uruchom `install-service.ps1` z nowej paczki. Parametry niepodane (`-DataDir`, `-ServiceAccount`,
+`-FirewallRemoteAddress`, `-FirewallProfile`, `-SkipFirewall`) są brane z poprzedniej instalacji (`deployment.json`),
+więc ponowne uruchomienie nie przenosi danych ani nie resetuje zapory. Usługa jest zatrzymywana,
 program podmieniany, dane i konta zostają. Bez `-AdminUser` przy zamkniętym bootstrapie nic nie jest pytane.
 
 Panel WWW domyślnie słucha tylko na `http://127.0.0.1:5000` (etap 10b). Panel zdalnie: `-WebUrls "https://*:5443"`

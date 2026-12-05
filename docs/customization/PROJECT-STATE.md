@@ -412,6 +412,12 @@ Szczegóły: ADR-036. Pierwszy przebieg CI na prawdziwym Windows (run 4740159090
 - Projekty i namespace `Huherko.FakeSmtp*`, solution `HuherkoFakeSmtp.sln`, usługa i katalogi `HuherkoFakeSMTP`, moduł `FakeSmtpDeployment.psm1`, zmienne `FAKESMTP_*`, cookie/claimy/tokeny `fakesmtp`. Usunięta infrastruktura upstream (Azure Pipelines, CLA, WinGet, FUNDING, przykład OAuth2, angielskie dokumenty o dystrybucji upstream). README i CONTRIBUTING po polsku.
 - Wyniki i logi: `/mnt/project-files/smtp4dev-etap17/`.
 
+## .NET 11 i instalator MSI (ADR-046)
+
+- Decyzje właściciela 2026-12-05: przejście na .NET 11 zależny od frameworka; MSI nie instaluje komponentów, tylko je sprawdza i blokuje kreator; hasło administratora wpisuje administrator (pole maskowane / `ADMIN_PASSWORD`).
+- `deploy/windows/msi/`: `Package.wxs`, `Ui.wxs`, akcje DTF `CustomActions/` (+ `CustomActions.Tests`, xUnit), `build-msi.ps1`, test Windows `tests/Invoke-MsiSmokeTest.ps1`. CI: zadania `msi` i `msi-test`, MSI + `.sha256` w wydaniu.
+- Skrypty: kody wyjścia 10/11/12, `-AdminPasswordFromStdin`, parametry z poprzedniej instalacji. Dokumentacja: `docs/pl/instalator-msi.md`.
+
 ## Następne zadanie (dokładnie jedno)
 
 **Końcowa regresja i wydanie** (decyzja właściciela): wszystkie etapy 0–16 zrobione (13 pominięty). Do ustalenia z właścicielem: wypchnięcie etapu 16, pierwszy tag `fork-v*` (paczka Windows z CI) i ewentualny ręczny test na Windows według `docs/pl/windows-test-reczny.md`.

@@ -69,7 +69,7 @@ function Wait-Port([int] $Port, [int] $Seconds = 60) {
     throw "Port $Port nie nasłuchuje po $Seconds s."
 }
 
-function Get-ImapExists([string] $User, [string] $Pass) {
+function Get-ImapMessageCount([string] $User, [string] $Pass) {
     $c = New-Object System.Net.Sockets.TcpClient('127.0.0.1', 143)
     try {
         $s = $c.GetStream(); $rd = New-Object IO.StreamReader($s); $wr = New-Object IO.StreamWriter($s); $wr.NewLine = "`r`n"; $wr.AutoFlush = $true
@@ -85,7 +85,7 @@ function Get-ImapExists([string] $User, [string] $Pass) {
     finally { $c.Dispose() }
 }
 
-function Assert-NoPasswordInFiles([string[]] $Paths) {
+function Assert-NoPasswordInFile([string[]] $Paths) {
     $needle = [Text.Encoding]::UTF8.GetBytes($passwordCore)
     $needle16 = [Text.Encoding]::Unicode.GetBytes($passwordCore)
     foreach ($root in $Paths) {
@@ -143,7 +143,7 @@ $smtp = New-Object System.Net.Mail.SmtpClient('127.0.0.1', 2525)
 $smtp.Send('ci@example.test', 'someone@example.test', 'msi smoke', 'hello from MSI test')
 $smtp.Dispose()
 Start-Sleep -Seconds 2
-Assert-True ((Get-ImapExists 'ciadmin' $password) -ge 1) 'administrator nie widzi wiadomości przez IMAP'
+Assert-True ((Get-ImapMessageCount 'ciadmin' $password) -ge 1) 'administrator nie widzi wiadomości przez IMAP'
 & (Join-Path $installDir 'deploy\verify-installation.ps1')
 Assert-True ($LASTEXITCODE -eq 0) "verify-installation po instalacji MSI: $LASTEXITCODE"
 
@@ -155,7 +155,7 @@ Wait-Port 2525; Wait-Port 143
 $rules = @(Get-NetFirewallRule -Group $service)
 Assert-True ($rules.Count -eq 2) "reguły zapory po aktualizacji: $($rules.Count)"
 Assert-True ((@(($rules[0] | Get-NetFirewallAddressFilter).RemoteAddress) -join ',') -like '10.0.0.0/*') 'aktualizacja zresetowała zakres zapory'
-Assert-True ((Get-ImapExists 'ciadmin' $password) -ge 1) 'po aktualizacji: brak wiadomości albo konta'
+Assert-True ((Get-ImapMessageCount 'ciadmin' $password) -ge 1) 'po aktualizacji: brak wiadomości albo konta'
 # Win32_Product nie: uruchamia sprawdzanie spójności wszystkich MSI. Wpisy "Programy i funkcje" z rejestru.
 $products = @(Get-ChildItem 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall' | Get-ItemProperty | Where-Object DisplayName -eq 'Huherko FakeSMTP')
 Assert-True ($products.Count -eq 1) "po aktualizacji wpisy w Programy i funkcje: $($products.Count)"
@@ -177,8 +177,8 @@ Write-Step '5. Ponowna instalacja bez administratora (dane z poprzedniej instala
 $r = Invoke-Msi 'reinstall' @('/i', "`"$UpgradeMsiPath`"", 'SMTP_PORT=2525', 'ENABLE_IMAP=1', 'FIREWALL_REMOTE_ADDRESSES=10.0.0.0/8')
 Assert-True ($r.ExitCode -eq 0) "ponowna instalacja: kod $($r.ExitCode)"
 Wait-Port 143
-Assert-True ((Get-ImapExists 'ciadmin' $password) -ge 1) 'po ponownej instalacji: brak konta albo wiadomości z zachowanych danych'
-Assert-NoPasswordInFiles @($installDir, $dataDir, $LogDir)
+Assert-True ((Get-ImapMessageCount 'ciadmin' $password) -ge 1) 'po ponownej instalacji: brak konta albo wiadomości z zachowanych danych'
+Assert-NoPasswordInFile @($installDir, $dataDir, $LogDir)
 
 $r = Invoke-Msi 'uninstall-remove-data' @('/x', "`"$UpgradeMsiPath`"", 'REMOVE_DATA=1')
 Assert-True ($r.ExitCode -eq 0) "odinstalowanie z REMOVE_DATA: kod $($r.ExitCode)"

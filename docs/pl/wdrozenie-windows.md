@@ -8,7 +8,10 @@ Tu skrót i zasady.
 - Windows Server 2016+ / Windows 10+, x64.
 - **PowerShell 7+ (`pwsh`)**, konsola jako administrator. Windows PowerShell 5.1 nie jest obsługiwany (decyzja
   właściciela); skrypty mają `#Requires -Version 7.0` i `#Requires -RunAsAdministrator`.
-- Paczka `huherko-fakesmtp-win-x64-<wersja>.zip` (self-contained, bez instalacji .NET) z sumą `.sha256`.
+- **ASP.NET Core Runtime 11 (x64)** razem z .NET Runtime 11 (Hosting Bundle, https://dotnet.microsoft.com/download/dotnet/11.0).
+  Program jest zależny od frameworka (ADR-046); `install-service.ps1` przerywa instalację kodem 10, jeśli runtime brakuje.
+- Paczka `huherko-fakesmtp-win-x64-<wersja>.zip` z sumą `.sha256` albo instalator MSI: [instalator-msi.md](instalator-msi.md)
+  (kreator, cicha instalacja, Intune/GPO/SCCM).
 
 ## Instalacja
 

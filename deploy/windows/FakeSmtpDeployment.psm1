@@ -1321,33 +1321,31 @@ function Resolve-FakeSmtpInstallParameter {
         [Parameter(Mandatory)] [System.Collections.IDictionary] $BoundParameter
     )
 
-    function Get-PreviousValue([string] $Name) {
-        if ($null -eq $Previous -or $null -eq $Previous.PSObject.Properties[$Name]) { return $null }
-        return $Previous.$Name
-    }
+    $prev = @{}
+    if ($null -ne $Previous) { foreach ($property in $Previous.PSObject.Properties) { $prev[$property.Name] = $property.Value } }
 
     $dataDir = $null
     if (($BoundParameter.Keys -contains 'DataDir') -and -not [string]::IsNullOrWhiteSpace([string] $BoundParameter['DataDir'])) { $dataDir = [string] $BoundParameter['DataDir'] }
-    elseif (Get-PreviousValue 'dataDir') { $dataDir = [string] (Get-PreviousValue 'dataDir') }
+    elseif ($prev['dataDir']) { $dataDir = [string] $prev['dataDir'] }
     else { $dataDir = Join-Path ([Environment]::GetFolderPath('CommonApplicationData')) 'HuherkoFakeSMTP' }
 
     $account = 'Virtual'
     if (($BoundParameter.Keys -contains 'ServiceAccount') -and -not [string]::IsNullOrWhiteSpace([string] $BoundParameter['ServiceAccount'])) { $account = [string] $BoundParameter['ServiceAccount'] }
-    elseif (Get-PreviousValue 'serviceAccount') { $account = [string] (Get-PreviousValue 'serviceAccount') }
+    elseif ($prev['serviceAccount']) { $account = [string] $prev['serviceAccount'] }
 
     $remote = @('LocalSubnet')
     $remoteBound = ($BoundParameter.Keys -contains 'FirewallRemoteAddress') -and @($BoundParameter['FirewallRemoteAddress'] | Where-Object { $_ }).Count -gt 0
     if ($remoteBound) { $remote = @($BoundParameter['FirewallRemoteAddress']) }
-    elseif (@(Get-PreviousValue 'firewallRemoteAddress' | Where-Object { $_ }).Count -gt 0) { $remote = @(Get-PreviousValue 'firewallRemoteAddress') }
+    elseif (@($prev['firewallRemoteAddress'] | Where-Object { $_ }).Count -gt 0) { $remote = @($prev['firewallRemoteAddress']) }
 
     $profiles = @('Domain', 'Private')
     if (($BoundParameter.Keys -contains 'FirewallProfile') -and @($BoundParameter['FirewallProfile'] | Where-Object { $_ }).Count -gt 0) { $profiles = @($BoundParameter['FirewallProfile']) }
-    elseif (@(Get-PreviousValue 'firewallProfile' | Where-Object { $_ }).Count -gt 0) { $profiles = @(Get-PreviousValue 'firewallProfile') }
+    elseif (@($prev['firewallProfile'] | Where-Object { $_ }).Count -gt 0) { $profiles = @($prev['firewallProfile']) }
 
     $skip = $false
     if (($BoundParameter.Keys -contains 'SkipFirewall')) { $skip = [bool] $BoundParameter['SkipFirewall'] }
     elseif ($remoteBound) { $skip = $false }
-    elseif ($null -ne (Get-PreviousValue 'firewallManaged')) { $skip = -not [bool] (Get-PreviousValue 'firewallManaged') }
+    elseif ($null -ne $prev['firewallManaged']) { $skip = -not [bool] $prev['firewallManaged'] }
 
     return [pscustomobject]@{
         DataDir               = $dataDir
