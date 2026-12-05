@@ -542,7 +542,7 @@ Describe 'Invoke-Smtp4devScExe i opisy błędów' {
 }
 
 Describe 'Get-Smtp4devSid' {
-    It 'SID usługi NT SERVICE\<nazwa> z sc.exe showsid, gdy LSA nie zna nazwy' {
+    It 'SID usługi (NT SERVICE\Smtp4dev) z sc.exe showsid, gdy LSA nie zna nazwy' {
         # LSA nie zna nazwy (na Windows: usługa jeszcze nieutworzona; na Linuksie: brak LSA).
         Mock -ModuleName Smtp4devDeployment ConvertTo-Smtp4devSidFromAccountName { throw [System.Security.Principal.IdentityNotMappedException]::new('Some or all identity references could not be translated.') }
         Mock -ModuleName Smtp4devDeployment Invoke-Smtp4devScExe {
