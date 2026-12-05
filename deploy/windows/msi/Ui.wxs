@@ -34,6 +34,7 @@
       <TextStyle Id="WixUI_Font_Title" FaceName="Tahoma" Size="9" Bold="yes" />
       <Property Id="DefaultUIFont" Value="WixUI_Font_Normal" />
 
+      <DialogRef Id="InvalidDirDlg" />
       <DialogRef Id="BrowseDlg" />
       <DialogRef Id="DiskCostDlg" />
       <DialogRef Id="ErrorDlg" />
@@ -271,7 +272,7 @@
       </Dialog>
 
       <!-- Lista błędów walidacji strony kreatora. -->
-      <Dialog Id="FakeSmtpErrorDlg" Width="300" Height="140" Title="[ProductName]" Modal="yes">
+      <Dialog Id="FakeSmtpErrorDlg" Width="300" Height="140" Title="[ProductName]">
         <Control Id="Icon" Type="Icon" X="15" Y="15" Width="24" Height="24" FixedSize="yes" IconSize="32" Text="WixUI_Ico_Exclam" />
         <Control Id="Header" Type="Text" X="48" Y="15" Width="240" Height="14" NoPrefix="yes" Text="Popraw dane, aby przejść dalej:" />
         <Control Id="Errors" Type="Text" X="48" Y="32" Width="240" Height="76" NoPrefix="yes" Text="[FAKESMTP_UI_ERROR]" />
