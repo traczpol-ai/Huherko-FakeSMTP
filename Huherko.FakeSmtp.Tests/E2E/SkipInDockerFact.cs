@@ -1,11 +1,13 @@
 using System;
+using System.Runtime.CompilerServices;
 using Xunit;
 
 namespace Huherko.FakeSmtp.Tests.E2E
 {
     public sealed class SkipInDockerFact : FactAttribute
     {
-        public SkipInDockerFact()
+        public SkipInDockerFact([CallerFilePath] string sourceFilePath = null, [CallerLineNumber] int sourceLineNumber = -1)
+            : base(sourceFilePath, sourceLineNumber)
         {
             if (IsDockerMode())
             {

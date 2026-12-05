@@ -27,7 +27,6 @@ using Org.BouncyCastle.Security;
 using Org.BouncyCastle.Utilities;
 using Org.BouncyCastle.X509;
 using Xunit;
-using Xunit.Abstractions;
 using X509Certificate = Org.BouncyCastle.X509.X509Certificate;
 
 namespace Rnwood.SmtpServer.Tests;

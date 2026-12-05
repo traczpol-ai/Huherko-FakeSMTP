@@ -18,7 +18,6 @@ using Huherko.FakeSmtp.Data;
 using Huherko.FakeSmtp.DbModel;
 using Huherko.FakeSmtp.Tests.TestHelpers;
 using Xunit;
-using Xunit.Abstractions;
 
 namespace Huherko.FakeSmtp.Tests.E2E.Pop3
 {

@@ -5,7 +5,6 @@ using MimeKit;
 using System;
 using System.Threading;
 using Xunit;
-using Xunit.Abstractions;
 
 namespace Huherko.FakeSmtp.Tests.E2E.Pop3
 {

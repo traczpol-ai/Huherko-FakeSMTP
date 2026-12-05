@@ -6,7 +6,6 @@ using System.Threading.Tasks;
 using AwesomeAssertions;
 using Microsoft.AspNetCore.SignalR.Client;
 using Xunit;
-using Xunit.Abstractions;
 
 namespace Huherko.FakeSmtp.Tests.E2E
 {

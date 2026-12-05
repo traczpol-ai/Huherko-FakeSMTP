@@ -13,7 +13,6 @@ using MimeKit;
 using Huherko.FakeSmtp.Data;
 using Huherko.FakeSmtp.DbModel;
 using Xunit;
-using Xunit.Abstractions;
 
 namespace Huherko.FakeSmtp.Tests.E2E
 {

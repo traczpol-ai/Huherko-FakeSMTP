@@ -6,7 +6,6 @@ using System;
 using System.Linq;
 using System.Threading;
 using Xunit;
-using Xunit.Abstractions;
 
 namespace Huherko.FakeSmtp.Tests.E2E.Imap
 {

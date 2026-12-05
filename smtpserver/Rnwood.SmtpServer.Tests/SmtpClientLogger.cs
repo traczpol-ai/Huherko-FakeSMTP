@@ -3,11 +3,11 @@
 // Licensed under the BSD license. See LICENSE.md file in the project root for full license information.
 // </copyright>
 
+using Xunit;
 using System;
 using System.Collections.Generic;
 using System.Text;
 using MailKit;
-using Xunit.Abstractions;
 
 namespace Rnwood.SmtpServer.Tests;
 

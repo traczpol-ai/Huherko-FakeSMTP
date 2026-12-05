@@ -14,7 +14,6 @@ using MailKit.Security;
 using MimeKit;
 using Huherko.FakeSmtp.Tests.TestHelpers;
 using Xunit;
-using Xunit.Abstractions;
 
 namespace Huherko.FakeSmtp.Tests.E2E
 {

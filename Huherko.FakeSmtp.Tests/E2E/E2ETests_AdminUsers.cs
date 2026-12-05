@@ -8,7 +8,6 @@ using System.Text.Json;
 using System.Threading.Tasks;
 using AwesomeAssertions;
 using Xunit;
-using Xunit.Abstractions;
 
 namespace Huherko.FakeSmtp.Tests.E2E
 {

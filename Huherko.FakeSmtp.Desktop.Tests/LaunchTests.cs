@@ -6,7 +6,6 @@ using System.Reflection;
 using System.Runtime.Versioning;
 using System.Text.RegularExpressions;
 using Xunit;
-using Xunit.Abstractions;
 namespace Huherko.FakeSmtp.Desktop.Tests
 {
     public class LaunchTests

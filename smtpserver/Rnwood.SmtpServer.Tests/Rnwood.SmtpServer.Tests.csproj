@@ -4,7 +4,11 @@
     <VersionPrefix>3.0</VersionPrefix>
     <TargetFrameworks>net11.0</TargetFrameworks>
     <AssemblyName>Rnwood.SmtpServer.Tests</AssemblyName>
-    <OutputType>Library</OutputType>
+    <OutputType>Exe</OutputType>
+    <!-- xunit v3: xUnit1051 (TestContext.Current.CancellationToken) to podpowiedź stylu; testy celowo używają domyślnych tokenów. -->
+    <NoWarn>$(NoWarn);xUnit1051</NoWarn>
+    <!-- Uruchamiane przez VSTest (xunit.runner.visualstudio), żeby dotnet test i filtry (filter) działały jak dotąd. -->
+    <IsTestingPlatformApplication>false</IsTestingPlatformApplication>
     <LangVersion>latest</LangVersion>
 
     <PackageId>Rnwood.SmtpServer.Tests</PackageId>
@@ -23,12 +27,11 @@
   <ItemGroup>
     <PackageReference Include="AwesomeAssertions" Version="9.6.0"/>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.12.0"/>
-    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.5"/>
-    <PackageReference Include="xunit" Version="2.9.3"/>
+    <PackageReference Include="xunit.runner.visualstudio" Version="4.0.2"/>
+    <PackageReference Include="xunit.v3" Version="4.0.4"/>
     <PackageReference Include="Moq" Version="4.21.0"/>
     <PackageReference Include="MailKit" Version="4.18.2"/>
-    <PackageReference Include="Xunit.SkippableFact" Version="1.5.85"/>
-    <PackageReference Include="coverlet.collector" Version="8.0.1">
+    <PackageReference Include="coverlet.collector" Version="10.1.1">
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers</IncludeAssets>
     </PackageReference>

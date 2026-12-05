@@ -45,10 +45,10 @@ namespace Huherko.FakeSmtp.Tests.Identity
             store.Validate(token.ToUpperInvariant() == token ? token.ToLowerInvariant() : token.ToUpperInvariant()).Should().BeFalse();
         }
 
-        [SkippableFact]
+        [Fact]
         public void Generate_FileIsReadableOnlyByOwner_OnUnix()
         {
-            Skip.If(OperatingSystem.IsWindows());
+            Assert.SkipWhen(OperatingSystem.IsWindows(), "Test uprawnień plików POSIX nie dotyczy Windows.");
             store.Generate();
 
             if (OperatingSystem.IsWindows()) return; // dla analizatora CA1416; test i tak pominięty wyżej

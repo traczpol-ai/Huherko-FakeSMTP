@@ -1,7 +1,7 @@
 using System;
 using System.Text;
 using MailKit;
-using Xunit.Abstractions;
+using Xunit;
 
 namespace Huherko.FakeSmtp.Tests.E2E
 {

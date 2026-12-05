@@ -122,13 +122,13 @@ public class ServerTests
     /// <summary>
     ///     The StartOnInusePort_StartupExceptionThrown
     /// </summary>
-    [SkippableFact]
+    [Fact]
     public void StartOnInusePort_StartupExceptionThrown()
     {
         //Exclusive port use is only available on Windows.
         //On other platforms the listener with the most specific address will receive
         //all the connections.
-        Skip.IfNot(Environment.OSVersion.Platform == PlatformID.Win32NT);
+        Assert.SkipUnless(Environment.OSVersion.Platform == PlatformID.Win32NT, "Test tylko dla Windows.");
 
         using (SmtpServer server1 = new SmtpServer(new Rnwood.SmtpServer.ServerOptions(false, false, "test", (int)StandardSmtpPort.AssignAutomatically, true, [], [], null, null,SslProtocols.None, null, null)))
         {

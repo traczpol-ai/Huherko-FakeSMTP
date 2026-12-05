@@ -10,7 +10,6 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Xunit;
-using Xunit.Abstractions;
 using MailboxAddress = MimeKit.MailboxAddress;
 
 namespace Huherko.FakeSmtp.Tests.E2E.Imap
