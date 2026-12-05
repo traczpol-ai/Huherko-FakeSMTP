@@ -427,7 +427,13 @@ jobs:
           Wydanie przeszło w CI: PSScriptAnalyzer, Pester, testy integracyjne z prawdziwym exe, instalację usługi ze skryptu oraz test MSI na Windows (ciche instalacje, aktualizacja, odinstalowanie).
           NOTES
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            # Wydanie utworzone wczesniej (np. w interfejsie GitHuba razem z tagiem): dolaczamy pliki, a pusty opis
+            # uzupelniamy naszym; opis i tytul wpisane recznie zostaja bez zmian.
             gh release upload "$TAG" pkg/*.zip pkg/*.zip.sha256 pkg/*.msi pkg/*.msi.sha256 --clobber --repo "$GITHUB_REPOSITORY"
+            body=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json body --jq '.body')
+            if [ -z "${body//[[:space:]]/}" ]; then
+              gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes-file notes.md
+            fi
           else
             gh release create "$TAG" pkg/*.zip pkg/*.zip.sha256 pkg/*.msi pkg/*.msi.sha256 --repo "$GITHUB_REPOSITORY" \
               --title "Huherko FakeSMTP ${TAG#fork-v}" --notes-file notes.md --verify-tag
