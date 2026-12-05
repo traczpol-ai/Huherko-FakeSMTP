@@ -798,6 +798,19 @@ function Assert-Smtp4devWindows {
     }
 }
 
+function ConvertTo-Smtp4devSidFromAccountName {
+    <#
+    .SYNOPSIS
+        Tłumaczenie nazwy konta na SID przez LSA (NTAccount.Translate). Osobna funkcja, żeby testy mogły
+        zasymulować nieznaną nazwę na każdej platformie.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)] [string] $Identity)
+    $account = New-Object System.Security.Principal.NTAccount($Identity)
+    return $account.Translate([System.Security.Principal.SecurityIdentifier]).Value
+}
+
 function Get-Smtp4devSid {
     <#
     .SYNOPSIS
@@ -808,8 +821,7 @@ function Get-Smtp4devSid {
     param([Parameter(Mandatory)] [string] $Identity)
     if ($Identity -match '^S-1-') { return $Identity }
     try {
-        $account = New-Object System.Security.Principal.NTAccount($Identity)
-        return $account.Translate([System.Security.Principal.SecurityIdentifier]).Value
+        return (ConvertTo-Smtp4devSidFromAccountName -Identity $Identity)
     }
     catch {
         # SID usługi (NT SERVICE\<nazwa>) jest wyliczany z nazwy; sc.exe showsid podaje go bez pytania LSA.
@@ -1284,7 +1296,7 @@ Export-ModuleMember -Function @(
     'Compare-Smtp4devFirewallRule', 'Merge-Smtp4devSettingsJson', 'Get-Smtp4devMailProtocolSetting', 'Test-Smtp4devDataDirAclRule', 'ConvertTo-Smtp4devCheck',
     'Get-Smtp4devCheckSummary', 'Invoke-Smtp4devCli', 'Get-Smtp4devDeploymentInfo', 'ConvertFrom-Smtp4devSecureString',
     'Invoke-Smtp4devBootstrapAdmin', 'Test-Smtp4devSmtpBanner', 'Get-Smtp4devHttpStatus', 'Get-Smtp4devLocalProbeAddress',
-    'Assert-Smtp4devWindows', 'Get-Smtp4devSid', 'Invoke-Smtp4devScExe', 'Get-Smtp4devServiceCim', 'Invoke-Smtp4devServiceCimMethod', 'Get-Smtp4devServiceChangeError', 'Set-Smtp4devServiceAccount',
+    'Assert-Smtp4devWindows', 'ConvertTo-Smtp4devSidFromAccountName', 'Get-Smtp4devSid', 'Invoke-Smtp4devScExe', 'Get-Smtp4devServiceCim', 'Invoke-Smtp4devServiceCimMethod', 'Get-Smtp4devServiceChangeError', 'Set-Smtp4devServiceAccount',
     'Set-Smtp4devService', 'Stop-Smtp4devService', 'Remove-Smtp4devService', 'Register-Smtp4devEventSource', 'Unregister-Smtp4devEventSource', 'Set-Smtp4devDataDirAcl',
     'Get-Smtp4devDataDirAclRule', 'Set-Smtp4devInstallDirAcl', 'Test-Smtp4devInstallDirAclRule', 'Get-Smtp4devFirewallRule', 'Sync-Smtp4devFirewallRule', 'Remove-Smtp4devFirewallRule',
     'Read-Smtp4devInstallConfig', 'Save-Smtp4devInstallConfig'

@@ -542,12 +542,20 @@ Describe 'Invoke-Smtp4devScExe i opisy błędów' {
 }
 
 Describe 'Get-Smtp4devSid' {
-    It 'SID usługi NT SERVICE\<nazwa> z sc.exe showsid, gdy LSA nie zna nazwy' -Skip:$IsWindows {
+    It 'SID usługi NT SERVICE\<nazwa> z sc.exe showsid, gdy LSA nie zna nazwy' {
+        # LSA nie zna nazwy (na Windows: usługa jeszcze nieutworzona; na Linuksie: brak LSA).
+        Mock -ModuleName Smtp4devDeployment ConvertTo-Smtp4devSidFromAccountName { throw [System.Security.Principal.IdentityNotMappedException]::new('Some or all identity references could not be translated.') }
         Mock -ModuleName Smtp4devDeployment Invoke-Smtp4devScExe {
             [pscustomobject]@{ ExitCode = 0; Output = "NAME: Smtp4dev`r`nSERVICE SID: S-1-5-80-1111111111-2222222222-3333333333-4444444444-555555555`r`nSTATUS: Active" }
         }
         Get-Smtp4devSid -Identity 'NT SERVICE\Smtp4dev' | Should -Be 'S-1-5-80-1111111111-2222222222-3333333333-4444444444-555555555'
         Should -Invoke -ModuleName Smtp4devDeployment Invoke-Smtp4devScExe -Times 1 -ParameterFilter { ($Argument -join ' ') -eq 'showsid Smtp4dev' }
+    }
+    It 'inna nazwa nieznana LSA: błąd zostaje (bez sc.exe)' {
+        Mock -ModuleName Smtp4devDeployment ConvertTo-Smtp4devSidFromAccountName { throw [System.Security.Principal.IdentityNotMappedException]::new('x') }
+        Mock -ModuleName Smtp4devDeployment Invoke-Smtp4devScExe {}
+        { Get-Smtp4devSid -Identity 'CORP\nieznany' } | Should -Throw
+        Should -Invoke -ModuleName Smtp4devDeployment Invoke-Smtp4devScExe -Times 0
     }
     It 'SID-y zwraca bez zmian' {
         Get-Smtp4devSid -Identity 'S-1-5-19' | Should -Be 'S-1-5-19'
