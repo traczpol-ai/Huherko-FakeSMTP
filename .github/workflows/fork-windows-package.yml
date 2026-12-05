@@ -10,6 +10,7 @@ on:
   workflow_dispatch:
   push:
     branches:
+      - master
       - feature/multi-user-access-control
     tags:
       - 'fork-v*'
