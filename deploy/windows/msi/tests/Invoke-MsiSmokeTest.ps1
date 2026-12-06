@@ -24,7 +24,9 @@
 param(
     [Parameter(Mandatory)] [string] $MsiPath,
     [Parameter(Mandatory)] [string] $UpgradeMsiPath,
-    [string] $LogDir = (Join-Path (Get-Location) 'msi-logs')
+    [string] $LogDir = (Join-Path (Get-Location) 'msi-logs'),
+    # Limit czasu jednego wywołania msiexec (instalacja/aktualizacja/odinstalowanie trwają zwykle poniżej minuty).
+    [int] $MsiTimeoutSeconds = 300
 )
 
 $ErrorActionPreference = 'Stop'
@@ -67,12 +69,26 @@ New-Item -ItemType Directory -Path $pfxDir -Force | Out-Null
 $pfxPath = Join-Path $pfxDir 'serwer testowy.pfx'
 $pfxThumbprint = Export-TestPfx $pfxPath
 
-function Write-Step([string] $Text) { Write-Host "`n==== $Text" -ForegroundColor Cyan }
+function Write-Step([string] $Text) { Write-Host "`n==== $(Get-Date -Format HH:mm:ss) $Text" -ForegroundColor Cyan }
+
+# Każde połączenie testowe i każdy msiexec ma limit czasu: zawieszenie ma dać czytelny błąd z miejscem,
+# a nie anulowanie joba w CI po 30 minutach ("The operation was canceled.").
+function New-TestTcpClient([int] $Port) {
+    $c = New-Object System.Net.Sockets.TcpClient
+    if (-not $c.ConnectAsync('127.0.0.1', $Port).Wait(10000)) { $c.Dispose(); throw "Brak połączenia z 127.0.0.1:$Port w 10 s." }
+    $c.ReceiveTimeout = 15000
+    $c.SendTimeout = 15000
+    return $c
+}
 
 function Invoke-Msi([string] $Name, [string[]] $Arguments) {
     $log = Join-Path $LogDir "$Name.log"
     $all = @($Arguments) + @('/qn', '/norestart', '/l*v', "`"$log`"")
-    $p = Start-Process -FilePath 'msiexec.exe' -ArgumentList $all -Wait -PassThru
+    $p = Start-Process -FilePath 'msiexec.exe' -ArgumentList $all -PassThru
+    if (-not $p.WaitForExit($MsiTimeoutSeconds * 1000)) {
+        $p.Kill($true)
+        throw "msiexec $Name nie zakończył się w $MsiTimeoutSeconds s (log: $log)."
+    }
     $text = if (Test-Path -LiteralPath $log) { Get-Content -LiteralPath $log -Raw } else { '' }
     Write-Host "msiexec $Name -> $($p.ExitCode)"
     if ($text.Contains($passwordCore)) { throw "Hasło administratora trafiło do logu MSI ($log)!" }
@@ -100,7 +116,7 @@ function Wait-Port([int] $Port, [int] $Seconds = 60) {
 }
 
 function Get-ImapMessageCount([string] $User, [string] $Pass) {
-    $c = New-Object System.Net.Sockets.TcpClient('127.0.0.1', 143)
+    $c = New-TestTcpClient 143
     try {
         $s = $c.GetStream(); $rd = New-Object IO.StreamReader($s); $wr = New-Object IO.StreamWriter($s); $wr.NewLine = "`r`n"; $wr.AutoFlush = $true
         $null = $rd.ReadLine()
@@ -121,7 +137,7 @@ function Get-StoreCertificate([string] $Thumbprint) {
 
 function Get-StartTlsThumbprint([int] $Port) {
     # EHLO -> STARTTLS -> uzgodnienie TLS; zwraca odcisk certyfikatu, którym przedstawił się serwer.
-    $c = New-Object System.Net.Sockets.TcpClient('127.0.0.1', $Port)
+    $c = New-TestTcpClient $Port
     try {
         $s = $c.GetStream()
         $rd = New-Object IO.StreamReader($s, [Text.Encoding]::ASCII, $false, 1, $true)
@@ -215,6 +231,7 @@ foreach ($rule in $rules) {
 Assert-True ((Get-ItemProperty 'HKLM:\SOFTWARE\HuherkoFakeSMTP').InstallDir -like "$installDir*") 'brak wpisu rejestru InstallDir'
 
 $smtp = New-Object System.Net.Mail.SmtpClient('127.0.0.1', 2525)
+$smtp.Timeout = 30000
 $smtp.Send('ci@example.test', 'someone@example.test', 'msi smoke', 'hello from MSI test')
 $smtp.Dispose()
 Start-Sleep -Seconds 2

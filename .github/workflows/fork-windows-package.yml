@@ -193,8 +193,20 @@ jobs:
 
       - name: Instalacja, weryfikacja, poczta, restart, deinstalacja
         shell: pwsh
+        # Limit kroku (nie tylko joba): po przekroczeniu krok konczy sie bledem i krok z dziennikiem zdarzen nizej sie wykona.
+        timeout-minutes: 15
         run: |
           $ErrorActionPreference = 'Stop'
+          # Kazde polaczenie testowe ma limit czasu: zawieszony serwer ma dac czytelny blad, a nie anulowanie joba po 30 min.
+          $PSDefaultParameterValues['Invoke-WebRequest:TimeoutSec'] = 30
+          $PSDefaultParameterValues['Invoke-RestMethod:TimeoutSec'] = 30
+          function New-CiTcpClient([int] $Port) {
+            $c = New-Object System.Net.Sockets.TcpClient
+            if (-not $c.ConnectAsync('127.0.0.1', $Port).Wait(10000)) { $c.Dispose(); throw "Brak polaczenia z 127.0.0.1:$Port w 10 s" }
+            $c.ReceiveTimeout = 15000; $c.SendTimeout = 15000
+            return $c
+          }
+          function Write-Phase([string] $Text) { Write-Host "==== $(Get-Date -Format HH:mm:ss) $Text" }
           Set-Location $env:PKG_ROOT
           # Losowe haslo tylko dla tego przebiegu; maskowane w logach, przekazywane jako PSCredential.
           $bytes = New-Object byte[] 18
@@ -225,12 +237,14 @@ jobs:
           if ($rules.Count -ne 2) { throw "Oczekiwano 2 regul zapory (SMTP, IMAP), jest $($rules.Count)" }
           foreach ($r in $rules) { if (@(($r | Get-NetFirewallAddressFilter).RemoteAddress) -contains 'Any') { throw "Regula Any: $($r.Name)" } }
 
+          Write-Phase 'Wysylka SMTP'
           $smtp = New-Object System.Net.Mail.SmtpClient('127.0.0.1', 2525)
+          $smtp.Timeout = 30000
           $smtp.Send('ci@example.test', 'someone@example.test', 'smoke', 'hello from CI')
           $smtp.Dispose()
 
           function Get-ImapExists([string] $user, [string] $pass) {
-            $c = New-Object System.Net.Sockets.TcpClient('127.0.0.1', 143)
+            $c = New-CiTcpClient 143
             $s = $c.GetStream(); $rd = New-Object IO.StreamReader($s); $wr = New-Object IO.StreamWriter($s); $wr.NewLine = "`r`n"; $wr.AutoFlush = $true
             $null = $rd.ReadLine()
             $wr.WriteLine("a1 LOGIN `"$user`" `"$pass`"")
@@ -242,10 +256,12 @@ jobs:
             return $exists
           }
           Start-Sleep -Seconds 2
+          Write-Phase 'IMAP: wiadomosc widoczna'
           $n = Get-ImapExists 'ciadmin' $pw
           if ($n -lt 1) { throw "Administrator nie widzi wiadomosci przez IMAP ($n)" }
 
           # Restart bez Restart-Service: ono co 2 s wypisuje "WARNING: Waiting for service ... to stop".
+          Write-Phase 'Restart uslugi'
           Import-Module "$env:ProgramFiles\HuherkoFakeSMTP\deploy\FakeSmtpDeployment.psm1" -Force
           Stop-FakeSmtpService -Name HuherkoFakeSMTP -Confirm:$false
           Start-FakeSmtpService -Name HuherkoFakeSMTP -TimeoutSeconds 60 -Confirm:$false
@@ -255,6 +271,7 @@ jobs:
           if ((Get-ImapExists 'ciadmin' $pw) -lt 1) { throw 'Wiadomosc nie przetrwala restartu' }
 
           # ADR-047: certyfikat TLS wgrany przez administratora w Web UI (API), uzywany przez usluge na koncie wirtualnym.
+          Write-Phase 'Certyfikat TLS z panelu (API)'
           $web = 'http://127.0.0.1:5000/'
           $null = Invoke-WebRequest "${web}api/account/me" -SessionVariable ws -SkipHttpErrorCheck
           function Get-Xsrf { ($ws.Cookies.GetCookies([Uri] $web) | Where-Object Name -eq 'XSRF-TOKEN').Value }
@@ -278,7 +295,7 @@ jobs:
           function Get-SmtpTlsThumbprint {
             for ($i = 0; $i -lt 60; $i++) {
               try {
-                $c = New-Object System.Net.Sockets.TcpClient('127.0.0.1', 2525)
+                $c = New-CiTcpClient 2525
                 $s = $c.GetStream(); $rd = New-Object IO.StreamReader($s); $wr = New-Object IO.StreamWriter($s); $wr.NewLine = "`r`n"; $wr.AutoFlush = $true
                 $null = $rd.ReadLine(); $wr.WriteLine('EHLO ci')
                 do { $l = $rd.ReadLine() } while ($l -match '^250-')
@@ -309,6 +326,7 @@ jobs:
           if ($settingsText -notmatch 'TlsManagedCertificate' -or $settingsText.Contains($pfxPw)) { throw 'Ustawienia: brak certyfikatu z panelu albo haslo PFX w pliku' }
           Write-Host "Certyfikat z panelu: $panelThumb"
 
+          Write-Phase 'Certyfikat TLS z instalatora'
           # Ostatnia akcja wygrywa: nowy PFX z instalatora zastepuje certyfikat z panelu.
           $instPfx = Join-Path $env:RUNNER_TEMP 'installer.pfx'
           $instThumb = New-CiPfx $instPfx $pfxPw
@@ -321,6 +339,7 @@ jobs:
 
           & "$env:ProgramFiles\HuherkoFakeSMTP\deploy\update-firewall-rules.ps1"
 
+          Write-Phase 'Deinstalacja'
           & "$env:ProgramFiles\HuherkoFakeSMTP\deploy\uninstall-service.ps1" -RemoveData -Confirm:$false
           if (Get-Service HuherkoFakeSMTP -ErrorAction SilentlyContinue) { throw 'Usluga nadal istnieje' }
           if (@(Get-NetFirewallRule -Group HuherkoFakeSMTP -ErrorAction SilentlyContinue).Count -ne 0) { throw 'Reguly zapory nadal istnieja' }
@@ -430,6 +449,8 @@ jobs:
 
       - name: Suma SHA256 i test instalatora
         shell: pwsh
+        # Limit kroku: przy zawieszeniu krok konczy sie bledem, a logi MSI i dziennik zdarzen nizej i tak sa zbierane.
+        timeout-minutes: 20
         run: |
           $msi = Get-ChildItem msi/*.msi | Select-Object -First 1
           $expected = (Get-Content "$($msi.FullName).sha256").Split(' ')[0]
