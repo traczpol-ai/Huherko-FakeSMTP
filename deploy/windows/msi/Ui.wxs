@@ -61,7 +61,7 @@
       <Publish Dialog="WelcomeDlg" Control="Next" Event="NewDialog" Value="VerifyReadyDlg" Order="3" Condition="Installed AND PATCH" />
 
       <!-- Licencja i katalog (jak WixUI_InstallDir) -->
-      <Publish Dialog="LicenseAgreementDlg" Control="Print" Event="DoAction" Value="WixUIPrintEula_X64" />
+      <!-- WiX 7: przycisk "Drukuj" w LicenseAgreementDlg używa wbudowanego zdarzenia MsiPrint (akcji WixUIPrintEula już nie ma). -->
       <Publish Dialog="LicenseAgreementDlg" Control="Back" Event="NewDialog" Value="PrereqDlg" />
       <Publish Dialog="LicenseAgreementDlg" Control="Next" Event="NewDialog" Value="InstallDirDlg" Condition="LicenseAccepted = &quot;1&quot;" />
 
