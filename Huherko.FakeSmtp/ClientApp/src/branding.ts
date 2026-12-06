@@ -6,7 +6,7 @@ const repositoryUrl = "https://github.com/traczpol-ai/Huherko-FakeSMTP";
 export const branding = {
     productName: "Huherko FakeSMTP",
     repositoryUrl,
-    helpUrl: `${repositoryUrl}/blob/master/docs/pl/README.md`,
+    helpUrl: `${repositoryUrl}/blob/master/docs/README.md`,
     issuesUrl: `${repositoryUrl}/issues`,
     licenseUrl: `${repositoryUrl}/blob/master/LICENSE.md`,
     upstreamName: "smtp4dev",

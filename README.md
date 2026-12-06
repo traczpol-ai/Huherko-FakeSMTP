@@ -1,78 +1,78 @@
 # <img src='Huherko.FakeSmtp/ClientApp/public/logo.svg' alt='Huherko FakeSMTP'/>
 
-**Huherko FakeSMTP: kontrolowany serwer pocztowy do testów (mail sink) z kontami użytkowników i regułami dostępu.**
+**Huherko FakeSMTP: a controlled mail sink for testing, with user accounts and access rules.**
 
-Huherko FakeSMTP przyjmuje pocztę wysyłaną przez testowane aplikacje (SMTP) i pokazuje ją w przeglądarce, przez
-IMAP, POP3 i REST API. Nic nie wychodzi na zewnątrz, dopóki administrator wprost tego nie włączy. W odróżnieniu od
-zwykłych „fałszywych serwerów SMTP” jeden serwer może obsłużyć wiele zespołów: każdy użytkownik widzi tylko te
-wiadomości, do których dał mu dostęp administrator.
+Huherko FakeSMTP receives mail sent by the applications you test (SMTP) and shows it in the browser, over IMAP,
+POP3 and the REST API. Nothing leaves the server until an administrator explicitly allows it. Unlike ordinary
+"fake SMTP servers", one server can serve many teams: every user sees only the messages the administrator has
+given them access to.
 
-## Funkcje
+## Features
 
-| Obszar | Co daje |
+| Area | What you get |
 |---|---|
-| **Logowanie i konta** | logowanie do panelu (cookie `HttpOnly`, `SameSite=Strict`), polityka haseł, blokada po nieudanych próbach, wylogowanie unieważniające sesję, pierwszy administrator przez CLI albo stronę `/setup` z jednorazowym tokenem |
-| **Role** | `Administrator` (wszystko) i `User` (tylko wiadomości w swoim zakresie); oznaczanie jako przeczytane i usuwanie tylko z uprawnieniem nadanym przez administratora |
-| **Reguły dostępu (ACL)** | zakres wiadomości użytkownika z reguł: odbiorca, nadawca, domena nadawcy (koperta i nagłówek), adres IP klienta (także CIDR), listener SMTP; grupy reguł AND/OR; podgląd skutków przed zapisem |
-| **Ta sama kontrola wszędzie** | reguły działają w panelu WWW, REST API, IMAP, POP3 i powiadomieniach na żywo (SignalR); wiadomość spoza zakresu wygląda jak nieistniejąca |
-| **Tokeny API** | `Authorization: Bearer fakesmtp_…` dla automatyzacji i CI; token działa w imieniu właściciela, z datą ważności i możliwością odwołania |
-| **Listenery** | domyślne porty SMTP/IMAP/POP3 i dodatkowe listenery (inny port, adres, TLS) zarządzane z panelu, z kontrolą konfliktów i wycofaniem zmian |
-| **Relay** | wysyłka na zewnątrz (relay, odpowiedź, nowa wiadomość, przekazywanie) domyślnie **wyłączona**; włącza ją tylko administrator, a co i dokąd wychodzi, określają wyłącznie jego reguły relay (bez reguł nic nie wychodzi) |
-| **Bezpieczny podgląd HTML** | HTML wiadomości oczyszczany listą dozwolonych elementów i wyświetlany w izolowanej ramce z CSP; surowy HTML tylko dla administratora |
-| **Audyt** | dziennik zdarzeń bezpieczeństwa i administracji (logowania, konta, reguły, ustawienia, tokeny), tylko do dopisywania, z eksportem CSV i retencją |
-| **Diagnostyka** | stan listenerów, bazy i ustawień w panelu administratora |
-| **Instalacja na Windows** | paczka `huherko-fakesmtp-win-x64` (bez instalowania .NET) i skrypty PowerShell 7+: usługa `HuherkoFakeSMTP` na koncie wirtualnym, ACL katalogów, reguły zapory tylko dla używanych portów, weryfikacja, aktualizacja i deinstalacja |
+| **Sign-in and accounts** | panel sign-in (`HttpOnly`, `SameSite=Strict` cookie), password policy, lockout after failed attempts, sign-out that invalidates the session, first administrator created from the CLI or the `/setup` page with a one-time token |
+| **Roles** | `Administrator` (everything) and `User` (only messages in their own scope); marking as read and deleting only with a permission granted by the administrator |
+| **Access rules (ACL)** | a user's message scope is built from rules: recipient, sender, sender domain (envelope and header), client IP address (CIDR too), SMTP listener; AND/OR rule groups; preview of the effect before saving |
+| **The same control everywhere** | rules apply in the web panel, REST API, IMAP, POP3 and live notifications (SignalR); a message outside the scope looks as if it did not exist |
+| **API tokens** | `Authorization: Bearer fakesmtp_…` for automation and CI; a token acts on behalf of its owner, with an expiry date and revocation |
+| **Listeners** | default SMTP/IMAP/POP3 ports and additional listeners (another port, address, TLS) managed from the panel, with conflict checks and rollback |
+| **Relay** | sending outside (relay, reply, new message, forwarding) is **off** by default; only an administrator turns it on, and what leaves and where it goes is decided solely by the administrator's relay rules (without rules nothing leaves) |
+| **Safe HTML preview** | message HTML is sanitized with an allow-list and shown in an isolated frame with CSP; raw HTML only for the administrator |
+| **Audit** | an append-only log of security and administration events (sign-ins, accounts, rules, settings, tokens) with CSV export and retention |
+| **Diagnostics** | state of listeners, database and settings in the administrator panel |
+| **Windows installation** | the `huherko-fakesmtp-win-x64` package, an MSI installer and PowerShell 7+ scripts: the `HuherkoFakeSMTP` service on a virtual account, directory ACLs, firewall rules only for the ports in use, verification, update and uninstall |
 
-Zachowane funkcje bazowe: wiele skrzynek z regułami przydziału, podgląd MIME, raport zgodności HTML, log sesji
-SMTP, TLS (STARTTLS i implicit, automatyczny certyfikat), skrypty symulujące błędy, tryb ciemny, Swagger
-(`/api`) i tryb terminalowy (TUI).
+Base features kept: multiple mailboxes with assignment rules, MIME view, HTML compatibility report, SMTP session
+log, TLS (STARTTLS and implicit, automatic certificate), scripts that simulate errors, dark mode, Swagger
+(`/api`) and a terminal mode (TUI).
 
-## Szybki start
+## Quick start
 
-Instalacja jako usługa Windows (PowerShell 7+ jako administrator, z rozpakowanej paczki):
+Install as a Windows service (PowerShell 7+ as administrator, from the unpacked package):
 
 ```powershell
 Expand-Archive .\huherko-fakesmtp-win-x64-*.zip -DestinationPath .\HuherkoFakeSMTP; cd .\HuherkoFakeSMTP
 .\deploy\install-service.ps1 -AdminUser admin
 ```
 
-Uruchomienie ze źródeł (.NET SDK 11, Node.js):
+Run from source (.NET SDK 11, Node.js):
 
 ```bash
 dotnet build Huherko.FakeSmtp -c Release
 cd Huherko.FakeSmtp && dotnet bin/Release/net11.0/Huherko.FakeSmtp.dll
-printf '%s\n%s\n' "$HASLO" "$HASLO" | dotnet bin/Release/net11.0/Huherko.FakeSmtp.dll --bootstrap-admin --admin-user admin
+printf '%s\n%s\n' "$PASSWORD" "$PASSWORD" | dotnet bin/Release/net11.0/Huherko.FakeSmtp.dll --bootstrap-admin --admin-user admin
 ```
 
-Domyślnie panel słucha na `http://127.0.0.1:5000`, SMTP na porcie 25. Na Windows usługa trzyma dane
-w `C:\ProgramData\HuherkoFakeSMTP`, a program w `C:\Program Files\HuherkoFakeSMTP`.
+By default the panel listens on `http://127.0.0.1:5000` and SMTP on port 25. On Windows the service keeps its data
+in `C:\ProgramData\HuherkoFakeSMTP` and the program in `C:\Program Files\HuherkoFakeSMTP`.
 
-## Dokumentacja
+## Documentation
 
-Pełna dokumentacja po polsku: [docs/pl/README.md](docs/pl/README.md).
+Everything is in English, start at [docs/README.md](docs/README.md).
 
-- [Instalacja i pierwsze uruchomienie](docs/pl/instalacja.md)
-- [Konfiguracja](docs/pl/konfiguracja.md)
-- [Role, użytkownicy i reguły ACL](docs/pl/role-i-acl.md)
-- [Listenery](docs/pl/listenery.md)
-- [Relay i wysyłka](docs/pl/relay.md)
-- [Audyt, retencja i diagnostyka](docs/pl/audyt.md)
-- [Wdrożenie na Windows](docs/pl/wdrozenie-windows.md) i [ręczny test na Windows](docs/pl/windows-test-reczny.md)
-- [Znane ograniczenia](docs/pl/ograniczenia.md) i [raport bezpieczeństwa](docs/pl/raport-bezpieczenstwa.md)
+- [Installation and first start](docs/installation.md)
+- [Configuration overview](docs/configuration-overview.md)
+- [Roles, users and ACL rules](docs/roles-and-acl.md)
+- [Listeners](docs/listeners.md)
+- [Relay and sending](docs/relay.md)
+- [Audit, retention and diagnostics](docs/audit.md)
+- [Windows deployment](docs/windows-deployment.md), [MSI installer](docs/msi-installer.md) and [manual test on Windows](docs/windows-manual-test.md)
+- [Known limitations](docs/limitations.md) and [security report](docs/security-report.md)
 
-Dokumentacja techniczna po angielsku (pełna lista ustawień, TLS, API, TUI) jest w [docs/](docs/README.md),
-a decyzje projektowe i historia prac w [docs/customization/](docs/customization/).
+The reference for the settings inherited from the base project (full list of settings, TLS, API, TUI) is also in
+[docs/](docs/README.md), and design decisions and the work history are in [docs/customization/](docs/customization/).
 
-## Licencja i pochodzenie
+## License and origin
 
-Huherko FakeSMTP powstał na bazie projektu open source smtp4dev i jest rozpowszechniany na licencji
-BSD 3-Clause. Pełny tekst licencji z notą „Copyright (c) 2009-2018, smtp4dev project contributors” jest
-w [LICENSE.md](LICENSE.md) i w każdej paczce, a także w oknie „O programie”. Autorzy smtp4dev nie odpowiadają
-za tę wersję i jej nie popierają.
+Huherko FakeSMTP is based on the open source project smtp4dev and is distributed under the BSD 3-Clause license.
+The full license text with the notice "Copyright (c) 2009-2018, smtp4dev project contributors" is in
+[LICENSE.md](LICENSE.md), in every package and in the "About" window. The authors of smtp4dev are not responsible
+for this version and do not endorse it.
 
-**Wesprzyj projekt źródłowy.** Bez smtp4dev i pracy jego autorów Huherko FakeSMTP by nie powstał. Jeśli ten
-program Ci się przydaje, rozważ wsparcie autora smtp4dev:
-[Patreon](https://www.patreon.com/bePatron?u=38204828) albo [PayPal](https://www.paypal.me/rnwood).
+**Support the upstream project.** Without smtp4dev and the work of its authors Huherko FakeSMTP would not exist. If
+you find this program useful, please consider supporting the author of smtp4dev:
+[Patreon](https://www.patreon.com/bePatron?u=38204828) or [PayPal](https://www.paypal.me/rnwood).
 
-Biblioteki w katalogach `smtpserver/` i `imapserver/` mają własne licencje (`smtpserver/LICENSE.md`,
+The libraries in `smtpserver/` and `imapserver/` have their own licenses (`smtpserver/LICENSE.md`,
 `imapserver/New.LumiSoft.Net/license.txt`).

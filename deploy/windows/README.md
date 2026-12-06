@@ -1,137 +1,136 @@
-# Huherko FakeSMTP jako usługa Windows
+# Huherko FakeSMTP as a Windows service
 
-Licencja i pochodzenie: program powstał na bazie smtp4dev (licencja BSD 3-Clause, pełny tekst w `LICENSE.md` w paczce).
+License and origin: the program is based on smtp4dev (BSD 3-Clause license, full text in `LICENSE.md` in the package).
 
-Etap 12, decyzja architektoniczna ADR-032 (`docs/customization/ARCHITECTURE-DECISIONS.md`).
+Stage 12, architecture decision ADR-032 (`docs/customization/ARCHITECTURE-DECISIONS.md`).
 
-## Paczka
+## Package
 
-CI (`.github/workflows/fork-windows-package.yml`) buduje `huherko-fakesmtp-win-x64-<wersja>.zip` (+ `.sha256`):
+CI (`.github/workflows/fork-windows-package.yml`) builds `huherko-fakesmtp-win-x64-<version>.zip` (+ `.sha256`):
 
 ```
-huherko-fakesmtp-win-x64-<wersja>\
-  app\                       program win-x64 zależny od frameworka (wymaga ASP.NET Core Runtime 11)
-  install-service.ps1        instalacja i aktualizacja
-  update-firewall-rules.ps1  synchronizacja reguł zapory z listenerami
-  verify-installation.ps1    kontrola instalacji (PASS/WARN/FAIL)
-  uninstall-service.ps1      deinstalacja
-  FakeSmtpDeployment.psm1    wspólne funkcje
-  LICENSE.md                 licencja BSD 3-Clause (nota copyright projektu bazowego), wymagana przy redystrybucji
+huherko-fakesmtp-win-x64-<version>\
+  app\                       framework-dependent win-x64 program (needs ASP.NET Core Runtime 11)
+  install-service.ps1        install and update
+  update-firewall-rules.ps1  synchronize firewall rules with the listeners
+  verify-installation.ps1    installation check (PASS/WARN/FAIL)
+  uninstall-service.ps1      uninstall
+  FakeSmtpDeployment.psm1    shared functions
+  LICENSE.md                 BSD 3-Clause license (copyright notice of the base project), required for redistribution
 ```
 
-Ten sam program jest też w instalatorze MSI (`HuherkoFakeSMTP-<wersja>-x64.msi`, kreator i cicha instalacja dla Intune/GPO/SCCM),
-który wywołuje te skrypty: [`docs/pl/instalator-msi.md`](../../docs/pl/instalator-msi.md).
+The same program is also in the MSI installer (`HuherkoFakeSMTP-<version>-x64.msi`, wizard and silent install for Intune/GPO/SCCM),
+which calls these scripts: [`docs/msi-installer.md`](../../docs/msi-installer.md).
 
-Wymagania: Windows Server 2016+ / Windows 10+, **ASP.NET Core Runtime 11 (x64)** (Hosting Bundle z
-https://dotnet.microsoft.com/download/dotnet/11.0; brak = kod wyjścia 10) i **PowerShell 7+ (`pwsh`)**, konsola uruchomiona jako administrator.
-Windows PowerShell 5.1 (`powershell.exe`) nie jest obsługiwany (decyzja właściciela); skrypty mają
-`#Requires -Version 7.0` i w 5.1 zatrzymają się z komunikatem. Instalacja pwsh: `winget install --id Microsoft.PowerShell`
-albo MSI z https://aka.ms/powershell-release?tag=lts. Przed rozpakowaniem sprawdź sumę: `Get-FileHash .\huherko-fakesmtp-win-x64-*.zip -Algorithm SHA256`.
-Pliki z internetu odblokuj: `Get-ChildItem -Recurse | Unblock-File`.
+Requirements: Windows Server 2016+ / Windows 10+, **ASP.NET Core Runtime 11 (x64)** (Hosting Bundle from
+https://dotnet.microsoft.com/download/dotnet/11.0; missing = exit code 10) and **PowerShell 7+ (`pwsh`)**, console started as administrator.
+Windows PowerShell 5.1 (`powershell.exe`) is not supported (owner's decision); the scripts have
+`#Requires -Version 7.0` and stop with a message on 5.1. Install pwsh with `winget install --id Microsoft.PowerShell`
+or the MSI from https://aka.ms/powershell-release?tag=lts. Check the hash before unpacking: `Get-FileHash .\huherko-fakesmtp-win-x64-*.zip -Algorithm SHA256`.
+Unblock files downloaded from the internet: `Get-ChildItem -Recurse | Unblock-File`.
 
-## Instalacja
+## Installation
 
-W `pwsh` uruchomionym jako administrator:
+In `pwsh` started as administrator:
 
 ```powershell
 .\install-service.ps1 -AdminUser admin
 ```
 
-Skrypt zapyta o `Administrator Password` i `Confirm Password` (bez echa). Hasło trafia do `Huherko.FakeSmtp.exe
---bootstrap-admin` wyłącznie przez stdin procesu: nie ma go w argumentach, zmiennych środowiskowych, plikach,
-logach ani historii poleceń. Polityka haseł jak w panelu (min. długość, nie może zawierać loginu).
+The script asks for `Administrator Password` and `Confirm Password` (without echo). The password reaches
+`Huherko.FakeSmtp.exe --bootstrap-admin` only through the process's stdin: it is not in arguments, environment
+variables, files, logs or command history. The password policy is the same as in the panel (minimum length, must not contain the login).
 
-Co robi instalator:
+What the installer does:
 
-| Krok | Szczegóły |
+| Step | Details |
 |---|---|
-| Program | kopiuje `app\` do `-InstallDir` (domyślnie `C:\Program Files\HuherkoFakeSMTP`), ACL: SYSTEM i Administrators pełna kontrola, Users odczyt; skrypty trafiają do `<InstallDir>\deploy` |
-| Usługa | nazwa `HuherkoFakeSMTP`, start automatyczny, restart po awarii (1 min, 1 min, 5 min), wiersz poleceń `"<exe>" --service "--baseappdatapath=<DataDir>"` |
-| Konto usługi | domyślnie wirtualne `NT SERVICE\HuherkoFakeSMTP` (bez hasła, bez uprawnień administratora). Inne: `-ServiceAccount LocalService`, `NetworkService`, gMSA `DOMENA\konto$`, albo `DOMENA\konto -ServiceCredential (Get-Credential)` (konto musi mieć prawo „Log on as a service”). LocalSystem jest odrzucane |
-| Dane | `-DataDir` (domyślnie `C:\ProgramData\HuherkoFakeSMTP`): baza SQLite (konta z hashami haseł, reguły, listenery, wiadomości), `appsettings.json` użytkownika, token bootstrapu. ACL bez dziedziczenia: SYSTEM, Administrators, konto usługi (Modify) |
-| Ustawienia | tylko jawnie podane: `-WebUrls`, `-SmtpPort`, `-BindAddress`; zapis do `<DataDir>\appsettings.json` (tego samego pliku, który zmienia panel Settings) |
-| IMAP i POP3 | **domyślnie wyłączone** (pierwsza instalacja zapisuje `ImapPort`/`Pop3Port` = `null`). Włączenie świadomie: `-EnableImap` (143), `-EnablePop3` (110) albo `-ImapPort`/`-Pop3Port <port>`; wyłączenie: `-DisableImap`/`-DisablePop3`. Ponowna instalacja bez tych parametrów nie zmienia ich stanu (np. włączonego w panelu) |
-| Certyfikat TLS | `-TlsCertificatePath <plik.pfx>` importuje certyfikat do `LocalMachine\My` (klucz nieeksportowalny, odczyt dla konta usługi) i włącza STARTTLS dla SMTP i STLS dla POP3; hasło PFX tylko interaktywnie, przez `-TlsCertificatePassword` (SecureString) albo `-TlsCertificatePasswordFromStdin`, nigdzie nie zapisywane; `-TlsMode None/StartTls/ImplicitTls`. Ponowna instalacja bez tych parametrów zostawia certyfikat. Szczegóły: [instalator MSI](../../docs/pl/instalator-msi.md#certyfikat-tls-z-pliku-pfx) |
-| Administrator | tylko gdy bootstrap jest otwarty (brak administratora). Ponowna instalacja nie zmienia kont |
-| Zapora | grupa `HuherkoFakeSMTP`: jedna reguła na port, tylko TCP, tylko program Huherko FakeSMTP, tylko `-FirewallRemoteAddress` (domyślnie `LocalSubnet`) i profile `-FirewallProfile` (domyślnie Domain, Private). Any, Internet, `0.0.0.0/0` są odrzucane. Listenery na loopbacku nie dostają reguły |
-| Kontrola | start usługi i `verify-installation.ps1` |
+| Program | copies `app\` to `-InstallDir` (default `C:\Program Files\HuherkoFakeSMTP`), ACL: SYSTEM and Administrators full control, Users read; the scripts go to `<InstallDir>\deploy` |
+| Service | name `HuherkoFakeSMTP`, automatic start, restart after failure (1 min, 1 min, 5 min), command line `"<exe>" --service "--baseappdatapath=<DataDir>"` |
+| Service account | by default the virtual `NT SERVICE\HuherkoFakeSMTP` (no password, no administrator rights). Others: `-ServiceAccount LocalService`, `NetworkService`, a gMSA `DOMAIN\account$`, or `DOMAIN\account -ServiceCredential (Get-Credential)` (the account needs the "Log on as a service" right). LocalSystem is rejected |
+| Data | `-DataDir` (default `C:\ProgramData\HuherkoFakeSMTP`): the SQLite database (accounts with password hashes, rules, listeners, messages), the user's `appsettings.json`, the bootstrap token. ACL without inheritance: SYSTEM, Administrators, the service account (Modify) |
+| Settings | only those given explicitly: `-WebUrls`, `-SmtpPort`, `-BindAddress`; written to `<DataDir>\appsettings.json` (the same file the Settings panel changes) |
+| IMAP and POP3 | **off by default** (the first installation writes `ImapPort`/`Pop3Port` = `null`). Turn on deliberately: `-EnableImap` (143), `-EnablePop3` (110) or `-ImapPort`/`-Pop3Port <port>`; turn off: `-DisableImap`/`-DisablePop3`. Reinstalling without these parameters does not change their state (for example when turned on in the panel) |
+| TLS certificate | `-TlsCertificatePath <file.pfx>` imports the certificate into `LocalMachine\My` (non-exportable key, read access for the service account) and turns on STARTTLS for SMTP and STLS for POP3; the PFX password only interactively, through `-TlsCertificatePassword` (SecureString) or `-TlsCertificatePasswordFromStdin`, stored nowhere; `-TlsMode None/StartTls/ImplicitTls`. Reinstalling without these parameters keeps the certificate. Details: [MSI installer](../../docs/msi-installer.md#tls-certificate-from-a-pfx-file) |
+| Administrator | only when bootstrap is open (no administrator yet). Reinstalling does not change accounts |
+| Firewall | group `HuherkoFakeSMTP`: one rule per port, TCP only, only the Huherko FakeSMTP program, only `-FirewallRemoteAddress` (default `LocalSubnet`) and the `-FirewallProfile` profiles (default Domain, Private). Any, Internet, `0.0.0.0/0` are rejected. Listeners on loopback get no rule |
+| Check | service start and `verify-installation.ps1` |
 
-Instalacja nienadzorowana (np. z sejfu sekretów), bez hasła w wierszu poleceń:
+Unattended installation (for example from a secret vault), without a password on the command line:
 
 ```powershell
-$cred = Get-Credential admin          # albo PSCredential z SecretManagement
-.\install-service.ps1 -AdminCredential $cred -SmtpPort 25 -FirewallRemoteAddress 10.20.0.0/16,10.30.5.10   # tylko SMTP
-.\install-service.ps1 -EnableImap -FirewallRemoteAddress 10.20.0.0/16,10.30.5.10                       # później: włączenie IMAP
+$cred = Get-Credential admin          # or a PSCredential from SecretManagement
+.\install-service.ps1 -AdminCredential $cred -SmtpPort 25 -FirewallRemoteAddress 10.20.0.0/16,10.30.5.10   # SMTP only
+.\install-service.ps1 -EnableImap -FirewallRemoteAddress 10.20.0.0/16,10.30.5.10                       # later: turn on IMAP
 ```
 
-Z narzędzi automatyzacji (tak robi instalator MSI) hasło można podać jednym wierszem na standardowym wejściu:
+From automation tools (the MSI installer does this) the password can be given as one line on standard input:
 `-AdminUser admin -AdminPasswordFromStdin`.
 
-Kody wyjścia `install-service.ps1`: `0` sukces, `10` błędne parametry albo brak ASP.NET Core Runtime 11 (przed
-jakąkolwiek zmianą), `11` nie utworzono administratora, `12` weryfikacja po instalacji wykryła błąd, inne = nieoczekiwany
-błąd. Przyczyna jest w wierszu `BŁĄD (<kod>): ...` na stderr.
+`install-service.ps1` exit codes: `0` success, `10` invalid parameters or ASP.NET Core Runtime 11 missing (before
+any change), `11` the administrator was not created, `12` post-install verification found an error, others = unexpected
+error. The cause is in the `BŁĄD (<code>): ...` (the script's messages are currently in Polish) line on stderr.
 
-Aktualizacja: uruchom `install-service.ps1` z nowej paczki. Parametry niepodane (`-DataDir`, `-ServiceAccount`,
-`-FirewallRemoteAddress`, `-FirewallProfile`, `-SkipFirewall`) są brane z poprzedniej instalacji (`deployment.json`),
-więc ponowne uruchomienie nie przenosi danych ani nie resetuje zapory. Usługa jest zatrzymywana,
-program podmieniany, dane i konta zostają. Bez `-AdminUser` przy zamkniętym bootstrapie nic nie jest pytane.
+Update: run `install-service.ps1` from the new package. Parameters not given (`-DataDir`, `-ServiceAccount`,
+`-FirewallRemoteAddress`, `-FirewallProfile`, `-SkipFirewall`) are taken from the previous installation (`deployment.json`),
+so running it again neither moves data nor resets the firewall. The service is stopped,
+the program replaced, data and accounts stay. Without `-AdminUser`, nothing is asked when bootstrap is closed.
 
-Panel WWW domyślnie słucha tylko na `http://127.0.0.1:5000` (etap 10b). Panel zdalnie: `-WebUrls "https://*:5443"`
-z certyfikatem Kestrel albo reverse proxy z TLS; dla zdalnego `http://` instalator ostrzega, że hasła idą otwartym
-tekstem.
+By default the web panel listens only on `http://127.0.0.1:5000` (stage 10b). Panel remotely: `-WebUrls "https://*:5443"`
+with a Kestrel certificate or a reverse proxy with TLS; for a remote `http://` the installer warns that passwords travel in clear text.
 
-## Po dodaniu listenera w panelu
+## After adding a listener in the panel
 
-Usługa działa bez uprawnień administratora i nie zmienia zapory sama. Po dodaniu, zmianie albo usunięciu listenera
-(zakładka Listeners) albo zmianie portów w Settings:
+The service runs without administrator rights and does not change the firewall by itself. After adding, changing or
+removing a listener (the Listeners tab) or changing ports in Settings:
 
 ```powershell
-& "$env:ProgramFiles\HuherkoFakeSMTP\deploy\update-firewall-rules.ps1"          # -WhatIf pokazuje zmiany
+& "$env:ProgramFiles\HuherkoFakeSMTP\deploy\update-firewall-rules.ps1"          # -WhatIf shows the changes
 & "$env:ProgramFiles\HuherkoFakeSMTP\deploy\update-firewall-rules.ps1" -FirewallRemoteAddress 10.20.0.0/16
 ```
 
-Skrypt czyta efektywne listenery przez `Huherko.FakeSmtp.exe --deployment-info` (JSON bez haseł, tokenów i wiadomości)
-i doprowadza grupę reguł do zgodności. `verify-installation.ps1` zgłasza brakujące reguły jako FAIL.
+The script reads the effective listeners through `Huherko.FakeSmtp.exe --deployment-info` (JSON without passwords, tokens and messages)
+and brings the rule group into line. `verify-installation.ps1` reports missing rules as FAIL.
 
-## Weryfikacja
+## Verification
 
 ```powershell
 & "$env:ProgramFiles\HuherkoFakeSMTP\deploy\verify-installation.ps1"
 ```
 
-Sprawdza: usługę (działa, start automatyczny, konto, wiersz poleceń bez sekretów), ACL katalogu programu i danych,
-zamknięty bootstrap i brak pliku tokenu, wyłączony relay, nasłuch każdego włączonego listenera przez proces usługi,
-powitanie SMTP 220, reguły zapory (komplet, bez Any), panel WWW (odpowiada, `/api/messages` bez logowania = 401).
-Kod wyjścia 1 przy dowolnym FAIL; `-PassThru` zwraca obiekty.
+It checks: the service (running, automatic start, account, command line without secrets), the ACLs of the program and data directories,
+closed bootstrap and no token file, relay off, that every enabled listener is listening through the service process,
+the SMTP 220 greeting, firewall rules (complete, no Any), and the web panel (responds, `/api/messages` without signing in = 401).
+Exit code 1 on any FAIL; `-PassThru` returns objects.
 
-## Deinstalacja
+## Uninstall
 
 ```powershell
-& "$env:ProgramFiles\HuherkoFakeSMTP\deploy\uninstall-service.ps1"               # dane zostają
-& "$env:ProgramFiles\HuherkoFakeSMTP\deploy\uninstall-service.ps1" -RemoveData   # także baza i ustawienia (pyta o potwierdzenie)
+& "$env:ProgramFiles\HuherkoFakeSMTP\deploy\uninstall-service.ps1"               # data stays
+& "$env:ProgramFiles\HuherkoFakeSMTP\deploy\uninstall-service.ps1" -RemoveData   # also the database and settings (asks for confirmation)
 ```
 
-## Rozwiązywanie problemów z usługą
+## Troubleshooting the service
 
-- Konto wirtualne `NT SERVICE\HuherkoFakeSMTP` i gMSA są ustawiane przez `sc.exe config <usługa> obj= <konto>` bez hasła
-  (SCM wymaga wtedy hasła NULL; `Win32_Service.Change` z pustym hasłem kończy się kodem 22). Ręcznie:
+- The virtual account `NT SERVICE\HuherkoFakeSMTP` and gMSAs are set with `sc.exe config <service> obj= <account>` without a password
+  (the SCM then requires a NULL password; `Win32_Service.Change` with an empty password ends with code 22). Manually:
   `sc.exe config HuherkoFakeSMTP obj= "NT SERVICE\HuherkoFakeSMTP"`.
-- Stan usługi: `sc.exe qc HuherkoFakeSMTP`, `sc.exe qsidtype HuherkoFakeSMTP`, dziennik Application (źródło `HuherkoFakeSMTP`,
-  rejestrowane przez instalator) i dziennik System (Service Control Manager).
-- Po starcie `verify-installation.ps1` czeka do 60 s (`-StartupTimeoutSeconds`), aż usługa otworzy porty.
+- Service state: `sc.exe qc HuherkoFakeSMTP`, `sc.exe qsidtype HuherkoFakeSMTP`, the Application log (source `HuherkoFakeSMTP`,
+  registered by the installer) and the System log (Service Control Manager).
+- After the start, `verify-installation.ps1` waits up to 60 s (`-StartupTimeoutSeconds`) for the service to open its ports.
 
-## Odzyskanie dostępu
+## Recovering access
 
-Bootstrap zamyka się na stałe po utworzeniu pierwszego administratora (ADR-018). Gdy administrator nie został
-utworzony podczas instalacji (`-SkipBootstrap`), załóż go po starcie usługi lokalnie na `http://localhost:5000/setup`
-albo tokenem z `<DataDir>\bootstrap-token.txt` (plik czyta tylko konto usługi, SYSTEM i Administrators).
+Bootstrap closes for good after the first administrator is created (ADR-018). When the administrator was not
+created during installation (`-SkipBootstrap`), create one after the service starts, locally at `http://localhost:5000/setup`
+or with the token from `<DataDir>\bootstrap-token.txt` (only the service account, SYSTEM and Administrators can read the file).
 
-## Testy skryptów
+## Script tests
 
 ```powershell
-./deploy/windows/tests/Invoke-ScriptAnalysis.ps1      # profil zgodności PowerShell 7 na Windows
+./deploy/windows/tests/Invoke-ScriptAnalysis.ps1      # PowerShell 7 compatibility profile on Windows
 Invoke-Pester deploy/windows/tests/FakeSmtpDeployment.Tests.ps1
 $env:FAKESMTP_EXE = 'C:\...\Huherko.FakeSmtp.exe'; Invoke-Pester deploy/windows/tests/FakeSmtpDeployment.Integration.Tests.ps1
 ```
 
-Pliki są w UTF-8 (bez BOM); PowerShell 7 czyta je tak domyślnie. Testy działają też w pwsh na Linuksie (bez części Windows: SCM, zapora, ACL).
+The files are UTF-8 (no BOM); PowerShell 7 reads them that way by default. The tests also run in pwsh on Linux (without the Windows parts: SCM, firewall, ACL).

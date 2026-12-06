@@ -12,7 +12,7 @@
 
     Wymaga: .NET SDK (11.x), narzędzia wix 7.0.1 (dotnet tool install --global wix --version 7.0.1), akceptacji
     umowy OSMF EULA (wix eula accept wix7) i rozszerzenia UI (wix extension add -g WixToolset.UI.wixext/7.0.1).
-    Projekt jest darmowy i niekomercyjny, więc opłata OSMF go nie dotyczy (docs/pl/instalator-msi.md, ADR-046).
+    Projekt jest darmowy i niekomercyjny, więc opłata OSMF go nie dotyczy (docs/msi-installer.md, ADR-046).
 
 .PARAMETER AppPath
     Katalog z "dotnet publish -r win-x64 --self-contained false" (Huherko.FakeSmtp.exe, wwwroot, LICENSE.md).

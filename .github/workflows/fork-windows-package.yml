@@ -365,7 +365,7 @@ jobs:
         if: failure()
         shell: pwsh
         run: |
-          # Konfiguracja usługi w SCM (konto, SID usługi, wiersz poleceń) - pierwsza rzecz do sprawdzenia przy błędzie instalacji.
+          # Service configuration in the SCM (account, service SID, command line) - the first thing to check when the installation fails.
           sc.exe qc HuherkoFakeSMTP
           sc.exe qsidtype HuherkoFakeSMTP
           Get-CimInstance Win32_Service -Filter "Name='HuherkoFakeSMTP'" | Format-List Name, State, StartMode, StartName, PathName, ProcessId
@@ -401,7 +401,7 @@ jobs:
       # WiX 7 wymaga akceptacji umowy Open Source Maintenance Fee (OSMF EULA), inaczej konczy sie bledem WIX7015.
       # Akceptujemy ja jawnie: Huherko FakeSMTP jest darmowy i niekomercyjny (wlasciciel nie prowadzi dzialalnosci
       # gospodarczej, nie zarabia na projekcie, kazdy pobiera go za darmo), wiec oplata OSMF projektu nie dotyczy.
-      # Gdyby projekt stal sie komercyjny: wykupic OSMF albo wrocic do WiX 5.0.2 (docs/pl/instalator-msi.md, ADR-046).
+      # If the project becomes commercial: pay the OSMF or go back to WiX 5.0.2 (docs/msi-installer.md, ADR-046).
       - name: WiX Toolset 7.0.1 (akceptacja OSMF EULA)
         shell: pwsh
         run: |
@@ -522,21 +522,21 @@ jobs:
           msi=$(ls pkg/*.msi)
           (cd pkg && sha256sum -c "$(basename "$zip").sha256" && sha256sum -c "$(basename "$msi").sha256")
           cat > notes.md <<NOTES
-          Huherko FakeSMTP ${TAG#fork-v}: wieloużytkownikowy serwer-pułapka poczty z kontrolą dostępu (ACL), na bazie smtp4dev (licencja BSD 3-Clause, pełny tekst w LICENSE.md w paczce).
+          Huherko FakeSMTP ${TAG#fork-v}: a multi-user mail trap server with access control (ACL), based on smtp4dev (BSD 3-Clause license, full text in LICENSE.md in the package).
 
-          Wymagania na serwerze (instalator ich nie instaluje, tylko sprawdza): Windows 10 1809 / Server 2019 lub nowszy x64, ASP.NET Core Runtime 11 (x64) z .NET Runtime 11, PowerShell 7.4+.
+          Server requirements (the installer does not install them, it only checks): Windows 10 1809 / Server 2019 or newer, x64, ASP.NET Core Runtime 11 (x64) with .NET Runtime 11, PowerShell 7.4+.
 
-          Instalator MSI (\`HuherkoFakeSMTP-*-x64.msi\`): kreator krok po kroku albo cicha instalacja, np. \`msiexec /i HuherkoFakeSMTP-<wersja>-x64.msi /qn ADMIN_USER=admin ADMIN_PASSWORD=... FIREWALL_REMOTE_ADDRESSES=10.0.0.0/8\` (Intune, GPO, SCCM). Opis właściwości i kodów błędów: docs/pl/instalator-msi.md.
+          Instalator MSI (\`HuherkoFakeSMTP-*-x64.msi\`): a step-by-step wizard or a silent installation, for example \`msiexec /i HuherkoFakeSMTP-<wersja>-x64.msi /qn ADMIN_USER=admin ADMIN_PASSWORD=... FIREWALL_REMOTE_ADDRESSES=10.0.0.0/8\` (Intune, GPO, SCCM). Properties and error codes: docs/msi-installer.md.
 
-          Paczka zip: rozpakuj i w PowerShell 7 jako administrator uruchom \`.\install-service.ps1 -AdminUser admin\`. IMAP i POP3 są domyślnie wyłączone (\`-EnableImap\`, \`-EnablePop3\`).
+          Zip package: extract it and run, in PowerShell 7 as administrator, \`.\install-service.ps1 -AdminUser admin\`. IMAP and POP3 are off by default (\`-EnableImap\`, \`-EnablePop3\`).
 
-          Dokumentacja: docs/pl/instalator-msi.md, docs/pl/instalacja.md, docs/pl/wdrozenie-windows.md, test ręczny: docs/pl/windows-test-reczny.md.
+          Documentation: docs/msi-installer.md, docs/installation.md, docs/windows-deployment.md, manual test: docs/windows-manual-test.md.
 
-          Wydanie przeszło w CI: PSScriptAnalyzer, Pester, testy integracyjne z prawdziwym exe, instalację usługi ze skryptu oraz test MSI na Windows (ciche instalacje, aktualizacja, odinstalowanie).
+          This release passed CI: PSScriptAnalyzer, Pester, integration tests with the real exe, a service installation from the script and an MSI test on Windows (silent installs, update, uninstall).
           NOTES
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            # Wydanie utworzone wczesniej (np. w interfejsie GitHuba razem z tagiem): dolaczamy pliki, a pusty opis
-            # uzupelniamy naszym; opis i tytul wpisane recznie zostaja bez zmian.
+            # A release created earlier (for example in the GitHub UI together with the tag): we attach the files, and an empty description
+            # is filled with ours; a description and title entered by hand stay unchanged.
             gh release upload "$TAG" pkg/*.zip pkg/*.zip.sha256 pkg/*.msi pkg/*.msi.sha256 --clobber --repo "$GITHUB_REPOSITORY"
             body=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json body --jq '.body')
             if [ -z "${body//[[:space:]]/}" ]; then

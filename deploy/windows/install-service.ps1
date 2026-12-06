@@ -130,7 +130,7 @@ Import-Module (Join-Path $PSScriptRoot 'FakeSmtpDeployment.psm1') -Force
 
 function Write-Step([string] $Text) { Write-Host "==> $Text" -ForegroundColor Cyan }
 
-# Kody wyjścia (opisane w pomocy i w docs/pl/instalator-msi.md; instalator MSI zamienia je na komunikaty).
+# Kody wyjścia (opisane w pomocy i w docs/msi-installer.md; instalator MSI zamienia je na komunikaty).
 $script:ExitInvalidParameters = 10
 $script:ExitAdminNotCreated = 11
 $script:ExitVerifyFailed = 12

@@ -1,137 +1,137 @@
-# GAP-ANALYSIS — smtp4dev → kontrolowany, wieloużytkownikowy mail sink
+# GAP-ANALYSIS: smtp4dev → a controlled, multi-user mail sink
 
-Stan bazowy: upstream `rnwood/smtp4dev`, gałąź `master`, commit `efbf4b29` (2026-11-21), `git describe`: `3.17.0-ci20261121105-1-gefbf4b29`, ostatnie stabilne wydanie `3.16.1`. Stack: .NET 10, ASP.NET Core, EF Core + SQLite, Vue 3 + Element Plus + Vite, MailKit/MimeKit, własna biblioteka SMTP (`smtpserver/Rnwood.SmtpServer`), IMAP na forku LumiSoft (`imapserver/New.LumiSoft.Net`), własny serwer POP3 (`Huherko.FakeSmtp/Server/Pop3`).
+Baseline: upstream `rnwood/smtp4dev`, branch `master`, commit `efbf4b29` (2026-11-21), `git describe`: `3.17.0-ci20261121105-1-gefbf4b29`, last stable release `3.16.1`. Stack: .NET 10, ASP.NET Core, EF Core + SQLite, Vue 3 + Element Plus + Vite, MailKit/MimeKit, its own SMTP library (`smtpserver/Rnwood.SmtpServer`), IMAP on a LumiSoft fork (`imapserver/New.LumiSoft.Net`), its own POP3 server (`Huherko.FakeSmtp/Server/Pop3`).
 
-Analiza wykonana przez odczyt kodu. Build i testy NIE były uruchamiane w etapie 0 (brak .NET SDK w środowisku analizy) — baseline testów jest celem etapu 1.
+The analysis was done by reading the code. The build and tests were NOT run in stage 0 (no .NET SDK in the analysis environment); the test baseline is the goal of stage 1.
 
-## Legenda kategorii decyzji
+## Decision category legend
 
-| Kod | Znaczenie |
+| Code | Meaning |
 |---|---|
-| **K** | Istnieje i wystarczy skonfigurować |
-| **R** | Istnieje, ale wymaga rozszerzenia |
-| **N** | Nie istnieje i trzeba dodać |
-| **W** | Istnieje, lecz ma być domyślnie wyłączone lub ograniczone |
+| **K** | Exists, only needs configuring |
+| **R** | Exists, but needs extending |
+| **N** | Does not exist and has to be added |
+| **W** | Exists, but must be off or restricted by default |
 
-## Najważniejsze ustalenia (skrót)
+## Key findings (summary)
 
-1. **Autoryzacja Web/API jest binarna.** `UserValidationService` + `AspNetCore.Authentication.Basic`; jedna `FallbackPolicy` „zalogowany albo `WebAuthenticationRequired=false`”. Brak ról, brak per-message ACL. Domyślnie `WebAuthenticationRequired=false` → całe UI i API są publiczne.
-2. **Użytkownicy żyją w konfiguracji (`ServerOptions.Users`) z hasłami w plaintext** i są porównywane `==`. `GET /api/server` zwraca listę `Users` wraz z hasłami oraz `RelayPassword` każdemu zalogowanemu.
-3. **POP3 `PASS` akceptuje dowolne hasło** (`Server/Pop3/CommandHandlers/PassCommand.cs`) — wystarczy podać niepusty login. Mailbox wybierany z `Users[].DefaultMailbox` tylko gdy `AuthenticationRequired=true`.
-4. **IMAP `FETCH` szuka wiadomości po ID w `GetAllMessages()`** bez sprawdzenia mailboxa sesji (`SessionHandler.Session_Fetch`). IMAP LOGIN porównuje plaintext, a przy `AuthenticationRequired=false` wpuszcza każdego.
-5. **Izolacja istnieje tylko na poziomie „Mailbox”** (routing rules w `MailboxRouter` po RCPT, nagłówkach, źródle, użytkowniku SMTP AUTH). Wiadomość pasująca do kilku mailboxów jest **kopiowana** (osobny wiersz `Message` per mailbox). Web UI pozwala wybrać dowolny mailbox parametrem `mailboxName`.
-6. **Dane potrzebne do reguł ACL są częściowo ulotne:** `Message.From` = envelope MAIL FROM, `Message.To` = wszystkie RCPT (string łączony przecinkiem), `DeliveredTo` = RCPT dopasowane do mailboxa. Adres IP klienta jest tylko w `Session.ClientAddress`, a relacja `Message → Session` ma `OnDelete(SetNull)`, a sesje są przycinane (`NumberOfSessionsToKeep=100`). **Brak informacji o listenerze** (port lokalny) — biblioteka SMTP nie eksponuje `LocalEndPoint` w `ISession`.
-7. **Jeden port na protokół.** `ServerOptions.Port/ImapPort/Pop3Port` + wspólny `BindAddress`/`AllowRemoteConnections`. Zmiana ustawień = `Stop()` → `TryStart()` bez rollbacku.
-8. **Relay/compose/reply istnieją** (`RelayOptions`, `/api/messages/{id}/relay`, `/send`, `/{id}/reply`, `AutomaticEmails`, `AutomaticRelayExpression`). Domyślnie `RelayOptions.SmtpServer=""` → relay nieaktywny, ale każdy zalogowany może go skonfigurować przez `POST /api/server`.
-9. **HTML:** sanitizacja `sanitize-html` po stronie klienta (img tylko `cid:`/`data:`), ale `iframe` bez atrybutu `sandbox`, dozwolony atrybut `style` i tag `<style>` (CSS `url()` może ładować zdalne zasoby), przycisk „Disable (DANGER!)” dostępny dla każdego, serwer zwraca surowy HTML.
-10. **SignalR `NotificationsHub` rozsyła do `Clients.All`** nazwy mailboxów, zdarzenia sesji i logi serwera — wyciek metadanych.
-11. **Windows Service istnieje** (`--install-service`/`--uninstall-service`, `WindowsServiceManager` przez P/Invoke `CreateService`, `UseWindowsService`). Brak skryptów PS, firewall, konta usługi, bootstrapu admina.
-12. **TLS z Windows Certificate Store istnieje** (`TlsCertificateStoreThumbprint`, `CertificateHelper.LoadCertificateWithThumbprint`, kontrola `HasPrivateKey`). Brak UI wyboru certyfikatu.
+1. **Web/API authorization is binary.** `UserValidationService` + `AspNetCore.Authentication.Basic`; one `FallbackPolicy` "signed in or `WebAuthenticationRequired=false`". No roles, no per-message ACL. By default `WebAuthenticationRequired=false`, so the whole UI and API are public.
+2. **Users live in the configuration (`ServerOptions.Users`) with plain-text passwords** and are compared with `==`. `GET /api/server` returns the `Users` list with the passwords, and `RelayPassword`, to every signed-in user.
+3. **POP3 `PASS` accepts any password** (`Server/Pop3/CommandHandlers/PassCommand.cs`): a non-empty login is enough. The mailbox is chosen from `Users[].DefaultMailbox` only when `AuthenticationRequired=true`.
+4. **IMAP `FETCH` looks messages up by ID in `GetAllMessages()`** without checking the session's mailbox (`SessionHandler.Session_Fetch`). IMAP LOGIN compares plain text, and with `AuthenticationRequired=false` lets anyone in.
+5. **Isolation exists only at the "Mailbox" level** (routing rules in `MailboxRouter` by RCPT, headers, source, SMTP AUTH user). A message matching several mailboxes is **copied** (a separate `Message` row per mailbox). The Web UI lets you choose any mailbox with the `mailboxName` parameter.
+6. **The data needed for ACL rules is partly ephemeral:** `Message.From` = envelope MAIL FROM, `Message.To` = all RCPT (a comma-joined string), `DeliveredTo` = the RCPT matched to the mailbox. The client IP is only in `Session.ClientAddress`, the `Message → Session` relation has `OnDelete(SetNull)`, and sessions are trimmed (`NumberOfSessionsToKeep=100`). **There is no listener information** (local port): the SMTP library does not expose `LocalEndPoint` in `ISession`.
+7. **One port per protocol.** `ServerOptions.Port/ImapPort/Pop3Port` + a shared `BindAddress`/`AllowRemoteConnections`. Changing settings = `Stop()` → `TryStart()` with no rollback.
+8. **Relay/compose/reply exist** (`RelayOptions`, `/api/messages/{id}/relay`, `/send`, `/{id}/reply`, `AutomaticEmails`, `AutomaticRelayExpression`). By default `RelayOptions.SmtpServer=""` → relay inactive, but any signed-in user can configure it through `POST /api/server`.
+9. **HTML:** client-side `sanitize-html` sanitization (img only `cid:`/`data:`), but `iframe` without the `sandbox` attribute, the `style` attribute and the `<style>` tag allowed (CSS `url()` can load remote resources), the "Disable (DANGER!)" button available to everyone, and the server returns raw HTML.
+10. **SignalR `NotificationsHub` broadcasts to `Clients.All`** mailbox names, session events and server logs: a metadata leak.
+11. **A Windows Service exists** (`--install-service`/`--uninstall-service`, `WindowsServiceManager` through P/Invoke `CreateService`, `UseWindowsService`). No PS scripts, firewall, service account or admin bootstrap.
+12. **TLS from the Windows Certificate Store exists** (`TlsCertificateStoreThumbprint`, `CertificateHelper.LoadCertificateWithThumbprint`, a `HasPrivateKey` check). No certificate picker UI.
 
-## Tabela wymagań
+## Requirements table
 
 | # | Requirement | Existing smtp4dev capability | Relevant files | Decision | Required change | Risk | Tests |
 |---|---|---|---|---|---|---|---|
-| **Tryb działania** |||||||
-| 1 | SMTP na konfigurowalnych portach (wiele listenerów: 25, 1025, 2525) | Jeden listener SMTP (`ServerOptions.Port`, `BindAddress`), IPv4/IPv6 dual-mode | `Server/FakeSmtpServer.cs` (`TryStart`, `CreateServerOptions`), `smtpserver/Rnwood.SmtpServer/SmtpServer.cs`, `ServerOptionsBuilder.cs` | R | Lista listenerów (encja/konfiguracja), wiele instancji `SmtpServer`, identyfikator listenera przekazany do sesji | Średnie — FakeSmtpServer zakłada jedną instancję (`smtpServer`, `ListeningEndpoints`) | Unit: start 2 listenerów; E2E: wysyłka na 2 porty |
-| 2 | Brak automatycznego relay/dostarczania do Internetu | Relay aktywny tylko gdy `RelayOptions.SmtpServer` niepusty; `AutomaticEmails`/`AutomaticRelayExpression` | `Server/Settings/RelayOptions.cs`, `FakeSmtpServer.TryRelayMessage`, `ProcessMessage`, `appsettings.json` | W | Flaga `ExternalRelayEnabled=false` (twarda blokada w `TryRelayMessage` i fabryce `SmtpClient`), konfiguracja tylko dla Administratora | Niskie | Unit: relay zablokowany mimo ustawionego SmtpServer |
-| 3 | Relay/compose/forward domyślnie wyłączone i niedostępne dla User | `/relay`, `/send`, `/{id}/reply`, UI `messagecompose.vue`, przyciski w `messageview.vue` (`isRelayAvailable`) | `Controllers/MessagesController.cs`, `ClientApp/src/components/messageview.vue`, `messagecompose.vue` | W | Polityka `[Authorize(Policy="Admin")]` + feature flag; ukrycie w UI | Niskie | API: User → 403; Admin z flagą OFF → 403/409 |
-| 4 | Zachowanie RAW MIME/EML | `Message.Data` (bajty RAW), `/raw`, `/download` | `DbModel/Message.cs`, `Server/MessageConverter.cs`, `MessagesController` | K | — (tylko ACL) | Niskie | Istniejące testy + test ACL |
-| 5 | Envelope MAIL FROM i wszystkie RCPT TO | `Message.From` = MAIL FROM, `Message.To` = wszystkie RCPT (string), `DeliveredTo` = RCPT dla mailboxa | `MessageConverter.ConvertAsync`, `FakeSmtpServer.ProcessMessage` | R | Ustrukturyzowane pola: `EnvelopeFrom`, tabela `MessageRecipient` (adres, znormalizowany, delivered flag) — potrzebne do indeksowanego ACL | Średnie — migracja + backfill z istniejących stringów; Punycode decoding | Unit konwertera; test migracji (`DBMigrations`) |
-| 6 | Dane sesji SMTP | `Session` (Log, ClientAddress, ClientName, daty, błędy) | `DbModel/Session.cs`, `FakeSmtpServer.OnSessionStarted/Completed`, `SessionsController` | R | Denormalizacja `ClientAddress`, `ClientName`, `ListenerId`, `LocalEndpoint`, `AuthenticatedUser` na `Message` (sesja może być przycięta → `SetNull`) | Średnie | Unit: ACL SOURCE_IP działa po usunięciu sesji |
-| **Panel administratora / tożsamość** |||||||
-| 7 | Panel WWW wymaga logowania | `WebAuthenticationRequired` (domyślnie false), Basic Auth (popup przeglądarki) | `Startup.cs` (`AddAuthentication`, `FallbackPolicy`), `UserValidationService.cs` | R | Cookie auth + strona logowania; `RequireAuthenticatedUser` zawsze (bez flagi); Basic tylko opcjonalnie dla API | Wysokie — E2E i klient Vue zakładają brak/Basic auth; SignalR | E2E: niezalogowany → 401/redirect dla UI, API, hub, swagger |
-| 8 | Pierwszy admin przy instalacji/pierwszym starcie, bez domyślnego hasła | Brak | — | N | `BootstrapService`: CLI `--bootstrap-admin` (hasło z stdin/SecureString), web `/setup` tylko z loopback lub z jednorazowym tokenem; trwałe zamknięcie (flaga w DB) | Wysokie (bezpieczeństwo) | Unit: setup zamknięty po 1. adminie; z adresu zdalnego bez tokenu → 403 |
-| 9 | Hasła hashowane, nie w plaintext/logach/historii | Hasła plaintext w `ServerOptions.Users`, porównanie `==`, ujawniane przez `GET /api/server` | `Server/Settings/UserOptions.cs`, `UserValidationService.cs`, `Controllers/ServerController.cs` (l. 68, 98, 115), `Imap/SessionHandler.Session_Login`, `Pop3/PassCommand.cs` | R+W | Użytkownicy w DB z `PasswordHasher<T>` (ASP.NET Core Identity, PBKDF2); usunięcie haseł z API; `Users` w konfiguracji → tryb legacy/import, domyślnie wyłączony | Wysokie | Unit hashowania; test że `/api/server` nie zwraca haseł |
-| 10 | Admin widzi wszystkie wiadomości | Każdy widzi wszystko (w obrębie wybranego mailboxa) | `MessagesController`, `MessagesRepository` | R | Rola Administrator = scope „all” w `MessageAccessService` | Niskie | Unit |
-| 11 | Admin: users/roles/reguły/listenery/TLS/retencja/logi/ustawienia | Częściowo: `settingsdialog.vue` + `POST /api/server` (porty, TLS, users, mailboxy, retencja liczbowa) — dostępne dla każdego zalogowanego | `Controllers/ServerController.cs`, `ClientApp/src/components/settingsdialog.vue`, `ServerLogController.cs` | R | Polityka Admin na `ServerController`, `ServerLogController`, `SessionsController`; nowe kontrolery admin | Średnie | API: User → 403 na wszystkich endpointach admin |
-| 12 | Admin widzi sesję SMTP i pełne nagłówki, pobiera EML/załączniki | Istnieje (zakładki, `/download`, `/part/{id}/content`) | `MessagesController`, `sessionview.vue`, `messageview*.vue` | K | — (ACL) | Niskie | — |
-| **Użytkownicy i role** |||||||
-| 13 | Role Administrator, User | Brak ról | — | N | Encje `AppUser`, `Role` (lub enum) w `FakeSmtpDbContext` + migracja | Średnie | Unit + migracja |
-| 14 | CRUD, enable/disable, reset hasła, zmiana własnego hasła, wymuszenie zmiany | Edycja listy `Users` w ustawieniach (plaintext) | `settingsdialog.vue`, `ServerController` | N | `UsersController` (admin), `AccountController` (self), flaga `MustChangePassword`, `SecurityStamp` do unieważniania sesji | Średnie | API + E2E |
-| 15 | User korzysta z Web UI, IMAP, POP3 tylko w swoim zakresie | Web: dowolny mailbox; IMAP/POP3: `DefaultMailbox` z konfiguracji | `Imap/SessionHandler.GetMailboxName`, `Pop3/*Command.cs` | R | Wspólne uwierzytelnianie (DB users) dla Web/IMAP/POP3 + `MessageAccessService` | Wysokie | E2E IMAP/POP3 dla 2 użytkowników |
-| **Centralna autoryzacja** |||||||
-| 16 | `MessageAccessService` używany przez Web/API/IMAP/POP3/RAW/nagłówki/załączniki/search/statystyki | Brak; `IMessagesRepository` zwraca `IQueryable<Message>` per mailbox/folder | `Data/IMessagesRepository.cs`, `Data/MessagesRepository.cs` | N | `IMessageAccessService.ApplyScope(IQueryable<Message>, principal)` → `Expression<Func<Message,bool>>` (LinqKit jest już w projekcie); repozytorium przyjmuje scope; jedna ścieżka `GetAuthorizedMessage(id)` | Wysokie — każdy punkt dostępu musi przejść przez serwis | Testy macierzowe: reguła × kanał (Web/API/IMAP/POP3) |
-| 17 | Reguła RECIPIENT_EMAIL (envelope RCPT) | Routing mailboxów po `Recipients` (glob/regex) | `Server/MailboxRouter.cs`, `MailboxOptions` | R | Reguła ACL na `MessageRecipient.Address` (wymaga #5) | Średnie | Unit |
-| 18 | ENVELOPE_SENDER (MAIL FROM) | `Message.From` | `DbModel/Message.cs` | R | Kolumna znormalizowana + indeks | Niskie | Unit |
-| 19 | HEADER_FROM | Tylko w `Data`/`MimeMetadata` (JSON) | `MimeProcessingService`, `MimeMetadata.cs` | N | Kolumna `HeaderFrom` (+ domena) wypełniana przy odbiorze + backfill | Średnie | Unit |
-| 20 | SENDER_DOMAIN | Brak | — | N | Kolumna `EnvelopeFromDomain`/`HeaderFromDomain` | Niskie | Unit |
-| 21 | SOURCE_IP / SOURCE_IP_SUBNET | `Session.ClientAddress` (string), filtr `SourceFilters` w routingu (wildcard/regex na IP/hostname) | `MailboxRouter`, `FakeSmtpServer` | R | `Message.ClientAddress` (znormalizowany, IPv4-mapped IPv6 → IPv4); dopasowanie CIDR — w SQLite trudne w SQL → przechowywać także postać numeryczną/bajty lub filtrować dwuetapowo | Wysokie — dopasowanie CIDR „blisko zapytania” w SQLite | Unit CIDR IPv4/IPv6 |
-| 22 | SMTP_LISTENER | Brak (biblioteka nie przekazuje portu lokalnego) | `smtpserver/.../ISession.cs`, `AbstractSession.cs`, `SmtpServer.cs` | N | Dodać `LocalEndPoint` do sesji w bibliotece (zmiana upstreamowalna) + `Message.ListenerId` | Średnie — zmiana w bibliotece współdzielonej | Unit biblioteki + integracyjny |
-| 23 | Reguły OR, model gotowy na AND/OR | — | — | N | Encje `AccessRule` (Type, Value, UserId, GroupId?) + `AccessRuleGroup` (operator) — w v1 jedna grupa OR | Niskie | Unit kompozycji wyrażeń |
-| 24 | Egzekwowanie po stronie serwera, blisko zapytania DB; brak IDOR | Pobranie po `Guid` bez kontroli (`TryGetMessageById`); IMAP FETCH po ID z `GetAllMessages()` | `MessagesController.GetDbMessage`, `Imap/SessionHandler.Session_Fetch`, `Pop3/*` | N | Wszystkie odczyty po ID przez `scope.Where(m => m.Id == id)`; brak dostępu = 404 (nie 403) | Wysokie | Testy IDOR dla każdego endpointu `{id}` |
-| **Wyszukiwanie** |||||||
-| 25 | Kolejność scope → search → sort → paging | `GetSummaries`: mailbox/folder → `OrderBy` → `Where(search)` → `GetPaged` | `MessagesController.GetSummaries`, `ApiModel/IQueryableExtensions.cs` | R | Wstawić scope na początku; wynik `PagedResult.RowCount` liczony po scope | Niskie | Unit: liczniki nie ujawniają obcych wiadomości |
-| 26 | Basic Search From/To/Subject/Message-ID | Jedno pole `searchTerms` (Subject, From, To, MimeMetadata, BodyText — `ToLower().Contains`) | `MessagesController.GetSummaries`, `messagelist.vue` | R | Ustrukturyzowane parametry + kolumna `MessageIdHeader` | Niskie | Unit |
-| 27 | Advanced Search (daty, Cc, Source IP, Listener, Has Attachments, MAIL FROM, RCPT TO) | `ReceivedDate`, `AttachmentCount` istnieją; reszta nie | j.w. | N | Nowy obiekt zapytania `MessageSearchQuery`, UI zaawansowane | Średnie | Unit + E2E |
-| 28 | Brak ujawniania liczby/podpowiedzi/statystyk spoza ACL | `GET /api/mailboxes` zwraca wszystkie mailboxy; SignalR `Clients.All` wysyła nazwy mailboxów; `/api/messages/new` | `MailboxesController`, `Hubs/NotificationsHub.cs` | R | Mailboxy filtrowane; SignalR: grupy per user/rola, payload bez szczegółów | Średnie | Test hub: user B nie dostaje zdarzeń mailboxa A |
-| **Panel wiadomości** |||||||
-| 29 | Zakładki MESSAGE/TEXT/HTML/HEADERS/RAW/ATTACHMENTS/SMTP SESSION | Wszystkie istnieją (`messageview*.vue`, `headers.vue`, `messagesource.vue`, `sessionview.vue`) | `ClientApp/src/components/` | K/R | Zakładka SMTP SESSION w widoku wiadomości (dziś sesje to osobny widok) — z danych denormalizowanych | Niskie | E2E |
-| 30 | HTML niezaufany: bez JS, bez iframe, bez remote content | `sanitize-html` po stronie klienta, img tylko cid/data; `iframe` bez `sandbox`; `style` dozwolony; przycisk wyłączenia sanitizacji dla każdego; `DisableMessageSanitisation` | `messageviewhtml.vue`, `MessagesController.GetMessageHtml`, `ServerOptions.DisableMessageSanitisation` | R+W | `sandbox=""` (bez allow-scripts/allow-same-origin), CSP dla odpowiedzi `/html` (`default-src 'none'; img-src data: 'self'; style-src 'unsafe-inline'`), sanitizacja CSS `url()`, przycisk tylko dla Admin | Średnie | Test CSP/sandbox; E2E z HTML zawierającym `<script>`, `<iframe>`, `url(http://...)` |
-| 31 | Załączniki/RAW/EML pod tym samym ACL | Endpointy `part/{partid}/*`, `/raw`, `/source`, `/download` — wszystkie przez `GetMessage(id)` | `MessagesController` | R | Wspólne `GetAuthorizedMessage` | Niskie (jeden punkt) | Testy IDOR |
-| **Listenery** |||||||
-| 32 | Zarządzanie listenerami SMTP/IMAP/POP3 (Name, Protocol, IP, Port, Enabled, TLS, Status) | Pojedyncze porty w `ServerOptions`, status `IsRunning`/`Exception` w `ApiModel.Server` | `FakeSmtpServer`, `ImapServer`, `Pop3/Pop3Server`, `ServerController` | N | Encja `Listener` w DB, `ListenerManager` zarządzający instancjami; ustawienia z `ServerOptions` jako domyślne/seed | Wysokie — trzy różne implementacje serwerów | Integracyjne per protokół |
-| 33 | Walidacja IP lokalne/wildcard, port 1–65535, konflikt, bind() | `IPAddress.TryParse(BindAddress)`; błąd startu logowany | j.w. | N | `ListenerValidator` (NetworkInterface.GetAllNetworkInterfaces, test `Socket.Bind`) | Średnie | Unit |
-| 34 | Transakcyjnie validate → start nowego → stop starego → persist, rollback | `OnServerOptionsChanged`: Stop → TryStart, bez rollback | `FakeSmtpServer.OnServerOptionsChanged`, `ImapServer`, `Pop3Server` | N | Nowy przepływ w `ListenerManager`; uwaga na zmianę tylko IP przy tym samym porcie (konflikt bind) — wymaga ścieżki stop→start→rollback | Wysokie | Unit z zajętym portem |
-| **Windows / instalacja** |||||||
-| 35 | Windows Service | `--install-service`, `--uninstall-service`, `--service`, `UseWindowsService`, EventLog sink | `Program.cs`, `WindowsServiceManager.cs` | K/R | Wykorzystać istniejące; dodać parametry (konto usługi, katalog danych) | Niskie | Ręczne/CI Windows |
-| 36 | `install-service.ps1`, `uninstall-service.ps1`, `verify-installation.ps1` | Brak (jest `sendtestemail.ps1`) | — | N | Skrypty w `deploy/windows/` wołające exe; hasło admina przez `Read-Host -AsSecureString` → stdin procesu | Średnie — nie wolno przekazać hasła w argumentach | Pester (opcjonalnie) |
-| 37 | Reguły Windows Firewall (bez Any/Any) | Brak | — | N | `New-NetFirewallRule` per listener, `-Program` + `-LocalPort` + `-RemoteAddress` | Niskie | verify-installation.ps1 |
+| **Mode of operation** |||||||
+| 1 | SMTP on configurable ports (many listeners: 25, 1025, 2525) | One SMTP listener (`ServerOptions.Port`, `BindAddress`), IPv4/IPv6 dual-mode | `Server/FakeSmtpServer.cs` (`TryStart`, `CreateServerOptions`), `smtpserver/Rnwood.SmtpServer/SmtpServer.cs`, `ServerOptionsBuilder.cs` | R | A list of listeners (entity/configuration), many `SmtpServer` instances, the listener identifier passed to the session | Medium: FakeSmtpServer assumes one instance (`smtpServer`, `ListeningEndpoints`) | Unit: start 2 listeners; E2E: send to 2 ports |
+| 2 | No automatic relay/delivery to the Internet | Relay active only when `RelayOptions.SmtpServer` is non-empty; `AutomaticEmails`/`AutomaticRelayExpression` | `Server/Settings/RelayOptions.cs`, `FakeSmtpServer.TryRelayMessage`, `ProcessMessage`, `appsettings.json` | W | Flag `ExternalRelayEnabled=false` (a hard block in `TryRelayMessage` and the `SmtpClient` factory), configuration for the Administrator only | Low | Unit: relay blocked even with SmtpServer set |
+| 3 | Relay/compose/forward off by default and unavailable to User | `/relay`, `/send`, `/{id}/reply`, UI `messagecompose.vue`, buttons in `messageview.vue` (`isRelayAvailable`) | `Controllers/MessagesController.cs`, `ClientApp/src/components/messageview.vue`, `messagecompose.vue` | W | Policy `[Authorize(Policy="Admin")]` + a feature flag; hiding in the UI | Low | API: User → 403; Admin with flag OFF → 403/409 |
+| 4 | Preserve RAW MIME/EML | `Message.Data` (RAW bytes), `/raw`, `/download` | `DbModel/Message.cs`, `Server/MessageConverter.cs`, `MessagesController` | K | none (ACL only) | Low | Existing tests + an ACL test |
+| 5 | Envelope MAIL FROM and all RCPT TO | `Message.From` = MAIL FROM, `Message.To` = all RCPT (string), `DeliveredTo` = RCPT for the mailbox | `MessageConverter.ConvertAsync`, `FakeSmtpServer.ProcessMessage` | R | Structured fields: `EnvelopeFrom`, a `MessageRecipient` table (address, normalized, delivered flag), needed for an indexed ACL | Medium: a migration + backfill from the existing strings; Punycode decoding | Converter unit tests; a migration test (`DBMigrations`) |
+| 6 | SMTP session data | `Session` (Log, ClientAddress, ClientName, dates, errors) | `DbModel/Session.cs`, `FakeSmtpServer.OnSessionStarted/Completed`, `SessionsController` | R | Denormalize `ClientAddress`, `ClientName`, `ListenerId`, `LocalEndpoint`, `AuthenticatedUser` onto `Message` (a session can be trimmed → `SetNull`) | Medium | Unit: ACL SOURCE_IP works after the session is deleted |
+| **Administrator panel / identity** |||||||
+| 7 | The web panel requires sign-in | `WebAuthenticationRequired` (default false), Basic Auth (browser popup) | `Startup.cs` (`AddAuthentication`, `FallbackPolicy`), `UserValidationService.cs` | R | Cookie auth + a sign-in page; `RequireAuthenticatedUser` always (no flag); Basic only optionally for the API | High: E2E and the Vue client assume no/Basic auth; SignalR | E2E: unauthenticated → 401/redirect for UI, API, hub, swagger |
+| 8 | First admin at installation/first start, no default password | None | none | N | `BootstrapService`: CLI `--bootstrap-admin` (password from stdin/SecureString), web `/setup` only from loopback or with a one-time token; permanent closing (a DB flag) | High (security) | Unit: setup closed after the 1st admin; from a remote address without a token → 403 |
+| 9 | Hashed passwords, not in plain text/logs/history | Plain-text passwords in `ServerOptions.Users`, compared with `==`, exposed by `GET /api/server` | `Server/Settings/UserOptions.cs`, `UserValidationService.cs`, `Controllers/ServerController.cs` (l. 68, 98, 115), `Imap/SessionHandler.Session_Login`, `Pop3/PassCommand.cs` | R+W | Users in the DB with `PasswordHasher<T>` (ASP.NET Core Identity, PBKDF2); remove passwords from the API; `Users` in the configuration → legacy/import mode, off by default | High | Hashing unit tests; a test that `/api/server` returns no passwords |
+| 10 | Admin sees all messages | Everyone sees everything (within the selected mailbox) | `MessagesController`, `MessagesRepository` | R | The Administrator role = scope "all" in `MessageAccessService` | Low | Unit |
+| 11 | Admin: users/roles/rules/listeners/TLS/retention/logs/settings | Partly: `settingsdialog.vue` + `POST /api/server` (ports, TLS, users, mailboxes, numeric retention), available to every signed-in user | `Controllers/ServerController.cs`, `ClientApp/src/components/settingsdialog.vue`, `ServerLogController.cs` | R | An Admin policy on `ServerController`, `ServerLogController`, `SessionsController`; new admin controllers | Medium | API: User → 403 on all admin endpoints |
+| 12 | Admin sees the SMTP session and full headers, downloads EML/attachments | Exists (tabs, `/download`, `/part/{id}/content`) | `MessagesController`, `sessionview.vue`, `messageview*.vue` | K | none (ACL) | Low | none |
+| **Users and roles** |||||||
+| 13 | Roles Administrator, User | No roles | none | N | Entities `AppUser`, `Role` (or an enum) in `FakeSmtpDbContext` + a migration | Medium | Unit + migration |
+| 14 | CRUD, enable/disable, password reset, change own password, force change | Editing the `Users` list in the settings (plain text) | `settingsdialog.vue`, `ServerController` | N | `UsersController` (admin), `AccountController` (self), the `MustChangePassword` flag, `SecurityStamp` for invalidating sessions | Medium | API + E2E |
+| 15 | A User uses the Web UI, IMAP, POP3 only within their scope | Web: any mailbox; IMAP/POP3: `DefaultMailbox` from the configuration | `Imap/SessionHandler.GetMailboxName`, `Pop3/*Command.cs` | R | Shared authentication (DB users) for Web/IMAP/POP3 + `MessageAccessService` | High | E2E IMAP/POP3 for 2 users |
+| **Central authorization** |||||||
+| 16 | `MessageAccessService` used by Web/API/IMAP/POP3/RAW/headers/attachments/search/statistics | None; `IMessagesRepository` returns `IQueryable<Message>` per mailbox/folder | `Data/IMessagesRepository.cs`, `Data/MessagesRepository.cs` | N | `IMessageAccessService.ApplyScope(IQueryable<Message>, principal)` → `Expression<Func<Message,bool>>` (LinqKit is already in the project); the repository takes a scope; one `GetAuthorizedMessage(id)` path | High: every access point must go through the service | Matrix tests: rule × channel (Web/API/IMAP/POP3) |
+| 17 | Rule RECIPIENT_EMAIL (envelope RCPT) | Mailbox routing by `Recipients` (glob/regex) | `Server/MailboxRouter.cs`, `MailboxOptions` | R | An ACL rule on `MessageRecipient.Address` (needs #5) | Medium | Unit |
+| 18 | ENVELOPE_SENDER (MAIL FROM) | `Message.From` | `DbModel/Message.cs` | R | A normalized column + an index | Low | Unit |
+| 19 | HEADER_FROM | Only in `Data`/`MimeMetadata` (JSON) | `MimeProcessingService`, `MimeMetadata.cs` | N | A `HeaderFrom` column (+ domain) filled on receipt + backfill | Medium | Unit |
+| 20 | SENDER_DOMAIN | None | none | N | A column `EnvelopeFromDomain`/`HeaderFromDomain` | Low | Unit |
+| 21 | SOURCE_IP / SOURCE_IP_SUBNET | `Session.ClientAddress` (string), the `SourceFilters` filter in routing (wildcard/regex on IP/hostname) | `MailboxRouter`, `FakeSmtpServer` | R | `Message.ClientAddress` (normalized, IPv4-mapped IPv6 → IPv4); CIDR matching is hard in SQLite SQL, so also store a numeric/bytes form or filter in two steps | High: CIDR matching "close to the query" in SQLite | Unit CIDR IPv4/IPv6 |
+| 22 | SMTP_LISTENER | None (the library does not pass the local port) | `smtpserver/.../ISession.cs`, `AbstractSession.cs`, `SmtpServer.cs` | N | Add `LocalEndPoint` to the session in the library (an upstreamable change) + `Message.ListenerId` | Medium: a change in a shared library | Library unit + integration |
+| 23 | OR rules, a model ready for AND/OR | none | none | N | Entities `AccessRule` (Type, Value, UserId, GroupId?) + `AccessRuleGroup` (operator); in v1 one OR group | Low | Expression composition unit tests |
+| 24 | Server-side enforcement, close to the DB query; no IDOR | Fetch by `Guid` without a check (`TryGetMessageById`); IMAP FETCH by ID from `GetAllMessages()` | `MessagesController.GetDbMessage`, `Imap/SessionHandler.Session_Fetch`, `Pop3/*` | N | All reads by ID through `scope.Where(m => m.Id == id)`; no access = 404 (not 403) | High | IDOR tests for every `{id}` endpoint |
+| **Search** |||||||
+| 25 | Order scope → search → sort → paging | `GetSummaries`: mailbox/folder → `OrderBy` → `Where(search)` → `GetPaged` | `MessagesController.GetSummaries`, `ApiModel/IQueryableExtensions.cs` | R | Put the scope first; `PagedResult.RowCount` counted after the scope | Low | Unit: counters do not reveal other people's messages |
+| 26 | Basic Search From/To/Subject/Message-ID | One `searchTerms` field (Subject, From, To, MimeMetadata, BodyText, `ToLower().Contains`) | `MessagesController.GetSummaries`, `messagelist.vue` | R | Structured parameters + a `MessageIdHeader` column | Low | Unit |
+| 27 | Advanced Search (dates, Cc, Source IP, Listener, Has Attachments, MAIL FROM, RCPT TO) | `ReceivedDate`, `AttachmentCount` exist; the rest do not | as above | N | A new query object `MessageSearchQuery`, an advanced UI | Medium | Unit + E2E |
+| 28 | No disclosure of counts/hints/statistics outside the ACL | `GET /api/mailboxes` returns all mailboxes; SignalR `Clients.All` sends mailbox names; `/api/messages/new` | `MailboxesController`, `Hubs/NotificationsHub.cs` | R | Filtered mailboxes; SignalR: groups per user/role, payload without details | Medium | Hub test: user B does not get mailbox A's events |
+| **Message panel** |||||||
+| 29 | Tabs MESSAGE/TEXT/HTML/HEADERS/RAW/ATTACHMENTS/SMTP SESSION | All exist (`messageview*.vue`, `headers.vue`, `messagesource.vue`, `sessionview.vue`) | `ClientApp/src/components/` | K/R | An SMTP SESSION tab in the message view (today sessions are a separate view), from denormalized data | Low | E2E |
+| 30 | HTML untrusted: no JS, no iframe, no remote content | Client-side `sanitize-html`, img only cid/data; `iframe` without `sandbox`; `style` allowed; a button that turns sanitization off for everyone; `DisableMessageSanitisation` | `messageviewhtml.vue`, `MessagesController.GetMessageHtml`, `ServerOptions.DisableMessageSanitisation` | R+W | `sandbox=""` (no allow-scripts/allow-same-origin), CSP for `/html` responses (`default-src 'none'; img-src data: 'self'; style-src 'unsafe-inline'`), CSS `url()` sanitization, the button for Admin only | Medium | CSP/sandbox test; E2E with HTML containing `<script>`, `<iframe>`, `url(http://...)` |
+| 31 | Attachments/RAW/EML under the same ACL | The endpoints `part/{partid}/*`, `/raw`, `/source`, `/download` all go through `GetMessage(id)` | `MessagesController` | R | The shared `GetAuthorizedMessage` | Low (one point) | IDOR tests |
+| **Listeners** |||||||
+| 32 | Managing SMTP/IMAP/POP3 listeners (Name, Protocol, IP, Port, Enabled, TLS, Status) | Single ports in `ServerOptions`, `IsRunning`/`Exception` status in `ApiModel.Server` | `FakeSmtpServer`, `ImapServer`, `Pop3/Pop3Server`, `ServerController` | N | A `Listener` entity in the DB, a `ListenerManager` managing instances; the `ServerOptions` settings as defaults/seed | High: three different server implementations | Integration per protocol |
+| 33 | Validation of local IP/wildcard, port 1-65535, conflict, bind() | `IPAddress.TryParse(BindAddress)`; a start error is logged | as above | N | `ListenerValidator` (NetworkInterface.GetAllNetworkInterfaces, a `Socket.Bind` test) | Medium | Unit |
+| 34 | Transactional validate → start new → stop old → persist, rollback | `OnServerOptionsChanged`: Stop → TryStart, no rollback | `FakeSmtpServer.OnServerOptionsChanged`, `ImapServer`, `Pop3Server` | N | A new flow in `ListenerManager`; mind a change of only the IP on the same port (bind conflict), which needs a stop→start→rollback path | High | Unit with a busy port |
+| **Windows / installation** |||||||
+| 35 | Windows Service | `--install-service`, `--uninstall-service`, `--service`, `UseWindowsService`, an EventLog sink | `Program.cs`, `WindowsServiceManager.cs` | K/R | Use the existing; add parameters (service account, data directory) | Low | Manual/CI Windows |
+| 36 | `install-service.ps1`, `uninstall-service.ps1`, `verify-installation.ps1` | None (there is `sendtestemail.ps1`) | none | N | Scripts in `deploy/windows/` calling the exe; the admin password through `Read-Host -AsSecureString` → the process's stdin | Medium: the password must not be passed in arguments | Pester (optional) |
+| 37 | Windows Firewall rules (no Any/Any) | None | none | N | `New-NetFirewallRule` per listener, `-Program` + `-LocalPort` + `-RemoteAddress` | Low | verify-installation.ps1 |
 | **TLS** |||||||
-| 38 | TLS SMTP/IMAP/POP3 | `TlsMode` (None/ImplicitTls/StartTls), `Pop3TlsMode`, cert z pliku PEM/PFX, ze Store po thumbprint, self-signed | `Server/CertificateHelper.cs`, `SSCertGenerator.cs`, `TlsMode.cs` | K | Konfiguracja per listener (po #32) | Niskie | Istniejące testy `CertificateHelper` |
-| 39 | UI wyboru certyfikatu ze Store (Subject, Issuer, Thumbprint, Expiration, HasPrivateKey) | Tylko pole tekstowe thumbprint w konfiguracji | `CertificateHelper.LoadCertificateWithThumbprint` | N | `CertificatesController` (admin, Windows only) listujący `LocalMachine\My`; walidacja `HasPrivateKey` | Niskie | Unit (mock store) |
-| **Audyt i retencja** |||||||
-| 40 | Audit Log | Brak (jest Serilog + `ServerLogService` w pamięci) | `Service/ServerLogService.cs` | N | Encja `AuditEvent` + `IAuditService`; nigdy nie loguje haseł/tokenów | Średnie | Unit: brak hasła w payloadzie |
-| 41 | Retencja: forever/30–365/custom, limit miejsca, warning/delete oldest | Tylko liczbowo: `NumberOfMessagesToKeep` (domyślnie 100!) i `NumberOfSessionsToKeep` per mailbox | `FakeSmtpServer.TrimMessages`, `appsettings.json` | R+W | Nowa polityka (wiek, rozmiar, tryb); `NumberOfMessagesToKeep` domyślnie wyłączyć (0 = bez limitu) — dziś usuwa dane po 100 wiadomościach | Wysokie (utrata danych przy obecnych domyślnych) | Unit retencji |
-| **Bezpieczne domyślne** |||||||
-| 42 | External Relay OFF / External Delivery OFF | `RelayOptions.SmtpServer=""` | `appsettings.json`, `RelayOptions.cs` | W | Twarda flaga (#2) | Niskie | Unit |
-| 43 | Anonymous IMAP OFF / Anonymous POP3 OFF | IMAP: anonimowy gdy `AuthenticationRequired=false` (domyślnie); POP3: każdy login z dowolnym hasłem | `Imap/SessionHandler.Session_Login`, `Pop3/PassCommand.cs` | W | Zawsze wymagane uwierzytelnienie użytkownika z DB; osobne flagi `ImapAnonymousAllowed`, `Pop3AnonymousAllowed` = false | Wysokie — zmienia zachowanie E2E upstream | E2E IMAP/POP3 |
-| 44 | POP3 DELE OFF | `DeleCommand` faktycznie usuwa z DB (`DeleteMessage`) | `Pop3/CommandHandlers/DeleCommand.cs`, `QuitCommand.cs` | W | Flaga `Pop3DeleteEnabled=false` → DELE oznacza tylko w sesji, bez kasowania | Niskie | Unit |
-| 45 | Remote HTML / JS w e-mailu BLOCKED | Częściowo (#30) | j.w. | R | j.w. | Średnie | j.w. |
-| 46 | Admin Web Binding = 127.0.0.1 | `Urls` = `http://localhost:5000` (localhost może oznaczać też ::1) | `appsettings.json`, `Program.cs` | K | Ustawić `http://127.0.0.1:5000` w domyślnych dla dystrybucji | Niskie | — |
-| 47 | Max Message Size 50 MB | `MaxMessageSize` (null = brak limitu), ogłaszany w SIZE | `ServerOptions.MaxMessageSize`, `FakeSmtpServer` | K | Domyślnie 52428800 w dystrybucji | Niskie | Istniejące testy SIZE |
-| 48 | SMTP `AllowRemoteConnections=true` domyślnie | Domyślnie nasłuch na wszystkich interfejsach | `appsettings.json` | K | Zostawić dla SMTP (mail sink), ale IMAP/POP3 wymagają auth | Niskie | — |
+| 38 | TLS for SMTP/IMAP/POP3 | `TlsMode` (None/ImplicitTls/StartTls), `Pop3TlsMode`, a certificate from a PEM/PFX file, from the Store by thumbprint, self-signed | `Server/CertificateHelper.cs`, `SSCertGenerator.cs`, `TlsMode.cs` | K | Configuration per listener (after #32) | Low | Existing `CertificateHelper` tests |
+| 39 | A UI to choose a certificate from the Store (Subject, Issuer, Thumbprint, Expiration, HasPrivateKey) | Only a thumbprint text field in the configuration | `CertificateHelper.LoadCertificateWithThumbprint` | N | A `CertificatesController` (admin, Windows only) listing `LocalMachine\My`; `HasPrivateKey` validation | Low | Unit (mock store) |
+| **Audit and retention** |||||||
+| 40 | Audit Log | None (there is Serilog + the in-memory `ServerLogService`) | `Service/ServerLogService.cs` | N | An `AuditEvent` entity + `IAuditService`; never logs passwords/tokens | Medium | Unit: no password in the payload |
+| 41 | Retention: forever/30-365/custom, space limit, warning/delete oldest | Numeric only: `NumberOfMessagesToKeep` (default 100!) and `NumberOfSessionsToKeep` per mailbox | `FakeSmtpServer.TrimMessages`, `appsettings.json` | R+W | A new policy (age, size, mode); turn `NumberOfMessagesToKeep` off by default (0 = no limit); today it deletes data after 100 messages | High (data loss with the current defaults) | Retention unit tests |
+| **Secure defaults** |||||||
+| 42 | External Relay OFF / External Delivery OFF | `RelayOptions.SmtpServer=""` | `appsettings.json`, `RelayOptions.cs` | W | A hard flag (#2) | Low | Unit |
+| 43 | Anonymous IMAP OFF / Anonymous POP3 OFF | IMAP: anonymous when `AuthenticationRequired=false` (the default); POP3: any login with any password | `Imap/SessionHandler.Session_Login`, `Pop3/PassCommand.cs` | W | Authentication of a user from the DB always required; separate flags `ImapAnonymousAllowed`, `Pop3AnonymousAllowed` = false | High: changes upstream E2E behaviour | E2E IMAP/POP3 |
+| 44 | POP3 DELE OFF | `DeleCommand` really deletes from the DB (`DeleteMessage`) | `Pop3/CommandHandlers/DeleCommand.cs`, `QuitCommand.cs` | W | Flag `Pop3DeleteEnabled=false` → DELE only marks in the session, without deleting | Low | Unit |
+| 45 | Remote HTML / JS in e-mail BLOCKED | Partly (#30) | as above | R | as above | Medium | as above |
+| 46 | Admin Web Binding = 127.0.0.1 | `Urls` = `http://localhost:5000` (localhost may also mean ::1) | `appsettings.json`, `Program.cs` | K | Set `http://127.0.0.1:5000` in the distribution defaults | Low | none |
+| 47 | Max Message Size 50 MB | `MaxMessageSize` (null = no limit), announced in SIZE | `ServerOptions.MaxMessageSize`, `FakeSmtpServer` | K | Default 52428800 in the distribution | Low | Existing SIZE tests |
+| 48 | SMTP `AllowRemoteConnections=true` by default | Listens on all interfaces by default | `appsettings.json` | K | Keep it for SMTP (a mail sink), but IMAP/POP3 require auth | Low | none |
 
-## Funkcje istniejące, które ograniczamy (kategoria W) — zestawienie
+## Existing functions that we restrict (category W): a summary
 
-| Funkcja | Stan upstream | Docelowo |
+| Function | Upstream state | Target |
 |---|---|---|
-| Relay ręczny (`/relay`) | Każdy zalogowany, gdy skonfigurowany | Tylko Admin + flaga `ExternalRelayEnabled` (OFF) |
-| Auto-relay (`AutomaticEmails`, `AutomaticRelayExpression`) | Konfigurowalny przez każdego | Tylko Admin + flaga (OFF) |
-| Compose/Send/Reply | Każdy, gdy relay skonfigurowany | Tylko Admin + flaga (OFF) |
-| Import wiadomości (`PUT /api/messages`), IMAP APPEND | Każdy | Admin (lub User do swojego zakresu — decyzja w ADR) |
-| Delete / Delete All / Mark all read | Każdy, cały mailbox | Admin; User — decyzja w ADR (domyślnie brak kasowania) |
-| Wyłączanie sanitizacji HTML | Każdy (przycisk + `DisableMessageSanitisation`) | Tylko Admin |
-| Edycja ustawień serwera (`POST /api/server`) | Każdy zalogowany | Tylko Admin |
-| Logi serwera, sesje | Każdy | Admin (User widzi tylko sesję swojej wiadomości) |
-| Swagger UI `/api` | Każdy zalogowany | Zalogowany (opcjonalnie tylko Admin) |
-| Skrypty JS (Jint) w walidacji | Każdy (przez ustawienia) | Tylko Admin |
-| `RecreateDb`, `DeliverToStdout`, `ExitAfterMessages` | CLI | Bez zmian (CLI = operator) |
-| TUI (`--tui`) | Pełny dostęp lokalny | Bez zmian (lokalny operator), udokumentować |
+| Manual relay (`/relay`) | Any signed-in user, when configured | Admin only + the `ExternalRelayEnabled` flag (OFF) |
+| Auto-relay (`AutomaticEmails`, `AutomaticRelayExpression`) | Configurable by anyone | Admin only + the flag (OFF) |
+| Compose/Send/Reply | Anyone, when relay is configured | Admin only + the flag (OFF) |
+| Importing messages (`PUT /api/messages`), IMAP APPEND | Anyone | Admin (or User within their own scope: a decision in an ADR) |
+| Delete / Delete All / Mark all read | Anyone, the whole mailbox | Admin; User: a decision in an ADR (by default no deleting) |
+| Turning off HTML sanitization | Anyone (button + `DisableMessageSanitisation`) | Admin only |
+| Editing server settings (`POST /api/server`) | Any signed-in user | Admin only |
+| Server logs, sessions | Anyone | Admin (a User sees only the session of their own message) |
+| Swagger UI `/api` | Any signed-in user | Signed-in (optionally Admin only) |
+| JS scripts (Jint) in validation | Anyone (through settings) | Admin only |
+| `RecreateDb`, `DeliverToStdout`, `ExitAfterMessages` | CLI | Unchanged (CLI = operator) |
+| TUI (`--tui`) | Full local access | Unchanged (a local operator), to be documented |
 
-## Mapa małych etapów (propozycja)
+## Map of small stages (proposal)
 
-Każdy etap = osobny commit/seria commitów, build + testy komponentu, aktualizacja `PROJECT-STATE.md`.
+Each stage = a separate commit/series of commits, a build + component tests, an update of `PROJECT-STATE.md`.
 
-| Etap | Zakres | Główne pliki | Kryterium zakończenia |
+| Stage | Scope | Main files | Completion criterion |
 |---|---|---|---|
-| 1 | Baseline: restore, build, testy upstream (`Huherko.FakeSmtp.Tests`, `Rnwood.SmtpServer.Tests`, `New.LumiSoft.Net.Tests`), zapis wyników i znanych flaky | `PROJECT-STATE.md` | Zapisana lista przechodzących/niestabilnych testów |
-| 2 | Testy charakteryzujące obecne luki (test POP3 PASS, IMAP FETCH po ID, `/api/server` ujawnia hasła) — oznaczone jako oczekiwane do zmiany | `Huherko.FakeSmtp.Tests/Server/Pop3`, `Controllers` | Testy dokumentują stan |
-| 3a | Encje `AppUser`/`Role` + migracja + `PasswordHasher` | `DbModel/`, `Data/FakeSmtpDbContext.cs`, `Migrations/` | Migracja + unit |
-| 3b | Bootstrap admina (CLI stdin + web `/setup` loopback/token), zamknięcie bootstrapu | `Program.cs`, nowy `Service/BootstrapService.cs`, nowy kontroler | Unit + E2E |
-| 3c | Cookie login/logout, polityki `Admin`/`User`, `FallbackPolicy` zawsze aktywna, ochrona SignalR i Swagger | `Startup.cs`, `UserValidationService.cs`, ClientApp (login view, router guard) | E2E: brak dostępu bez logowania |
-| 4 | Users/Roles API + UI admin, zmiana hasła, `MustChangePassword`; usunięcie haseł z `GET /api/server` | `Controllers/`, `ClientApp/src/components/` | API + E2E |
-| 5a | Denormalizacja na `Message`: `EnvelopeFrom`, `HeaderFrom`, domeny, `ClientAddress`, `ListenerId`, `MessageIdHeader`; tabela `MessageRecipient`; backfill | `DbModel/Message.cs`, `MessageConverter.cs`, `FakeSmtpServer.ProcessMessage`, migracja | Unit + test migracji |
-| 5b | `LocalEndPoint` w sesji biblioteki SMTP | `smtpserver/Rnwood.SmtpServer/*Session*.cs` | Unit biblioteki |
-| 5c | `AccessRule` + `MessageAccessService` (expression builder, OR) | nowy `Server/Access/` | Testy macierzowe reguł |
-| 6 | Wpięcie ACL w `MessagesController` (wszystkie `{id}`), `MailboxesController`, `SessionsController`, SignalR | `Controllers/`, `Hubs/` | Testy IDOR |
-| 7 | Search z ACL (basic/advanced), liczniki | `MessagesController.GetSummaries`, `messagelist.vue` | Unit + E2E |
-| 8 | IMAP: login z DB, wirtualny widok wg ACL, FETCH przez scope | `Server/Imap/SessionHandler.cs`, `ImapServer.cs` | E2E IMAP 2 userów |
-| 9 | POP3: realny PASS, ACL, `Pop3DeleteEnabled=false` | `Server/Pop3/CommandHandlers/*` | E2E POP3 |
-| 10 | Administration UI (users, reguły, ustawienia, ograniczenie relay/compose) | ClientApp | E2E |
-| 11 | `ListenerManager` + walidacja + rollback | `Server/`, nowe encje | Integracyjne |
-| 12 | Skrypty PS, firewall, bootstrap w instalatorze | `deploy/windows/` | verify-installation.ps1 |
-| 13 | UI certyfikatów ze Store | `CertificatesController`, ClientApp | Unit |
-| 14 | Audit, retencja, diagnostyka | `Service/`, `FakeSmtpServer.TrimMessages` | Unit |
-| 15 | Pełna regresja + dokumentacja | `docs/` | Wszystkie testy zielone |
-| 16 | Branding (tylko UI/teksty) | ClientApp, `appsettings.json` | Licencja/atrybucja zachowane |
+| 1 | Baseline: restore, build, upstream tests (`Huherko.FakeSmtp.Tests`, `Rnwood.SmtpServer.Tests`, `New.LumiSoft.Net.Tests`), record results and known flaky ones | `PROJECT-STATE.md` | A recorded list of passing/unstable tests |
+| 2 | Characterization tests of the current gaps (a POP3 PASS test, IMAP FETCH by ID, `/api/server` exposes passwords), marked as expected to change | `Huherko.FakeSmtp.Tests/Server/Pop3`, `Controllers` | The tests document the state |
+| 3a | Entities `AppUser`/`Role` + migration + `PasswordHasher` | `DbModel/`, `Data/FakeSmtpDbContext.cs`, `Migrations/` | Migration + unit |
+| 3b | Admin bootstrap (CLI stdin + web `/setup` loopback/token), closing bootstrap | `Program.cs`, a new `Service/BootstrapService.cs`, a new controller | Unit + E2E |
+| 3c | Cookie login/logout, `Admin`/`User` policies, an always-active `FallbackPolicy`, SignalR and Swagger protection | `Startup.cs`, `UserValidationService.cs`, ClientApp (login view, router guard) | E2E: no access without sign-in |
+| 4 | Users/Roles API + admin UI, password change, `MustChangePassword`; remove passwords from `GET /api/server` | `Controllers/`, `ClientApp/src/components/` | API + E2E |
+| 5a | Denormalization onto `Message`: `EnvelopeFrom`, `HeaderFrom`, domains, `ClientAddress`, `ListenerId`, `MessageIdHeader`; a `MessageRecipient` table; backfill | `DbModel/Message.cs`, `MessageConverter.cs`, `FakeSmtpServer.ProcessMessage`, a migration | Unit + a migration test |
+| 5b | `LocalEndPoint` in the SMTP library session | `smtpserver/Rnwood.SmtpServer/*Session*.cs` | Library unit |
+| 5c | `AccessRule` + `MessageAccessService` (expression builder, OR) | a new `Server/Access/` | Rule matrix tests |
+| 6 | Wiring the ACL into `MessagesController` (all `{id}`), `MailboxesController`, `SessionsController`, SignalR | `Controllers/`, `Hubs/` | IDOR tests |
+| 7 | Search with the ACL (basic/advanced), counters | `MessagesController.GetSummaries`, `messagelist.vue` | Unit + E2E |
+| 8 | IMAP: login from the DB, a virtual view per ACL, FETCH through the scope | `Server/Imap/SessionHandler.cs`, `ImapServer.cs` | E2E IMAP 2 users |
+| 9 | POP3: a real PASS, ACL, `Pop3DeleteEnabled=false` | `Server/Pop3/CommandHandlers/*` | E2E POP3 |
+| 10 | Administration UI (users, rules, settings, restricting relay/compose) | ClientApp | E2E |
+| 11 | `ListenerManager` + validation + rollback | `Server/`, new entities | Integration |
+| 12 | PS scripts, firewall, bootstrap in the installer | `deploy/windows/` | verify-installation.ps1 |
+| 13 | A Store certificate UI | `CertificatesController`, ClientApp | Unit |
+| 14 | Audit, retention, diagnostics | `Service/`, `FakeSmtpServer.TrimMessages` | Unit |
+| 15 | Full regression + documentation | `docs/` | All tests green |
+| 16 | Branding (UI/text only) | ClientApp, `appsettings.json` | License/attribution preserved |

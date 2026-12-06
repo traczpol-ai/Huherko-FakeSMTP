@@ -6,7 +6,7 @@ namespace Huherko.FakeSmtp.MsiActions
     /// Numery błędów instalatora MSI. Trafiają do logu MSI (/l*v), do dziennika zdarzeń Application
     /// (źródło MsiInstaller) i do okna błędu w kreatorze, zawsze w postaci "FAKESMTP-&lt;numer&gt;: opis".
     /// msiexec i tak kończy się kodem 1603, więc te numery są sposobem na ustalenie przyczyny (opis w
-    /// docs/pl/instalator-msi.md). Numery 25xxx leżą w zakresie zarezerwowanym dla autorów pakietów.
+    /// docs/msi-installer.md). Numery 25xxx leżą w zakresie zarezerwowanym dla autorów pakietów.
     /// </summary>
     public static class InstallerErrors
     {

@@ -1,0 +1,135 @@
+# Relay and sending to the outside
+
+By default Huherko FakeSMTP sends nothing out of itself. A message can leave only when
+**both** conditions are met:
+
+1. an administrator turned relay on (**`RelayOptions.Enabled`**, `false` by default),
+2. the message matches a **relay rule** defined by an administrator in the **Relay rules** tab.
+
+**There are no default rules.** If the administrator defines no rules, no message leaves, even
+with relay turned on and an SMTP server configured. This applies to every way of sending:
+
+- automatic forwarding of messages received over SMTP,
+- manual relay of a message (`POST api/messages/{id}/relay`),
+- reply and new message (Reply/Compose, `send`).
+
+The old upstream settings **Auto-Relay Recipients** (`AutomaticEmails`, `--relayautomaticallyemails`) and **Auto relay
+expression** (`AutomaticRelayExpression`) are **ignored**. If they are set, the server logs a warning at
+startup and the Relay rules tab shows a notice. The behaviour they gave has to be recreated with rules.
+
+## Relay rules
+
+The **Relay rules** tab (`#/relay-rules`), for the Administrator role only. A rule has:
+
+| Field | Meaning |
+|------|-----------|
+| Name | description for the administrator |
+| Enabled | a disabled rule is saved but has no effect |
+| Action | **Forward**: send to the recipient; **Redirect**: send to the given addresses instead of the recipient; **Block**: do not send (an exception to rules further down) |
+| Scope | **Automatic**: messages received over SMTP; **Manual**: the administrator's Relay, Reply and Compose; **Both**: both |
+| Target server | IP address or DNS name of an SMTP server, port (default 25) and TLS mode (default Auto); empty = the server from Settings → Message Relay |
+| Conditions | at least one (list below) |
+
+### Conditions
+
+| Type (API) | In the panel | What it is compared with |
+|-----------|----------|-------------------------|
+| `SENDER_EMAIL` | Sender address | the envelope sender (MAIL FROM) **or** the From header |
+| `SENDER_DOMAIN` | Sender domain | the sender domain from the envelope **or** from the From header |
+| `RECIPIENT_EMAIL` | Recipient address | the recipient the decision is being made for |
+| `RECIPIENT_DOMAIN` | Recipient domain | the domain of that recipient |
+| `SOURCE_IP` | Sending server IP | the IP address of the server that connected to Huherko FakeSMTP |
+| `SOURCE_HOST` | Sending server name (EHLO) | the name that server gave in HELO/EHLO |
+| `RELAY_HOST` | Intermediate server name (Received) | any server name from the `Received` headers (`from ...`, the name in parentheses, `by ...`) |
+| `RELAY_IP` | Intermediate server IP (Received) | any IP address from the `Received` headers |
+
+Values:
+
+- addresses and domains are normalized the same way as in access rules (lower case, Unicode instead of Punycode),
+- domains and server names: exact (`example.com`) or subdomains (`*.example.com`: matches `mx.example.com`,
+  does not match `example.com`),
+- IP addresses: a single address (`192.0.2.10`, `2001:db8::1`) or a CIDR subnet (`10.0.0.0/8`).
+
+### How the decision is made
+
+1. For each recipient separately (on receipt: the envelope recipients delivered to this copy of the message; for manual
+   sending: every given address) the rules are checked **from top to bottom**.
+2. A rule matches when **all types** of its conditions match; several conditions **of the same type** are an alternative
+   (for example two sender domains).
+3. The **first** enabled, matching rule with the right scope decides (Forward, Redirect or Block).
+4. **No matching rule = the message does not leave.**
+
+Manual sending (Relay to given addresses, Reply, Compose) is allowed only when **every** address hits a
+**Forward** rule with scope Manual or Both; otherwise the whole send is rejected (`409` "Blocked by
+relay rules" with a list of addresses). Relaying a message without given addresses works as on receipt, but with Manual rules.
+
+A new message and a reply from the panel have no sending server and no `Received` headers, so `SOURCE_*` and
+`RELAY_*` conditions never match them.
+
+### Target server
+
+A Forward or Redirect rule can name its own SMTP server: an IP address (`192.0.2.25`, `2001:db8::25`) or a DNS
+name (`smtp.partner.example`), a port from 1 to 65535 and a TLS mode (`None`, `Auto`, `SslOnConnect`, `StartTls`,
+`StartTlsWhenAvailable`). The name is stored in ASCII (Punycode). The login and password from Settings → Message Relay belong
+to the server from the settings, so a connection to a rule's own server is **unauthenticated**.
+
+A rule without its own server uses the server from the settings. When the settings have no server: on receipt such a
+message does not leave (warning in the log), and manual sending ends with `409` "not configured". Rules with their own
+server work even without a server in the settings.
+
+### Rule test
+
+Below the rule list there is a **Test rules** panel: you give the sender, recipients, IP and name of the sending server, the `Received`
+headers and the mode, and the panel shows for each recipient the matching rule, the result and the server, for the rules visible on
+the screen, unsaved ones too. Nothing is sent. API: `POST api/admin/relay-rules/test` (also with the `messageId`
+of a message from the database).
+
+## API
+
+Only from an administrator's browser session (like access rules; an API token is not enough):
+
+- `GET api/admin/relay-rules`: rules, version, relay state, the server from the settings,
+- `PUT api/admin/relay-rules`: replaces the whole list: `{ "expectedVersion": "...", "rules": [ { "name", "isEnabled",
+  "action", "scope", "redirectTo": [], "targetHost", "targetPort", "targetTlsMode", "conditions": [ { "type", "value" } ] } ] }`;
+  list order = checking order; an empty list removes all rules; `400` errors name the field
+  (for example `rules[0].conditions[1].value`); a stale version = `409`,
+- `POST api/admin/relay-rules/test`, `GET api/admin/relay-rules/types`.
+
+Every save is in the audit log (`settings.relay.rules_replaced`, with the list of added and removed rules).
+
+## Enforcement
+
+1. Without consent (`Enabled = false`) relay does not even check rules; blocked relay is not recorded as a message
+   error.
+2. With no rules or no matching rule nothing is sent; the decision for each recipient goes to the log
+   (`Relay rule decision ...`).
+3. The relay SMTP client factory returns `null` without consent, so no code can connect around relay.
+
+The API for the Administrator returns `409` "External relay and delivery are disabled" (no consent) or "Blocked by relay
+rules" (no rules or an address not allowed). A User has no access to these endpoints at all (`403`).
+
+## Relay of many messages and raw EML (ADR-049)
+
+Relaying selected messages (`POST /api/messages/bulk/relay`) and sending a ready `.eml` file
+(`POST /api/messages/send/raw`) go through the same rules as a single relay and Compose; with raw EML
+every sender (envelope, `From`, `Sender`) is checked separately. Details:
+[api-send-import-bulk.md](api-send-import-bulk.md).
+
+## How to turn it on
+
+- Panel: Settings → **Message Relay** → "Allow external relay and delivery" (saving needs confirmation), optionally
+  "Configure relay SMTP server"; then the **Relay rules** tab. The Administrator's top bar shows
+  `External relay: OFF/ON`.
+- CLI `--relayenabled`, environment variable `RelayOptions__Enabled=true` (then locked in the panel). Rules are in the database and are set
+  only by the panel or the API.
+
+Every turning on/off is in the audit log (`settings.relay.enabled_changed`), and Diagnostics and
+`verify-installation.ps1` warn when relay is on.
+
+## Notes
+
+- The relay password (`RelayPassword`) is never returned by the API (not even to the Administrator); an empty field on
+  save = "unchanged".
+- The `Received` headers, the EHLO name and the From header are set by the sender, so they can be forged. For trusted sources
+  use `SOURCE_IP`; treat the other conditions as a convenience, not a safeguard.
+- The TUI (`--tui`) has no consent switch and no rules; the auto-relay field in the TUI no longer has any meaning.

@@ -1,0 +1,78 @@
+# Configuration
+
+## Settings sources (lowest priority first)
+
+1. `appsettings.json` next to the program: default values (tightened in the fork, see below).
+2. `appsettings.json` in the data directory: what the **Settings** panel saves (`POST /api/server`, Administrator only).
+3. Environment variables `ServerOptions__<Name>`, `RelayOptions__<Name>`.
+4. Command-line arguments (`--smtpport=2525`, `--relayenabled` ...).
+
+A setting supplied from (3) or (4) is locked in the panel. `--locksettings` locks the whole settings panel,
+`--nousersettings` skips file (2) and also blocks saving (upstream ignored this flag, fixed in stage 10b).
+
+The fork keeps part of its data in the database, not in files: accounts, ACL rules, additional listeners and the audit log. Retention is
+configured in the settings (ADR-034).
+
+## Secure fork defaults
+
+| Setting | Upstream | Fork | Notes |
+|---|---|---|---|
+| Web/API/SignalR sign-in | off | **always required** | `WebAuthenticationRequired` is ignored |
+| `Urls` (panel) | `http://localhost:5000` | `http://127.0.0.1:5000` | remote access: HTTPS or a reverse proxy |
+| `RelayOptions.Enabled` | none (relay works once a server is entered) | `false` | see [Relay](relay.md) |
+| `MaxMessageSize` | no limit | 50 MB (`52428800`) | `0` = no limit |
+| `NumberOfMessagesToKeep` | 100 (silently deletes older ones) | `0` = no limit | explicit, audited retention |
+| `ImapAllowAnonymous` / `Pop3AllowAnonymous` | any login is let in | `false` | developer mode, read-only |
+| `Pop3DeleteEnabled` | DELE always | `false` | when turned on, it needs a permission |
+| HTML sanitization | in the browser, can be turned off by anyone | on the server, can be turned off only by an Administrator | iframe with `sandbox` + CSP |
+| `AuditRetentionDays` | n/a | 365 | 0 = no limit, or 30-3650 |
+
+Unchanged from upstream (deliberately, this is a mail-capturing server): SMTP accepts mail without
+authentication (`AuthenticationRequired=false`), the SMTP/IMAP/POP3 listeners listen on all interfaces
+(`AllowRemoteConnections=true`), and the default IMAP and POP3 have no TLS. Network protection comes from the firewall (the installer
+creates rules only for `LocalSubnet` or the given addresses) and from listeners with TLS.
+
+## Main options
+
+| Option (`ServerOptions`) | CLI | Meaning |
+|---|---|---|
+| `Urls` | `--urls=` | web panel addresses |
+| `Port`, `BindAddress`, `AllowRemoteConnections`, `DisableIPv6`, `TlsMode` | `--smtpport=`, `--bindaddress=`, `--allowremoteconnections`, `--disableipv6`, `--tlsmode=` | default SMTP listener |
+| `ImapPort` | `--imapport=` | default IMAP listener (empty = off) |
+| `Pop3Port`, `Pop3TlsMode`, `Pop3SecureConnectionRequired` | `--pop3port=`, `--pop3tlsmode=`, `--pop3secureconnectionrequired` | default POP3 listener; without TLS, `SecureConnectionRequired` rejects USER/PASS |
+| `TlsCertificate`, `TlsCertificatePrivateKey`, `TlsCertificateStoreThumbprint` | `--tlscertificate=` ... | certificate shared by all listeners with TLS |
+| `TlsManagedCertificate` | none (set only by the panel) | certificate uploaded in the administrator panel; takes precedence over the ones above, see [TLS certificate in the panel](tls-certificate.md) |
+| `ImapAllowAnonymous`, `Pop3AllowAnonymous`, `Pop3DeleteEnabled` | `--imapallowanonymous`, `--pop3allowanonymous`, `--pop3deleteenabled` | configuration/CLI only, deliberately not in the panel |
+| `MaxMessageSize` | `--maxmessagesize=` | bytes, enforced by SIZE and DATA |
+| `NumberOfMessagesToKeep`, `MessageRetentionDays`, `MessageRetentionMaxStorageMb`, `MessageRetentionOverflowAction`, `AuditRetentionDays`, `RetentionCheckIntervalMinutes` | `--messagestokeep=`, `--messageretentiondays=`, `--auditretentiondays=` | see [Audit and retention](audit.md) |
+| `DisableMessageSanitisation` | `--disablemessagesanitisation` | works only for the Administrator |
+| `LockSettings` | `--locksettings` | the Settings panel is read-only |
+| `Users` | `--user=login=password` | **deprecated**, SMTP AUTH only for logins outside the database (passwords in the file in plain text, warning in diagnostics). SMTP AUTH, IMAP, POP3 and Web use accounts from the database (O3, ADR-040) |
+
+| Option (`ClientOptions`) | CLI | Meaning |
+|---|---|---|
+| `PageSize`, `AutoViewNewMessages`, `DarkMode` | none | panel defaults for new browsers |
+| `InvertPreviewInDarkMode` | none | `true` (default): in dark mode the message preview has inverted colours; `false` = true colours ([details](api-send-import-bulk.md)) |
+
+| Option (`RelayOptions`) | CLI | Meaning |
+|---|---|---|
+| `Enabled` | `--relayenabled` | consent to any sending to the outside |
+| `SmtpServer`, `SmtpPort`, `TlsMode`, `Login`, `Password` | `--relaysmtpserver=` ... | relay server used by rules that have no server of their own |
+| `AutomaticEmails`, `AutomaticRelayExpression` | `--relayautomaticallyemails=` | **ignored** (ADR-048): what leaves is decided by the relay rules in the panel ([relay.md](relay.md)) |
+
+## Special program commands
+
+| Command | Action |
+|---|---|
+| `--bootstrap-admin --admin-user <login>` | creates the first administrator (password from stdin) and exits |
+| `--deployment-info` | JSON with listeners, panel URLs, bootstrap state and relay (no secrets), used by the Windows scripts |
+| `--service` | run as a Windows service |
+| `--baseappdatapath=<directory>` | data directory |
+
+Full list: `Huherko.FakeSmtp --help`.
+
+## Mailbox routing and the ACL
+
+The upstream mailboxes (`Mailboxes`, routing by recipient, headers, source) still decide **where** a copy of a
+message goes. **Who** sees it is decided by the user's ACL rules (see [Roles and ACL](roles-and-acl.md)), independently of the
+mailbox. The Administrator sees all mailboxes.

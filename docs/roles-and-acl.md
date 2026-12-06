@@ -1,0 +1,89 @@
+# Roles, users and ACL rules
+
+## Roles
+
+| Role | Sees | Can |
+|---|---|---|
+| **Administrator** | all messages, mailboxes, SMTP sessions, the server log | everything: users, rules, settings, listeners, relay, import, audit, diagnostics, turning off HTML sanitization |
+| **User** | only messages within their ACL scope | read; mark as read and delete **only when an administrator grants the permission**, and only within the scope |
+
+One role per account. Detailed User permissions (owner decision no. 1), off by default:
+
+- `CanMarkMessagesRead`: marking as read (Web: `markRead`, `markAllRead`; IMAP: `\Seen`).
+- `CanViewAllRecipients`: visibility of all recipients from the SMTP envelope (BCC and recipients delivered to other
+  people) in the list, the view, search and sorting. Off by default: a User sees from the envelope only the addresses
+  from the To/Cc headers and their own addresses from `RECIPIENT_EMAIL` rules. IMAP and POP3 return the message body, which has no
+  envelope, so they behave the same regardless of the permission. A change is audited (`user.updated`) and invalidates sessions.
+- `CanDeleteMessages`: deleting (Web: `DELETE`, `DELETE *`; IMAP: `\Deleted`; POP3: `DELE`, when `Pop3DeleteEnabled`).
+
+The "read" state and deletion are **global** for a message (decision no. 2): deletion by one user
+removes the message for the others who can see it too.
+
+## Account management (Users tab, `api/admin/users`)
+
+- The Administrator creates an account with a temporary password; the account must change it at first sign-in
+  (`MustChangePassword`). The same after a password reset. The server never returns or logs passwords.
+- Changing the role or permissions, disabling the account or resetting the password invalidates existing sessions from the next request
+  (new `SecurityStamp`); IMAP/POP3 check the account on every command.
+- Protection: you cannot take away your own role, disable or delete yourself, or demote/disable/delete the last
+  active administrator.
+- Unlocking an account after 5 failed sign-ins: the "Unlock" button or waiting 15 minutes.
+
+## Access rules ("Access rules" button, `api/admin/users/{id}/access-rules`)
+
+A user without rules sees nothing. Rules do not apply to the Administrator. The editor in the UI is one group of rules
+combined with **OR**; the API also accepts the full model (AND/OR groups, nesting up to 4 levels).
+
+| Type | Value | Matches when |
+|---|---|---|
+| `RECIPIENT_EMAIL` | `alice@company.com` | the address was an envelope recipient (RCPT TO) **delivered to this copy** of the message (BCC too) |
+| `ENVELOPE_SENDER` | `robot@build.company.com` | envelope sender (MAIL FROM) |
+| `HEADER_FROM` | `ceo@company.com` | first address of the From header |
+| `SENDER_DOMAIN` | `company.com` or `@company.com` | sender domain from the envelope **or** from the From header (decision no. 3), without subdomains |
+| `SOURCE_IP` | `192.0.2.10`, `2001:db8::10` | IP address of the SMTP client |
+| `SOURCE_IP_SUBNET` | `10.20.0.0/16` | client IP in the subnet (canonical form only; `10.20.1.7/16` is rejected with a hint) |
+| `SMTP_LISTENER` | `2526` or `10.0.0.5:2526` | the message arrived on this port (and address) |
+
+Rules:
+
+- Values are normalized like message data: lower case, IDN in Unicode, IPv4-mapped = IPv4. No wildcards
+  or regular expressions (`*` is an ordinary character). A recipient domain is handled with a rule for specific addresses or with routing
+  to a mailbox plus a rule on the sender/listener.
+- A value that is not in the message data (for example an imported `.eml` has no real envelope, IMAP APPEND has no
+  SMTP connection) does not match a rule of that type. An imported `.eml` matches `HEADER_FROM` and the domain from the header.
+- A rule change takes effect from the next Web request or the next IMAP/POP3 command, without signing out; an open user panel
+  refreshes the list by itself. In IMAP the UIDVALIDITY of the virtual INBOX changes.
+- "Preview what the user sees" shows the count, unread, mailboxes and the 10 newest messages for rules that are
+  saved or only being edited (without saving). The preview uses the same filter as enforcement.
+- Saving replaces the user's whole rule tree in one transaction; `expectedVersion` protects against overwriting
+  another administrator's changes (409).
+
+## How the scope works in each channel
+
+| Channel | User | Administrator |
+|---|---|---|
+| Web UI / API (cookie or API token) | lists, counters, search, mailboxes and folders only with messages in scope; a message outside the scope on any `{id}` endpoint = **404 as if it did not exist** | everything |
+| IMAP | account from the database (`LOGIN`); one virtual `INBOX` folder with all messages in scope (from all mailboxes); APPEND, COPY, CREATE/DELETE/RENAME = `NO [NOPERM]` | mailbox as in upstream (`Default`), all folders and operations |
+| POP3 | account from the database (`USER`/`PASS`); maildrop = the scope at sign-in time; `DELE` off by default | INBOX of the `Default` mailbox |
+| SignalR (panel refresh) | message events only to users whose scope includes the message; session and log events only to administrators | all |
+| SMTP sessions, server log | no access | full |
+
+Consistency across channels is checked by the cross-cutting test `Acl/CrossChannelAclMatrixTests` (every rule type, the same messages
+through Web, IMAP, POP3 and SignalR, IDOR on every endpoint).
+
+## For the user
+
+- You sign in to the panel, IMAP and POP3 with the same login and password. You change the password in the "Change password" menu.
+- For scripts and CI, create a token in the "API tokens" menu (shown once) and send it in the header
+  `Authorization: Bearer <token>`, for example `curl -H "Authorization: Bearer $TOKEN" http://127.0.0.1:5000/api/messages`.
+  A token sees the same as you (role, permissions, rules). Without a cookie no antiforgery header is needed.
+  It cannot manage accounts, rules or tokens, or change the password. Revoke an unused token ("Revoke");
+  an administrator sees the tokens of every account (Users → API tokens) and can revoke them.
+- When an administrator has granted you the delete permission, you can select many messages in the list and delete them
+  at once (**Delete (N)**, `POST /api/messages/bulk/delete`). Only messages in your scope are deleted
+  ([details](api-send-import-bulk.md)).
+- In a mail client you see one INBOX folder. You cannot create folders or upload messages.
+- If you do not see a message you expect, ask the administrator to check the rules ("Preview").
+- The **To** column, the BCC field and "Delivered to" show from the SMTP envelope only the addresses that are in the To/Cc headers
+  of the message, plus your own addresses (from `RECIPIENT_EMAIL` rules). The other recipients, including hidden ones (BCC), are
+  invisible, also in search and sorting. An administrator can grant the "Can see all recipients" permission.

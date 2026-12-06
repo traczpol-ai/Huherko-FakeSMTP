@@ -7,7 +7,7 @@
   administrator i zapora są konfigurowane wyłącznie przez skrypty, żeby logika nie była zdublowana.
   Instalator NICZEGO nie doinstalowuje (.NET, PowerShell): sprawdza wymagania i blokuje instalację, gdy czegoś brakuje.
 
-  Publiczne właściwości (cicha instalacja) i kody błędów: docs/pl/instalator-msi.md.
+  Publiczne właściwości (cicha instalacja) i kody błędów: docs/msi-installer.md.
 -->
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
      xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
