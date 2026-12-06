@@ -48,6 +48,9 @@ i ADR-001…035; nie był to zewnętrzny test penetracyjny.
 - **Test architektoniczny** zabrania kontrolerom metod repozytorium bez principala i bezpośredniego `DbContext.Messages`.
 - **Odpowiedzi:** `nosniff` globalnie, CSP na treści HTML, `private` cache dla treści, `no-store` dla API reguł.
 - **Audyt:** bez sekretów (wymuszone w kodzie), append-only triggerami.
+- **Certyfikat TLS z panelu (ADR-047):** tylko Administrator, hasło PFX nie jest zapisywane ani logowane, plik bez
+  hasła w katalogu danych chronionym ACL (Linux `0600`), limit 256 KB, walidacja klucza, dat i przeznaczenia,
+  zmiana i odrzucona próba w audycie.
 - **Windows:** konto wirtualne usługi, LocalSystem odrzucane, ACL bez dziedziczenia, zapora bez Any, hasło
   administratora tylko przez stdin.
 
@@ -91,4 +94,6 @@ Propozycje do decyzji właściciela; nic z tego nie zostało zaimplementowane w 
 
 - Huherko FakeSMTP przyjmuje pocztę SMTP od każdego, kto dosięgnie portu (to jego funkcja); ochrona = zapora.
 - Ktoś z dostępem do pliku bazy może czytać wiadomości i zmienić audyt.
+- Ktoś z dostępem do katalogu danych (konto usługi, Administratorzy, kopie zapasowe) ma klucz prywatny certyfikatu
+  wgranego w panelu; administrator (także token API administratora) może podmienić certyfikat TLS serwera.
 - Brak MFA/SSO; panel powinien być dostępny tylko lokalnie albo przez reverse proxy z TLS.

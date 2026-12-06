@@ -418,6 +418,12 @@ Szczegóły: ADR-036. Pierwszy przebieg CI na prawdziwym Windows (run 4740159090
 - `deploy/windows/msi/`: `Package.wxs`, `Ui.wxs`, akcje DTF `CustomActions/` (+ `CustomActions.Tests`, xUnit), `build-msi.ps1`, test Windows `tests/Invoke-MsiSmokeTest.ps1`. CI: zadania `msi` i `msi-test`, MSI + `.sha256` w wydaniu.
 - Skrypty: kody wyjścia 10/11/12, `-AdminPasswordFromStdin`, parametry z poprzedniej instalacji. Dokumentacja: `docs/pl/instalator-msi.md`.
 
+## Certyfikat TLS w panelu administratora (ADR-047)
+
+- Polecenie właściciela 2026-12-06: łatwa zmiana pliku PFX z panelu administracyjnego.
+- `Server/Tls/` (`ManagedTlsCertificateService`, modele), `Controllers/AdminTlsCertificateController.cs`, `ServerOptions:TlsManagedCertificate` (pierwszeństwo w `CertificateHelper`), zakładka `tlscertificate.vue`, audyt `settings.tls_certificate.*`; instalator czyści ustawienie przy nowym PFX (`Get-FakeSmtpTlsSetting`); smoke test CI: wgranie przez API, STARTTLS z nowym certyfikatem, zastąpienie przez instalator.
+- Testy: `Server/Tls/*Tests.cs` (38), `E2E/E2ETests_TlsCertificate.cs` (2), `E2E/WebUI/E2ETests_WebUI_TlsCertificate.cs` (1), Pester 163. Dokumentacja `docs/pl/certyfikat-tls.md`. Logi i zrzuty: `/mnt/project-files/tls-certyfikat-panel/`.
+
 ## Następne zadanie (dokładnie jedno)
 
 **Końcowa regresja i wydanie** (decyzja właściciela): wszystkie etapy 0–16 zrobione (13 pominięty). Do ustalenia z właścicielem: wypchnięcie etapu 16, pierwszy tag `fork-v*` (paczka Windows z CI) i ewentualny ręczny test na Windows według `docs/pl/windows-test-reczny.md`.

@@ -254,6 +254,71 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "verify po restarcie: $LASTEXITCODE" }
           if ((Get-ImapExists 'ciadmin' $pw) -lt 1) { throw 'Wiadomosc nie przetrwala restartu' }
 
+          # ADR-047: certyfikat TLS wgrany przez administratora w Web UI (API), uzywany przez usluge na koncie wirtualnym.
+          $web = 'http://127.0.0.1:5000/'
+          $null = Invoke-WebRequest "${web}api/account/me" -SessionVariable ws -SkipHttpErrorCheck
+          function Get-Xsrf { ($ws.Cookies.GetCookies([Uri] $web) | Where-Object Name -eq 'XSRF-TOKEN').Value }
+          $null = Invoke-WebRequest "${web}api/account/login" -Method Post -WebSession $ws -ContentType 'application/json' `
+            -Body (@{ userName = 'ciadmin'; password = $pw } | ConvertTo-Json) -Headers @{ 'X-XSRF-TOKEN' = (Get-Xsrf) }
+          $hdr = @{ 'X-XSRF-TOKEN' = (Get-Xsrf) }
+          # STARTTLS dla SMTP przez API ustawien (domyslnie TLS wylaczony).
+          $server = Invoke-RestMethod "${web}api/server" -WebSession $ws
+          $server.tlsMode = 'StartTls'
+          $null = Invoke-WebRequest "${web}api/server" -Method Post -WebSession $ws -Headers $hdr -ContentType 'application/json' -Body ($server | ConvertTo-Json -Depth 20)
+
+          function New-CiPfx([string] $Path, [string] $Password) {
+            $key = [Security.Cryptography.RSA]::Create(2048)
+            $req = [Security.Cryptography.X509Certificates.CertificateRequest]::new('CN=localhost', $key, [Security.Cryptography.HashAlgorithmName]::SHA256, [Security.Cryptography.RSASignaturePadding]::Pkcs1)
+            $san = [Security.Cryptography.X509Certificates.SubjectAlternativeNameBuilder]::new(); $san.AddDnsName('localhost')
+            $req.CertificateExtensions.Add($san.Build())
+            $cert = $req.CreateSelfSigned([DateTimeOffset]::UtcNow.AddDays(-1), [DateTimeOffset]::UtcNow.AddDays(90))
+            [IO.File]::WriteAllBytes($Path, $cert.Export([Security.Cryptography.X509Certificates.X509ContentType]::Pfx, $Password))
+            return $cert.Thumbprint
+          }
+          function Get-SmtpTlsThumbprint {
+            for ($i = 0; $i -lt 60; $i++) {
+              try {
+                $c = New-Object System.Net.Sockets.TcpClient('127.0.0.1', 2525)
+                $s = $c.GetStream(); $rd = New-Object IO.StreamReader($s); $wr = New-Object IO.StreamWriter($s); $wr.NewLine = "`r`n"; $wr.AutoFlush = $true
+                $null = $rd.ReadLine(); $wr.WriteLine('EHLO ci')
+                do { $l = $rd.ReadLine() } while ($l -match '^250-')
+                $wr.WriteLine('STARTTLS'); $l = $rd.ReadLine()
+                if ($l -match '^220') {
+                  $ssl = New-Object System.Net.Security.SslStream($s, $false, { $true })
+                  $ssl.AuthenticateAsClient('localhost')
+                  $t = [Security.Cryptography.X509Certificates.X509Certificate2]::new($ssl.RemoteCertificate).Thumbprint
+                  $c.Dispose(); return $t
+                }
+                $c.Dispose()
+              } catch { }
+              Start-Sleep -Seconds 1
+            }
+            return $null
+          }
+          $pfxPw = [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(12))
+          Write-Host "::add-mask::$pfxPw"
+          $panelPfx = Join-Path $env:RUNNER_TEMP 'panel.pfx'
+          $panelThumb = New-CiPfx $panelPfx $pfxPw
+          $up = Invoke-WebRequest "${web}api/admin/tls-certificate" -Method Post -WebSession $ws -Headers $hdr -SkipHttpErrorCheck `
+            -Form @{ file = Get-Item -LiteralPath $panelPfx; password = $pfxPw }
+          if ($up.StatusCode -ne 200) { throw "Wgranie PFX w panelu: $($up.StatusCode) $($up.Content)" }
+          $seen = $null
+          for ($i = 0; $i -lt 30 -and $seen -ne $panelThumb; $i++) { $seen = Get-SmtpTlsThumbprint; if ($seen -ne $panelThumb) { Start-Sleep -Seconds 1 } }
+          if ($seen -ne $panelThumb) { throw "STARTTLS po wgraniu w panelu: $seen zamiast $panelThumb" }
+          $settingsText = Get-Content "$env:ProgramData\HuherkoFakeSMTP\appsettings.json" -Raw
+          if ($settingsText -notmatch 'TlsManagedCertificate' -or $settingsText.Contains($pfxPw)) { throw 'Ustawienia: brak certyfikatu z panelu albo haslo PFX w pliku' }
+          Write-Host "Certyfikat z panelu: $panelThumb"
+
+          # Ostatnia akcja wygrywa: nowy PFX z instalatora zastepuje certyfikat z panelu.
+          $instPfx = Join-Path $env:RUNNER_TEMP 'installer.pfx'
+          $instThumb = New-CiPfx $instPfx $pfxPw
+          .\install-service.ps1 -TlsCertificatePath $instPfx -TlsCertificatePassword (ConvertTo-SecureString $pfxPw -AsPlainText -Force) -FirewallRemoteAddress '10.0.0.0/8'
+          if ($LASTEXITCODE -ne 0) { throw "install-service -TlsCertificatePath: $LASTEXITCODE" }
+          $seen = Get-SmtpTlsThumbprint
+          if ($seen -ne $instThumb) { throw "STARTTLS po instalatorze: $seen zamiast $instThumb" }
+          if ((Get-Content "$env:ProgramData\HuherkoFakeSMTP\appsettings.json" -Raw | ConvertFrom-Json).ServerOptions.TlsManagedCertificate) { throw 'Instalator nie usunal TlsManagedCertificate' }
+          Write-Host "Certyfikat z instalatora: $instThumb"
+
           & "$env:ProgramFiles\HuherkoFakeSMTP\deploy\update-firewall-rules.ps1"
 
           & "$env:ProgramFiles\HuherkoFakeSMTP\deploy\uninstall-service.ps1" -RemoveData -Confirm:$false

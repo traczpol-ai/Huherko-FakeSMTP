@@ -38,6 +38,7 @@ namespace Huherko.FakeSmtp.Server.Audit
         public const string Folder = "Folder";
         public const string AuditLog = "AuditLog";
         public const string ApiToken = "ApiToken";
+        public const string TlsCertificate = "TlsCertificate";
     }
 
     /// <summary>
@@ -79,6 +80,10 @@ namespace Huherko.FakeSmtp.Server.Audit
 
         public const string SettingsUpdated = "settings.updated";
         public const string RelayEnabledChanged = "settings.relay.enabled_changed";
+
+        /// <summary>ADR-047: certyfikat TLS wgrany w panelu administratora (sukces albo odrzucona próba).</summary>
+        public const string TlsCertificateReplaced = "settings.tls_certificate.replaced";
+        public const string TlsCertificateRestored = "settings.tls_certificate.restored";
 
         public const string MessageDeleted = "message.deleted";
         public const string MailboxMessagesDeleted = "message.deleted_all";

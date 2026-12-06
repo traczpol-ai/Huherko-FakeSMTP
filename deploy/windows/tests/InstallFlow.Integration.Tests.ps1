@@ -206,6 +206,17 @@ Describe 'install-service.ps1 (Linux, atrapy poleceń Windows)' -Skip:$skip {
         (Read-FakeSmtpInstallConfig -InstallDir $installDir).tlsCertificateThumbprint | Should -Be $firstPfx.Thumbprint
     }
 
+    It 'aktualizacja bez parametrów TLS zostawia certyfikat wgrany w panelu administratora (ADR-047)' {
+        Set-WindowsMock
+        $file = Join-Path $dataDir 'appsettings.json'
+        $json = Get-Content -LiteralPath $file -Raw | ConvertFrom-Json
+        $json.ServerOptions | Add-Member -NotePropertyName TlsManagedCertificate -NotePropertyValue 'tls/uploaded-PANEL.pfx' -Force
+        [System.IO.File]::WriteAllText($file, ($json | ConvertTo-Json -Depth 20))
+        & $installScript -SourcePath $sourceDir -InstallDir $installDir -DataDir $dataDir -NoStart 6>&1 | Out-Null
+        $LASTEXITCODE | Should -Be 0
+        (Get-Content -LiteralPath $file -Raw | ConvertFrom-Json).ServerOptions.TlsManagedCertificate | Should -Be 'tls/uploaded-PANEL.pfx'
+    }
+
     It 'wymiana certyfikatu z ImplicitTls usuwa poprzedni (tylko jeśli zaimportował go instalator)' {
         Set-WindowsMock
         $second = New-FlowPfx 'second.pfx'
@@ -215,6 +226,8 @@ Describe 'install-service.ps1 (Linux, atrapy poleceń Windows)' -Skip:$skip {
         $settings = (Get-Content -LiteralPath (Join-Path $dataDir 'appsettings.json') -Raw | ConvertFrom-Json).ServerOptions
         $settings.TlsCertificateStoreThumbprint | Should -Be $second.Thumbprint
         $settings.TlsMode | Should -Be 'ImplicitTls'
+        # Ostatnia akcja wygrywa: nowy PFX z instalatora zastępuje certyfikat wgrany w panelu.
+        $settings.TlsManagedCertificate | Should -BeNullOrEmpty
     }
 
     It 'hasło pliku PFX nie trafia do plików instalacji ani danych' {

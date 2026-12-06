@@ -1528,6 +1528,8 @@ function Get-FakeSmtpTlsSetting {
         i Pop3TlsMode=StartTls (STLS na zwykłym porcie POP3). Sam -TlsMode bez nowego pliku PFX zmienia tylko tryb
         (StartTls/ImplicitTls wymagają certyfikatu z tej albo poprzedniej instalacji; None wyłącza TLS dla SMTP i POP3).
         Brak parametrów = brak zmian. Hasło pliku PFX nigdy nie trafia do ustawień.
+        Nowy plik PFX czyści też TlsManagedCertificate (certyfikat wgrany w panelu administratora, ADR-047): wygrywa
+        ostatnia akcja. Sam -TlsMode albo aktualizacja bez parametrów TLS certyfikatu z panelu nie ruszają.
     #>
     [CmdletBinding()]
     [OutputType([hashtable])]
@@ -1541,6 +1543,7 @@ function Get-FakeSmtpTlsSetting {
     $settings = @{}
     if ($Thumbprint) {
         $settings['TlsCertificateStoreThumbprint'] = $Thumbprint.ToUpperInvariant()
+        $settings['TlsManagedCertificate'] = $null
         $settings['TlsMode'] = $(if ($TlsMode) { $TlsMode } else { 'StartTls' })
         $settings['Pop3TlsMode'] = $(if ($TlsMode -eq 'None') { 'None' } else { 'StartTls' })
     }

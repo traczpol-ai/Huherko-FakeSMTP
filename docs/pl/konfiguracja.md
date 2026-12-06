@@ -41,6 +41,7 @@ tworzy reguły tylko dla `LocalSubnet` albo podanych adresów) i listenery z TLS
 | `ImapPort` | `--imapport=` | listener domyślny IMAP (puste = wyłączony) |
 | `Pop3Port`, `Pop3TlsMode`, `Pop3SecureConnectionRequired` | `--pop3port=`, `--pop3tlsmode=`, `--pop3secureconnectionrequired` | listener domyślny POP3; bez TLS z `SecureConnectionRequired` USER/PASS są odrzucane |
 | `TlsCertificate`, `TlsCertificatePrivateKey`, `TlsCertificateStoreThumbprint` | `--tlscertificate=` … | certyfikat wspólny dla wszystkich listenerów z TLS |
+| `TlsManagedCertificate` | — (ustawia tylko panel) | certyfikat wgrany w panelu administratora; ma pierwszeństwo przed powyższymi, patrz [Certyfikat TLS w panelu](certyfikat-tls.md) |
 | `ImapAllowAnonymous`, `Pop3AllowAnonymous`, `Pop3DeleteEnabled` | `--imapallowanonymous`, `--pop3allowanonymous`, `--pop3deleteenabled` | tylko konfiguracja/CLI, celowo nie w panelu |
 | `MaxMessageSize` | `--maxmessagesize=` | bajty, egzekwowane przez SIZE i DATA |
 | `NumberOfMessagesToKeep`, `MessageRetentionDays`, `MessageRetentionMaxStorageMb`, `MessageRetentionOverflowAction`, `AuditRetentionDays`, `RetentionCheckIntervalMinutes` | `--messagestokeep=`, `--messageretentiondays=`, `--auditretentiondays=` | patrz [Audyt i retencja](audyt.md) |

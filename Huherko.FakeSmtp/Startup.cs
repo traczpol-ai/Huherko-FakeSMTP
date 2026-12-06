@@ -311,6 +311,7 @@ namespace Huherko.FakeSmtp
             services.AddSingleton<Huherko.FakeSmtp.Server.Retention.RetentionRunner>();
             services.AddHostedService<Huherko.FakeSmtp.Server.Retention.RetentionBackgroundService>();
             services.AddScoped<Huherko.FakeSmtp.Server.Diagnostics.DiagnosticsService>();
+            services.AddSingleton<Huherko.FakeSmtp.Server.Tls.ManagedTlsCertificateService>();
 
             services.AddSingleton<Func<RelayOptions, SmtpClient>>(relayOptions =>
             {

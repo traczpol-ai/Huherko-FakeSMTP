@@ -107,6 +107,15 @@
                     <listeneradmin v-if="activeTabId === 'listeners'" class="fill" :connection="connection" />
                 </el-tab-pane>
 
+                <el-tab-pane v-if="isAdministrator" label="TLS certificate" name="tlscertificate" class="vfillpanel" id="tlscertificate-tab">
+                    <template #label>
+                        <span id="tlscertificate-tab-label">
+                            <el-icon><lock /></el-icon> TLS certificate
+                        </span>
+                    </template>
+                    <tlscertificate v-if="activeTabId === 'tlscertificate'" class="fill" />
+                </el-tab-pane>
+
                 <el-tab-pane v-if="isAdministrator" label="Audit" name="audit" class="vfillpanel" id="audit-tab">
                     <template #label>
                         <span id="audit-tab-label">
@@ -146,6 +155,7 @@
     import UserAdmin from "@/components/useradmin.vue";
     import ListenerAdmin from "@/components/listeneradmin.vue";
     import AuditLog from "@/components/auditlog.vue";
+    import TlsCertificate from "@/components/tlscertificate.vue";
     import Diagnostics from "@/components/diagnostics.vue";
     import VersionInfo from "@/components/versionInfo.vue";
     import HubConnectionManager from "@/HubConnectionManager";
@@ -172,6 +182,7 @@
             useradmin: UserAdmin,
             listeneradmin: ListenerAdmin,
             auditlog: AuditLog,
+            tlscertificate: TlsCertificate,
             diagnostics: Diagnostics,
             hubconnstatus: HubConnectionStatus,
             serverstatus: ServerStatus,
@@ -291,6 +302,9 @@
                     case 'listeners':
                         this.$router.push({ path: '/listeners' });
                         break;
+                    case 'tlscertificate':
+                        this.$router.push({ path: '/tls-certificate' });
+                        break;
                     case 'audit':
                         this.$router.push({ path: '/audit' });
                         break;
@@ -317,6 +331,8 @@
                 this.activeTabId = 'users';
             } else if (path.startsWith('/listeners') && this.isAdministrator) {
                 this.activeTabId = 'listeners';
+            } else if (path.startsWith('/tls-certificate') && this.isAdministrator) {
+                this.activeTabId = 'tlscertificate';
             } else if (path.startsWith('/audit') && this.isAdministrator) {
                 this.activeTabId = 'audit';
             } else if (path.startsWith('/diagnostics') && this.isAdministrator) {
@@ -324,7 +340,7 @@
             }
 
             // Etap 4: zakładki administracyjne tylko dla roli Administrator (serwer i tak zwraca 403).
-            if (!this.isAdministrator && ['sessions', 'serverlog', 'users', 'listeners', 'audit', 'diagnostics'].includes(this.activeTabId)) {
+            if (!this.isAdministrator && ['sessions', 'serverlog', 'users', 'listeners', 'tlscertificate', 'audit', 'diagnostics'].includes(this.activeTabId)) {
                 this.activeTabId = 'messages';
             }
             

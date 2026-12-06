@@ -180,6 +180,9 @@ Wymagania i ograniczenia:
 - **wymiana certyfikatu**: uruchom instalator (albo `install-service.ps1 -TlsCertificatePath`) z nowym plikiem;
   poprzedni certyfikat jest usuwany z magazynu, jeśli zaimportował go instalator (rozpoznaje go po przyjaznej nazwie
   „Huherko FakeSMTP (zaimportowany przez instalator)”); certyfikatu, który był w magazynie wcześniej, nie rusza;
+  certyfikat można też wymienić bez instalatora w panelu administratora ([Certyfikat TLS w panelu](certyfikat-tls.md));
+  nowy plik PFX z instalatora zastępuje certyfikat wgrany w panelu (ostatnia akcja wygrywa), a aktualizacja bez
+  parametrów TLS go zostawia;
 - **aktualizacja i odinstalowanie bez `REMOVE_DATA`**: certyfikat zostaje (zachowane ustawienia go używają);
   `REMOVE_DATA=1` usuwa go razem z danymi, tylko jeśli zaimportował go instalator.
 

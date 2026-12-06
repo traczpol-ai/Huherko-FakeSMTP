@@ -43,6 +43,13 @@ namespace Huherko.FakeSmtp.Server.Settings
 
         public string TlsCertificatePassword { get; set; } = "";
 
+        /// <summary>
+        /// ADR-047: certyfikat TLS wgrany przez administratora w Web UI (plik PFX bez hasła w katalogu danych, ścieżka
+        /// względna wobec katalogu danych). Ma pierwszeństwo przed <see cref="TlsCertificateStoreThumbprint"/> i
+        /// <see cref="TlsCertificate"/>; ustawiany i czyszczony wyłącznie przez api/admin/tls-certificate.
+        /// </summary>
+        public string TlsManagedCertificate { get; set; }
+
         public string HostName { get; set; } = Dns.GetHostName();
 
         public int? ImapPort { get; set; } = 143;

@@ -16,7 +16,7 @@ Każdy wpis: czas UTC, kategoria, akcja, wynik (`Success`/`Failure`/`Denied`), a
 | ACL | `acl.rules.replaced` (dodane/usunięte `TYP=wartość`) |
 | Tokeny API | `api_token.created`, `api_token.revoked`, `api_token.denied` (powód; tylko znany token, najwyżej raz na godzinę) |
 | Listenery | `listener.created`, `listener.updated`, `listener.deleted` (także nieudane starty) |
-| Ustawienia | `settings.updated` (wartości tylko z białej listy, sekrety jako „zmienione”), `settings.relay.enabled_changed` |
+| Ustawienia | `settings.updated` (wartości tylko z białej listy, sekrety jako „zmienione”), `settings.relay.enabled_changed`, `settings.tls_certificate.replaced` / `.restored` (temat, odcisk, ważność; bez hasła PFX) |
 | Wiadomości | `message.deleted` (Web, IMAP, POP3), `message.deleted_all`, `message.folder_deleted`, `message.relayed`, `message.retention_purged`, `message.storage_limit_exceeded` |
 | Audyt | `audit.retention_purged`, `audit.exported` |
 

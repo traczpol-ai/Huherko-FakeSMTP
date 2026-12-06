@@ -74,7 +74,11 @@ namespace Huherko.FakeSmtp.Server
             // Consider both global TlsMode and POP3-specific Pop3TlsMode when deciding whether a certificate is required
             if (options.TlsMode != TlsMode.None || (options.Pop3TlsMode != TlsMode.None))
             {
-                if (!string.IsNullOrEmpty(options.TlsCertificateStoreThumbprint))
+                if (!string.IsNullOrEmpty(options.TlsManagedCertificate))
+                {
+                    cert = LoadManagedCertificate(options.TlsManagedCertificate, logger);
+                }
+                else if (!string.IsNullOrEmpty(options.TlsCertificateStoreThumbprint))
                 {
                     cert = CertificateHelper.LoadCertificateWithThumbprint(options.TlsCertificateStoreThumbprint);
 
@@ -159,7 +163,11 @@ namespace Huherko.FakeSmtp.Server
             // Only consider Pop3TlsMode when deciding whether a certificate is required for POP3
             if (options.Pop3TlsMode != TlsMode.None)
             {
-                if (!string.IsNullOrEmpty(options.TlsCertificateStoreThumbprint))
+                if (!string.IsNullOrEmpty(options.TlsManagedCertificate))
+                {
+                    cert = LoadManagedCertificate(options.TlsManagedCertificate, logger);
+                }
+                else if (!string.IsNullOrEmpty(options.TlsCertificateStoreThumbprint))
                 {
                     cert = CertificateHelper.LoadCertificateWithThumbprint(options.TlsCertificateStoreThumbprint);
 
@@ -233,6 +241,29 @@ namespace Huherko.FakeSmtp.Server
                 }
             }
 
+            return cert;
+        }
+
+        /// <summary>
+        /// ADR-047: certyfikat wgrany przez administratora w Web UI. Ścieżka względna jest liczona od katalogu danych
+        /// (bieżący katalog procesu). Plik PFX nie ma hasła: chroni go ACL katalogu danych.
+        /// </summary>
+        public static X509Certificate2 LoadManagedCertificate(string managedPath, ILogger logger)
+        {
+            string fullPath = Path.GetFullPath(managedPath);
+            if (!File.Exists(fullPath))
+            {
+                throw new FileNotFoundException($"TLS certificate uploaded in the admin panel was not found at '{fullPath}'. Upload it again or restore the previous certificate.", fullPath);
+            }
+
+            var cert = LoadCertificate(fullPath, null);
+            if (!cert.HasPrivateKey)
+            {
+                throw new Exception($"Certificate at '{fullPath}' has no private key.");
+            }
+
+            logger.Information("Using certificate uploaded in the admin panel with Subject {SubjectName}, thumbprint {Thumbprint}, expiry {ExpiryDate}",
+                cert.SubjectName.Name, cert.Thumbprint, cert.GetExpirationDateString());
             return cert;
         }
 

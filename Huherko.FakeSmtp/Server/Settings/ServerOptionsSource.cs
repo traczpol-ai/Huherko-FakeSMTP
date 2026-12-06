@@ -34,6 +34,9 @@ namespace Huherko.FakeSmtp.Server.Settings
 
         public string TlsCertificatePassword { get; set; }
 
+        /// <summary>ADR-047: certyfikat TLS wgrany w Web UI (ścieżka względna wobec katalogu danych).</summary>
+        public string TlsManagedCertificate { get; set; }
+
         public string HostName { get; set; }
 
         public int? ImapPort { get; set; }

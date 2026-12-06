@@ -858,6 +858,8 @@ Describe 'Get-FakeSmtpTlsSetting' {
         $s.TlsCertificateStoreThumbprint | Should -Be 'ABC123'
         $s.TlsMode | Should -Be 'StartTls'
         $s.Pop3TlsMode | Should -Be 'StartTls'
+        $s.ContainsKey('TlsManagedCertificate') | Should -BeTrue
+        $s.TlsManagedCertificate | Should -BeNullOrEmpty
     }
     It 'nowy certyfikat z ImplicitTls: SMTP od pierwszego bajtu, POP3 nadal STLS' {
         $s = Get-FakeSmtpTlsSetting -Thumbprint 'ABC' -TlsMode 'ImplicitTls'
@@ -870,6 +872,7 @@ Describe 'Get-FakeSmtpTlsSetting' {
     It 'sam tryb TLS zmienia tylko tryb, gdy certyfikat jest z poprzedniej instalacji' {
         $s = Get-FakeSmtpTlsSetting -TlsMode 'ImplicitTls' -PreviousThumbprint 'OLD'
         $s.Keys | Should -Not -Contain 'TlsCertificateStoreThumbprint'
+        $s.Keys | Should -Not -Contain 'TlsManagedCertificate'
         $s.TlsMode | Should -Be 'ImplicitTls'
     }
     It 'None wyłącza TLS także bez certyfikatu' {
@@ -885,6 +888,14 @@ Describe 'Get-FakeSmtpTlsSetting' {
         $json.ServerOptions.TlsCertificateStoreThumbprint | Should -Be 'ABC'
         $json.ServerOptions.TlsMode | Should -Be 'StartTls'
         $json.ServerOptions.Port | Should -Be 25
+    }
+    It 'nowy PFX z instalatora zastępuje certyfikat wgrany w panelu administratora (ADR-047)' {
+        $existing = '{"ServerOptions":{"Port":25,"TlsManagedCertificate":"tls/uploaded-OLD.pfx"}}'
+        $json = Merge-FakeSmtpSettingsJson -ExistingJson $existing -ServerOptions (Get-FakeSmtpTlsSetting -Thumbprint 'ABC') | ConvertFrom-Json
+        $json.ServerOptions.TlsManagedCertificate | Should -BeNullOrEmpty
+        $json.ServerOptions.TlsCertificateStoreThumbprint | Should -Be 'ABC'
+        $kept = Merge-FakeSmtpSettingsJson -ExistingJson $existing -ServerOptions (Get-FakeSmtpTlsSetting -TlsMode 'None') | ConvertFrom-Json
+        $kept.ServerOptions.TlsManagedCertificate | Should -Be 'tls/uploaded-OLD.pfx'
     }
 }
 
