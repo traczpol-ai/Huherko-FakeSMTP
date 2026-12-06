@@ -840,6 +840,3 @@ The value from the first found claim must match the username provided in the XOA
 - OAuth2 tokens are validated against the IDP
 - Subject must match username
 - Username must be in configured Users list
-
-## Working Example
-
