@@ -245,8 +245,10 @@ jobs:
           $n = Get-ImapExists 'ciadmin' $pw
           if ($n -lt 1) { throw "Administrator nie widzi wiadomosci przez IMAP ($n)" }
 
-          Restart-Service HuherkoFakeSMTP
-          (Get-Service HuherkoFakeSMTP).WaitForStatus('Running', [TimeSpan]::FromSeconds(60))
+          # Restart bez Restart-Service: ono co 2 s wypisuje "WARNING: Waiting for service ... to stop".
+          Import-Module "$env:ProgramFiles\HuherkoFakeSMTP\deploy\FakeSmtpDeployment.psm1" -Force
+          Stop-FakeSmtpService -Name HuherkoFakeSMTP -Confirm:$false
+          Start-FakeSmtpService -Name HuherkoFakeSMTP -TimeoutSeconds 60 -Confirm:$false
           Start-Sleep -Seconds 5
           & "$env:ProgramFiles\HuherkoFakeSMTP\deploy\verify-installation.ps1"
           if ($LASTEXITCODE -ne 0) { throw "verify po restarcie: $LASTEXITCODE" }

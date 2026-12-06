@@ -65,6 +65,23 @@ Describe 'install-service.ps1 (Linux, atrapy poleceń Windows)' -Skip:$skip {
             Mock Set-FakeSmtpService { & chmod +x (Join-Path $installDir 'Huherko.FakeSmtp.exe') }
             Mock Set-FakeSmtpDataDirAcl { New-Item -ItemType Directory -Path $Path -Force | Out-Null }
             Mock Sync-FakeSmtpFirewallRule { [pscustomobject]@{ ToAdd = $Rule; ToRemove = @(); Unchanged = @() } }
+            # Magazyn certyfikatów Windows: atrapy (odcisk z prawdziwego pliku PFX, sprawdzanego naprawdę).
+            Mock Import-FakeSmtpPfxCertificate { [pscustomobject]@{ Thumbprint = (Test-FakeSmtpPfxCertificate -Path $Path -Password $Password).Thumbprint; Imported = $true } }
+            Mock Grant-FakeSmtpPrivateKeyAccess {}
+            Mock Get-FakeSmtpStoreCertificate { [System.Security.Cryptography.X509Certificates.X509Certificate2]::new([byte[]] $script:storeCertBytes) }
+            Mock Remove-FakeSmtpTlsCertificate { $true }
+        }
+
+        $script:pfxPassword = 'Pfx-Flow-Haslo-31'
+        function New-FlowPfx([string] $Name) {
+            $key = [System.Security.Cryptography.RSA]::Create(2048)
+            $req = [System.Security.Cryptography.X509Certificates.CertificateRequest]::new('CN=flow.example.test', $key, [System.Security.Cryptography.HashAlgorithmName]::SHA256, [System.Security.Cryptography.RSASignaturePadding]::Pkcs1)
+            $now = [DateTimeOffset]::UtcNow
+            $cert = $req.CreateSelfSigned($now.AddDays(-1), $now.AddDays(200))
+            $path = Join-Path $TestDrive $Name
+            [System.IO.File]::WriteAllBytes($path, $cert.Export([System.Security.Cryptography.X509Certificates.X509ContentType]::Pfx, $pfxPassword))
+            $script:storeCertBytes = $cert.Export([System.Security.Cryptography.X509Certificates.X509ContentType]::Cert)
+            return [pscustomobject]@{ Path = $path; Thumbprint = $cert.Thumbprint }
         }
     }
 
@@ -147,6 +164,68 @@ Describe 'install-service.ps1 (Linux, atrapy poleceń Windows)' -Skip:$skip {
         $settings.ImapPort | Should -Be 143
         $settings.Pop3Port | Should -BeNullOrEmpty
         Should -Invoke Sync-FakeSmtpFirewallRule -Times 1 -ParameterFilter { ($Rule.LocalPort -join ',') -eq '2525,143' }
+    }
+
+    It 'certyfikat PFX ze złym hasłem: kod 10 przed jakąkolwiek zmianą, bez hasła w komunikacie' {
+        Set-WindowsMock
+        $pfx = New-FlowPfx 'bad.pfx'
+        $before = Get-Content -LiteralPath (Join-Path $dataDir 'appsettings.json') -Raw
+        $wrong = ConvertTo-SecureString 'Zle-Haslo-PFX-5' -AsPlainText -Force
+        $err = Invoke-WithStdErr { & $installScript -SourcePath $sourceDir -InstallDir $installDir -DataDir $dataDir -TlsCertificatePath $pfx.Path -TlsCertificatePassword $wrong -NoStart }
+        $LASTEXITCODE | Should -Be 10
+        $err | Should -BeLike '*BŁĄD (10)*nieprawidłowe hasło*'
+        $err | Should -Not -Match 'Zle-Haslo-PFX-5'
+        Should -Invoke Import-FakeSmtpPfxCertificate -Times 0
+        Should -Invoke Set-FakeSmtpService -Times 0
+        Get-Content -LiteralPath (Join-Path $dataDir 'appsettings.json') -Raw | Should -Be $before
+    }
+
+    It 'aktualizacja z -TlsCertificatePath: import do magazynu, odcisk w ustawieniach, StartTls dla SMTP i STLS dla POP3' {
+        Set-WindowsMock
+        $script:firstPfx = New-FlowPfx 'first.pfx'
+        & $installScript -SourcePath $sourceDir -InstallDir $installDir -DataDir $dataDir -TlsCertificatePath $firstPfx.Path `
+            -TlsCertificatePassword (ConvertTo-SecureString $pfxPassword -AsPlainText -Force) -NoStart 6>&1 | Out-Null
+        $LASTEXITCODE | Should -Be 0
+        Should -Invoke Import-FakeSmtpPfxCertificate -Times 1 -ParameterFilter { $Path -eq $firstPfx.Path -and $ServiceIdentity -eq 'NT SERVICE\HuherkoFakeSMTP' }
+        Should -Invoke Remove-FakeSmtpTlsCertificate -Times 0
+        $settings = (Get-Content -LiteralPath (Join-Path $dataDir 'appsettings.json') -Raw | ConvertFrom-Json).ServerOptions
+        $settings.TlsCertificateStoreThumbprint | Should -Be $firstPfx.Thumbprint
+        $settings.TlsMode | Should -Be 'StartTls'
+        $settings.Pop3TlsMode | Should -Be 'StartTls'
+        $settings.Port | Should -Be 2525
+        $settings.PSObject.Properties.Name | Should -Not -Contain 'TlsCertificatePassword'
+        (Read-FakeSmtpInstallConfig -InstallDir $installDir).tlsCertificateThumbprint | Should -Be $firstPfx.Thumbprint
+    }
+
+    It 'aktualizacja bez parametrów TLS zachowuje certyfikat i ponownie nadaje usłudze odczyt klucza' {
+        Set-WindowsMock
+        & $installScript -SourcePath $sourceDir -InstallDir $installDir -DataDir $dataDir -NoStart 6>&1 | Out-Null
+        Should -Invoke Import-FakeSmtpPfxCertificate -Times 0
+        Should -Invoke Grant-FakeSmtpPrivateKeyAccess -Times 1
+        (Get-Content -LiteralPath (Join-Path $dataDir 'appsettings.json') -Raw | ConvertFrom-Json).ServerOptions.TlsCertificateStoreThumbprint | Should -Be $firstPfx.Thumbprint
+        (Read-FakeSmtpInstallConfig -InstallDir $installDir).tlsCertificateThumbprint | Should -Be $firstPfx.Thumbprint
+    }
+
+    It 'wymiana certyfikatu z ImplicitTls usuwa poprzedni (tylko jeśli zaimportował go instalator)' {
+        Set-WindowsMock
+        $second = New-FlowPfx 'second.pfx'
+        & $installScript -SourcePath $sourceDir -InstallDir $installDir -DataDir $dataDir -TlsCertificatePath $second.Path -TlsMode ImplicitTls `
+            -TlsCertificatePassword (ConvertTo-SecureString $pfxPassword -AsPlainText -Force) -NoStart 6>&1 | Out-Null
+        Should -Invoke Remove-FakeSmtpTlsCertificate -Times 1 -ParameterFilter { $Thumbprint -eq $firstPfx.Thumbprint }
+        $settings = (Get-Content -LiteralPath (Join-Path $dataDir 'appsettings.json') -Raw | ConvertFrom-Json).ServerOptions
+        $settings.TlsCertificateStoreThumbprint | Should -Be $second.Thumbprint
+        $settings.TlsMode | Should -Be 'ImplicitTls'
+    }
+
+    It 'hasło pliku PFX nie trafia do plików instalacji ani danych' {
+        $needle = [System.BitConverter]::ToString([System.Text.Encoding]::UTF8.GetBytes($pfxPassword))
+        $needle16 = [System.BitConverter]::ToString([System.Text.Encoding]::Unicode.GetBytes($pfxPassword))
+        foreach ($root in $installDir, $dataDir) {
+            foreach ($f in Get-ChildItem -LiteralPath $root -Recurse -File) {
+                $hex = [System.BitConverter]::ToString([System.IO.File]::ReadAllBytes($f.FullName))
+                ($hex.Contains($needle) -or $hex.Contains($needle16)) | Should -BeFalse -Because $f.FullName
+            }
+        }
     }
 
     It 'update-firewall-rules.ps1 bierze nową listę adresów i zapisuje ją w deployment.json' {

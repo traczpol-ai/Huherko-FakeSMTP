@@ -7,12 +7,13 @@
     Funkcje "czyste" (bez efektów ubocznych, testowane Pesterem także na Linuksie):
       Assert-FakeSmtpFirewallRemoteAddress, Resolve-FakeSmtpServiceAccount, Get-FakeSmtpServiceBinaryPath,
       ConvertTo-FakeSmtpCommandLine, Get-FakeSmtpFirewallPlan, Compare-FakeSmtpFirewallRule,
-      Merge-FakeSmtpSettingsJson, Get-FakeSmtpMailProtocolSetting, Test-FakeSmtpDataDirAclRule, Get-FakeSmtpCheckSummary, ConvertTo-FakeSmtpCheck.
+      Merge-FakeSmtpSettingsJson, Get-FakeSmtpMailProtocolSetting, Get-FakeSmtpTlsSetting, Test-FakeSmtpPfxCertificate, Test-FakeSmtpDataDirAclRule, Get-FakeSmtpCheckSummary, ConvertTo-FakeSmtpCheck.
     Funkcje uruchamiające Huherko FakeSMTP (działają na Windows i Linuksie):
       Invoke-FakeSmtpCli, Get-FakeSmtpDeploymentInfo, Invoke-FakeSmtpBootstrapAdmin, Test-FakeSmtpSmtpBanner,
       Get-FakeSmtpHttpStatus.
-    Funkcje tylko dla Windows (SCM, zapora, ACL):
-      Set-FakeSmtpService (+ Set-FakeSmtpServiceAccount, Invoke-FakeSmtpScExe), Stop-FakeSmtpService, Remove-FakeSmtpService,
+    Funkcje tylko dla Windows (SCM, zapora, ACL, magazyn certyfikatów):
+      Import-FakeSmtpPfxCertificate, Grant-FakeSmtpPrivateKeyAccess, Remove-FakeSmtpTlsCertificate,
+      Set-FakeSmtpService (+ Set-FakeSmtpServiceAccount, Invoke-FakeSmtpScExe), Start-/Stop-FakeSmtpService, Remove-FakeSmtpService,
       Register-/Unregister-FakeSmtpEventSource, Set-FakeSmtpDataDirAcl, Get-FakeSmtpDataDirAclRule,
       Sync-FakeSmtpFirewallRule, Remove-FakeSmtpFirewallRule.
 
@@ -1013,9 +1014,10 @@ function Stop-FakeSmtpService {
     $cim = Get-FakeSmtpServiceCim -Name $Name
     if ($null -ne $cim) { $servicePid = [int] $cim.ProcessId }
 
-    # Stop-Service co kilka sekund wypisuje "WARNING: Waiting for service ... to stop";
-    # to tylko postęp, a na zatrzymanie czekamy niżej (WaitForStatus + Wait-Process).
-    Stop-Service -Name $Name -Force -WarningAction SilentlyContinue
+    # Bez Stop-Service/Restart-Service: te polecenia co 2 s wypisują "WARNING: Waiting for service ... to stop"
+    # (sam postęp, ale właściciel nie chce żadnych ostrzeżeń). ServiceController.Stop() nic nie wypisuje,
+    # a na zatrzymanie czekamy niżej (WaitForStatus + Wait-Process).
+    if ($service.Status -ne 'StopPending') { $service.Stop() }
     $service.WaitForStatus('Stopped', [TimeSpan]::FromSeconds($TimeoutSeconds))
     if ($servicePid -gt 0) {
         Wait-Process -Id $servicePid -Timeout $TimeoutSeconds -ErrorAction SilentlyContinue
@@ -1023,6 +1025,24 @@ function Stop-FakeSmtpService {
             throw "Proces usługi $Name (PID $servicePid) nie zakończył się w ciągu $TimeoutSeconds s."
         }
     }
+}
+
+function Start-FakeSmtpService {
+    <#
+    .SYNOPSIS
+        Uruchamia usługę i czeka, aż SCM zgłosi "Running".
+    .DESCRIPTION
+        Zamiast Start-Service, które przy dłuższym starcie wypisuje "WARNING: Waiting for service ... to start".
+    #>
+    [CmdletBinding(SupportsShouldProcess)]
+    param([Parameter(Mandatory)] [string] $Name, [int] $TimeoutSeconds = 60)
+    Assert-FakeSmtpWindows
+
+    $service = Get-Service -Name $Name -ErrorAction Stop
+    if ($service.Status -eq 'Running') { return }
+    if (-not $PSCmdlet.ShouldProcess($Name, 'Uruchomienie usługi')) { return }
+    if ($service.Status -ne 'StartPending') { $service.Start() }
+    $service.WaitForStatus('Running', [TimeSpan]::FromSeconds($TimeoutSeconds))
 }
 
 function Remove-FakeSmtpService {
@@ -1373,12 +1393,7 @@ function Read-FakeSmtpPasswordFromStdin {
         [System.IO.TextReader] $Reader = [Console]::In
     )
 
-    $line = $Reader.ReadLine()
-    if ([string]::IsNullOrEmpty($line)) { throw 'Na stdin oczekiwano hasła administratora (jedna linia).' }
-    $secure = New-Object System.Security.SecureString
-    foreach ($ch in $line.ToCharArray()) { $secure.AppendChar($ch) }
-    $secure.MakeReadOnly()
-    $line = $null
+    $secure = Read-FakeSmtpSecretFromStdin -Description 'hasło administratora' -Reader $Reader
     return New-Object System.Management.Automation.PSCredential($UserName, $secure)
 }
 
@@ -1411,6 +1426,343 @@ function Save-FakeSmtpInstallConfig {
 
 #endregion
 
+#region Certyfikat TLS z pliku PFX
+
+$script:ServerAuthenticationOid = '1.3.6.1.5.5.7.3.1'
+# Znacznik certyfikatów zaimportowanych przez instalator (przyjazna nazwa w magazynie). Tylko takie instalator usuwa
+# przy wymianie certyfikatu i przy odinstalowaniu z -RemoveData; certyfikatu, który już był w magazynie, nie rusza.
+$script:ImportedCertificateFriendlyName = 'Huherko FakeSMTP (zaimportowany przez instalator)'
+
+function Read-FakeSmtpSecretFromStdin {
+    <#
+    .SYNOPSIS
+        Czyta jedną linię sekretu (hasło administratora, hasło pliku PFX) ze stdin i zwraca ją jako SecureString.
+    .DESCRIPTION
+        Instalator MSI podaje sekrety wyłącznie na stdin, każdy w osobnej linii (najpierw hasło administratora, potem
+        hasło pliku PFX). Sekret nie pojawia się w argumentach procesu, zmiennych środowiskowych ani logach.
+        Koniec strumienia to zawsze błąd; pusta linia tylko wtedy, gdy nie podano -AllowEmpty (plik PFX bywa bez hasła).
+    #>
+    [CmdletBinding()]
+    [OutputType([System.Security.SecureString])]
+    param(
+        [Parameter(Mandatory)] [string] $Description,
+        [switch] $AllowEmpty,
+        [System.IO.TextReader] $Reader = [Console]::In
+    )
+
+    $line = $Reader.ReadLine()
+    if ($null -eq $line -or ($line.Length -eq 0 -and -not $AllowEmpty)) { throw "Na stdin oczekiwano: $Description (jedna linia)." }
+    $secure = New-Object System.Security.SecureString
+    foreach ($ch in $line.ToCharArray()) { $secure.AppendChar($ch) }
+    $secure.MakeReadOnly()
+    $line = $null
+    return $secure
+}
+
+function Test-FakeSmtpPfxCertificate {
+    <#
+    .SYNOPSIS
+        Sprawdza plik PFX z certyfikatem TLS przed jakąkolwiek zmianą w systemie (działa też na Linuksie).
+    .DESCRIPTION
+        Plik musi istnieć, dać się otworzyć podanym hasłem, zawierać klucz prywatny, być ważny teraz i nadawać się do
+        uwierzytelniania serwera (EKU Server Authentication albo brak ograniczenia EKU). Klucz jest ładowany tylko do
+        pamięci (EphemeralKeySet), nic nie trafia do magazynu certyfikatów. Komunikaty błędów nigdy nie zawierają hasła.
+    .OUTPUTS
+        Obiekt z polami Thumbprint, Subject, NotAfter, DnsNames, ExpiresSoon (mniej niż 30 dni ważności).
+    #>
+    [CmdletBinding()]
+    [OutputType([pscustomobject])]
+    param(
+        [Parameter(Mandatory)] [string] $Path,
+        [AllowNull()] [System.Security.SecureString] $Password,
+        [datetime] $Now = [datetime]::UtcNow
+    )
+
+    if (-not [System.IO.Path]::IsPathRooted($Path)) { throw "Plik PFX: podaj pełną ścieżkę (np. C:\certyfikaty\serwer.pfx), jest '$Path'." }
+    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { throw "Plik PFX '$Path' nie istnieje albo nie jest plikiem." }
+    if ($null -eq $Password) { $Password = New-Object System.Security.SecureString }
+
+    try {
+        $cert = [System.Security.Cryptography.X509Certificates.X509Certificate2]::new($Path, $Password, [System.Security.Cryptography.X509Certificates.X509KeyStorageFlags]::EphemeralKeySet)
+    }
+    catch {
+        throw "Nie można otworzyć pliku PFX '$Path': nieprawidłowe hasło albo plik nie jest w formacie PFX (PKCS#12)."
+    }
+
+    try {
+        $name = "Certyfikat '$($cert.Subject)' z pliku '$Path'"
+        if (-not $cert.HasPrivateKey) { throw "$name nie zawiera klucza prywatnego. Wyeksportuj go razem z kluczem prywatnym." }
+        if ($cert.NotAfter.ToUniversalTime() -lt $Now) { throw "$name wygasł $($cert.NotAfter.ToString('yyyy-MM-dd'))." }
+        if ($cert.NotBefore.ToUniversalTime() -gt $Now) { throw "$name jest ważny dopiero od $($cert.NotBefore.ToString('yyyy-MM-dd'))." }
+        foreach ($extension in $cert.Extensions) {
+            if ($extension -is [System.Security.Cryptography.X509Certificates.X509EnhancedKeyUsageExtension]) {
+                $usages = @($extension.EnhancedKeyUsages | ForEach-Object { $_.Value })
+                if ($usages -notcontains $script:ServerAuthenticationOid) {
+                    throw "$name nie jest przeznaczony do uwierzytelniania serwera (brak rozszerzenia Server Authentication $($script:ServerAuthenticationOid))."
+                }
+            }
+        }
+        $dns = @()
+        foreach ($extension in $cert.Extensions) {
+            if ($extension -is [System.Security.Cryptography.X509Certificates.X509SubjectAlternativeNameExtension]) { $dns += @($extension.EnumerateDnsNames()) }
+        }
+        return [pscustomobject]@{
+            Thumbprint  = $cert.Thumbprint
+            Subject     = $cert.Subject
+            NotAfter    = $cert.NotAfter
+            DnsNames    = [string[]] $dns
+            ExpiresSoon = ($cert.NotAfter.ToUniversalTime() -lt $Now.AddDays(30))
+        }
+    }
+    finally {
+        $cert.Dispose()
+    }
+}
+
+function Get-FakeSmtpTlsSetting {
+    <#
+    .SYNOPSIS
+        Ustala klucze ServerOptions dla TLS, które zapisuje install-service.ps1.
+    .DESCRIPTION
+        Nowy certyfikat (odcisk z magazynu LocalMachine\My): TlsCertificateStoreThumbprint, TlsMode (domyślnie StartTls)
+        i Pop3TlsMode=StartTls (STLS na zwykłym porcie POP3). Sam -TlsMode bez nowego pliku PFX zmienia tylko tryb
+        (StartTls/ImplicitTls wymagają certyfikatu z tej albo poprzedniej instalacji; None wyłącza TLS dla SMTP i POP3).
+        Brak parametrów = brak zmian. Hasło pliku PFX nigdy nie trafia do ustawień.
+    #>
+    [CmdletBinding()]
+    [OutputType([hashtable])]
+    param(
+        [AllowNull()] [AllowEmptyString()] [string] $Thumbprint,
+        [AllowNull()] [AllowEmptyString()] [string] $TlsMode,
+        [AllowNull()] [AllowEmptyString()] [string] $PreviousThumbprint
+    )
+
+    if ($TlsMode -and @('None', 'StartTls', 'ImplicitTls') -notcontains $TlsMode) { throw "Nieznany tryb TLS '$TlsMode' (None, StartTls, ImplicitTls)." }
+    $settings = @{}
+    if ($Thumbprint) {
+        $settings['TlsCertificateStoreThumbprint'] = $Thumbprint.ToUpperInvariant()
+        $settings['TlsMode'] = $(if ($TlsMode) { $TlsMode } else { 'StartTls' })
+        $settings['Pop3TlsMode'] = $(if ($TlsMode -eq 'None') { 'None' } else { 'StartTls' })
+    }
+    elseif ($TlsMode) {
+        if ($TlsMode -ne 'None' -and -not $PreviousThumbprint) { throw "-TlsMode $TlsMode wymaga certyfikatu: podaj -TlsCertificatePath z plikiem PFX." }
+        $settings['TlsMode'] = $TlsMode
+        $settings['Pop3TlsMode'] = $(if ($TlsMode -eq 'None') { 'None' } else { 'StartTls' })
+    }
+    return $settings
+}
+
+function Get-FakeSmtpConfiguredTlsThumbprint {
+    <#
+    .SYNOPSIS
+        Odcisk certyfikatu TLS z poprzedniej instalacji: deployment.json, a gdy go nie ma (MSI usuwa go przy
+        odinstalowaniu), ServerOptions:TlsCertificateStoreThumbprint z zachowanego appsettings.json w katalogu danych.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([AllowNull()] $Previous, [AllowNull()] [AllowEmptyString()] [string] $SettingsJson)
+
+    if ($null -ne $Previous -and $null -ne $Previous.PSObject.Properties['tlsCertificateThumbprint'] -and $Previous.tlsCertificateThumbprint) { return [string] $Previous.tlsCertificateThumbprint }
+    if (-not [string]::IsNullOrWhiteSpace($SettingsJson)) {
+        try { $parsed = $SettingsJson | ConvertFrom-Json -ErrorAction Stop } catch { return '' }
+        if ($null -ne $parsed.PSObject.Properties['ServerOptions'] -and $null -ne $parsed.ServerOptions -and
+            $null -ne $parsed.ServerOptions.PSObject.Properties['TlsCertificateStoreThumbprint'] -and $parsed.ServerOptions.TlsCertificateStoreThumbprint) {
+            return [string] $parsed.ServerOptions.TlsCertificateStoreThumbprint
+        }
+    }
+    return ''
+}
+
+function Get-FakeSmtpPrivateKeyFile {
+    <#
+    .SYNOPSIS
+        Plik klucza prywatnego certyfikatu z magazynu komputera (CNG: Crypto\Keys, CSP: Crypto\RSA\MachineKeys).
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)] [System.Security.Cryptography.X509Certificates.X509Certificate2] $Certificate)
+    Assert-FakeSmtpWindows
+
+    $key = [System.Security.Cryptography.X509Certificates.RSACertificateExtensions]::GetRSAPrivateKey($Certificate)
+    if ($null -eq $key) { $key = [System.Security.Cryptography.X509Certificates.ECDsaCertificateExtensions]::GetECDsaPrivateKey($Certificate) }
+    if ($null -eq $key) { throw "Certyfikat $($Certificate.Thumbprint): nieobsługiwany typ klucza (obsługiwane RSA i ECDSA)." }
+
+    $crypto = Join-Path ([Environment]::GetFolderPath('CommonApplicationData')) 'Microsoft\Crypto'
+    $candidates = @()
+    if ($key -is [System.Security.Cryptography.RSACng] -or $key -is [System.Security.Cryptography.ECDsaCng]) {
+        $name = $key.Key.UniqueName
+        $candidates = @((Join-Path $crypto "Keys\$name"), (Join-Path $crypto "SystemKeys\$name"))
+    }
+    elseif ($key -is [System.Security.Cryptography.RSACryptoServiceProvider]) {
+        $candidates = @(Join-Path $crypto "RSA\MachineKeys\$($key.CspKeyContainerInfo.UniqueKeyContainerName)")
+    }
+    $file = $candidates | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+    if (-not $file) { throw "Nie znaleziono pliku klucza prywatnego certyfikatu $($Certificate.Thumbprint) ($($candidates -join ', '))." }
+    return [string] $file
+}
+
+function Grant-FakeSmtpPrivateKeyAccess {
+    <#
+    .SYNOPSIS
+        Daje kontu usługi prawo odczytu klucza prywatnego certyfikatu (tylko DACL pliku klucza, bez zmiany właściciela).
+    #>
+    [CmdletBinding(SupportsShouldProcess)]
+    param(
+        [Parameter(Mandatory)] [System.Security.Cryptography.X509Certificates.X509Certificate2] $Certificate,
+        [Parameter(Mandatory)] [string] $Identity
+    )
+    Assert-FakeSmtpWindows
+
+    $file = Get-FakeSmtpPrivateKeyFile -Certificate $Certificate
+    if (-not $PSCmdlet.ShouldProcess($file, "Odczyt klucza prywatnego dla $Identity")) { return }
+    $sid = New-Object System.Security.Principal.SecurityIdentifier((Get-FakeSmtpSid -Identity $Identity))
+    $accessOnly = [System.Security.AccessControl.AccessControlSections]::Access
+    $acl = [System.IO.FileSystemAclExtensions]::GetAccessControl([System.IO.FileInfo] $file, $accessOnly)
+    $rule = New-Object System.Security.AccessControl.FileSystemAccessRule($sid, [System.Security.AccessControl.FileSystemRights]::Read, [System.Security.AccessControl.AccessControlType]::Allow)
+    $acl.AddAccessRule($rule)
+    [System.IO.FileSystemAclExtensions]::SetAccessControl([System.IO.FileInfo] $file, [System.Security.AccessControl.FileSecurity] $acl)
+}
+
+function Test-FakeSmtpPrivateKeyAccess {
+    <#
+    .SYNOPSIS
+        Czy konto usługi może czytać klucz prywatny certyfikatu (reguła Allow z prawem Read dla jego SID).
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param(
+        [Parameter(Mandatory)] [System.Security.Cryptography.X509Certificates.X509Certificate2] $Certificate,
+        [Parameter(Mandatory)] [string] $Identity
+    )
+    Assert-FakeSmtpWindows
+
+    $file = Get-FakeSmtpPrivateKeyFile -Certificate $Certificate
+    $sid = Get-FakeSmtpSid -Identity $Identity
+    $acl = [System.IO.FileSystemAclExtensions]::GetAccessControl([System.IO.FileInfo] $file, [System.Security.AccessControl.AccessControlSections]::Access)
+    foreach ($r in $acl.GetAccessRules($true, $true, [System.Security.Principal.SecurityIdentifier])) {
+        $readBits = [int] [System.Security.AccessControl.FileSystemRights]::Read
+        if ($r.IdentityReference.Value -eq $sid -and $r.AccessControlType -eq 'Allow' -and (([int] $r.FileSystemRights) -band $readBits) -eq $readBits) { return $true }
+    }
+    return $false
+}
+
+function Get-FakeSmtpStoreCertificate {
+    <#
+    .SYNOPSIS
+        Certyfikat o podanym odcisku z magazynu LocalMachine\My albo $null.
+    #>
+    [CmdletBinding()]
+    [OutputType([System.Security.Cryptography.X509Certificates.X509Certificate2])]
+    param([Parameter(Mandatory)] [string] $Thumbprint)
+    Assert-FakeSmtpWindows
+
+    $store = New-Object System.Security.Cryptography.X509Certificates.X509Store('My', 'LocalMachine')
+    $store.Open([System.Security.Cryptography.X509Certificates.OpenFlags]::ReadOnly)
+    try {
+        $found = $store.Certificates.Find([System.Security.Cryptography.X509Certificates.X509FindType]::FindByThumbprint, $Thumbprint, $false)
+        if ($found.Count -eq 0) { return $null }
+        return $found[0]
+    }
+    finally { $store.Close() }
+}
+
+function Import-FakeSmtpPfxCertificate {
+    <#
+    .SYNOPSIS
+        Importuje certyfikat TLS z pliku PFX do magazynu komputera (LocalMachine\My) i daje kontu usługi odczyt klucza.
+    .DESCRIPTION
+        Klucz prywatny jest zapisywany jako nieeksportowalny. Program używa certyfikatu po odcisku
+        (ServerOptions:TlsCertificateStoreThumbprint), więc hasło pliku PFX jest potrzebne tylko w trakcie instalacji
+        i nie jest nigdzie zapisywane. Certyfikaty pośrednie z pliku trafiają do LocalMachine\CA (jak przy imporcie
+        PFX w Windows), żeby serwer wysyłał klientom pełny łańcuch; certyfikaty główne (samopodpisane) są pomijane,
+        bo instalator nie zmienia zaufanych urzędów.
+        Certyfikat, którego wcześniej nie było w magazynie, dostaje przyjazną nazwę-znacznik instalatora.
+    .OUTPUTS
+        Obiekt z polami Thumbprint i Imported ($true, gdy certyfikatu wcześniej nie było w magazynie).
+    #>
+    [CmdletBinding(SupportsShouldProcess)]
+    [OutputType([pscustomobject])]
+    param(
+        [Parameter(Mandatory)] [string] $Path,
+        [AllowNull()] [System.Security.SecureString] $Password,
+        [Parameter(Mandatory)] [string] $ServiceIdentity
+    )
+    Assert-FakeSmtpWindows
+    if ($null -eq $Password) { $Password = New-Object System.Security.SecureString }
+
+    $flags = [System.Security.Cryptography.X509Certificates.X509KeyStorageFlags] 'MachineKeySet, PersistKeySet'
+    $cert = [System.Security.Cryptography.X509Certificates.X509Certificate2]::new($Path, $Password, $flags)
+    if (-not $PSCmdlet.ShouldProcess("LocalMachine\My $($cert.Thumbprint)", 'Import certyfikatu TLS')) { return $null }
+
+    $store = New-Object System.Security.Cryptography.X509Certificates.X509Store('My', 'LocalMachine')
+    $store.Open([System.Security.Cryptography.X509Certificates.OpenFlags]::ReadWrite)
+    try {
+        $previous = @($store.Certificates.Find([System.Security.Cryptography.X509Certificates.X509FindType]::FindByThumbprint, $cert.Thumbprint, $false))
+        $existed = $previous.Count -gt 0
+        if ($existed) { $cert.FriendlyName = $previous[0].FriendlyName } else { $cert.FriendlyName = $script:ImportedCertificateFriendlyName }
+        $store.Add($cert)
+    }
+    finally { $store.Close() }
+
+    # Łańcuch (bez kluczy): tylko certyfikaty pośrednie.
+    $plain = $null
+    try {
+        $plain = ConvertFrom-FakeSmtpSecureString -SecureString $Password
+        $chain = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2Collection
+        $chain.Import($Path, $plain, [System.Security.Cryptography.X509Certificates.X509KeyStorageFlags]::EphemeralKeySet)
+    }
+    finally { $plain = $null }
+    $intermediate = @($chain | Where-Object { -not $_.HasPrivateKey -and $_.Subject -ne $_.Issuer })
+    if ($intermediate.Count -gt 0) {
+        $ca = New-Object System.Security.Cryptography.X509Certificates.X509Store('CA', 'LocalMachine')
+        $ca.Open([System.Security.Cryptography.X509Certificates.OpenFlags]::ReadWrite)
+        try { foreach ($c in $intermediate) { $ca.Add([System.Security.Cryptography.X509Certificates.X509Certificate2]::new($c.RawData)) } }
+        finally { $ca.Close() }
+    }
+
+    Grant-FakeSmtpPrivateKeyAccess -Certificate $cert -Identity $ServiceIdentity -Confirm:$false
+    return [pscustomobject]@{ Thumbprint = $cert.Thumbprint; Imported = (-not $existed) }
+}
+
+function Remove-FakeSmtpTlsCertificate {
+    <#
+    .SYNOPSIS
+        Usuwa z LocalMachine\My certyfikat zaimportowany przez instalator (razem z kluczem prywatnym).
+    .DESCRIPTION
+        Usuwa tylko certyfikat ze znacznikiem instalatora (przyjazna nazwa); certyfikat, który był w magazynie przed
+        instalacją albo który administrator przemianował, zostaje.
+    .OUTPUTS
+        $true, gdy certyfikat był w magazynie i został usunięty.
+    #>
+    [CmdletBinding(SupportsShouldProcess)]
+    [OutputType([bool])]
+    param([Parameter(Mandatory)] [string] $Thumbprint)
+    Assert-FakeSmtpWindows
+
+    $store = New-Object System.Security.Cryptography.X509Certificates.X509Store('My', 'LocalMachine')
+    $store.Open([System.Security.Cryptography.X509Certificates.OpenFlags]::ReadWrite)
+    try {
+        $found = @($store.Certificates.Find([System.Security.Cryptography.X509Certificates.X509FindType]::FindByThumbprint, $Thumbprint, $false) |
+            Where-Object { $_.FriendlyName -eq $script:ImportedCertificateFriendlyName })
+        if ($found.Count -eq 0) { return $false }
+        if (-not $PSCmdlet.ShouldProcess("LocalMachine\My $Thumbprint", 'Usunięcie certyfikatu TLS z kluczem')) { return $false }
+        foreach ($cert in $found) {
+            try {
+                $key = [System.Security.Cryptography.X509Certificates.RSACertificateExtensions]::GetRSAPrivateKey($cert)
+                if ($null -eq $key) { $key = [System.Security.Cryptography.X509Certificates.ECDsaCertificateExtensions]::GetECDsaPrivateKey($cert) }
+                if ($key -is [System.Security.Cryptography.RSACng] -or $key -is [System.Security.Cryptography.ECDsaCng]) { $key.Key.Delete() }
+                elseif ($key -is [System.Security.Cryptography.RSACryptoServiceProvider]) { $key.PersistKeyInCsp = $false; $key.Clear() }
+            }
+            catch { Write-Verbose "Klucz certyfikatu ${Thumbprint}: $($_.Exception.Message)" }
+            $store.Remove($cert)
+        }
+        return $true
+    }
+    finally { $store.Close() }
+}
+
+#endregion
+
 Export-ModuleMember -Function @(
     'Assert-FakeSmtpFirewallRemoteAddress', 'Resolve-FakeSmtpServiceAccount', 'ConvertTo-FakeSmtpCommandLine',
     'Get-FakeSmtpDataDirArgument', 'Get-FakeSmtpServiceBinaryPath', 'Get-FakeSmtpFirewallRuleName', 'Get-FakeSmtpFirewallPlan',
@@ -1418,7 +1770,9 @@ Export-ModuleMember -Function @(
     'Get-FakeSmtpCheckSummary', 'Invoke-FakeSmtpCli', 'Get-FakeSmtpDeploymentInfo', 'ConvertFrom-FakeSmtpSecureString',
     'Invoke-FakeSmtpBootstrapAdmin', 'Test-FakeSmtpSmtpBanner', 'Get-FakeSmtpHttpStatus', 'Get-FakeSmtpLocalProbeAddress',
     'Assert-FakeSmtpWindows', 'ConvertTo-FakeSmtpSidFromAccountName', 'Get-FakeSmtpSid', 'Invoke-FakeSmtpScExe', 'Get-FakeSmtpServiceCim', 'Invoke-FakeSmtpServiceCimMethod', 'Get-FakeSmtpServiceChangeError', 'Set-FakeSmtpServiceAccount',
-    'Set-FakeSmtpService', 'Stop-FakeSmtpService', 'Remove-FakeSmtpService', 'Register-FakeSmtpEventSource', 'Unregister-FakeSmtpEventSource', 'Set-FakeSmtpDataDirAcl',
+    'Set-FakeSmtpService', 'Start-FakeSmtpService', 'Stop-FakeSmtpService', 'Remove-FakeSmtpService', 'Register-FakeSmtpEventSource', 'Unregister-FakeSmtpEventSource', 'Set-FakeSmtpDataDirAcl',
     'Get-FakeSmtpDataDirAclRule', 'Set-FakeSmtpInstallDirAcl', 'Test-FakeSmtpInstallDirAclRule', 'Get-FakeSmtpFirewallRule', 'Sync-FakeSmtpFirewallRule', 'Remove-FakeSmtpFirewallRule',
-    'Read-FakeSmtpInstallConfig', 'Save-FakeSmtpInstallConfig', 'Resolve-FakeSmtpInstallParameter', 'Read-FakeSmtpPasswordFromStdin', 'Get-FakeSmtpDotnetRuntime'
+    'Read-FakeSmtpInstallConfig', 'Save-FakeSmtpInstallConfig', 'Resolve-FakeSmtpInstallParameter', 'Read-FakeSmtpPasswordFromStdin', 'Get-FakeSmtpDotnetRuntime',
+    'Read-FakeSmtpSecretFromStdin', 'Test-FakeSmtpPfxCertificate', 'Get-FakeSmtpTlsSetting', 'Get-FakeSmtpConfiguredTlsThumbprint', 'Get-FakeSmtpPrivateKeyFile', 'Grant-FakeSmtpPrivateKeyAccess',
+    'Test-FakeSmtpPrivateKeyAccess', 'Get-FakeSmtpStoreCertificate', 'Import-FakeSmtpPfxCertificate', 'Remove-FakeSmtpTlsCertificate'
 )

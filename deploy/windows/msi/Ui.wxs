@@ -4,7 +4,7 @@
 
   Pierwsza instalacja:
     Powitanie -> Wymagane komponenty (blokuje Dalej, "Sprawdź ponownie") -> Licencja -> Katalog instalacji ->
-    Protokoły i porty -> Sieć i zapora -> Administrator -> Podsumowanie -> Gotowy do instalacji -> Postęp -> Koniec
+    Protokoły i porty -> Sieć i zapora -> Certyfikat TLS (opcjonalny plik PFX) -> Administrator -> Podsumowanie -> Gotowy do instalacji -> Postęp -> Koniec
   Aktualizacja (nowsza wersja MSI):
     Powitanie -> Wymagane komponenty -> Gotowy do aktualizacji (ustawienia i dane zostają) -> Postęp -> Koniec
   Konserwacja (zainstalowany produkt): naprawa albo usunięcie (dane zostają; REMOVE_DATA=1 tylko z wiersza poleceń).
@@ -22,11 +22,14 @@
     <SetProperty Id="ADMIN_USER" Value="admin" Before="CostFinalize" Sequence="ui" Condition="NOT ADMIN_USER AND NOT Installed AND NOT WIX_UPGRADE_DETECTED" />
     <SetProperty Id="IMAP_CHECK" Value="1" Before="CostFinalize" Sequence="ui" Condition="ENABLE_IMAP=&quot;1&quot;" />
     <SetProperty Id="POP3_CHECK" Value="1" Before="CostFinalize" Sequence="ui" Condition="ENABLE_POP3=&quot;1&quot;" />
+    <SetProperty Id="TLS_CHECK" Value="1" Before="CostFinalize" Sequence="ui" Condition="TLS_PFX_FILE" />
+    <SetProperty Id="TLS_MODE_UI" Value="[TLS_MODE]" Before="CostFinalize" Sequence="ui" Condition="TLS_MODE=&quot;StartTls&quot; OR TLS_MODE=&quot;ImplicitTls&quot;" />
     <SetProperty Id="WIXUI_EXITDIALOGOPTIONALTEXT" Value="Usługa HuherkoFakeSMTP działa. Panel WWW: http://localhost:5000 (domyślnie dostępny tylko z tego komputera; zmiana: WEB_URLS). Konfiguracja i dokumentacja: [INSTALLDIR]deploy\README.md." Before="CostFinalize" Sequence="ui" Condition="NOT Installed" />
 
     <Property Id="CREATE_ADMIN" Value="1" />
     <Property Id="WIXUI_INSTALLDIR" Value="INSTALLDIR" />
     <Property Id="FAKESMTP_PRQ_OK" Value="0" />
+    <Property Id="TLS_MODE_UI" Value="StartTls" />
 
     <UI Id="FakeSmtpUI">
       <TextStyle Id="WixUI_Font_Normal" FaceName="Tahoma" Size="8" />
@@ -189,7 +192,59 @@
           <Publish Property="FAKESMTP_UI_PAGE" Value="network" Order="1" />
           <Publish Event="DoAction" Value="FakeSmtpValidateUi" Order="2" />
           <Publish Event="SpawnDialog" Value="FakeSmtpErrorDlg" Order="3" Condition="FAKESMTP_UI_VALID&lt;&gt;&quot;1&quot;" />
-          <Publish Event="NewDialog" Value="AdminDlg" Order="4" Condition="FAKESMTP_UI_VALID=&quot;1&quot;" />
+          <Publish Event="NewDialog" Value="TlsDlg" Order="4" Condition="FAKESMTP_UI_VALID=&quot;1&quot;" />
+        </Control>
+        <Control Id="Cancel" Type="PushButton" X="304" Y="243" Width="56" Height="17" Cancel="yes" Text="!(loc.WixUICancel)">
+          <Publish Event="SpawnDialog" Value="CancelDlg" />
+        </Control>
+      </Dialog>
+
+      <!-- ================================================================================================= -->
+      <!-- Certyfikat TLS z pliku PFX (opcjonalny)                                                        -->
+      <!-- ================================================================================================= -->
+      <Dialog Id="TlsDlg" Width="370" Height="270" Title="[ProductName] - instalacja">
+        <Control Id="BannerBitmap" Type="Bitmap" X="0" Y="0" Width="370" Height="44" TabSkip="no" Text="WixUI_Bmp_Banner" />
+        <Control Id="BannerLine" Type="Line" X="0" Y="44" Width="370" Height="0" />
+        <Control Id="Title" Type="Text" X="15" Y="6" Width="290" Height="15" Transparent="yes" NoPrefix="yes" Text="{\WixUI_Font_Title}Certyfikat TLS" />
+        <Control Id="Description" Type="Text" X="25" Y="23" Width="300" Height="15" Transparent="yes" NoPrefix="yes" Text="Opcjonalnie: szyfrowanie SMTP i POP3 certyfikatem z pliku PFX." />
+
+        <Control Id="UseTls" Type="CheckBox" X="20" Y="52" Width="330" Height="14" Property="TLS_CHECK" CheckBoxValue="1" Text="Użyj certyfikatu TLS z pliku PFX" />
+
+        <Control Id="FileLabel" Type="Text" X="20" Y="72" Width="330" Height="12" NoPrefix="yes" Text="Plik PFX (pełna ścieżka na tym komputerze):" />
+        <Control Id="File" Type="Edit" X="20" Y="85" Width="262" Height="16" Property="TLS_PFX_FILE" Text="{260}" DisableCondition="NOT TLS_CHECK" EnableCondition="TLS_CHECK" />
+        <Control Id="Browse" Type="PushButton" X="288" Y="84" Width="62" Height="17" Text="&amp;Przeglądaj..." DisableCondition="NOT TLS_CHECK" EnableCondition="TLS_CHECK">
+          <Publish Event="DoAction" Value="FakeSmtpBrowsePfxUi" Order="1" />
+          <!-- Ponowne ustawienie właściwości odświeża pole edycji po wyborze pliku. -->
+          <Publish Property="TLS_PFX_FILE" Value="[TLS_PFX_FILE]" Order="2" />
+        </Control>
+
+        <Control Id="PassLabel" Type="Text" X="20" Y="108" Width="120" Height="12" NoPrefix="yes" Text="Hasło pliku PFX:" />
+        <Control Id="Pass" Type="Edit" Password="yes" X="140" Y="106" Width="142" Height="16" Property="TLS_PFX_PASSWORD" Text="{256}" DisableCondition="NOT TLS_CHECK" EnableCondition="TLS_CHECK" />
+
+        <Control Id="ModeLabel" Type="Text" X="20" Y="128" Width="330" Height="12" NoPrefix="yes" Text="Tryb TLS dla SMTP (POP3 zawsze STLS na zwykłym porcie):" />
+        <Control Id="Mode" Type="RadioButtonGroup" X="20" Y="141" Width="330" Height="30" Property="TLS_MODE_UI" DisableCondition="NOT TLS_CHECK" EnableCondition="TLS_CHECK">
+          <RadioButtonGroup Property="TLS_MODE_UI">
+            <RadioButton Value="StartTls" X="0" Y="0" Width="330" Height="14" Text="STARTTLS na porcie SMTP (zalecane; klienci bez TLS nadal mogą wysyłać)" />
+            <RadioButton Value="ImplicitTls" X="0" Y="15" Width="330" Height="14" Text="TLS od pierwszego bajtu (np. port 465; tylko klienci z TLS)" />
+          </RadioButtonGroup>
+        </Control>
+
+        <Control Id="Note" Type="Text" X="20" Y="176" Width="330" Height="52" NoPrefix="yes"
+                 Text="Certyfikat trafi do magazynu komputera (LocalMachine\My) z kluczem nieeksportowalnym, dostępnym tylko dla usługi. Hasło pliku nie jest zapisywane ani logowane. Bez certyfikatu SMTP działa bez szyfrowania. Przy aktualizacji pozostaw puste, aby zachować obecny certyfikat." />
+
+        <Control Id="BottomLine" Type="Line" X="0" Y="234" Width="370" Height="0" />
+        <Control Id="Back" Type="PushButton" X="180" Y="243" Width="56" Height="17" Text="!(loc.WixUIBack)">
+          <Publish Event="NewDialog" Value="NetworkDlg" />
+        </Control>
+        <Control Id="Next" Type="PushButton" X="236" Y="243" Width="56" Height="17" Default="yes" Text="!(loc.WixUINext)">
+          <Publish Property="TLS_PFX_FILE" Value="{}" Order="1" Condition="NOT TLS_CHECK" />
+          <Publish Property="TLS_PFX_PASSWORD" Value="{}" Order="2" Condition="NOT TLS_CHECK" />
+          <Publish Property="TLS_MODE" Value="{}" Order="3" Condition="NOT TLS_CHECK" />
+          <Publish Property="TLS_MODE" Value="[TLS_MODE_UI]" Order="4" Condition="TLS_CHECK" />
+          <Publish Property="FAKESMTP_UI_PAGE" Value="tls" Order="5" />
+          <Publish Event="DoAction" Value="FakeSmtpValidateUi" Order="6" />
+          <Publish Event="SpawnDialog" Value="FakeSmtpErrorDlg" Order="7" Condition="FAKESMTP_UI_VALID&lt;&gt;&quot;1&quot;" />
+          <Publish Event="NewDialog" Value="AdminDlg" Order="8" Condition="FAKESMTP_UI_VALID=&quot;1&quot;" />
         </Control>
         <Control Id="Cancel" Type="PushButton" X="304" Y="243" Width="56" Height="17" Cancel="yes" Text="!(loc.WixUICancel)">
           <Publish Event="SpawnDialog" Value="CancelDlg" />
@@ -221,7 +276,7 @@
 
         <Control Id="BottomLine" Type="Line" X="0" Y="234" Width="370" Height="0" />
         <Control Id="Back" Type="PushButton" X="180" Y="243" Width="56" Height="17" Text="!(loc.WixUIBack)">
-          <Publish Event="NewDialog" Value="NetworkDlg" />
+          <Publish Event="NewDialog" Value="TlsDlg" />
         </Control>
         <Control Id="Next" Type="PushButton" X="236" Y="243" Width="56" Height="17" Default="yes" Text="!(loc.WixUINext)">
           <Publish Property="ADMIN_USER" Value="{}" Order="1" Condition="NOT CREATE_ADMIN" />
@@ -240,7 +295,9 @@
           <Publish Property="FAKESMTP_SUM_WEB" Value="http://127.0.0.1:5000 (tylko ten komputer)" Order="14" Condition="NOT WEB_URLS" />
           <Publish Property="FAKESMTP_SUM_LISTEN" Value="[LISTEN_ADDRESS]" Order="15" Condition="LISTEN_ADDRESS" />
           <Publish Property="FAKESMTP_SUM_LISTEN" Value="wszystkie interfejsy" Order="16" Condition="NOT LISTEN_ADDRESS" />
-          <Publish Event="NewDialog" Value="SummaryDlg" Order="17" Condition="FAKESMTP_UI_VALID=&quot;1&quot;" />
+          <Publish Property="FAKESMTP_SUM_TLS" Value="certyfikat z [TLS_PFX_FILE] (SMTP: [TLS_MODE], POP3: STLS)" Order="17" Condition="TLS_CHECK" />
+          <Publish Property="FAKESMTP_SUM_TLS" Value="bez certyfikatu (SMTP i POP3 bez szyfrowania)" Order="18" Condition="NOT TLS_CHECK" />
+          <Publish Event="NewDialog" Value="SummaryDlg" Order="19" Condition="FAKESMTP_UI_VALID=&quot;1&quot;" />
         </Control>
         <Control Id="Cancel" Type="PushButton" X="304" Y="243" Width="56" Height="17" Cancel="yes" Text="!(loc.WixUICancel)">
           <Publish Event="SpawnDialog" Value="CancelDlg" />
@@ -255,9 +312,9 @@
         <Control Id="BannerLine" Type="Line" X="0" Y="44" Width="370" Height="0" />
         <Control Id="Title" Type="Text" X="15" Y="6" Width="290" Height="15" Transparent="yes" NoPrefix="yes" Text="{\WixUI_Font_Title}Podsumowanie" />
         <Control Id="Description" Type="Text" X="25" Y="23" Width="300" Height="15" Transparent="yes" NoPrefix="yes" Text="Sprawdź ustawienia. Wstecz pozwala je zmienić." />
-        <Control Id="Values" Type="Text" X="20" Y="54" Width="330" Height="140" NoPrefix="yes"
-                 Text="Katalog programu: [INSTALLDIR]&#xD;&#xA;Usługa Windows: HuherkoFakeSMTP (konto wirtualne NT SERVICE\HuherkoFakeSMTP, start automatyczny)&#xD;&#xA;SMTP: port [SMTP_PORT]&#xD;&#xA;IMAP: [FAKESMTP_SUM_IMAP]&#xD;&#xA;POP3: [FAKESMTP_SUM_POP3]&#xD;&#xA;Adres nasłuchu: [FAKESMTP_SUM_LISTEN]&#xD;&#xA;Panel WWW: [FAKESMTP_SUM_WEB]&#xD;&#xA;Zapora - dozwolone źródła: [FIREWALL_REMOTE_ADDRESSES]&#xD;&#xA;Administrator: [FAKESMTP_SUM_ADMIN]" />
-        <Control Id="DataNote" Type="Text" X="20" Y="198" Width="330" Height="30" NoPrefix="yes"
+        <Control Id="Values" Type="Text" X="20" Y="52" Width="330" Height="150" NoPrefix="yes"
+                 Text="Katalog programu: [INSTALLDIR]&#xD;&#xA;Usługa Windows: HuherkoFakeSMTP (konto wirtualne NT SERVICE\HuherkoFakeSMTP, start automatyczny)&#xD;&#xA;SMTP: port [SMTP_PORT]&#xD;&#xA;IMAP: [FAKESMTP_SUM_IMAP]&#xD;&#xA;POP3: [FAKESMTP_SUM_POP3]&#xD;&#xA;Adres nasłuchu: [FAKESMTP_SUM_LISTEN]&#xD;&#xA;Panel WWW: [FAKESMTP_SUM_WEB]&#xD;&#xA;Zapora - dozwolone źródła: [FIREWALL_REMOTE_ADDRESSES]&#xD;&#xA;TLS: [FAKESMTP_SUM_TLS]&#xD;&#xA;Administrator: [FAKESMTP_SUM_ADMIN]" />
+        <Control Id="DataNote" Type="Text" X="20" Y="204" Width="330" Height="26" NoPrefix="yes"
                  Text="Dane (baza, konta, wiadomości) trafią do C:\ProgramData\HuherkoFakeSMTP. Zostają przy aktualizacji i odinstalowaniu (usunięcie: REMOVE_DATA=1)." />
         <Control Id="BottomLine" Type="Line" X="0" Y="234" Width="370" Height="0" />
         <Control Id="Back" Type="PushButton" X="180" Y="243" Width="56" Height="17" Text="!(loc.WixUIBack)">

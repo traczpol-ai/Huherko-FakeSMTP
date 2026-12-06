@@ -17,6 +17,7 @@
     <Compile Include="..\CustomActions\InstallerErrors.cs" Link="Under test\InstallerErrors.cs" />
     <Compile Include="..\CustomActions\Prerequisites.cs" Link="Under test\Prerequisites.cs" />
     <Compile Include="..\CustomActions\ScriptRunner.cs" Link="Under test\ScriptRunner.cs" />
+    <Compile Include="..\CustomActions\PfxCertificateCheck.cs" Link="Under test\PfxCertificateCheck.cs" />
     <Compile Include="..\..\..\..\Huherko.FakeSmtp\Server\Identity\PasswordPolicy.cs" Link="Under test\PasswordPolicy.cs" />
     <Compile Include="..\..\..\..\Huherko.FakeSmtp\Server\Identity\AdminLoginPolicy.cs" Link="Under test\AdminLoginPolicy.cs" />
   </ItemGroup>

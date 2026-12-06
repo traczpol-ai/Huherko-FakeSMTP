@@ -21,8 +21,10 @@ namespace Huherko.FakeSmtp.MsiActions
         {
             "INSTALLDIR", "DATADIR", "SERVICE_ACCOUNT", "SMTP_PORT", "ENABLE_IMAP", "IMAP_PORT", "ENABLE_POP3", "POP3_PORT",
             "LISTEN_ADDRESS", "WEB_URLS", "FIREWALL_REMOTE_ADDRESSES", "FIREWALL_PROFILES", "SKIP_FIREWALL", "ADMIN_USER",
-            "ADMIN_PASSWORD", "START_SERVICE", "SKIP_PORT_CHECK", "PWSH_PATH",
+            "ADMIN_PASSWORD", "START_SERVICE", "SKIP_PORT_CHECK", "PWSH_PATH", "TLS_PFX_FILE", "TLS_PFX_PASSWORD", "TLS_MODE",
         };
+
+        private static readonly string[] TlsModes = { "None", "StartTls", "ImplicitTls" };
 
         /// <summary>
         /// stdin (hasło z polskimi znakami) i stdout (komunikaty do logu MSI) w UTF-8, a nie w stronie kodowej OEM;
@@ -52,6 +54,9 @@ namespace Huherko.FakeSmtp.MsiActions
         public bool StartService { get; private set; } = true;
         public bool SkipPortCheck { get; private set; }
         public string PwshPath { get; private set; }
+        public string TlsPfxFile { get; private set; }
+        public string TlsPfxPassword { get; private set; }
+        public string TlsMode { get; private set; }
 
         /// <summary>Wczytuje i sprawdza właściwości. Błędy nie przerywają wczytywania, żeby zgłosić wszystkie naraz.</summary>
         public static InstallerConfig Parse(Func<string, string> getProperty, List<InstallerError> errors)
@@ -168,7 +173,33 @@ namespace Huherko.FakeSmtp.MsiActions
                 errors.Add(new InstallerError(InstallerErrors.InvalidAdminAccount, "Podano ADMIN_PASSWORD bez ADMIN_USER."));
             }
 
-            foreach (var (name, value) in new[] { ("INSTALLDIR", c.InstallDir), ("DATADIR", c.DataDir), ("SERVICE_ACCOUNT", c.ServiceAccount), ("PWSH_PATH", c.PwshPath) })
+            // Certyfikat TLS z pliku PFX (opcjonalnie). Zawartość pliku sprawdza PfxCertificateCheck (akcja MSI), tu tylko składnia.
+            c.TlsPfxFile = Get("TLS_PFX_FILE");
+            c.TlsPfxPassword = getProperty("TLS_PFX_PASSWORD") ?? string.Empty;
+            if (c.TlsPfxFile.Length > 0 && !IsRootedWindowsPath(c.TlsPfxFile))
+            {
+                errors.Add(new InstallerError(InstallerErrors.InvalidProperty, $"TLS_PFX_FILE musi być pełną ścieżką do pliku PFX (np. C:\\Certyfikaty\\serwer.pfx), jest '{c.TlsPfxFile}'."));
+            }
+
+            if (c.TlsPfxFile.Length == 0 && c.TlsPfxPassword.Length > 0)
+            {
+                errors.Add(new InstallerError(InstallerErrors.InvalidProperty, "TLS_PFX_PASSWORD podano bez TLS_PFX_FILE."));
+            }
+
+            if (c.TlsPfxPassword.IndexOf('\n') >= 0 || c.TlsPfxPassword.IndexOf('\r') >= 0)
+            {
+                errors.Add(new InstallerError(InstallerErrors.InvalidProperty, "TLS_PFX_PASSWORD nie może zawierać znaku nowej linii."));
+            }
+
+            string mode = Get("TLS_MODE");
+            c.TlsMode = mode.Length == 0 ? string.Empty : TlsModes.FirstOrDefault(m => m.Equals(mode, StringComparison.OrdinalIgnoreCase));
+            if (c.TlsMode == null)
+            {
+                errors.Add(new InstallerError(InstallerErrors.InvalidProperty, $"TLS_MODE musi mieć wartość StartTls, ImplicitTls albo None, jest '{mode}'."));
+                c.TlsMode = string.Empty;
+            }
+
+            foreach (var (name, value) in new[] { ("INSTALLDIR", c.InstallDir), ("DATADIR", c.DataDir), ("SERVICE_ACCOUNT", c.ServiceAccount), ("PWSH_PATH", c.PwshPath), ("TLS_PFX_FILE", c.TlsPfxFile) })
             {
                 if (value.Any(ch => char.IsControl(ch) || ch == '"'))
                 {
@@ -202,7 +233,8 @@ namespace Huherko.FakeSmtp.MsiActions
 
         /// <summary>
         /// Polecenie PowerShell uruchamiające install-service.ps1. Wartości są w apostrofach PowerShell (bez interpretacji),
-        /// hasło NIGDY nie jest częścią polecenia: idzie na stdin (-AdminPasswordFromStdin).
+        /// hasła NIGDY nie są częścią polecenia: idą na stdin (-AdminPasswordFromStdin, -TlsCertificatePasswordFromStdin),
+        /// w kolejności z <see cref="BuildStandardInput"/>.
         /// </summary>
         public string BuildInstallCommand()
         {
@@ -223,9 +255,23 @@ namespace Huherko.FakeSmtp.MsiActions
             if (FirewallProfiles.Count > 0) sb.Append(" -FirewallProfile ").Append(string.Join(",", FirewallProfiles.Select(Quote)));
             if (AdminUser.Length > 0) sb.Append(" -AdminUser ").Append(Quote(AdminUser)).Append(" -AdminPasswordFromStdin");
             else sb.Append(" -SkipBootstrap");
+            if (TlsPfxFile.Length > 0) sb.Append(" -TlsCertificatePath ").Append(Quote(TlsPfxFile)).Append(" -TlsCertificatePasswordFromStdin");
+            if (TlsMode.Length > 0) sb.Append(" -TlsMode ").Append(Quote(TlsMode));
             if (!StartService) sb.Append(" -NoStart");
             sb.Append("; exit $LASTEXITCODE");
             return sb.ToString();
+        }
+
+        /// <summary>
+        /// Sekrety dla stdin install-service.ps1, każdy w osobnej linii: najpierw hasło administratora (gdy jest ADMIN_USER),
+        /// potem hasło pliku PFX (gdy jest TLS_PFX_FILE; puste = plik bez hasła). null = skrypt nic nie czyta ze stdin.
+        /// </summary>
+        public string BuildStandardInput()
+        {
+            var lines = new List<string>();
+            if (AdminUser.Length > 0) lines.Add(AdminPassword);
+            if (TlsPfxFile.Length > 0) lines.Add(TlsPfxPassword);
+            return lines.Count == 0 ? null : string.Join("\n", lines);
         }
 
         /// <summary>Polecenie odinstalowania (usługa, zapora, źródło dziennika; pliki programu usuwa MSI).</summary>
@@ -270,6 +316,7 @@ namespace Huherko.FakeSmtp.MsiActions
                    $"IMAP={T(EnableImap)} port {P(ImapPort)}; POP3={T(EnablePop3)} port {P(Pop3Port)}; LISTEN_ADDRESS={S(ListenAddress)}; " +
                    $"WEB_URLS={S(WebUrls)}; FIREWALL={(SkipFirewall ? "pominięta" : string.Join(",", FirewallRemoteAddresses.DefaultIfEmpty("(bez zmian)")))}; " +
                    $"PROFILES={string.Join(",", FirewallProfiles.DefaultIfEmpty("(bez zmian)"))}; ADMIN_USER={S(AdminUser)}; ADMIN_PASSWORD={(AdminPassword.Length > 0 ? "(podane, ukryte)" : "(brak)")}; " +
+                   $"TLS_PFX_FILE={S(TlsPfxFile)}; TLS_PFX_PASSWORD={(TlsPfxPassword.Length > 0 ? "(podane, ukryte)" : "(brak)")}; TLS_MODE={S(TlsMode)}; " +
                    $"START_SERVICE={(StartService ? 1 : 0)}; pierwsza instalacja={(firstInstall ? "tak" : "nie")}";
         }
 

@@ -8,7 +8,8 @@
     Zatrzymuje i usuwa usługę (czeka na koniec procesu), usuwa reguły zapory z grupy "HuherkoFakeSMTP", źródło dziennika
     zdarzeń "HuherkoFakeSMTP" i katalog programu.
     Katalog danych (baza z kontami, regułami i wiadomościami, ustawienia) zostaje, chyba że podasz -RemoveData
-    (wymaga potwierdzenia; usunięcie jest nieodwracalne).
+    (wymaga potwierdzenia; usunięcie jest nieodwracalne). -RemoveData usuwa też certyfikat TLS, który instalator
+    zaimportował z pliku PFX do LocalMachine\My (bez -RemoveData zostaje, bo zachowane ustawienia go używają).
 
 .EXAMPLE
     .\uninstall-service.ps1
@@ -45,6 +46,14 @@ if ($RemoveData) {
     if ($null -ne $config) { $dataDir = $config.dataDir }
     if (-not $dataDir) { throw 'Nie znam katalogu danych (brak deployment.json). Usuń go ręcznie.' }
     if ($PSCmdlet.ShouldProcess($dataDir, 'Trwałe usunięcie katalogu danych (baza, konta, wiadomości, ustawienia)')) {
+        # Certyfikat TLS zaimportowany przez instalator z pliku PFX znika razem z ustawieniami, które go wskazują.
+        # Bez -RemoveData zostaje, bo zachowane ustawienia (TlsCertificateStoreThumbprint) nadal go używają.
+        $settingsFile = Join-Path $dataDir 'appsettings.json'
+        $settingsJson = ''
+        if (Test-Path -LiteralPath $settingsFile) { $settingsJson = Get-Content -LiteralPath $settingsFile -Raw }
+        $thumbprint = Get-FakeSmtpConfiguredTlsThumbprint -Previous $config -SettingsJson $settingsJson
+        if ($thumbprint -and (Remove-FakeSmtpTlsCertificate -Thumbprint $thumbprint -Confirm:$false)) { Write-Host "Usunięto certyfikat TLS $thumbprint (zaimportowany przez instalator) z magazynu LocalMachine\My." }
+
         Remove-Item -LiteralPath $dataDir -Recurse -Force
         Write-Host "Usunięto katalog danych $dataDir."
     }

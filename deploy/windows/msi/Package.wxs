@@ -97,6 +97,11 @@
     <!-- Hidden: wartość jest zastępowana gwiazdkami w logu MSI; hasło trafia do skryptu tylko przez stdin. -->
     <Property Id="ADMIN_PASSWORD" Secure="yes" Hidden="yes" />
     <Property Id="ADMIN_PASSWORD_CONFIRM" Hidden="yes" />
+    <!-- Certyfikat TLS z pliku PFX: import do LocalMachine\My (klucz nieeksportowalny); hasło PFX jest ukryte w logu
+         i trafia do skryptu tylko przez stdin, nigdzie nie jest zapisywane. -->
+    <Property Id="TLS_PFX_FILE" Secure="yes" />
+    <Property Id="TLS_PFX_PASSWORD" Secure="yes" Hidden="yes" />
+    <Property Id="TLS_MODE" Secure="yes" />
     <Property Id="START_SERVICE" Secure="yes" />
     <Property Id="SKIP_PORT_CHECK" Secure="yes" />
     <Property Id="PWSH_PATH" Secure="yes" />
@@ -112,6 +117,7 @@
 
     <CustomAction Id="FakeSmtpCheckPrereqUi" BinaryRef="FakeSmtpCA" DllEntry="CheckPrerequisitesUi" Execute="immediate" Return="check" />
     <CustomAction Id="FakeSmtpValidateUi" BinaryRef="FakeSmtpCA" DllEntry="ValidateSettingsUi" Execute="immediate" Return="check" />
+    <CustomAction Id="FakeSmtpBrowsePfxUi" BinaryRef="FakeSmtpCA" DllEntry="BrowsePfxUi" Execute="immediate" Return="ignore" />
 
     <CustomAction Id="FakeSmtpValidate" BinaryRef="FakeSmtpCA" DllEntry="ValidateInstall" Execute="immediate" Return="check" />
     <CustomAction Id="FakeSmtpPrepareInstall" BinaryRef="FakeSmtpCA" DllEntry="PrepareInstall" Execute="immediate" Return="check" />

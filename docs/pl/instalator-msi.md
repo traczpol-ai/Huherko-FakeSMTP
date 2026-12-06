@@ -51,10 +51,14 @@ Huherko FakeSMTP, żeby zainstalowały się wcześniej.
    aktywne jest pole portu). Uwaga o haśle przesyłanym bez TLS.
 6. **Sieć i zapora**: adres nasłuchu (puste = wszystkie interfejsy), adres panelu WWW (puste =
    `http://127.0.0.1:5000`, tylko ten komputer), skąd wolno się łączyć (domyślnie `LocalSubnet`).
-7. **Administrator**: login i hasło (pola maskowane, potwierdzenie). Hasło jest sprawdzane tymi samymi regułami co
+7. **Certyfikat TLS** (opcjonalny): pole „Użyj certyfikatu TLS z pliku PFX”, ścieżka do pliku (przycisk
+   **Przeglądaj…** otwiera systemowe okno wyboru pliku `*.pfx`/`*.p12`), hasło pliku (pole maskowane) i tryb TLS dla
+   SMTP: STARTTLS (zalecany) albo TLS od pierwszego bajtu. Dalej sprawdza plik od razu (hasło, klucz prywatny,
+   daty ważności, przeznaczenie do uwierzytelniania serwera). Szczegóły: [Certyfikat TLS z pliku PFX](#certyfikat-tls-z-pliku-pfx).
+8. **Administrator**: login i hasło (pola maskowane, potwierdzenie). Hasło jest sprawdzane tymi samymi regułami co
    w programie: co najmniej 12 znaków, bez loginu w haśle, bez prostych sekwencji i haseł trywialnych. Można
    odznaczyć „Utwórz administratora teraz” i założyć go później na `/setup` z tego komputera.
-8. **Podsumowanie** wszystkich ustawień, potem **Gotowy do instalacji**, **postęp** (kroki skryptu instalacji)
+9. **Podsumowanie** wszystkich ustawień, potem **Gotowy do instalacji**, **postęp** (kroki skryptu instalacji)
    i **koniec** z adresem panelu.
 
 Każde Dalej na stronach ustawień sprawdza wpisane wartości (te same reguły co przy cichej instalacji) i pokazuje
@@ -93,6 +97,9 @@ przed jakąkolwiek zmianą w systemie; błędna wartość kończy instalację ko
 | `SKIP_FIREWALL` | `1` | zapora zarządzana | nie twórz reguł zapory (np. zapora zarządzana centralnie przez GPO) |
 | `ADMIN_USER` | login (litery, cyfry, `. _ - @`, do 64 znaków) | brak | pierwszy administrator; wymaga `ADMIN_PASSWORD`; pomijany, gdy administrator już istnieje |
 | `ADMIN_PASSWORD` | hasło zgodne z polityką | brak | **właściwość ukryta**: w logu MSI zastępowana gwiazdkami, do programu trafia tylko przez standardowe wejście, nie jest zapisywana na dysku |
+| `TLS_PFX_FILE` | pełna ścieżka do pliku `.pfx` / `.p12` na tym komputerze | brak (bez TLS) | certyfikat TLS z kluczem prywatnym; importowany do magazynu komputera `LocalMachine\My`, patrz [Certyfikat TLS z pliku PFX](#certyfikat-tls-z-pliku-pfx); przy aktualizacji puste = certyfikat bez zmian |
+| `TLS_PFX_PASSWORD` | hasło pliku PFX | puste (plik bez hasła) | **właściwość ukryta** jak `ADMIN_PASSWORD`: gwiazdki w logu MSI, do skryptu tylko przez standardowe wejście, nigdzie nie zapisywana; bez `TLS_PFX_FILE` jest błędem |
+| `TLS_MODE` | `StartTls`, `ImplicitTls`, `None` | `StartTls` (gdy podano `TLS_PFX_FILE`) | tryb TLS dla SMTP; `None` wyłącza TLS dla SMTP i POP3 (certyfikat zostaje w magazynie); `StartTls`/`ImplicitTls` bez pliku wymagają certyfikatu z poprzedniej instalacji |
 | `START_SERVICE` | `1` / `0` | `1` | `0` = nie uruchamiaj usługi po instalacji |
 | `SKIP_PORT_CHECK` | `1` | sprawdzanie | pomija sprawdzanie wolnych portów |
 | `PWSH_PATH` | ścieżka `pwsh.exe` | wyszukiwany | PowerShell 7 w niestandardowym miejscu |
@@ -122,6 +129,64 @@ Extension może ją zapisać w swoim logu na urządzeniu. Dlatego:
 3. po wdrożeniu usuń hasło z komendy aplikacji w Intune (aktualizacje nie potrzebują `ADMIN_*`, bo administrator już
    istnieje).
 
+## Certyfikat TLS z pliku PFX
+
+Instalator może od razu włączyć szyfrowanie SMTP i POP3 certyfikatem z pliku PFX (PKCS#12, certyfikat razem
+z kluczem prywatnym), w kreatorze albo właściwościami `TLS_PFX_FILE`, `TLS_PFX_PASSWORD` i `TLS_MODE`:
+
+```cmd
+msiexec /i HuherkoFakeSMTP-1.0.0-x64.msi /qn /norestart /l*v C:\Tempakesmtp.log ^
+  TLS_PFX_FILE="C:\Certyfikaty\poczta-test.pfx" TLS_PFX_PASSWORD="<hasło pliku PFX>" TLS_MODE=StartTls
+```
+
+Co się dzieje:
+
+1. **Przed jakąkolwiek zmianą** instalator sprawdza plik: istnieje, otwiera się podanym hasłem, ma klucz prywatny,
+   jest ważny teraz, ma przeznaczenie „Server Authentication” (albo nie ma ograniczenia przeznaczenia). Błąd to
+   `FAKESMTP-25013` z przyczyną w opisie; instalacja niczego nie zmienia. Certyfikat ważny krócej niż 30 dni jest
+   zaznaczany w logu.
+2. Certyfikat trafia do **magazynu komputera** `Cert:\LocalMachine\My` z kluczem prywatnym **nieeksportowalnym**,
+   a konto usługi (`NT SERVICE\HuherkoFakeSMTP`) dostaje prawo **tylko do odczytu** klucza. Certyfikaty pośrednie
+   z pliku trafiają do `LocalMachine\CA` (jak przy imporcie PFX w Windows), żeby serwer wysyłał pełny łańcuch;
+   certyfikaty główne są pomijane, instalator nie zmienia zaufanych urzędów.
+3. Program używa certyfikatu po odcisku: w `<katalog danych>\appsettings.json` instalator zapisuje
+   `TlsCertificateStoreThumbprint`, `TlsMode` (SMTP, domyślnie `StartTls`) i `Pop3TlsMode=StartTls` (STLS na
+   zwykłym porcie POP3). **Hasło pliku PFX nie jest nigdzie zapisywane**: jest potrzebne tylko w trakcie
+   instalacji, potem wystarczy certyfikat w magazynie.
+4. `deploy\verify-installation.ps1` sprawdza certyfikat w magazynie, jego ważność i dostęp usługi do klucza.
+
+Tryby SMTP:
+
+| `TLS_MODE` | Znaczenie |
+|---|---|
+| `StartTls` | zalecany: serwer ogłasza STARTTLS na zwykłym porcie (25 albo `SMTP_PORT`); klienci bez TLS nadal mogą wysyłać |
+| `ImplicitTls` | TLS od pierwszego bajtu (zwykle port 465, `SMTP_PORT=465`); klienci bez TLS nie połączą się |
+| `None` | wyłącza TLS dla SMTP i POP3; certyfikat zostaje w magazynie |
+
+Jak hasło PFX jest chronione (tak samo jak hasło administratora): właściwość ukryta (`**********` w logu MSI),
+akcje z ukrytymi danymi, do `install-service.ps1` przez standardowe wejście (najpierw linia z hasłem
+administratora, potem z hasłem PFX), nigdy w argumentach procesu, zmiennych środowiskowych, ustawieniach ani
+`deployment.json`. Test MSI w CI szuka hasła PFX w logach i we wszystkich plikach programu i danych. Uwagi
+z sekcji o haśle administratora dotyczą też komendy w Intune: po wdrożeniu usuń z niej `TLS_PFX_PASSWORD`
+(aktualizacje go nie potrzebują).
+
+Wymagania i ograniczenia:
+
+- plik musi leżeć **lokalnie** (albo w miejscu czytelnym dla konta komputera): skrypt instalacji działa jako SYSTEM,
+  więc udział sieciowy dostępny tylko dla Twojego konta nie wystarczy; po instalacji plik PFX można usunąć;
+- obsługiwane klucze RSA i ECDSA;
+- IMAP na porcie domyślnym zostaje bez TLS; listener IMAP z TLS (tym samym certyfikatem) dodasz w panelu, zakładka
+  Listeners;
+- **wymiana certyfikatu**: uruchom instalator (albo `install-service.ps1 -TlsCertificatePath`) z nowym plikiem;
+  poprzedni certyfikat jest usuwany z magazynu, jeśli zaimportował go instalator (rozpoznaje go po przyjaznej nazwie
+  „Huherko FakeSMTP (zaimportowany przez instalator)”); certyfikatu, który był w magazynie wcześniej, nie rusza;
+- **aktualizacja i odinstalowanie bez `REMOVE_DATA`**: certyfikat zostaje (zachowane ustawienia go używają);
+  `REMOVE_DATA=1` usuwa go razem z danymi, tylko jeśli zaimportował go instalator.
+
+Ten sam mechanizm w skrypcie (paczka zip): `install-service.ps1 -TlsCertificatePath C:\Certyfikaty\poczta-test.pfx`
+(hasło zostanie odczytane bez echa; `-TlsCertificatePassword (Read-Host -AsSecureString)` albo
+`-TlsCertificatePasswordFromStdin`), opcjonalnie `-TlsMode ImplicitTls`.
+
 ## Kody wyjścia i błędy
 
 `msiexec` zwraca standardowe kody Windows Installer. Przyczynę błędu `1603` instalator zapisuje jako
@@ -149,6 +214,7 @@ Extension może ją zapisać w swoim logu na urządzeniu. Dlatego:
 | `FAKESMTP-25010` | błędna wartość właściwości (nazwa i powód w opisie) | popraw komendę |
 | `FAKESMTP-25011` | login lub hasło administratora niezgodne z polityką | popraw `ADMIN_USER` / `ADMIN_PASSWORD` |
 | `FAKESMTP-25012` | `ADMIN_USER` bez `ADMIN_PASSWORD` | podaj hasło albo usuń `ADMIN_USER` |
+| `FAKESMTP-25013` | plik PFX nie nadaje się do użycia: brak pliku, złe hasło, brak klucza prywatnego, certyfikat wygasły lub jeszcze nieważny, brak przeznaczenia „Server Authentication” | popraw `TLS_PFX_FILE` / `TLS_PFX_PASSWORD` albo wyeksportuj certyfikat z kluczem prywatnym |
 | `FAKESMTP-25020` | `install-service.ps1` odrzucił parametry (kod 10) | opis w logu (wiersz `BŁĄD (10)`) |
 | `FAKESMTP-25021` | nie utworzono administratora (kod 11) | opis w logu |
 | `FAKESMTP-25022` | weryfikacja po instalacji wykryła błąd (kod 12) | sekcja `verify-installation` w logu, dziennik zdarzeń `HuherkoFakeSMTP` |
@@ -247,6 +313,11 @@ Aplikacja z typem wdrożenia **Windows Installer (*.msi file)**:
 - **Wiele instalacji naraz** (`1618`): Intune i SCCM ponawiają automatycznie.
 - **Zapora**: po dodaniu listenera w panelu uruchom `deploy\update-firewall-rules.ps1`; MSI ustawia reguły tylko przy
   instalacji i aktualizacji.
+- **TLS nie działa po instalacji z PFX**: `verify-installation.ps1` pokaże brak certyfikatu w magazynie, jego
+  wygaśnięcie albo brak dostępu usługi do klucza; ponowna instalacja z `TLS_PFX_FILE` naprawia wszystkie trzy.
+- **Ostrzeżenia „Waiting for service … to stop”**: nie występują; skrypty zatrzymują i uruchamiają usługę bez
+  `Stop-Service`/`Start-Service`/`Restart-Service` (te polecenia co 2 s wypisują takie ostrzeżenie), a test w CI
+  pilnuje, żeby nie wróciło.
 - **Zmiana ustawień bez reinstalacji**: panel administratora albo ponowne uruchomienie skryptu
   `deploy\install-service.ps1` z parametrami.
 

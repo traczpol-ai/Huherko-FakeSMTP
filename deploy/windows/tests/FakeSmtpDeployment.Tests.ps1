@@ -570,11 +570,13 @@ Describe 'Remove-FakeSmtpService' {
         $script:getServiceCount = 0
         $fakeService = [pscustomobject]@{ Name = 'HuherkoFakeSMTP'; Status = 'Running' }
         $fakeService | Add-Member -MemberType ScriptMethod -Name WaitForStatus -Value { param($s, $t) $this.Status = $s }
+        $fakeService | Add-Member -MemberType ScriptMethod -Name Stop -Value { $script:stopCalls++ }
         $fakeService | Add-Member -MemberType ScriptMethod -Name Dispose -Value {}
+        $script:stopCalls = 0
         Mock -ModuleName FakeSmtpDeployment Assert-FakeSmtpWindows {}
         # Przed usunięciem: usługa jest; po Delete jeszcze dwa odczyty "oznaczona do usunięcia", potem znika.
         Mock -ModuleName FakeSmtpDeployment Get-Service { $script:getServiceCount++; if ($script:getServiceCount -le 4) { $fakeService } }
-        Mock -ModuleName FakeSmtpDeployment Stop-Service {}
+        Mock -ModuleName FakeSmtpDeployment Stop-Service { throw 'Stop-Service wypisuje ostrzeżenia "Waiting for service"; ma być ServiceController.Stop()' }
         Mock -ModuleName FakeSmtpDeployment Get-FakeSmtpServiceCim { [pscustomobject]@{ Name = 'HuherkoFakeSMTP'; ProcessId = 4242 } }
         Mock -ModuleName FakeSmtpDeployment Invoke-FakeSmtpServiceCimMethod { [pscustomobject]@{ ReturnValue = 0 } }
         Mock -ModuleName FakeSmtpDeployment Wait-Process {}
@@ -585,13 +587,15 @@ Describe 'Remove-FakeSmtpService' {
         Should -Invoke -ModuleName FakeSmtpDeployment Wait-Process -Times 1 -ParameterFilter { $Id -eq 4242 }
         Should -Invoke -ModuleName FakeSmtpDeployment Invoke-FakeSmtpServiceCimMethod -Times 1 -ParameterFilter { $MethodName -eq 'Delete' }
         $script:getServiceCount | Should -Be 5
+        $script:stopCalls | Should -Be 1
+        Should -Invoke -ModuleName FakeSmtpDeployment Stop-Service -Times 0
     }
     It 'zgłasza błąd, gdy proces usługi nie kończy się' {
         $fakeService = [pscustomobject]@{ Name = 'HuherkoFakeSMTP'; Status = 'Running' }
         $fakeService | Add-Member -MemberType ScriptMethod -Name WaitForStatus -Value { param($s, $t) }
+        $fakeService | Add-Member -MemberType ScriptMethod -Name Stop -Value {}
         Mock -ModuleName FakeSmtpDeployment Assert-FakeSmtpWindows {}
         Mock -ModuleName FakeSmtpDeployment Get-Service { $fakeService }
-        Mock -ModuleName FakeSmtpDeployment Stop-Service {}
         Mock -ModuleName FakeSmtpDeployment Get-FakeSmtpServiceCim { [pscustomobject]@{ Name = 'HuherkoFakeSMTP'; ProcessId = 4242 } }
         Mock -ModuleName FakeSmtpDeployment Wait-Process {}
         Mock -ModuleName FakeSmtpDeployment Get-Process { [pscustomobject]@{ Id = 4242 } }
@@ -736,5 +740,218 @@ Describe 'Get-FakeSmtpDotnetRuntime (.NET 11 tylko sprawdzany, nie instalowany)'
         $r.Ok | Should -BeTrue
         $r.NetCore | Should -Be '11.0.2'
         $r.AspNetCore | Should -Be '11.0.1'
+    }
+}
+
+Describe 'Read-FakeSmtpSecretFromStdin (hasło administratora, potem hasło PFX)' {
+    It 'czyta kolejne linie: najpierw hasło administratora, potem hasło pliku PFX' {
+        $reader = [System.IO.StringReader]::new("Admin-Passw0rd!`nPfx-Haslo-1`n")
+        $cred = Read-FakeSmtpPasswordFromStdin -UserName 'admin' -Reader $reader
+        $pfx = Read-FakeSmtpSecretFromStdin -Description 'hasło pliku PFX' -AllowEmpty -Reader $reader
+        $cred.GetNetworkCredential().Password | Should -Be 'Admin-Passw0rd!'
+        $pfx | Should -BeOfType ([System.Security.SecureString])
+        (ConvertFrom-FakeSmtpSecureString -SecureString $pfx) | Should -Be 'Pfx-Haslo-1'
+    }
+    It 'pusta linia to plik PFX bez hasła (z -AllowEmpty)' {
+        $pfx = Read-FakeSmtpSecretFromStdin -Description 'hasło pliku PFX' -AllowEmpty -Reader ([System.IO.StringReader]::new("`n"))
+        $pfx.Length | Should -Be 0
+    }
+    It 'koniec strumienia to błąd także z -AllowEmpty' {
+        { Read-FakeSmtpSecretFromStdin -Description 'hasło pliku PFX' -AllowEmpty -Reader ([System.IO.StringReader]::new('')) } | Should -Throw '*hasło pliku PFX*'
+    }
+    It 'pusta linia bez -AllowEmpty to błąd' {
+        { Read-FakeSmtpSecretFromStdin -Description 'sekret' -Reader ([System.IO.StringReader]::new("`n")) } | Should -Throw '*sekret*'
+    }
+}
+
+Describe 'Test-FakeSmtpPfxCertificate' {
+    BeforeAll {
+        $script:pfxPassword = 'Pfx-Test-Haslo-42'
+        $script:securePfxPassword = ConvertTo-SecureString $pfxPassword -AsPlainText -Force
+
+        function New-TestPfx {
+            param(
+                [string] $FileName,
+                [string] $Secret = $pfxPassword,
+                [string[]] $Eku = @('1.3.6.1.5.5.7.3.1'),
+                [int] $DaysBefore = -1,
+                [int] $DaysAfter = 365,
+                [switch] $NoPrivateKey,
+                [switch] $Ecdsa
+            )
+            if ($Ecdsa) {
+                $key = [System.Security.Cryptography.ECDsa]::Create([System.Security.Cryptography.ECCurve+NamedCurves]::nistP256)
+                $req = [System.Security.Cryptography.X509Certificates.CertificateRequest]::new('CN=mail.example.test', $key, [System.Security.Cryptography.HashAlgorithmName]::SHA256)
+            }
+            else {
+                $key = [System.Security.Cryptography.RSA]::Create(2048)
+                $req = [System.Security.Cryptography.X509Certificates.CertificateRequest]::new('CN=mail.example.test', $key, [System.Security.Cryptography.HashAlgorithmName]::SHA256, [System.Security.Cryptography.RSASignaturePadding]::Pkcs1)
+            }
+            if ($Eku.Count -gt 0) {
+                $oids = [System.Security.Cryptography.OidCollection]::new()
+                foreach ($o in $Eku) { [void] $oids.Add([System.Security.Cryptography.Oid]::new($o)) }
+                $req.CertificateExtensions.Add([System.Security.Cryptography.X509Certificates.X509EnhancedKeyUsageExtension]::new($oids, $false))
+            }
+            $san = [System.Security.Cryptography.X509Certificates.SubjectAlternativeNameBuilder]::new()
+            $san.AddDnsName('mail.example.test')
+            $req.CertificateExtensions.Add($san.Build())
+            $now = [DateTimeOffset]::UtcNow
+            $cert = $req.CreateSelfSigned($now.AddDays($DaysBefore), $now.AddDays($DaysAfter))
+            if ($NoPrivateKey) { $cert = [System.Security.Cryptography.X509Certificates.X509Certificate2]::new($cert.Export([System.Security.Cryptography.X509Certificates.X509ContentType]::Cert)) }
+            $path = Join-Path $TestDrive $FileName
+            [System.IO.File]::WriteAllBytes($path, $cert.Export([System.Security.Cryptography.X509Certificates.X509ContentType]::Pfx, $Secret))
+            return [pscustomobject]@{ Path = $path; Thumbprint = $cert.Thumbprint }
+        }
+    }
+
+    It 'przyjmuje poprawny certyfikat RSA z hasłem i zwraca odcisk, nazwy DNS i datę ważności' {
+        $pfx = New-TestPfx -FileName 'ok.pfx'
+        $r = Test-FakeSmtpPfxCertificate -Path $pfx.Path -Password $securePfxPassword
+        $r.Thumbprint | Should -Be $pfx.Thumbprint
+        $r.Subject | Should -Be 'CN=mail.example.test'
+        $r.DnsNames | Should -Be @('mail.example.test')
+        $r.ExpiresSoon | Should -BeFalse
+    }
+    It 'przyjmuje certyfikat ECDSA i certyfikat bez ograniczenia EKU' {
+        { Test-FakeSmtpPfxCertificate -Path (New-TestPfx -FileName 'ec.pfx' -Ecdsa).Path -Password $securePfxPassword } | Should -Not -Throw
+        { Test-FakeSmtpPfxCertificate -Path (New-TestPfx -FileName 'noeku.pfx' -Eku @()).Path -Password $securePfxPassword } | Should -Not -Throw
+    }
+    It 'przyjmuje plik PFX bez hasła (puste hasło)' {
+        $pfx = New-TestPfx -FileName 'nopass.pfx' -Secret ''
+        (Test-FakeSmtpPfxCertificate -Path $pfx.Path -Password (New-Object System.Security.SecureString)).Thumbprint | Should -Be $pfx.Thumbprint
+        (Test-FakeSmtpPfxCertificate -Path $pfx.Path -Password $null).Thumbprint | Should -Be $pfx.Thumbprint
+    }
+    It 'złe hasło: czytelny błąd bez hasła w treści' {
+        $pfx = New-TestPfx -FileName 'badpass.pfx'
+        $wrong = 'Zle-Haslo-777'
+        $err = $null
+        try { Test-FakeSmtpPfxCertificate -Path $pfx.Path -Password (ConvertTo-SecureString $wrong -AsPlainText -Force) } catch { $err = $_.Exception.Message }
+        $err | Should -BeLike '*nieprawidłowe hasło*'
+        $err | Should -Not -Match $wrong
+        $err | Should -Not -Match $pfxPassword
+    }
+    It 'odrzuca <Case>' -ForEach @(
+        @{ Case = 'certyfikat bez klucza prywatnego'; Spec = @{ NoPrivateKey = $true }; Message = '*klucza prywatnego*' }
+        @{ Case = 'certyfikat wygasły'; Spec = @{ DaysBefore = -30; DaysAfter = -1 }; Message = '*wygasł*' }
+        @{ Case = 'certyfikat jeszcze nieważny'; Spec = @{ DaysBefore = 2; DaysAfter = 30 }; Message = '*dopiero od*' }
+        @{ Case = 'certyfikat tylko do uwierzytelniania klienta'; Spec = @{ Eku = @('1.3.6.1.5.5.7.3.2') }; Message = '*Server Authentication*' }
+    ) {
+        $pfx = New-TestPfx -FileName "bad-$([guid]::NewGuid()).pfx" @Spec
+        { Test-FakeSmtpPfxCertificate -Path $pfx.Path -Password $securePfxPassword } | Should -Throw $Message
+    }
+    It 'oznacza certyfikat wygasający w ciągu 30 dni' {
+        $pfx = New-TestPfx -FileName 'soon.pfx' -DaysAfter 10
+        (Test-FakeSmtpPfxCertificate -Path $pfx.Path -Password $securePfxPassword).ExpiresSoon | Should -BeTrue
+    }
+    It 'odrzuca ścieżkę względną, brak pliku i plik, który nie jest PFX' {
+        { Test-FakeSmtpPfxCertificate -Path 'serwer.pfx' -Password $securePfxPassword } | Should -Throw '*pełną ścieżkę*'
+        { Test-FakeSmtpPfxCertificate -Path (Join-Path $TestDrive 'brak.pfx') -Password $securePfxPassword } | Should -Throw '*nie istnieje*'
+        $text = Join-Path $TestDrive 'tekst.pfx'
+        Set-Content -LiteralPath $text -Value 'to nie jest PFX'
+        { Test-FakeSmtpPfxCertificate -Path $text -Password $securePfxPassword } | Should -Throw '*PKCS#12*'
+    }
+}
+
+Describe 'Get-FakeSmtpTlsSetting' {
+    It 'nowy certyfikat: odcisk, StartTls dla SMTP i STLS dla POP3' {
+        $s = Get-FakeSmtpTlsSetting -Thumbprint 'abc123' -TlsMode '' -PreviousThumbprint ''
+        $s.TlsCertificateStoreThumbprint | Should -Be 'ABC123'
+        $s.TlsMode | Should -Be 'StartTls'
+        $s.Pop3TlsMode | Should -Be 'StartTls'
+    }
+    It 'nowy certyfikat z ImplicitTls: SMTP od pierwszego bajtu, POP3 nadal STLS' {
+        $s = Get-FakeSmtpTlsSetting -Thumbprint 'ABC' -TlsMode 'ImplicitTls'
+        $s.TlsMode | Should -Be 'ImplicitTls'
+        $s.Pop3TlsMode | Should -Be 'StartTls'
+    }
+    It 'bez parametrów: brak zmian (aktualizacja zachowuje TLS)' {
+        (Get-FakeSmtpTlsSetting -Thumbprint '' -TlsMode '' -PreviousThumbprint 'OLD').Count | Should -Be 0
+    }
+    It 'sam tryb TLS zmienia tylko tryb, gdy certyfikat jest z poprzedniej instalacji' {
+        $s = Get-FakeSmtpTlsSetting -TlsMode 'ImplicitTls' -PreviousThumbprint 'OLD'
+        $s.Keys | Should -Not -Contain 'TlsCertificateStoreThumbprint'
+        $s.TlsMode | Should -Be 'ImplicitTls'
+    }
+    It 'None wyłącza TLS także bez certyfikatu' {
+        $s = Get-FakeSmtpTlsSetting -TlsMode 'None'
+        $s.TlsMode | Should -Be 'None'
+        $s.Pop3TlsMode | Should -Be 'None'
+    }
+    It 'StartTls bez żadnego certyfikatu jest odrzucany' {
+        { Get-FakeSmtpTlsSetting -TlsMode 'StartTls' -PreviousThumbprint '' } | Should -Throw '*-TlsCertificatePath*'
+    }
+    It 'ustawienia TLS przechodzą przez Merge-FakeSmtpSettingsJson (to nie są sekrety)' {
+        $json = Merge-FakeSmtpSettingsJson -ExistingJson '{"ServerOptions":{"Port":25}}' -ServerOptions (Get-FakeSmtpTlsSetting -Thumbprint 'ABC') | ConvertFrom-Json
+        $json.ServerOptions.TlsCertificateStoreThumbprint | Should -Be 'ABC'
+        $json.ServerOptions.TlsMode | Should -Be 'StartTls'
+        $json.ServerOptions.Port | Should -Be 25
+    }
+}
+
+Describe 'Brak ostrzeżeń "Waiting for service ... to stop/start"' {
+    # Start-Service, Stop-Service i Restart-Service co 2 s wypisują "WARNING: Waiting for service ...".
+    # Właściciel: ostrzeżenia mają zniknąć w całości, więc skrypty i workflow CI używają Start-/Stop-FakeSmtpService.
+    It '<Name> nie wywołuje Start-Service, Stop-Service ani Restart-Service' -ForEach @(
+        @{ Name = 'install-service.ps1' }, @{ Name = 'uninstall-service.ps1' }, @{ Name = 'update-firewall-rules.ps1' },
+        @{ Name = 'verify-installation.ps1' }, @{ Name = 'FakeSmtpDeployment.psm1' }, @{ Name = 'msi/build-msi.ps1' },
+        @{ Name = 'msi/tests/Invoke-MsiSmokeTest.ps1' }
+    ) {
+        $ast = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path (Split-Path -Path $PSScriptRoot -Parent) $Name), [ref] $null, [ref] $null)
+        $calls = $ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.CommandAst] -and $n.GetCommandName() -match '^(?i)(Start|Stop|Restart)-Service$' }, $true)
+        @($calls | ForEach-Object { "linia $($_.Extent.StartLineNumber): $($_.Extent.Text)" }) | Should -BeNullOrEmpty
+    }
+    It 'workflow CI nie wywołuje Start-Service, Stop-Service ani Restart-Service' {
+        $workflows = Join-Path (Split-Path -Path (Split-Path -Path (Split-Path -Path $PSScriptRoot -Parent) -Parent) -Parent) '.github/workflows'
+        $hits = @()
+        foreach ($f in Get-ChildItem -LiteralPath $workflows -Filter '*.yml' -File) {
+            $n = 0
+            foreach ($line in Get-Content -LiteralPath $f.FullName) {
+                $n++
+                if ($line -match '^\s*#') { continue }
+                if ($line -match '(?i)(^|[\s;(|&])(Start|Stop|Restart)-Service\b') { $hits += "$($f.Name):${n}: $($line.Trim())" }
+            }
+        }
+        $hits | Should -BeNullOrEmpty
+    }
+}
+
+Describe 'Start-FakeSmtpService i Stop-FakeSmtpService bez poleceń *-Service' {
+    BeforeAll {
+        Add-WindowsCommandStub
+        if (-not (Get-Command Start-Service -ErrorAction SilentlyContinue)) { Set-Item -Path 'function:global:Start-Service' -Value { [CmdletBinding()] param([string] $Name) $null = $Name } }
+    }
+    It 'Start-FakeSmtpService uruchamia przez ServiceController i czeka na Running' {
+        $svc = [pscustomobject]@{ Name = 'HuherkoFakeSMTP'; Status = 'Stopped'; Started = 0; Waited = $null }
+        $svc | Add-Member -MemberType ScriptMethod -Name Start -Value { $this.Started++ }
+        $svc | Add-Member -MemberType ScriptMethod -Name WaitForStatus -Value { param($s, $t) $this.Waited = $s }
+        Mock -ModuleName FakeSmtpDeployment Assert-FakeSmtpWindows {}
+        Mock -ModuleName FakeSmtpDeployment Get-Service { $svc }
+        Mock -ModuleName FakeSmtpDeployment Start-Service { throw 'Start-Service wypisuje ostrzeżenia' }
+        Start-FakeSmtpService -Name 'HuherkoFakeSMTP' -Confirm:$false
+        $svc.Started | Should -Be 1
+        $svc.Waited | Should -Be 'Running'
+        Should -Invoke -ModuleName FakeSmtpDeployment Start-Service -Times 0
+    }
+    It 'Start-FakeSmtpService nic nie robi, gdy usługa już działa' {
+        $svc = [pscustomobject]@{ Name = 'HuherkoFakeSMTP'; Status = 'Running' }
+        $svc | Add-Member -MemberType ScriptMethod -Name Start -Value { throw 'nie powinno startować' }
+        Mock -ModuleName FakeSmtpDeployment Assert-FakeSmtpWindows {}
+        Mock -ModuleName FakeSmtpDeployment Get-Service { $svc }
+        { Start-FakeSmtpService -Name 'HuherkoFakeSMTP' -Confirm:$false } | Should -Not -Throw
+    }
+}
+
+Describe 'Get-FakeSmtpConfiguredTlsThumbprint' {
+    It 'bierze odcisk z deployment.json' {
+        Get-FakeSmtpConfiguredTlsThumbprint -Previous ([pscustomobject]@{ tlsCertificateThumbprint = 'AAA' }) -SettingsJson '{"ServerOptions":{"TlsCertificateStoreThumbprint":"BBB"}}' | Should -Be 'AAA'
+    }
+    It 'bez deployment.json (MSI usuwa go przy odinstalowaniu) bierze odcisk z zachowanych ustawień' {
+        Get-FakeSmtpConfiguredTlsThumbprint -Previous $null -SettingsJson '{"ServerOptions":{"TlsCertificateStoreThumbprint":"BBB"}}' | Should -Be 'BBB'
+        Get-FakeSmtpConfiguredTlsThumbprint -Previous ([pscustomobject]@{ dataDir = 'C:\x' }) -SettingsJson '{"ServerOptions":{"TlsCertificateStoreThumbprint":"BBB"}}' | Should -Be 'BBB'
+    }
+    It 'brak certyfikatu albo uszkodzony JSON: pusty tekst' {
+        Get-FakeSmtpConfiguredTlsThumbprint -Previous $null -SettingsJson '' | Should -Be ''
+        Get-FakeSmtpConfiguredTlsThumbprint -Previous $null -SettingsJson '{"ServerOptions":{"Port":25}}' | Should -Be ''
+        Get-FakeSmtpConfiguredTlsThumbprint -Previous $null -SettingsJson '{ zepsuty' | Should -Be ''
     }
 }

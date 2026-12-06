@@ -22,6 +22,7 @@ namespace Huherko.FakeSmtp.MsiActions
         public const int InvalidProperty = 25010;
         public const int InvalidAdminAccount = 25011;
         public const int MissingAdminPassword = 25012;
+        public const int InvalidTlsCertificate = 25013;
 
         // Wynik install-service.ps1 / uninstall-service.ps1.
         public const int ScriptInvalidParameters = 25020;
@@ -54,6 +55,7 @@ namespace Huherko.FakeSmtp.MsiActions
             [InvalidProperty] = "Błędna wartość właściwości instalatora",
             [InvalidAdminAccount] = "Login albo hasło administratora nie spełnia wymagań",
             [MissingAdminPassword] = "Podano ADMIN_USER bez ADMIN_PASSWORD",
+            [InvalidTlsCertificate] = "Plik PFX z certyfikatem TLS nie nadaje się do użycia",
             [ScriptInvalidParameters] = "Skrypt instalacji odrzucił parametry",
             [ScriptAdminNotCreated] = "Nie utworzono administratora",
             [ScriptVerifyFailed] = "Weryfikacja po instalacji wykryła błędy",

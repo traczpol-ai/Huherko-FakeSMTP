@@ -3,7 +3,10 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
+using System.Threading;
+using System.Windows.Forms;
 using WixToolset.Dtf.WindowsInstaller;
 
 namespace Huherko.FakeSmtp.MsiActions
@@ -21,6 +24,7 @@ namespace Huherko.FakeSmtp.MsiActions
 
         private static readonly string[] ProtocolsPage = { "SMTP_PORT", "ENABLE_IMAP", "IMAP_PORT", "ENABLE_POP3", "POP3_PORT" };
         private static readonly string[] NetworkPage = { "LISTEN_ADDRESS", "WEB_URLS", "FIREWALL_REMOTE_ADDRESSES", "FIREWALL_PROFILES", "SKIP_FIREWALL" };
+        private static readonly string[] TlsPage = { "TLS_PFX_FILE", "TLS_PFX_PASSWORD", "TLS_MODE" };
 
         // ---------------------------------------------------------------------------------------------------
         // Kreator (DoAction z przycisków). Takie akcje nie mogą pokazywać okien, więc ustawiają właściwości,
@@ -51,7 +55,7 @@ namespace Huherko.FakeSmtp.MsiActions
         {
             string page = session["FAKESMTP_UI_PAGE"];
             var errors = new List<InstallerError>();
-            InstallerConfig.Parse(name => session[name], errors);
+            var config = InstallerConfig.Parse(name => session[name], errors);
 
             IEnumerable<InstallerError> relevant;
             switch (page)
@@ -61,6 +65,16 @@ namespace Huherko.FakeSmtp.MsiActions
                     break;
                 case "network":
                     relevant = errors.Where(e => e.Code == InstallerErrors.InvalidProperty && NetworkPage.Any(p => e.Detail.StartsWith(p, StringComparison.Ordinal) || e.Detail.Contains("SKIP_FIREWALL")));
+                    break;
+                case "tls":
+                    if (session["TLS_CHECK"] == "1" && config.TlsPfxFile.Length == 0)
+                    {
+                        relevant = new[] { new InstallerError(InstallerErrors.InvalidTlsCertificate, "Wskaż plik PFX z certyfikatem (pełna ścieżka) albo odznacz użycie certyfikatu.") };
+                        break;
+                    }
+
+                    relevant = errors.Where(e => e.Code == InstallerErrors.InvalidProperty && TlsPage.Any(p => e.Detail.StartsWith(p, StringComparison.Ordinal)))
+                        .Concat(PfxCertificateCheck.Validate(config.TlsPfxFile, config.TlsPfxPassword, DateTime.UtcNow, out _)).ToList();
                     break;
                 case "admin":
                     relevant = errors.Where(e => e.Code == InstallerErrors.InvalidAdminAccount || e.Code == InstallerErrors.MissingAdminPassword).ToList();
@@ -89,6 +103,58 @@ namespace Huherko.FakeSmtp.MsiActions
             return ActionResult.Success;
         }
 
+        /// <summary>
+        /// Przycisk "Przeglądaj..." na stronie certyfikatu TLS: systemowe okno wyboru pliku (MSI ma tylko wybór katalogu).
+        /// Wynik trafia do TLS_PFX_FILE; Ui.wxs odświeża pole przez ponowne ustawienie właściwości.
+        /// </summary>
+        [CustomAction]
+        public static ActionResult BrowsePfxUi(Session session)
+        {
+            string initial = session["TLS_PFX_FILE"];
+            string chosen = null;
+            var thread = new Thread(() =>
+            {
+                using (var dialog = new OpenFileDialog
+                {
+                    Title = "Wybierz plik PFX z certyfikatem TLS",
+                    Filter = "Certyfikat z kluczem (*.pfx;*.p12)|*.pfx;*.p12|Wszystkie pliki (*.*)|*.*",
+                    CheckFileExists = true,
+                    RestoreDirectory = true,
+                })
+                {
+                    try
+                    {
+                        if (!string.IsNullOrWhiteSpace(initial))
+                        {
+                            dialog.InitialDirectory = Path.GetDirectoryName(initial);
+                            dialog.FileName = Path.GetFileName(initial);
+                        }
+                    }
+                    catch (ArgumentException)
+                    {
+                        // Niepoprawna ścieżka w polu: okno otworzy się w domyślnym katalogu.
+                    }
+
+                    if (dialog.ShowDialog(new OwnerWindow(GetForegroundWindow())) == DialogResult.OK) chosen = dialog.FileName;
+                }
+            });
+            thread.SetApartmentState(ApartmentState.STA);
+            thread.Start();
+            thread.Join();
+            if (chosen != null) session["TLS_PFX_FILE"] = chosen;
+            return ActionResult.Success;
+        }
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr GetForegroundWindow();
+
+        private sealed class OwnerWindow : IWin32Window
+        {
+            public OwnerWindow(IntPtr handle) => Handle = handle;
+
+            public IntPtr Handle { get; }
+        }
+
         // ---------------------------------------------------------------------------------------------------
         // Sekwencja wykonania (także cicha instalacja /qn).
         // ---------------------------------------------------------------------------------------------------
@@ -103,6 +169,11 @@ namespace Huherko.FakeSmtp.MsiActions
             var results = Prerequisites.Check(new WindowsProbe(session.Log), config, session["Privileged"] == "1", adminBlocking: true, upgrade);
             session.Log("Wymagania:" + Environment.NewLine + Prerequisites.ToText(results));
             session.Log("Konfiguracja: " + config.Describe(!upgrade));
+            errors.AddRange(PfxCertificateCheck.Validate(config.TlsPfxFile, config.TlsPfxPassword, DateTime.UtcNow, out var pfx));
+            if (pfx != null)
+            {
+                session.Log($"Certyfikat TLS: {pfx.Subject}, odcisk {pfx.Thumbprint}, ważny do {pfx.NotAfter:yyyy-MM-dd}{(pfx.ExpiresSoon ? " (wygasa w ciągu 30 dni)" : string.Empty)}.");
+            }
 
             var all = results.Where(r => !r.Ok && r.Blocking).Select(r => new InstallerError(r.ErrorCode, r.Name + ": " + r.Detail)).Concat(errors).ToList();
             if (all.Count == 0) return ActionResult.Success;
@@ -111,7 +182,7 @@ namespace Huherko.FakeSmtp.MsiActions
             return ActionResult.Failure;
         }
 
-        /// <summary>Przygotowuje dane dla akcji odroczonych (hasło tylko w CustomActionData ukrytej akcji, nigdy w logu).</summary>
+        /// <summary>Przygotowuje dane dla akcji odroczonych (hasła tylko w CustomActionData ukrytej akcji, nigdy w logu).</summary>
         [CustomAction]
         public static ActionResult PrepareInstall(Session session)
         {
@@ -125,7 +196,9 @@ namespace Huherko.FakeSmtp.MsiActions
             {
                 ["Pwsh"] = pwsh?.Path ?? string.Empty,
                 ["Command"] = config.BuildInstallCommand(),
-                ["Password"] = config.AdminUser.Length > 0 ? config.AdminPassword : string.Empty,
+                // Hasło administratora i hasło pliku PFX, każde w osobnej linii (InstallerConfig.BuildStandardInput).
+                ["Stdin"] = config.BuildStandardInput() ?? string.Empty,
+                ["HasStdin"] = config.BuildStandardInput() == null ? "0" : "1",
             };
             session["FakeSmtpInstall"] = data.ToString();
 
@@ -140,16 +213,16 @@ namespace Huherko.FakeSmtp.MsiActions
             return ActionResult.Success;
         }
 
-        /// <summary>Odroczona (SYSTEM): install-service.ps1 z parametrami; hasło na stdin.</summary>
+        /// <summary>Odroczona (SYSTEM): install-service.ps1 z parametrami; hasła na stdin.</summary>
         [CustomAction]
         public static ActionResult RunInstall(Session session)
         {
             var data = session.CustomActionData;
             string pwsh = data["Pwsh"];
-            string password = data["Password"];
+            string stdin = data["HasStdin"] == "1" ? data["Stdin"] : null;
             session.Log("Uruchamiam deploy\\install-service.ps1 (pwsh: " + pwsh + ").");
 
-            var result = ScriptRunner.Run(pwsh, data["Command"], password.Length > 0 ? password : null, InstallTimeout,
+            var result = ScriptRunner.Run(pwsh, data["Command"], stdin, InstallTimeout,
                 line => session.Log("  " + line),
                 step => ReportProgress(session, step));
 

@@ -8,7 +8,10 @@
 .DESCRIPTION
     Sprawdza: kod wyjścia msiexec, komunikaty FAKESMTP-250xx w logu, usługę (konto wirtualne, stan), porty,
     reguły zapory (zakres adresów), logowanie administratora przez IMAP, brak hasła w logach i plikach,
-    zachowanie ustawień i wiadomości przy aktualizacji, sprzątanie przy odinstalowaniu.
+    zachowanie ustawień i wiadomości przy aktualizacji, sprzątanie przy odinstalowaniu,
+    certyfikat TLS z pliku PFX (TLS_PFX_FILE/TLS_PFX_PASSWORD: import do LocalMachine\My, STARTTLS na porcie SMTP,
+    brak hasła PFX w logach i plikach, usunięcie certyfikatu przy REMOVE_DATA=1) i brak ostrzeżeń
+    "Waiting for service ..." w logach MSI.
 
 .PARAMETER MsiPath
     MSI w wersji bazowej.
@@ -40,6 +43,30 @@ $passwordCore = [Convert]::ToBase64String($bytes) -replace '[+/=]', 'x'
 $password = $passwordCore + 'Aa1-'
 if ($env:GITHUB_ACTIONS) { Write-Host "::add-mask::$passwordCore" }
 
+# Certyfikat TLS dla testu: samopodpisany (localhost, Server Authentication), w pliku PFX z losowym hasłem.
+[Security.Cryptography.RandomNumberGenerator]::Fill($bytes)
+$pfxPassword = ([Convert]::ToBase64String($bytes) -replace '[+/=]', 'y') + 'Pfx'
+if ($env:GITHUB_ACTIONS) { Write-Host "::add-mask::$pfxPassword" }
+$importedMarker = 'Huherko FakeSMTP (zaimportowany przez instalator)'
+function Export-TestPfx([string] $Path) {
+    $key = [Security.Cryptography.RSA]::Create(2048)
+    $req = [Security.Cryptography.X509Certificates.CertificateRequest]::new('CN=localhost', $key, [Security.Cryptography.HashAlgorithmName]::SHA256, [Security.Cryptography.RSASignaturePadding]::Pkcs1)
+    $oids = [Security.Cryptography.OidCollection]::new()
+    [void] $oids.Add([Security.Cryptography.Oid]::new('1.3.6.1.5.5.7.3.1'))
+    $req.CertificateExtensions.Add([Security.Cryptography.X509Certificates.X509EnhancedKeyUsageExtension]::new($oids, $false))
+    $san = [Security.Cryptography.X509Certificates.SubjectAlternativeNameBuilder]::new()
+    $san.AddDnsName('localhost')
+    $req.CertificateExtensions.Add($san.Build())
+    $now = [DateTimeOffset]::UtcNow
+    $cert = $req.CreateSelfSigned($now.AddDays(-1), $now.AddDays(90))
+    [IO.File]::WriteAllBytes($Path, $cert.Export([Security.Cryptography.X509Certificates.X509ContentType]::Pfx, $pfxPassword))
+    return $cert.Thumbprint
+}
+$pfxDir = Join-Path $env:TEMP 'fakesmtp-msi-pfx'
+New-Item -ItemType Directory -Path $pfxDir -Force | Out-Null
+$pfxPath = Join-Path $pfxDir 'serwer testowy.pfx'
+$pfxThumbprint = Export-TestPfx $pfxPath
+
 function Write-Step([string] $Text) { Write-Host "`n==== $Text" -ForegroundColor Cyan }
 
 function Invoke-Msi([string] $Name, [string[]] $Arguments) {
@@ -49,6 +76,9 @@ function Invoke-Msi([string] $Name, [string[]] $Arguments) {
     $text = if (Test-Path -LiteralPath $log) { Get-Content -LiteralPath $log -Raw } else { '' }
     Write-Host "msiexec $Name -> $($p.ExitCode)"
     if ($text.Contains($passwordCore)) { throw "Hasło administratora trafiło do logu MSI ($log)!" }
+    if ($text.Contains($pfxPassword)) { throw "Hasło pliku PFX trafiło do logu MSI ($log)!" }
+    # Właściciel: żadnych ostrzeżeń "WARNING: Waiting for service ... to stop/start" (Stop-/Start-/Restart-Service).
+    if ($text -match 'Waiting for service') { throw "W logu MSI jest ostrzeżenie 'Waiting for service' ($log)." }
     return [pscustomobject]@{ ExitCode = $p.ExitCode; Log = $text; LogPath = $log }
 }
 
@@ -85,9 +115,41 @@ function Get-ImapMessageCount([string] $User, [string] $Pass) {
     finally { $c.Dispose() }
 }
 
+function Get-StoreCertificate([string] $Thumbprint) {
+    return Get-ChildItem -LiteralPath "Cert:\LocalMachine\My\$Thumbprint" -ErrorAction SilentlyContinue
+}
+
+function Get-StartTlsThumbprint([int] $Port) {
+    # EHLO -> STARTTLS -> uzgodnienie TLS; zwraca odcisk certyfikatu, którym przedstawił się serwer.
+    $c = New-Object System.Net.Sockets.TcpClient('127.0.0.1', $Port)
+    try {
+        $s = $c.GetStream()
+        $rd = New-Object IO.StreamReader($s, [Text.Encoding]::ASCII, $false, 1, $true)
+        $wr = New-Object IO.StreamWriter($s, [Text.Encoding]::ASCII, 1024, $true); $wr.NewLine = "`r`n"; $wr.AutoFlush = $true
+        do { $l = $rd.ReadLine() } while ($l -match '^\d{3}-')
+        $wr.WriteLine('EHLO msi-test')
+        $ehlo = @()
+        do { $l = $rd.ReadLine(); $ehlo += $l } while ($l -match '^\d{3}-')
+        if (-not ($ehlo -match 'STARTTLS')) { throw "Serwer SMTP nie ogłasza STARTTLS: $($ehlo -join ' | ')" }
+        $wr.WriteLine('STARTTLS')
+        $l = $rd.ReadLine()
+        if ($l -notmatch '^220') { throw "STARTTLS: $l" }
+        $ssl = New-Object System.Net.Security.SslStream($s, $false, [System.Net.Security.RemoteCertificateValidationCallback] { $true })
+        $ssl.AuthenticateAsClient('localhost')
+        $thumb = ([Security.Cryptography.X509Certificates.X509Certificate2]::new($ssl.RemoteCertificate)).Thumbprint
+        $ssl.Dispose()
+        return $thumb
+    }
+    finally { $c.Dispose() }
+}
+
 function Assert-NoPasswordInFile([string[]] $Paths) {
-    $needle = [Text.Encoding]::UTF8.GetBytes($passwordCore)
-    $needle16 = [Text.Encoding]::Unicode.GetBytes($passwordCore)
+    foreach ($secret in $passwordCore, $pfxPassword) { Assert-NoSecretInFile -Paths $Paths -Secret $secret }
+}
+
+function Assert-NoSecretInFile([string[]] $Paths, [string] $Secret) {
+    $needle = [Text.Encoding]::UTF8.GetBytes($Secret)
+    $needle16 = [Text.Encoding]::Unicode.GetBytes($Secret)
     foreach ($root in $Paths) {
         if (-not (Test-Path -LiteralPath $root)) { continue }
         foreach ($f in Get-ChildItem -LiteralPath $root -Recurse -File -ErrorAction SilentlyContinue) {
@@ -117,6 +179,12 @@ Assert-True ($r.Log -match 'FAKESMTP-25010: .*SMTP_PORT') 'w logu brak FAKESMTP-
 Assert-True ($r.Log -match 'FIREWALL_REMOTE_ADDRESSES') 'w logu brak błędu FIREWALL_REMOTE_ADDRESSES'
 $r = Invoke-Msi 'weak-password' @('/i', "`"$MsiPath`"", 'ADMIN_USER=admin', 'ADMIN_PASSWORD=admin12345678')
 Assert-True ($r.ExitCode -eq 1603 -and $r.Log -match 'FAKESMTP-25011') 'słabe hasło: oczekiwano 1603 i FAKESMTP-25011'
+$r = Invoke-Msi 'bad-pfx-password' @('/i', "`"$MsiPath`"", "TLS_PFX_FILE=`"$pfxPath`"", 'TLS_PFX_PASSWORD="Zle-Haslo-PFX-1"')
+Assert-True ($r.ExitCode -eq 1603 -and $r.Log -match 'FAKESMTP-25013') 'złe hasło PFX: oczekiwano 1603 i FAKESMTP-25013'
+Assert-True (-not $r.Log.Contains('Zle-Haslo-PFX-1')) 'złe hasło PFX trafiło do logu MSI'
+$r = Invoke-Msi 'bad-pfx-path' @('/i', "`"$MsiPath`"", 'TLS_PFX_FILE=serwer.pfx', 'TLS_MODE=Ssl')
+Assert-True ($r.ExitCode -eq 1603 -and $r.Log -match 'FAKESMTP-25010: .*TLS_PFX_FILE' -and $r.Log -match 'TLS_MODE') 'ścieżka względna PFX i zły TLS_MODE: oczekiwano FAKESMTP-25010'
+Assert-True ($null -eq (Get-StoreCertificate $pfxThumbprint)) 'odrzucona instalacja zaimportowała certyfikat'
 $busy = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Any, 2526)
 $busy.Start()
 try {
@@ -130,7 +198,7 @@ Assert-True (-not (Test-Path -LiteralPath $installDir)) 'po odrzuconej instalacj
 # =====================================================================================================
 Write-Step '2. Cicha instalacja z parametrami (Intune: msiexec /i ... /qn)'
 $r = Invoke-Msi 'install' @('/i', "`"$MsiPath`"", 'SMTP_PORT=2525', 'ENABLE_IMAP=1', 'FIREWALL_REMOTE_ADDRESSES=10.0.0.0/8,192.168.10.0/24',
-    'ADMIN_USER=ciadmin', "ADMIN_PASSWORD=`"$password`"")
+    'ADMIN_USER=ciadmin', "ADMIN_PASSWORD=`"$password`"", "TLS_PFX_FILE=`"$pfxPath`"", "TLS_PFX_PASSWORD=`"$pfxPassword`"")
 Assert-True ($r.ExitCode -eq 0) "instalacja: kod $($r.ExitCode), log $($r.LogPath)"
 $svc = Get-CimInstance Win32_Service -Filter "Name='$service'"
 Assert-True ($svc.State -eq 'Running') "usługa nie działa ($($svc.State))"
@@ -154,6 +222,15 @@ Assert-True ((Get-ImapMessageCount 'ciadmin' $password) -ge 1) 'administrator ni
 & (Join-Path $installDir 'deploy\verify-installation.ps1')
 Assert-True ($LASTEXITCODE -eq 0) "verify-installation po instalacji MSI: $LASTEXITCODE"
 
+# Certyfikat TLS z pliku PFX: w magazynie komputera ze znacznikiem instalatora, w ustawieniach po odcisku, STARTTLS działa.
+$storeCert = Get-StoreCertificate $pfxThumbprint
+Assert-True ($null -ne $storeCert -and $storeCert.HasPrivateKey) 'certyfikatu z PFX nie ma w LocalMachine\My (z kluczem)'
+Assert-True ($storeCert.FriendlyName -eq $importedMarker) "przyjazna nazwa certyfikatu: '$($storeCert.FriendlyName)'"
+$serverOptions = (Get-Content -LiteralPath (Join-Path $dataDir 'appsettings.json') -Raw | ConvertFrom-Json).ServerOptions
+Assert-True ($serverOptions.TlsCertificateStoreThumbprint -eq $pfxThumbprint) "TlsCertificateStoreThumbprint: $($serverOptions.TlsCertificateStoreThumbprint)"
+Assert-True ($serverOptions.TlsMode -eq 'StartTls' -and $serverOptions.Pop3TlsMode -eq 'StartTls') "tryby TLS: $($serverOptions.TlsMode) / $($serverOptions.Pop3TlsMode)"
+Assert-True ((Get-StartTlsThumbprint 2525) -eq $pfxThumbprint) 'SMTP STARTTLS nie przedstawia się certyfikatem z pliku PFX'
+
 # =====================================================================================================
 Write-Step '3. Aktualizacja (nowsza wersja MSI, bez parametrów): ustawienia i dane zostają'
 $r = Invoke-Msi 'upgrade' @('/i', "`"$UpgradeMsiPath`"")
@@ -168,6 +245,7 @@ $products = @(Get-ChildItem 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uni
 Assert-True ($products.Count -eq 1) "po aktualizacji wpisy w Programy i funkcje: $($products.Count)"
 $expected = (Get-ItemProperty 'HKLM:\SOFTWARE\HuherkoFakeSMTP').Version
 Assert-True ($products[0].DisplayVersion -eq $expected) "wersja produktu $($products[0].DisplayVersion) <> rejestr $expected"
+Assert-True ((Get-StartTlsThumbprint 2525) -eq $pfxThumbprint) 'po aktualizacji: STARTTLS bez certyfikatu z pliku PFX'
 
 # =====================================================================================================
 Write-Step '4. Odinstalowanie bez REMOVE_DATA: usługa i zapora znikają, dane zostają'
@@ -178,6 +256,7 @@ Assert-True (@(Get-NetFirewallRule -Group $service -ErrorAction SilentlyContinue
 Assert-True (-not (Test-Path -LiteralPath $installDir)) "katalog programu nadal istnieje: $(Get-ChildItem $installDir -Recurse -ErrorAction SilentlyContinue | Select-Object -ExpandProperty FullName)"
 Assert-True (Test-Path -LiteralPath (Join-Path $dataDir 'database.db')) 'dane zostały usunięte bez REMOVE_DATA'
 Assert-True (-not (Test-Path 'HKLM:\SOFTWARE\HuherkoFakeSMTP')) 'wpis rejestru został'
+Assert-True ($null -ne (Get-StoreCertificate $pfxThumbprint)) 'certyfikat TLS zniknął bez REMOVE_DATA (zachowane ustawienia go używają)'
 
 # =====================================================================================================
 Write-Step '5. Ponowna instalacja bez administratora (dane z poprzedniej instalacji), potem odinstalowanie z REMOVE_DATA=1'
@@ -185,11 +264,14 @@ $r = Invoke-Msi 'reinstall' @('/i', "`"$UpgradeMsiPath`"", 'SMTP_PORT=2525', 'EN
 Assert-True ($r.ExitCode -eq 0) "ponowna instalacja: kod $($r.ExitCode)"
 Wait-Port 143
 Assert-True ((Get-ImapMessageCount 'ciadmin' $password) -ge 1) 'po ponownej instalacji: brak konta albo wiadomości z zachowanych danych'
+Assert-True ((Get-StartTlsThumbprint 2525) -eq $pfxThumbprint) 'po ponownej instalacji: STARTTLS bez zachowanego certyfikatu'
 Assert-NoPasswordInFile @($installDir, $dataDir, $LogDir)
 
 $r = Invoke-Msi 'uninstall-remove-data' @('/x', "`"$UpgradeMsiPath`"", 'REMOVE_DATA=1')
 Assert-True ($r.ExitCode -eq 0) "odinstalowanie z REMOVE_DATA: kod $($r.ExitCode)"
 Assert-True (-not (Test-Path -LiteralPath $dataDir)) 'REMOVE_DATA=1: katalog danych nadal istnieje'
+Assert-True ($null -eq (Get-StoreCertificate $pfxThumbprint)) 'REMOVE_DATA=1: certyfikat zaimportowany przez instalator nadal jest w magazynie'
+Remove-Item -LiteralPath $pfxDir -Recurse -Force
 Assert-True ($null -eq (Get-Service $service -ErrorAction SilentlyContinue)) 'usługa nadal istnieje'
 
 Write-Host "`nTest MSI OK" -ForegroundColor Green

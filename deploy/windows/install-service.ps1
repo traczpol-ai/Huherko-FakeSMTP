@@ -11,6 +11,8 @@
          restart po awarii), wiersz poleceń: "<exe>" --service "--baseappdatapath=<DataDir>",
          i rejestruje źródło "HuherkoFakeSMTP" w dzienniku zdarzeń Application (konto usługi nie może zrobić tego samo),
       3. tworzy -DataDir z ACL bez dziedziczenia (SYSTEM, Administrators, konto usługi),
+      3a. opcjonalnie importuje certyfikat TLS z pliku PFX (-TlsCertificatePath) do magazynu LocalMachine\My
+         (klucz nieeksportowalny, odczyt tylko dla konta usługi); program używa go po odcisku, hasło PFX nie jest zapisywane,
       4. zapisuje podane porty/adresy do <DataDir>\appsettings.json (tylko jawnie podane parametry);
          IMAP i POP3 są domyślnie WYŁĄCZONE (pierwsza instalacja zapisuje ImapPort/Pop3Port = null); włącz je
          świadomie: -EnableImap / -EnablePop3 (porty 143 / 110) albo -ImapPort / -Pop3Port,
@@ -46,6 +48,25 @@
 .PARAMETER AdminPasswordFromStdin
     Do wywołań z innego programu (instalator MSI): hasło pierwszego administratora jest czytane jako jedna linia ze
     standardowego wejścia (stdin) skryptu. Wymaga -AdminUser. Hasło nie pojawia się w argumentach ani w logach.
+
+.PARAMETER TlsCertificatePath
+    Pełna ścieżka do pliku PFX (PKCS#12) z certyfikatem TLS i kluczem prywatnym. Skrypt sprawdza plik przed jakąkolwiek
+    zmianą (hasło, klucz prywatny, daty ważności, EKU Server Authentication), importuje go do LocalMachine\My i ustawia
+    ServerOptions:TlsCertificateStoreThumbprint. SMTP dostaje -TlsMode (domyślnie StartTls), POP3 - STLS (StartTls).
+    IMAP na porcie domyślnym zostaje bez TLS; dodatkowe listenery IMAP z TLS dodasz w panelu (zakładka Listeners).
+    Bez tego parametru ponowna instalacja nie zmienia certyfikatu.
+
+.PARAMETER TlsCertificatePassword
+    Hasło pliku PFX jako SecureString (np. Read-Host -AsSecureString). Bez niego i bez -TlsCertificatePasswordFromStdin
+    skrypt zapyta o hasło bez echa (Enter = plik bez hasła). Hasło nie jest nigdzie zapisywane.
+
+.PARAMETER TlsCertificatePasswordFromStdin
+    Do wywołań z innego programu (instalator MSI): hasło pliku PFX jest czytane jako jedna linia ze stdin, PO linii
+    z hasłem administratora (gdy jest też -AdminPasswordFromStdin). Pusta linia = plik bez hasła.
+
+.PARAMETER TlsMode
+    Tryb TLS dla SMTP: StartTls (domyślnie przy nowym certyfikacie; STARTTLS na zwykłym porcie), ImplicitTls (TLS od
+    pierwszego bajtu, np. port 465) albo None (wyłącza TLS dla SMTP i POP3, certyfikat zostaje w magazynie).
 
 .PARAMETER EnableImap
     Włącza IMAP (domyślnie wyłączony) na porcie 143 albo na porcie już zapisanym w ustawieniach.
@@ -92,6 +113,11 @@ param(
     [switch] $DisablePop3,
     [string] $BindAddress,
     [string[]] $FirewallRemoteAddress,
+    [string] $TlsCertificatePath,
+    [System.Security.SecureString] $TlsCertificatePassword,
+    [switch] $TlsCertificatePasswordFromStdin,
+    [ValidateSet('None', 'StartTls', 'ImplicitTls')]
+    [string] $TlsMode,
     [ValidateSet('Domain', 'Private', 'Public')]
     [string[]] $FirewallProfile,
     [switch] $SkipFirewall,
@@ -150,6 +176,21 @@ try {
         $AdminCredential = Read-FakeSmtpPasswordFromStdin -UserName $AdminUser
     }
 
+    # Certyfikat TLS z pliku PFX: sprawdzenie przed jakąkolwiek zmianą. Hasło tylko w pamięci (SecureString).
+    $pfx = $null
+    $previousSettings = ''
+    $previousSettingsFile = Join-Path ([System.IO.Path]::GetFullPath($DataDir)) 'appsettings.json'
+    if (Test-Path -LiteralPath $previousSettingsFile) { $previousSettings = Get-Content -LiteralPath $previousSettingsFile -Raw }
+    $previousThumbprint = Get-FakeSmtpConfiguredTlsThumbprint -Previous $previous -SettingsJson $previousSettings
+    if (($TlsCertificatePasswordFromStdin -or $null -ne $TlsCertificatePassword) -and -not $TlsCertificatePath) { throw 'Hasło pliku PFX podano bez -TlsCertificatePath.' }
+    if ($TlsCertificatePasswordFromStdin -and $null -ne $TlsCertificatePassword) { throw 'Podaj -TlsCertificatePassword albo -TlsCertificatePasswordFromStdin, nie oba.' }
+    if ($TlsCertificatePath) {
+        if ($TlsCertificatePasswordFromStdin) { $TlsCertificatePassword = Read-FakeSmtpSecretFromStdin -Description 'hasło pliku PFX' -AllowEmpty }
+        elseif ($null -eq $TlsCertificatePassword) { $TlsCertificatePassword = Read-Host 'Hasło pliku PFX (Enter = plik bez hasła)' -AsSecureString }
+        $pfx = Test-FakeSmtpPfxCertificate -Path $TlsCertificatePath -Password $TlsCertificatePassword
+    }
+    $tlsSettings = Get-FakeSmtpTlsSetting -Thumbprint $(if ($pfx) { $pfx.Thumbprint } else { '' }) -TlsMode $TlsMode -PreviousThumbprint $previousThumbprint
+
     $SourcePath = [System.IO.Path]::GetFullPath($SourcePath)
     $DataDir = [System.IO.Path]::GetFullPath($DataDir)
     $sourceExe = Join-Path $SourcePath 'Huherko.FakeSmtp.exe'
@@ -198,6 +239,29 @@ Register-FakeSmtpEventSource
 Write-Step "Katalog danych $DataDir (ACL: SYSTEM, Administrators, $($account.StartName))"
 Set-FakeSmtpDataDirAcl -Path $DataDir -ServiceIdentity $account.AclIdentity
 
+# --- 3a. Certyfikat TLS ---------------------------------------------------------------------------------
+$tlsThumbprint = $previousThumbprint
+if ($null -ne $pfx) {
+    Write-Step "Certyfikat TLS $($pfx.Subject) (odcisk $($pfx.Thumbprint), ważny do $($pfx.NotAfter.ToString('yyyy-MM-dd'))) do magazynu LocalMachine\My"
+    $import = Import-FakeSmtpPfxCertificate -Path $TlsCertificatePath -Password $TlsCertificatePassword -ServiceIdentity $account.AclIdentity -Confirm:$false
+    $TlsCertificatePassword = $null
+    if ($previousThumbprint -and $previousThumbprint -ne $import.Thumbprint) {
+        # Poprzedni certyfikat usuwamy tylko, jeśli zaimportował go instalator (znacznik w magazynie).
+        if (Remove-FakeSmtpTlsCertificate -Thumbprint $previousThumbprint -Confirm:$false) { Write-Host "    usunięto poprzedni certyfikat $previousThumbprint (zaimportowany przez instalator)" }
+    }
+    $tlsThumbprint = $import.Thumbprint
+    if ($pfx.ExpiresSoon) { Write-Host "    Uwaga: certyfikat wygasa $($pfx.NotAfter.ToString('yyyy-MM-dd')); zaplanuj wymianę (ponowna instalacja z nowym plikiem PFX)." }
+}
+elseif ($tlsThumbprint) {
+    # Bez nowego pliku: konto usługi mogło się zmienić, więc odczyt klucza nadajemy ponownie.
+    $storeCert = Get-FakeSmtpStoreCertificate -Thumbprint $tlsThumbprint
+    if ($null -eq $storeCert) { Write-Host "    Uwaga: certyfikatu TLS $tlsThumbprint nie ma w LocalMachine\My; usługa nie uruchomi TLS. Podaj -TlsCertificatePath z plikiem PFX." }
+    else {
+        try { Grant-FakeSmtpPrivateKeyAccess -Certificate $storeCert -Identity $account.AclIdentity -Confirm:$false }
+        catch { Write-Host "    Uwaga: nie nadano usłudze odczytu klucza certyfikatu ${tlsThumbprint}: $($_.Exception.Message)" }
+    }
+}
+
 # --- 4. Ustawienia --------------------------------------------------------------------------------------
 $settingsFile = Join-Path $DataDir 'appsettings.json'
 $current = ''
@@ -211,6 +275,7 @@ if ($imap.Change) { $settings['ImapPort'] = $imap.Value }
 $pop3 = Get-FakeSmtpMailProtocolSetting -ExistingJson $current -Key Pop3Port -DefaultPort 110 -Port $(if ($PSBoundParameters.ContainsKey('Pop3Port')) { $Pop3Port } else { 0 }) -Enable:$EnablePop3 -Disable:$DisablePop3
 if ($pop3.Change) { $settings['Pop3Port'] = $pop3.Value }
 if ($PSBoundParameters.ContainsKey('BindAddress')) { $settings['BindAddress'] = $BindAddress }
+foreach ($key in $tlsSettings.Keys) { $settings[$key] = $tlsSettings[$key] }
 if ($settings.Count -gt 0) {
     Write-Step "Zapis ustawień ($(($settings.Keys | Sort-Object | ForEach-Object { '{0}={1}' -f $_, $(if ($null -eq $settings[$_]) { 'wyłączony' } else { $settings[$_] }) }) -join ', ')) do $settingsFile"
     $json = Merge-FakeSmtpSettingsJson -ExistingJson $current -ServerOptions $settings
@@ -272,23 +337,24 @@ if (-not $SkipFirewall) {
 }
 
 Save-FakeSmtpInstallConfig -InstallDir $InstallDir -Config @{
-    schemaVersion         = 1
-    serviceName           = $ServiceName
-    serviceAccount        = $account.StartName
-    serviceAclIdentity    = $account.AclIdentity
-    installDir            = $InstallDir
-    dataDir               = $DataDir
-    firewallManaged       = (-not $SkipFirewall)
-    firewallRemoteAddress = @($remote)
-    firewallProfile       = @($FirewallProfile)
-    installedAt           = (Get-Date).ToUniversalTime().ToString('o')
+    schemaVersion            = 1
+    serviceName              = $ServiceName
+    serviceAccount           = $account.StartName
+    serviceAclIdentity       = $account.AclIdentity
+    installDir               = $InstallDir
+    dataDir                  = $DataDir
+    firewallManaged          = (-not $SkipFirewall)
+    firewallRemoteAddress    = @($remote)
+    firewallProfile          = @($FirewallProfile)
+    tlsCertificateThumbprint = $tlsThumbprint
+    installedAt              = (Get-Date).ToUniversalTime().ToString('o')
 }
 
 # --- 7. Start i weryfikacja -----------------------------------------------------------------------------
 if (-not $NoStart) {
     Write-Step "Start usługi $ServiceName"
-    Start-Service -Name $ServiceName
-    (Get-Service -Name $ServiceName).WaitForStatus('Running', [TimeSpan]::FromSeconds(60))
+    # Start-FakeSmtpService zamiast Start-Service: bez ostrzeżeń "Waiting for service ... to start".
+    Start-FakeSmtpService -Name $ServiceName -TimeoutSeconds 60 -Confirm:$false
     Start-Sleep -Seconds 3
     & (Join-Path $PSScriptRoot 'verify-installation.ps1') -InstallDir $InstallDir
     if ($LASTEXITCODE -ne 0) { Exit-Install $script:ExitVerifyFailed 'Weryfikacja po instalacji wykryła błędy (FAIL) - szczegóły powyżej.' }

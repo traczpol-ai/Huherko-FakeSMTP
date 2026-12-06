@@ -6,7 +6,8 @@
 
 .DESCRIPTION
     Sprawdza: usługę (istnieje, działa, start automatyczny, konto, wiersz poleceń), ACL katalogu programu i danych,
-    zamknięty bootstrap administratora i brak pliku tokenu, wyłączony relay, nasłuch każdego włączonego listenera
+    zamknięty bootstrap administratora i brak pliku tokenu, certyfikat TLS z pliku PFX (magazyn, ważność, dostęp
+    konta usługi do klucza), wyłączony relay, nasłuch każdego włączonego listenera
     przez proces usługi, powitanie SMTP, reguły zapory zgodne z listenerami (bez Any), panel WWW (strona odpowiada,
     API bez logowania zwraca 401).
     Wynik: tabela PASS/WARN/FAIL; kod wyjścia 1, gdy jest choć jeden FAIL.
@@ -76,6 +77,23 @@ else {
     }
     else {
         Add-Check 'Katalog danych' 'FAIL' "Brak $dataDir"
+    }
+
+    # --- Certyfikat TLS (import z pliku PFX przez instalator) -----------------------------------------
+    if ($null -ne $config.PSObject.Properties['tlsCertificateThumbprint'] -and $config.tlsCertificateThumbprint) {
+        $tlsCert = Get-FakeSmtpStoreCertificate -Thumbprint $config.tlsCertificateThumbprint
+        if ($null -eq $tlsCert) { Add-Check 'Certyfikat TLS w magazynie' 'FAIL' "Brak $($config.tlsCertificateThumbprint) w LocalMachine\My." }
+        else {
+            $left = ($tlsCert.NotAfter - (Get-Date)).TotalDays
+            if ($left -lt 0) { Add-Check 'Certyfikat TLS w magazynie' 'FAIL' "$($tlsCert.Subject) wygasł $($tlsCert.NotAfter.ToString('yyyy-MM-dd'))" }
+            elseif ($left -lt 30) { Add-Check 'Certyfikat TLS w magazynie' 'WARN' "$($tlsCert.Subject) wygasa $($tlsCert.NotAfter.ToString('yyyy-MM-dd'))" }
+            else { Add-Check 'Certyfikat TLS w magazynie' 'PASS' "$($tlsCert.Subject), ważny do $($tlsCert.NotAfter.ToString('yyyy-MM-dd'))" }
+            try {
+                if (Test-FakeSmtpPrivateKeyAccess -Certificate $tlsCert -Identity $config.serviceAclIdentity) { Add-Check 'Klucz certyfikatu dostępny dla usługi' 'PASS' $config.serviceAclIdentity }
+                else { Add-Check 'Klucz certyfikatu dostępny dla usługi' 'FAIL' "$($config.serviceAclIdentity) nie może czytać klucza prywatnego (uruchom install-service.ps1 ponownie)." }
+            }
+            catch { Add-Check 'Klucz certyfikatu dostępny dla usługi' 'FAIL' $_.Exception.Message }
+        }
     }
 
     $info = $null
