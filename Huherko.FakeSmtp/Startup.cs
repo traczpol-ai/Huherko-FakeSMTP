@@ -264,6 +264,8 @@ namespace Huherko.FakeSmtp
             services.AddSingleton<Server.Listeners.ListenerValidator>();
             services.AddSingleton<Server.Listeners.IListenerStore, Server.Listeners.EfListenerStore>();
             services.AddSingleton<Server.Listeners.ListenerManager>();
+            services.AddSingleton<Server.Relay.IRelayRuleProvider, Server.Relay.EfRelayRuleProvider>(); // ADR-048
+            services.AddScoped<Server.Relay.IRelayRuleAdministrationService, Server.Relay.RelayRuleAdministrationService>(); // ADR-048
             services.AddSingleton<IFakeSmtpServer, FakeSmtpServer>();
             services.AddSingleton<ImapServer>();
             services.AddSingleton<Huherko.FakeSmtp.Server.Pop3.Pop3Server>();

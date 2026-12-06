@@ -424,6 +424,12 @@ Szczegóły: ADR-036. Pierwszy przebieg CI na prawdziwym Windows (run 4740159090
 - `Server/Tls/` (`ManagedTlsCertificateService`, modele), `Controllers/AdminTlsCertificateController.cs`, `ServerOptions:TlsManagedCertificate` (pierwszeństwo w `CertificateHelper`), zakładka `tlscertificate.vue`, audyt `settings.tls_certificate.*`; instalator czyści ustawienie przy nowym PFX (`Get-FakeSmtpTlsSetting`); smoke test CI: wgranie przez API, STARTTLS z nowym certyfikatem, zastąpienie przez instalator.
 - Testy: `Server/Tls/*Tests.cs` (38), `E2E/E2ETests_TlsCertificate.cs` (2), `E2E/WebUI/E2ETests_WebUI_TlsCertificate.cs` (1), Pester 163. Dokumentacja `docs/pl/certyfikat-tls.md`. Logi i zrzuty: `/mnt/project-files/tls-certyfikat-panel/`.
 
+## Reguły relay administratora (ADR-048)
+
+- Polecenie właściciela 2026-12-06: po włączeniu relay administrator sam definiuje reguły przekierowań w panelu; bez reguł nic nie wychodzi; warunki: adres/domena nadawcy i odbiorcy, IP i nazwa serwera wysyłającego, serwer pośredni; doprecyzowanie: adres docelowy (serwer, IP albo DNS) też ustawia administrator.
+- `DbModel/RelayRule.cs` (`RelayRules`, `RelayRuleConditions`, migracja `AddRelayRules`), `Server/Relay/` (`RelayRuleValueNormalizer`, `RelayMessageFacts` z parserem `Received`, `RelayRuleEngine`, `EfRelayRuleProvider`, `RelayRuleAdministrationService`), `Controllers/AdminRelayRulesController.cs` (`api/admin/relay-rules`, `InteractiveAdmin`), `FakeSmtpServer.TryRelayMessage`/`Send` przez reguły i serwer z reguły, zakładka `relayrules.vue` (`#/relay-rules`), audyt `settings.relay.rules_replaced`. `AutomaticEmails`/`AutomaticRelayExpression` ignorowane (ostrzeżenie przy starcie), usunięte z ustawień w UI.
+- Testy: `Relay/RelayRuleEngineTests.cs`, `Relay/RelayRuleAdministrationServiceTests.cs`, rozszerzone `Relay/ExternalRelayTests.cs`, `E2E/E2ETests_RelayRules.cs`, `E2E/E2ETests_ExternalRelay.cs` (bez reguł nic nie wychodzi), `E2E/WebUI/E2ETests_WebUI_RelayRules.cs`. Dokumentacja `docs/pl/relay.md`. Logi i zrzuty: `/mnt/project-files/relay-reguly/`.
+
 ## Następne zadanie (dokładnie jedno)
 
 **Końcowa regresja i wydanie** (decyzja właściciela): wszystkie etapy 0–16 zrobione (13 pominięty). Do ustalenia z właścicielem: wypchnięcie etapu 16, pierwszy tag `fork-v*` (paczka Windows z CI) i ewentualny ręczny test na Windows według `docs/pl/windows-test-reczny.md`.

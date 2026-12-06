@@ -379,33 +379,9 @@
                             </el-input>
                         </el-form-item>
 
-                        <el-form-item label="Auto relay expression" prop="server.relayAutomaticRelayExpression" v-show="isRelayEnabled">
-                            <expressioninput 
-                                v-model="server.relayAutomaticRelayExpression" 
-                                expression-type="relay"
-                                placeholder="Enter JavaScript expression for auto relay logic..."
-                                :disabled="server.lockedSettings.relayAutomaticRelayExpression">
-                                <template #prefix>
-                                    <el-icon v-if="server.lockedSettings.relayAutomaticRelayExpression" :title="`Locked: ${server.lockedSettings.relayAutomaticRelayExpression}`"><Lock /></el-icon>
-                                </template>
-                            </expressioninput>
-                        </el-form-item>
-
-                        <el-form-item label="Auto-Relay Recipients" v-show="isRelayEnabled" prop="isRelayEnabled">
-                            <el-icon v-if="server.lockedSettings.relayAutomaticEmails" :title="`Locked: ${server.lockedSettings.relayAutomaticEmails}`"><Lock /></el-icon>
-                        </el-form-item>
-                        <div v-for="(email, index) in server.relayAutomaticEmails" :key="index">
-                            <el-form-item :prop="'server.relayAutomaticEmails[' + index + ']'" :rules="{required: true, message: 'Required'}">
-                                <el-input v-model="server.relayAutomaticEmails[index]">
-                                    <template #append>
-                                        <el-button @click="server.relayAutomaticEmails.splice(index, 1)" :disabled="server.lockedSettings.relayAutomaticEmails">
-                                            Remove
-                                        </el-button>
-                                    </template>
-                                </el-input>
-                            </el-form-item>
-                        </div>
-                        <el-button size="small" @click="server.relayAutomaticEmails.push('')" :disabled="server.lockedSettings.relayAutomaticEmails">New Auto-Relay Recipient</el-button>
+                        <!-- ADR-048: co i dokąd wychodzi, określają wyłącznie reguły relay administratora (zakładka Relay rules). -->
+                        <el-alert id="relay-rules-hint" type="info" :closable="false" show-icon style="margin-top: 12px"
+                                  title="Which messages are relayed, and where, is decided only by relay rules (Relay rules tab). Without rules nothing leaves, even when relay is allowed." />
 
                     </el-tab-pane>
                     <el-tab-pane label="Users">
@@ -733,7 +709,7 @@
                 return "No message leaves Huherko FakeSMTP. Auto-relay, Relay, Reply and Compose are blocked, even if an SMTP server is configured below.";
             }
             return this.isRelayEnabled && this.server.relaySmtpServer
-                ? `Messages can leave Huherko FakeSMTP through ${this.server.relaySmtpServer}:${this.server.relaySmtpPort}: auto-relay recipients and expression below, and Relay, Reply and Compose for administrators.`
+                ? `Messages matching the relay rules (Relay rules tab) can leave Huherko FakeSMTP through ${this.server.relaySmtpServer}:${this.server.relaySmtpPort}. Without rules nothing leaves.`
                 : "Nothing is sent until a relay SMTP server is configured below.";
         }
 

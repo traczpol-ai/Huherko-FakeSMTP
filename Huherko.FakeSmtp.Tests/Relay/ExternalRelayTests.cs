@@ -11,6 +11,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using MimeKit;
 using NSubstitute;
+using Huherko.FakeSmtp.DbModel;
 using Huherko.FakeSmtp.Hubs;
 using Huherko.FakeSmtp.Server;
 using Huherko.FakeSmtp.Server.Relay;
@@ -30,10 +31,24 @@ namespace Huherko.FakeSmtp.Tests.Relay
         private sealed class Harness
         {
             public int FactoryCalls;
+            public List<RelayOptions> FactoryOptions = new();
             public FakeSmtpServer Server;
         }
 
-        private static Harness CreateServer(RelayOptions relayOptions)
+        /// <summary>ADR-048: reguła przepuszczająca wszystko w obu trybach (do testów samej zgody i fabryki klienta).</summary>
+        internal static RelayRuleSnapshot AllowAllRule(RelayRuleScope scope = RelayRuleScope.BOTH) => new RelayRuleSnapshot
+        {
+            Id = 1,
+            Name = "allow all (test)",
+            Action = RelayRuleAction.FORWARD,
+            Scope = scope,
+            Conditions = new Dictionary<RelayRuleConditionType, IReadOnlyList<string>>
+            {
+                [RelayRuleConditionType.RECIPIENT_DOMAIN] = new[] { "relay.test", "external.test", "example.com" },
+            },
+        };
+
+        private static Harness CreateServer(RelayOptions relayOptions, params RelayRuleSnapshot[] rules)
         {
             var harness = new Harness();
             var relayMonitor = new TestOptionsMonitor<RelayOptions>(relayOptions);
@@ -43,14 +58,16 @@ namespace Huherko.FakeSmtp.Tests.Relay
                 serverMonitor,
                 relayMonitor,
                 Substitute.For<INotificationsSender>(),
-                _ =>
+                o =>
                 {
                     harness.FactoryCalls++;
+                    harness.FactoryOptions.Add(o);
                     // null = „opcje niekompletne”: TryRelayMessage zapisuje błąd, Send rzuca wyjątek; nic nie wychodzi z testu.
                     return (SmtpClient)null;
                 },
                 Substitute.For<ITaskQueue>(),
-                new ScriptingHost(relayMonitor, serverMonitor));
+                new ScriptingHost(relayMonitor, serverMonitor),
+                relayRuleProvider: new StaticRelayRuleProvider(rules));
             return harness;
         }
 
@@ -74,6 +91,7 @@ namespace Huherko.FakeSmtp.Tests.Relay
             Enabled = enabled,
             SmtpServer = "relay.example.test",
             SmtpPort = 2525,
+            // ADR-048: dawne ustawienia auto-relay są ignorowane (bez reguł nic nie wychodzi).
             AutomaticEmails = new[] { "auto@relay.test" },
             AutomaticRelayExpression = "true",
         };
@@ -143,7 +161,7 @@ namespace Huherko.FakeSmtp.Tests.Relay
         [Fact]
         public void TryRelayMessage_WhenEnabledWithoutSmtpServer_IsBlockedAsNotConfigured()
         {
-            var harness = CreateServer(new RelayOptions { Enabled = true, AutomaticEmails = new[] { "auto@relay.test" } });
+            var harness = CreateServer(new RelayOptions { Enabled = true, AutomaticEmails = new[] { "auto@relay.test" } }, AllowAllRule());
 
             var result = harness.Server.TryRelayMessage(CreateMessage(), new[] { MailboxAddress.Parse("someone@external.test") });
 
@@ -155,7 +173,7 @@ namespace Huherko.FakeSmtp.Tests.Relay
         [Fact]
         public void TryRelayMessage_WhenEnabled_AttemptsManualRelay()
         {
-            var harness = CreateServer(ConfiguredRelay(enabled: true));
+            var harness = CreateServer(ConfiguredRelay(enabled: true), AllowAllRule());
 
             var result = harness.Server.TryRelayMessage(CreateMessage(),
                 new[] { MailboxAddress.Parse("one@external.test"), MailboxAddress.Parse("two@external.test") });
@@ -172,7 +190,16 @@ namespace Huherko.FakeSmtp.Tests.Relay
             {
                 Enabled = true,
                 SmtpServer = "relay.example.test",
-                AutomaticEmails = new[] { "auto@relay.test" },
+            }, new RelayRuleSnapshot
+            {
+                Id = 7,
+                Name = "auto",
+                Action = RelayRuleAction.FORWARD,
+                Scope = RelayRuleScope.AUTOMATIC,
+                Conditions = new Dictionary<RelayRuleConditionType, IReadOnlyList<string>>
+                {
+                    [RelayRuleConditionType.RECIPIENT_EMAIL] = new[] { "auto@relay.test" },
+                },
             });
 
             var result = harness.Server.TryRelayMessage(CreateMessage("auto@relay.test"), null);
@@ -182,7 +209,7 @@ namespace Huherko.FakeSmtp.Tests.Relay
 
             var notMatching = harness.Server.TryRelayMessage(CreateMessage("other@example.com"), null);
             notMatching.WasBlocked.Should().BeFalse();
-            harness.FactoryCalls.Should().Be(1, "adres spoza AutomaticEmails nie jest przekazywany");
+            harness.FactoryCalls.Should().Be(1, "adres, do którego nie pasuje żadna reguła, nie jest przekazywany");
         }
 
         [Fact]
@@ -200,7 +227,7 @@ namespace Huherko.FakeSmtp.Tests.Relay
         [Fact]
         public void Send_WhenEnabledWithoutSmtpServer_ThrowsNotConfigured()
         {
-            var harness = CreateServer(new RelayOptions { Enabled = true });
+            var harness = CreateServer(new RelayOptions { Enabled = true }, AllowAllRule());
 
             Action send = () => harness.Server.Send(new Dictionary<string, string>(), new[] { "to@external.test" }, Array.Empty<string>(),
                 "from@example.com", new[] { "to@external.test" }, "subject", "<p>body</p>");
@@ -212,7 +239,7 @@ namespace Huherko.FakeSmtp.Tests.Relay
         [Fact]
         public void Send_WhenEnabled_UsesRelayServer()
         {
-            var harness = CreateServer(ConfiguredRelay(enabled: true));
+            var harness = CreateServer(ConfiguredRelay(enabled: true), AllowAllRule(RelayRuleScope.MANUAL));
 
             Action send = () => harness.Server.Send(new Dictionary<string, string>(), new[] { "to@external.test" }, Array.Empty<string>(),
                 "from@example.com", new[] { "to@external.test" }, "subject", "<p>body</p>");
@@ -220,6 +247,148 @@ namespace Huherko.FakeSmtp.Tests.Relay
             // Fabryka testu zwraca null, więc upstreamowy błąd „must be configured”, ale po próbie użycia relay.
             send.Should().Throw<InvalidOperationException>().Which.Should().NotBeOfType<ExternalDeliveryDisabledException>();
             harness.FactoryCalls.Should().Be(1);
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void TryRelayMessage_WhenEnabledWithoutRules_BlocksEverything_EvenWithLegacyAutoRelaySettings(bool manualOverride)
+        {
+            var harness = CreateServer(ConfiguredRelay(enabled: true));
+
+            var result = harness.Server.TryRelayMessage(CreateMessage(),
+                manualOverride ? new[] { MailboxAddress.Parse("someone@external.test") } : null);
+
+            harness.FactoryCalls.Should().Be(0, "brak reguł administratora = żadna wiadomość nie wychodzi");
+            result.WasBlocked.Should().BeTrue();
+            result.BlockedReason.Should().Be(ExternalDeliveryDisabledException.NoRulesMessage);
+            result.WasRelayed.Should().BeFalse();
+        }
+
+        [Fact]
+        public void TryRelayMessage_ManualRelay_WithoutManualRule_IsBlocked()
+        {
+            var harness = CreateServer(ConfiguredRelay(enabled: true), AllowAllRule(RelayRuleScope.AUTOMATIC));
+
+            var result = harness.Server.TryRelayMessage(CreateMessage(), new[] { MailboxAddress.Parse("someone@external.test") });
+
+            harness.FactoryCalls.Should().Be(0);
+            result.WasBlocked.Should().BeTrue();
+            result.BlockedReason.Should().Contain("someone@external.test");
+        }
+
+        [Fact]
+        public void TryRelayMessage_ManualRelay_WithOneAddressNotAllowed_SendsNothing()
+        {
+            var harness = CreateServer(ConfiguredRelay(enabled: true), AllowAllRule(RelayRuleScope.MANUAL));
+
+            var result = harness.Server.TryRelayMessage(CreateMessage(),
+                new[] { MailboxAddress.Parse("ok@external.test"), MailboxAddress.Parse("bad@elsewhere.test") });
+
+            harness.FactoryCalls.Should().Be(0, "ręczna wysyłka jest odrzucana w całości, gdy choć jeden adres nie jest dozwolony");
+            result.BlockedReason.Should().Contain("bad@elsewhere.test").And.NotContain("ok@external.test");
+        }
+
+        [Fact]
+        public void TryRelayMessage_Redirect_SendsToTargetsInsteadOfRecipient()
+        {
+            var harness = CreateServer(ConfiguredRelay(enabled: true), new RelayRuleSnapshot
+            {
+                Id = 3,
+                Name = "redirect",
+                Action = RelayRuleAction.REDIRECT,
+                Scope = RelayRuleScope.AUTOMATIC,
+                RedirectTo = new[] { "qa@team.test", "archive@team.test" },
+                Conditions = new Dictionary<RelayRuleConditionType, IReadOnlyList<string>>
+                {
+                    [RelayRuleConditionType.SENDER_DOMAIN] = new[] { "example.com" },
+                },
+            });
+
+            var result = harness.Server.TryRelayMessage(CreateMessage("a@customer.test, b@customer.test"), null);
+
+            harness.FactoryCalls.Should().Be(2, "dwa adresy docelowe, bez duplikatów mimo dwóch odbiorców");
+            result.Exceptions.Keys.Select(k => k.Address).Should().BeEquivalentTo(new[] { "qa@team.test", "archive@team.test" });
+        }
+
+        [Fact]
+        public void Send_WhenEnabledWithoutRules_IsBlocked()
+        {
+            var harness = CreateServer(ConfiguredRelay(enabled: true));
+
+            Action send = () => harness.Server.Send(new Dictionary<string, string>(), new[] { "to@external.test" }, Array.Empty<string>(),
+                "from@example.com", new[] { "to@external.test" }, "subject", "<p>body</p>");
+
+            send.Should().Throw<ExternalDeliveryDisabledException>().WithMessage(ExternalDeliveryDisabledException.NoRulesMessage);
+            harness.FactoryCalls.Should().Be(0);
+        }
+
+        [Fact]
+        public void Send_ToAddressNotAllowedByRules_IsBlocked()
+        {
+            var harness = CreateServer(ConfiguredRelay(enabled: true), AllowAllRule(RelayRuleScope.MANUAL));
+
+            Action send = () => harness.Server.Send(new Dictionary<string, string>(), new[] { "to@external.test" }, Array.Empty<string>(),
+                "from@example.com", new[] { "to@external.test", "Boss <boss@other.test>" }, "subject", "<p>body</p>");
+
+            send.Should().Throw<ExternalDeliveryDisabledException>().WithMessage("*boss@other.test*");
+            harness.FactoryCalls.Should().Be(0);
+        }
+
+        [Fact]
+        public void RuleWithOwnServer_UsesThatServer_WithoutSettingsCredentials_EvenWithoutSettingsServer()
+        {
+            var target = new RelayTargetServer("smtp.partner.test", 2526, MailKit.Security.SecureSocketOptions.StartTls);
+            var rule = new RelayRuleSnapshot
+            {
+                Id = 9,
+                Name = "partner",
+                Action = RelayRuleAction.FORWARD,
+                Scope = RelayRuleScope.BOTH,
+                Target = target,
+                Conditions = new Dictionary<RelayRuleConditionType, IReadOnlyList<string>>
+                {
+                    [RelayRuleConditionType.RECIPIENT_DOMAIN] = new[] { "relay.test", "external.test" },
+                },
+            };
+            var harness = CreateServer(new RelayOptions { Enabled = true, Login = "settings-user", Password = "settings-pass" }, rule);
+
+            harness.Server.TryRelayMessage(CreateMessage(), null).WasBlocked.Should().BeFalse();
+            Action send = () => harness.Server.Send(new Dictionary<string, string>(), new[] { "to@external.test" }, Array.Empty<string>(),
+                "from@example.com", new[] { "to@external.test" }, "subject", "<p>body</p>");
+            send.Should().Throw<InvalidOperationException>().Which.Should().NotBeOfType<ExternalDeliveryDisabledException>();
+
+            harness.FactoryOptions.Should().HaveCount(2);
+            harness.FactoryOptions.Should().AllSatisfy(o =>
+            {
+                o.SmtpServer.Should().Be("smtp.partner.test");
+                o.SmtpPort.Should().Be(2526);
+                o.TlsMode.Should().Be(MailKit.Security.SecureSocketOptions.StartTls);
+                o.Login.Should().BeEmpty("login z ustawień należy do serwera z ustawień");
+                o.Password.Should().BeEmpty();
+                o.Enabled.Should().BeTrue();
+            });
+        }
+
+        [Fact]
+        public void AutomaticRelay_RuleWithoutServer_IsSkippedWhenSettingsHaveNoServer_OtherRuleStillSends()
+        {
+            var own = new RelayRuleSnapshot
+            {
+                Id = 1, Name = "own", Action = RelayRuleAction.FORWARD, Scope = RelayRuleScope.AUTOMATIC,
+                Target = new RelayTargetServer("192.0.2.25", 25, MailKit.Security.SecureSocketOptions.None),
+                Conditions = new Dictionary<RelayRuleConditionType, IReadOnlyList<string>> { [RelayRuleConditionType.RECIPIENT_EMAIL] = new[] { "a@customer.test" } },
+            };
+            var settings = new RelayRuleSnapshot
+            {
+                Id = 2, Name = "settings", Action = RelayRuleAction.FORWARD, Scope = RelayRuleScope.AUTOMATIC,
+                Conditions = new Dictionary<RelayRuleConditionType, IReadOnlyList<string>> { [RelayRuleConditionType.RECIPIENT_EMAIL] = new[] { "b@customer.test" } },
+            };
+            var harness = CreateServer(new RelayOptions { Enabled = true }, own, settings);
+
+            harness.Server.TryRelayMessage(CreateMessage("a@customer.test, b@customer.test"), null);
+
+            harness.FactoryOptions.Select(o => o.SmtpServer).Should().Equal("192.0.2.25");
         }
 
         [Fact]

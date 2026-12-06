@@ -33,7 +33,11 @@ namespace Huherko.FakeSmtp.Server
 
     public interface IFakeSmtpServer
     {
-        RelayResult TryRelayMessage(Message message, MailboxAddress[] overrideRecipients);
+        /// <summary>
+        /// Wysyła wiadomość przez relay zgodnie z regułami administratora (ADR-048). <paramref name="overrideRecipients"/>
+        /// = ręczny relay na podane adresy (zawsze <see cref="Relay.RelayMode.Manual"/>); <c>null</c> = odbiorcy wiadomości.
+        /// </summary>
+        RelayResult TryRelayMessage(Message message, MailboxAddress[] overrideRecipients, Relay.RelayMode mode = Relay.RelayMode.Automatic);
         Exception Exception { get; }
         bool IsRunning { get; }
         public IPEndPoint[] ListeningEndpoints { get;  }

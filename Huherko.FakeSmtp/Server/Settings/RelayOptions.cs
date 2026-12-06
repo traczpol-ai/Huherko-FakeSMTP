@@ -42,8 +42,13 @@ namespace Huherko.FakeSmtp.Server.Settings
 
         public bool CheckCertificateRevocation { get; set; } = true;
         
+        /// <summary>
+        /// Upstream: adresy przekazywane automatycznie. Od ADR-048 IGNOROWANE (zostaje tylko dla zgodności plików
+        /// ustawień): o przekazywaniu decydują wyłącznie reguły relay administratora; przy starcie jest ostrzeżenie.
+        /// </summary>
         public string[] AutomaticEmails { get; set; } = System.Array.Empty<string>();
 
+        /// <summary>Upstream: skrypt auto-relay. Od ADR-048 IGNOROWANY, jak <see cref="AutomaticEmails"/>.</summary>
         public string AutomaticRelayExpression { get; set; }
 
         public string SenderAddress { get; set; } = "";

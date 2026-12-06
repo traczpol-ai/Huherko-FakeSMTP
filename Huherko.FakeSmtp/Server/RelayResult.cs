@@ -30,5 +30,8 @@ namespace Huherko.FakeSmtp.Server
         /// <summary>Powód blokady dla administratora (bez danych wiadomości).</summary>
         public string BlockedReason { get; set; }
 
+        /// <summary>ADR-048: decyzje reguł relay dla każdego rozpatrzonego odbiorcy (puste, gdy relay był zablokowany wcześniej).</summary>
+        public IReadOnlyList<Relay.RelayDecision> Decisions { get; set; } = Array.Empty<Relay.RelayDecision>();
+
     }
 }

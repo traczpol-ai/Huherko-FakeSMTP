@@ -17,7 +17,7 @@ wiadomości, do których dał mu dostęp administrator.
 | **Ta sama kontrola wszędzie** | reguły działają w panelu WWW, REST API, IMAP, POP3 i powiadomieniach na żywo (SignalR); wiadomość spoza zakresu wygląda jak nieistniejąca |
 | **Tokeny API** | `Authorization: Bearer fakesmtp_…` dla automatyzacji i CI; token działa w imieniu właściciela, z datą ważności i możliwością odwołania |
 | **Listenery** | domyślne porty SMTP/IMAP/POP3 i dodatkowe listenery (inny port, adres, TLS) zarządzane z panelu, z kontrolą konfliktów i wycofaniem zmian |
-| **Relay** | wysyłka na zewnątrz (relay, odpowiedź, nowa wiadomość, auto-relay) domyślnie **wyłączona**; włącza ją tylko administrator |
+| **Relay** | wysyłka na zewnątrz (relay, odpowiedź, nowa wiadomość, przekazywanie) domyślnie **wyłączona**; włącza ją tylko administrator, a co i dokąd wychodzi, określają wyłącznie jego reguły relay (bez reguł nic nie wychodzi) |
 | **Bezpieczny podgląd HTML** | HTML wiadomości oczyszczany listą dozwolonych elementów i wyświetlany w izolowanej ramce z CSP; surowy HTML tylko dla administratora |
 | **Audyt** | dziennik zdarzeń bezpieczeństwa i administracji (logowania, konta, reguły, ustawienia, tokeny), tylko do dopisywania, z eksportem CSV i retencją |
 | **Diagnostyka** | stan listenerów, bazy i ustawień w panelu administratora |

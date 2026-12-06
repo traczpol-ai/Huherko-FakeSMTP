@@ -29,10 +29,14 @@ namespace Huherko.FakeSmtp.Controllers
     [ApiController]
     public class ServerController : Controller
     {
+        private readonly Huherko.FakeSmtp.Server.Relay.IRelayRuleProvider relayRuleProvider;
+
         public ServerController(IFakeSmtpServer server, ImapServer imapServer, Huherko.FakeSmtp.Server.Pop3.Pop3Server pop3Server, IOptionsMonitor<ServerOptions> serverOptions,
             IOptionsMonitor<RelayOptions> relayOptions, IOptionsMonitor<DesktopOptions> desktopOptions, MapOptions<CommandLineOptions> commandLineOptions, CommandLineOptions cmdLineOptions, IHostingEnvironmentHelper hostingEnvironmentHelper,
-            Huherko.FakeSmtp.Server.Listeners.ListenerManager listenerManager = null, Huherko.FakeSmtp.Server.Audit.IAuditLog audit = null)
+            Huherko.FakeSmtp.Server.Listeners.ListenerManager listenerManager = null, Huherko.FakeSmtp.Server.Audit.IAuditLog audit = null,
+            Huherko.FakeSmtp.Server.Relay.IRelayRuleProvider relayRuleProvider = null)
         {
+            this.relayRuleProvider = relayRuleProvider;
             this.audit = audit ?? Huherko.FakeSmtp.Server.Audit.NullAuditLog.Instance;
             this.listenerManager = listenerManager;
             this.server = server;
@@ -171,7 +175,9 @@ namespace Huherko.FakeSmtp.Controllers
                 NumberOfSessionsToKeep = serverOptionsCurrentValue.NumberOfSessionsToKeep,
                 Exception = server.Exception?.Message,
                 RelayEnabled = relayOptionsCurrentValue.Enabled,
-                RelayExternalDeliveryAllowed = relayOptionsCurrentValue.IsExternalDeliveryAllowed,
+                // ADR-048: wysyłka jest możliwa także bez serwera w ustawieniach, gdy reguła ma własny serwer docelowy.
+                RelayExternalDeliveryAllowed = relayOptionsCurrentValue.IsExternalDeliveryAllowed
+                    || (relayOptionsCurrentValue.Enabled && relayRuleProvider != null && relayRuleProvider.GetEnabledRules().Any(r => r.Target != null)),
                 MaxMessageSize = serverOptionsCurrentValue.MaxMessageSize,
                 MessageRetentionDays = serverOptionsCurrentValue.MessageRetentionDays,
                 MessageRetentionMaxStorageMb = serverOptionsCurrentValue.MessageRetentionMaxStorageMb,

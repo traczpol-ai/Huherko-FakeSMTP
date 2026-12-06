@@ -53,8 +53,9 @@ namespace Huherko.FakeSmtp.Server
         public FakeSmtpServer(IServiceScopeFactory serviceScopeFactory, IOptionsMonitor<Settings.ServerOptions> serverOptions,
             IOptionsMonitor<RelayOptions> relayOptions, INotificationsSender notificationsHub, Func<RelayOptions, SmtpClient> relaySmtpClientFactory,
             ITaskQueue taskQueue, ScriptingHost scriptingHost, ListenerManager listenerManager = null,
-            Retention.RetentionStatus retentionStatus = null)
+            Retention.RetentionStatus retentionStatus = null, Relay.IRelayRuleProvider relayRuleProvider = null)
         {
+            this.relayRuleProvider = relayRuleProvider ?? new Relay.EfRelayRuleProvider(serviceScopeFactory);
             this.retentionStatus = retentionStatus;
             this.notificationsHub = notificationsHub;
             this.serverOptions = serverOptions;
@@ -868,62 +869,109 @@ namespace Huherko.FakeSmtp.Server
             }
         }
 
-        public RelayResult TryRelayMessage(Message message, MailboxAddress[] overrideRecipients)
+        public RelayResult TryRelayMessage(Message message, MailboxAddress[] overrideRecipients, Relay.RelayMode mode = Relay.RelayMode.Automatic)
         {
             var result = new RelayResult();
             var currentRelayOptions = relayOptions.CurrentValue;
+            if (overrideRecipients != null)
+            {
+                mode = Relay.RelayMode.Manual;
+            }
 
-            // Etap 10b (ADR-012, ADR-028): twarda blokada przed czymkolwiek innym, także przed wykonaniem
-            // AutomaticRelayExpression. Bez jawnej zgody administratora nic nie wychodzi na zewnątrz.
-            string blockedReason = Relay.ExternalDeliveryDisabledException.GetBlockedReason(currentRelayOptions);
+            // Etap 10b (ADR-012, ADR-028): twarda blokada przed czymkolwiek innym. Bez jawnej zgody administratora
+            // nic nie wychodzi na zewnątrz. Brak serwera w ustawieniach blokuje tylko reguły bez własnego serwera (ADR-048).
+            string blockedReason = currentRelayOptions.Enabled ? null : Relay.ExternalDeliveryDisabledException.DisabledMessage;
             if (blockedReason != null)
             {
                 result.WasBlocked = true;
                 result.BlockedReason = blockedReason;
 
-                bool autoRelayConfigured = currentRelayOptions.AutomaticEmails.Any(e => !string.IsNullOrWhiteSpace(e))
-                    || !string.IsNullOrWhiteSpace(currentRelayOptions.AutomaticRelayExpression);
-                if (overrideRecipients != null || autoRelayConfigured)
+                if (mode == Relay.RelayMode.Manual)
                 {
                     log.Information("Relay blocked: external relay and delivery are disabled or not configured. MessageId: {messageId}, Manual: {manual}",
-                        message.Id, overrideRecipients != null);
+                        message.Id, true);
                 }
 
                 return result;
             }
 
-            List<MailboxAddress> recipients = new List<MailboxAddress>();
-
-            if (overrideRecipients == null)
+            // ADR-048: o tym, co i dokąd wychodzi, decydują wyłącznie reguły administratora. Brak reguł = blokada.
+            IReadOnlyList<Relay.RelayRuleSnapshot> rules = relayRuleProvider.GetEnabledRules();
+            if (rules.Count == 0)
             {
-                recipients.AddRange(message.To
-                    .Split(",")
-                    .Select(r => MailboxAddress.Parse(r))
-                    .Where(r => relayOptions.CurrentValue.AutomaticEmails.Contains(r.Address, StringComparer.OrdinalIgnoreCase))
-                );
+                result.WasBlocked = true;
+                result.BlockedReason = Relay.ExternalDeliveryDisabledException.NoRulesMessage;
+                log.Information("Relay blocked: no relay rules are defined. MessageId: {messageId}, Mode: {mode}", message.Id, mode);
+                return result;
+            }
 
+            Relay.RelayMessageFacts facts = Relay.RelayMessageFacts.FromMessage(message);
+            IEnumerable<string> candidates = overrideRecipients != null
+                ? overrideRecipients.Select(r => r.Address)
+                : GetRelayCandidateRecipients(message);
 
-                var apiMessage = new ApiModel.Message(message);
-                var apiSession = new ApiModel.Session(message.Session);
-                foreach (string recipient in message.To.Split(','))
+            List<Relay.RelayDecision> decisions = candidates
+                .Where(c => !string.IsNullOrWhiteSpace(c))
+                .DistinctBy(c => c.Trim().ToLowerInvariant())
+                .Select(c => Relay.RelayRuleEngine.Decide(rules, facts, c, mode))
+                .ToList();
+            result.Decisions = decisions;
+
+            foreach (var decision in decisions)
+            {
+                log.Information("Relay rule decision. MessageId: {messageId}, Recipient: {recipient}, Mode: {mode}, Rule: {rule}, Action: {action}, Targets: {targets}",
+                    message.Id, decision.Recipient, mode, decision.Rule?.Name ?? "(none)", decision.Rule?.Action.ToString() ?? "NO_MATCH", decision.Targets);
+            }
+
+            if (overrideRecipients != null)
+            {
+                // Ręczny relay na podane adresy: każdy adres musi być dozwolony regułą FORWARD.
+                var denied = decisions.Where(d => d.Rule?.Action != DbModel.RelayRuleAction.FORWARD).Select(d => d.Recipient).ToList();
+                if (denied.Count > 0)
                 {
-                    recipients.AddRange(scriptingHost.GetAutoRelayRecipients(apiMessage, recipient, apiSession)
-                        .Select(r => MailboxAddress.Parse(r)));
+                    result.WasBlocked = true;
+                    result.BlockedReason = Relay.ExternalDeliveryDisabledException.NotAllowedByRules(denied);
+                    return result;
                 }
             }
-            else
+
+            // Adres docelowy + serwer z reguły (null = serwer z ustawień relay), bez duplikatów.
+            var deliveries = decisions
+                .SelectMany(d => d.Targets.Select(t => (Address: t, Server: d.Server)))
+                .DistinctBy(x => (x.Address.ToLowerInvariant(), x.Server))
+                .ToList();
+
+            if (deliveries.Count == 0 && mode == Relay.RelayMode.Manual)
             {
-                recipients.AddRange(overrideRecipients);
+                result.WasBlocked = true;
+                result.BlockedReason = Relay.ExternalDeliveryDisabledException.NotAllowedByRules(decisions.Select(d => d.Recipient).ToList());
+                return result;
             }
 
-            foreach (MailboxAddress recipient in recipients.DistinctBy(r => r.Address))
+            if (string.IsNullOrEmpty(currentRelayOptions.SmtpServer) && deliveries.Any(x => x.Server == null))
             {
+                if (mode == Relay.RelayMode.Manual)
+                {
+                    result.WasBlocked = true;
+                    result.BlockedReason = Relay.ExternalDeliveryDisabledException.NotConfiguredMessage;
+                    return result;
+                }
+
+                log.Warning("Relay skipped for {recipients}: the matching rule uses the relay server from settings, but none is configured. MessageId: {messageId}",
+                    deliveries.Where(x => x.Server == null).Select(x => x.Address).ToList(), message.Id);
+                deliveries = deliveries.Where(x => x.Server != null).ToList();
+            }
+
+            foreach (var delivery in deliveries)
+            {
+                MailboxAddress recipient = MailboxAddress.Parse(delivery.Address);
                 try
                 {
-                    log.Information("Relaying message. Recipient: {recipient}, MessageId: {messageId}, RelayServer: {relayServer}", 
-                        recipient.Address, message.Id, relayOptions.CurrentValue.SmtpServer);
+                    RelayOptions effectiveOptions = EffectiveRelayOptions(currentRelayOptions, delivery.Server);
+                    log.Information("Relaying message. Recipient: {recipient}, MessageId: {messageId}, RelayServer: {relayServer}:{relayPort}",
+                        recipient.Address, message.Id, effectiveOptions.SmtpServer, effectiveOptions.SmtpPort);
 
-                    using SmtpClient relaySmtpClient = relaySmtpClientFactory(relayOptions.CurrentValue);
+                    using SmtpClient relaySmtpClient = relaySmtpClientFactory(effectiveOptions);
 
                     if (relaySmtpClient == null)
                     {
@@ -934,10 +982,10 @@ namespace Huherko.FakeSmtp.Server
                     MimeMessage newEmail = apiMsg.MimeMessage;
                     
                     // Determine the sender address - use custom if configured, otherwise use original
-                    bool hasCustomSenderAddress = !string.IsNullOrEmpty(relayOptions.CurrentValue.SenderAddress);
+                    bool hasCustomSenderAddress = !string.IsNullOrEmpty(currentRelayOptions.SenderAddress);
                     MailboxAddress sender = MailboxAddress.Parse(
                         hasCustomSenderAddress
-                            ? relayOptions.CurrentValue.SenderAddress
+                            ? currentRelayOptions.SenderAddress
                             : apiMsg.From);
                     
                     // Update the From header if a custom sender address is configured
@@ -961,6 +1009,30 @@ namespace Huherko.FakeSmtp.Server
             }
 
             return result;
+        }
+
+        /// <summary>
+        /// ADR-048: ustawienia połączenia dla serwera z reguły. Login i hasło z ustawień należą do serwera z ustawień,
+        /// więc przy serwerze z reguły połączenie jest bez uwierzytelnienia.
+        /// </summary>
+        internal static RelayOptions EffectiveRelayOptions(RelayOptions current, Relay.RelayTargetServer server) =>
+            server == null
+                ? current
+                : current with { SmtpServer = server.Host, SmtpPort = server.Port, TlsMode = server.TlsMode, Login = "", Password = "" };
+
+        /// <summary>
+        /// ADR-048: odbiorcy z koperty dostarczeni do tej kopii wiadomości (bez duplikatów przy kilku mailboxach);
+        /// dla starszych wiadomości bez wierszy odbiorców lista z kolumny tekstowej.
+        /// </summary>
+        private static IEnumerable<string> GetRelayCandidateRecipients(Message message)
+        {
+            var delivered = message.Recipients?.Where(r => r.IsDelivered).Select(r => r.Address).ToList();
+            if (delivered is { Count: > 0 })
+            {
+                return delivered;
+            }
+
+            return Acl.MessageAclDataBuilder.SplitLegacyAddressList(message.DeliveredTo ?? message.To);
         }
 
         private List<Guid> GetMessageIdsToTrim(FakeSmtpDbContext dbContext, Mailbox mailbox)
@@ -1007,6 +1079,7 @@ namespace Huherko.FakeSmtp.Server
         private readonly Retention.RetentionStatus retentionStatus;
         private readonly ListenerManager listeners;
         private readonly Func<RelayOptions, SmtpClient> relaySmtpClientFactory;
+        private readonly Relay.IRelayRuleProvider relayRuleProvider;
         private readonly INotificationsSender notificationsHub;
         private readonly IServiceScopeFactory serviceScopeFactory;
         private Settings.ServerOptions lastStartOptions;
@@ -1043,6 +1116,13 @@ namespace Huherko.FakeSmtp.Server
                         l.Port, l.Address, this.lastStartOptions.TlsMode);
                 }
 
+                // ADR-048: dawne ustawienia auto-relay nie są już używane; o przekazywaniu decydują reguły relay.
+                var legacyRelay = relayOptions.CurrentValue;
+                if (legacyRelay.AutomaticEmails.Any(e => !string.IsNullOrWhiteSpace(e)) || !string.IsNullOrWhiteSpace(legacyRelay.AutomaticRelayExpression))
+                {
+                    log.Warning("RelayOptions AutomaticEmails / AutomaticRelayExpression are set but IGNORED. Automatic relay is controlled only by relay rules (Relay rules tab, ADR-048).");
+                }
+
                 log.Information("Keeping last {messagesToKeep} messages per mailbox and {sessionsToKeep} sessions.",
                     serverOptions.CurrentValue.NumberOfMessagesToKeep, serverOptions.CurrentValue.NumberOfSessionsToKeep);
             }
@@ -1073,15 +1153,59 @@ namespace Huherko.FakeSmtp.Server
         public void Send(IDictionary<string, string> headers, string[] to, string[] cc, string from, string[] envelopeRecipients, string subject, string bodyHtml, IEnumerable<AttachmentInfo> attachments = null)
         {
             // Etap 10b (ADR-012, ADR-028): odpowiedź i nowa wiadomość to też dostarczenie na zewnątrz.
-            string blockedReason = Relay.ExternalDeliveryDisabledException.GetBlockedReason(this.relayOptions.CurrentValue);
-            if (blockedReason != null)
+            RelayOptions currentRelayOptions = this.relayOptions.CurrentValue;
+            if (!currentRelayOptions.Enabled)
             {
-                log.Information("Send blocked: external relay and delivery are disabled or not configured.");
-                throw new Relay.ExternalDeliveryDisabledException(blockedReason);
+                log.Information("Send blocked: external relay and delivery are disabled.");
+                throw new Relay.ExternalDeliveryDisabledException(Relay.ExternalDeliveryDisabledException.DisabledMessage);
             }
 
+            // ADR-048: każdy adres z koperty musi być dozwolony regułą FORWARD (zakres MANUAL albo BOTH).
+            IReadOnlyList<Relay.RelayRuleSnapshot> rules = relayRuleProvider.GetEnabledRules();
+            if (rules.Count == 0)
+            {
+                log.Information("Send blocked: no relay rules are defined.");
+                throw new Relay.ExternalDeliveryDisabledException(Relay.ExternalDeliveryDisabledException.NoRulesMessage);
+            }
+
+            Relay.RelayMessageFacts composedFacts = Relay.RelayMessageFacts.ForComposedMessage(from);
+            var sendDecisions = (envelopeRecipients ?? Array.Empty<string>())
+                .Select(r => Relay.RelayRuleEngine.Decide(rules, composedFacts, r, Relay.RelayMode.Manual))
+                .ToList();
+            var deniedRecipients = sendDecisions.Where(d => d.Rule?.Action != DbModel.RelayRuleAction.FORWARD || !d.IsAllowed).Select(d => d.Recipient).ToList();
+            if (deniedRecipients.Count > 0 || sendDecisions.Count == 0)
+            {
+                log.Information("Send blocked by relay rules. Recipients: {recipients}", deniedRecipients);
+                throw new Relay.ExternalDeliveryDisabledException(Relay.ExternalDeliveryDisabledException.NotAllowedByRules(deniedRecipients));
+            }
+
+            if (string.IsNullOrEmpty(currentRelayOptions.SmtpServer) && sendDecisions.Any(d => d.Server == null))
+            {
+                log.Information("Send blocked: a matching rule uses the relay server from settings, but none is configured.");
+                throw new Relay.ExternalDeliveryDisabledException(Relay.ExternalDeliveryDisabledException.NotConfiguredMessage);
+            }
+
+            // Jedna wysyłka na serwer docelowy (odbiorcy z reguł bez własnego serwera idą przez serwer z ustawień).
+            var byServer = sendDecisions.GroupBy(d => d.Server).ToList();
+            if (byServer.Count > 1)
+            {
+                foreach (var group in byServer)
+                {
+                    SendVia(EffectiveRelayOptions(currentRelayOptions, group.Key), headers, to, cc, from,
+                        group.SelectMany(d => d.Targets).Distinct(StringComparer.OrdinalIgnoreCase).ToArray(), subject, bodyHtml, attachments);
+                }
+
+                return;
+            }
+
+            SendVia(EffectiveRelayOptions(currentRelayOptions, byServer[0].Key), headers, to, cc, from,
+                envelopeRecipients, subject, bodyHtml, attachments);
+        }
+
+        private void SendVia(RelayOptions effectiveOptions, IDictionary<string, string> headers, string[] to, string[] cc, string from, string[] envelopeRecipients, string subject, string bodyHtml, IEnumerable<AttachmentInfo> attachments)
+        {
             MailboxAddress sender = MailboxAddress.Parse(from);
-            var relaySmtpClient = this.relaySmtpClientFactory(this.relayOptions.CurrentValue);
+            var relaySmtpClient = this.relaySmtpClientFactory(effectiveOptions);
 
             if (relaySmtpClient == null)
             {

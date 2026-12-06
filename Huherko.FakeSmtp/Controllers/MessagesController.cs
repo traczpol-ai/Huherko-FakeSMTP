@@ -506,7 +506,10 @@ namespace Huherko.FakeSmtp.Controllers
 
         private ObjectResult ExternalDeliveryDisabled(string detail)
         {
-            return Problem(detail: detail, statusCode: StatusCodes.Status409Conflict, title: "External relay and delivery are disabled");
+            // ADR-048: blokada przez reguły relay ma własny tytuł (relay jest włączony, ale reguły nie pozwalają).
+            bool byRules = Huherko.FakeSmtp.Server.Relay.ExternalDeliveryDisabledException.IsRuleBlock(detail);
+            return Problem(detail: detail, statusCode: StatusCodes.Status409Conflict,
+                title: byRules ? "Blocked by relay rules" : "External relay and delivery are disabled");
         }
 
         /// <summary>
@@ -523,7 +526,8 @@ namespace Huherko.FakeSmtp.Controllers
             var relayResult = server.TryRelayMessage(message,
                 options?.OverrideRecipientAddresses?.Length > 0
                     ? options?.OverrideRecipientAddresses.Select(a => MailboxAddress.Parse(a)).ToArray()
-                    : null);
+                    : null,
+                Huherko.FakeSmtp.Server.Relay.RelayMode.Manual);
 
             // Etap 10b (ADR-028): bez zgody administratora relay nie jest próbowany; jasny błąd zamiast cichego 200.
             await audit.RecordAsync(new Huherko.FakeSmtp.Server.Audit.AuditEntry(Huherko.FakeSmtp.Server.Audit.AuditActions.MessageRelayed,

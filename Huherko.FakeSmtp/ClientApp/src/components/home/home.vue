@@ -116,6 +116,15 @@
                     <tlscertificate v-if="activeTabId === 'tlscertificate'" class="fill" />
                 </el-tab-pane>
 
+                <el-tab-pane v-if="isAdministrator" label="Relay rules" name="relayrules" class="vfillpanel" id="relayrules-tab">
+                    <template #label>
+                        <span id="relayrules-tab-label">
+                            <el-icon><promotion /></el-icon> Relay rules
+                        </span>
+                    </template>
+                    <relayrules v-if="activeTabId === 'relayrules'" class="fill" />
+                </el-tab-pane>
+
                 <el-tab-pane v-if="isAdministrator" label="Audit" name="audit" class="vfillpanel" id="audit-tab">
                     <template #label>
                         <span id="audit-tab-label">
@@ -156,6 +165,7 @@
     import ListenerAdmin from "@/components/listeneradmin.vue";
     import AuditLog from "@/components/auditlog.vue";
     import TlsCertificate from "@/components/tlscertificate.vue";
+    import RelayRules from "@/components/relayrules.vue";
     import Diagnostics from "@/components/diagnostics.vue";
     import VersionInfo from "@/components/versionInfo.vue";
     import HubConnectionManager from "@/HubConnectionManager";
@@ -183,6 +193,7 @@
             listeneradmin: ListenerAdmin,
             auditlog: AuditLog,
             tlscertificate: TlsCertificate,
+            relayrules: RelayRules,
             diagnostics: Diagnostics,
             hubconnstatus: HubConnectionStatus,
             serverstatus: ServerStatus,
@@ -305,6 +316,9 @@
                     case 'tlscertificate':
                         this.$router.push({ path: '/tls-certificate' });
                         break;
+                    case 'relayrules':
+                        this.$router.push({ path: '/relay-rules' });
+                        break;
                     case 'audit':
                         this.$router.push({ path: '/audit' });
                         break;
@@ -333,6 +347,8 @@
                 this.activeTabId = 'listeners';
             } else if (path.startsWith('/tls-certificate') && this.isAdministrator) {
                 this.activeTabId = 'tlscertificate';
+            } else if (path.startsWith('/relay-rules') && this.isAdministrator) {
+                this.activeTabId = 'relayrules';
             } else if (path.startsWith('/audit') && this.isAdministrator) {
                 this.activeTabId = 'audit';
             } else if (path.startsWith('/diagnostics') && this.isAdministrator) {
@@ -340,7 +356,7 @@
             }
 
             // Etap 4: zakładki administracyjne tylko dla roli Administrator (serwer i tak zwraca 403).
-            if (!this.isAdministrator && ['sessions', 'serverlog', 'users', 'listeners', 'tlscertificate', 'audit', 'diagnostics'].includes(this.activeTabId)) {
+            if (!this.isAdministrator && ['sessions', 'serverlog', 'users', 'listeners', 'tlscertificate', 'relayrules', 'audit', 'diagnostics'].includes(this.activeTabId)) {
                 this.activeTabId = 'messages';
             }
             

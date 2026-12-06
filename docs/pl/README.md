@@ -16,7 +16,7 @@ i jej nie popierają.
 | [Role, użytkownicy i reguły ACL](role-i-acl.md) | administrator, użytkownik | model ról, uprawnienia, typy reguł, semantyka dopasowania, IMAP/POP3 |
 | [Listenery](listenery.md) | administrator | domyślne i dodatkowe listenery SMTP/IMAP/POP3, TLS, rollback |
 | [Certyfikat TLS w panelu](certyfikat-tls.md) | administrator | podgląd certyfikatu, wymiana pliku PFX z Web UI, kolejność źródeł, API |
-| [Relay i wysyłka](relay.md) | administrator | flaga zgody, co blokuje, jak włączyć |
+| [Relay i wysyłka](relay.md) | administrator | flaga zgody, reguły relay (nadawca, odbiorca, IP i nazwa serwera, serwer docelowy), jak włączyć |
 | [Audyt, retencja i diagnostyka](audyt.md) | administrator | dziennik audytu, retencja wiadomości i audytu, diagnostyka |
 | [Wdrożenie Windows (PowerShell 7+)](wdrozenie-windows.md) | administrator | usługa, konto usługi, zapora, weryfikacja, aktualizacja |
 | [Instalator MSI](instalator-msi.md) | administrator, MDM | kreator, cicha instalacja (Intune, GPO, SCCM), właściwości, kody błędów, aktualizacja, podpisywanie |

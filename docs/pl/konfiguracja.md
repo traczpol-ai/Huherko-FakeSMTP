@@ -52,7 +52,8 @@ tworzy reguły tylko dla `LocalSubnet` albo podanych adresów) i listenery z TLS
 | Opcja (`RelayOptions`) | CLI | Znaczenie |
 |---|---|---|
 | `Enabled` | `--relayenabled` | zgoda na jakąkolwiek wysyłkę na zewnątrz |
-| `SmtpServer`, `SmtpPort`, `TlsMode`, `Login`, `Password`, `AutomaticEmails`, `AutomaticRelayExpression` | `--relaysmtpserver=` … | serwer relay i auto-relay (upstream) |
+| `SmtpServer`, `SmtpPort`, `TlsMode`, `Login`, `Password` | `--relaysmtpserver=` … | serwer relay używany przez reguły bez własnego serwera |
+| `AutomaticEmails`, `AutomaticRelayExpression` | `--relayautomaticallyemails=` | **ignorowane** (ADR-048): co wychodzi, decydują reguły relay w panelu ([relay.md](relay.md)) |
 
 ## Komendy specjalne programu
 

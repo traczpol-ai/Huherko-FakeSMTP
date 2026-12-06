@@ -1,0 +1,121 @@
+import axios from "axios";
+
+/** Reguły relay z /api/admin/relay-rules (ADR-048). Brak reguł = nic nie wychodzi na zewnątrz. */
+export type RelayRuleConditionType =
+    "SENDER_EMAIL" | "SENDER_DOMAIN" | "RECIPIENT_EMAIL" | "RECIPIENT_DOMAIN" |
+    "SOURCE_IP" | "SOURCE_HOST" | "RELAY_HOST" | "RELAY_IP";
+
+export type RelayRuleAction = "FORWARD" | "REDIRECT" | "BLOCK";
+export type RelayRuleScope = "AUTOMATIC" | "MANUAL" | "BOTH";
+
+export interface RelayRuleCondition {
+    type: RelayRuleConditionType;
+    value: string;
+}
+
+export interface RelayRule {
+    id?: number;
+    name: string;
+    isEnabled: boolean;
+    action: RelayRuleAction;
+    scope: RelayRuleScope;
+    redirectTo: string[];
+    /** Serwer SMTP reguły (IP albo nazwa DNS); pusty = serwer z Settings > Message Relay. */
+    targetHost: string | null;
+    targetPort: number | null;
+    targetTlsMode: string | null;
+    conditions: RelayRuleCondition[];
+}
+
+export interface RelayRulesView {
+    version: string;
+    relayEnabled: boolean;
+    externalDeliveryAllowed: boolean;
+    legacyAutoRelaySettingsIgnored: boolean;
+    defaultServer: string | null;
+    rules: RelayRule[];
+}
+
+export interface RelayRuleTestInput {
+    messageId?: string | null;
+    sender?: string;
+    recipients?: string[];
+    clientIp?: string;
+    clientName?: string;
+    receivedHeaders?: string;
+    mode?: "AUTOMATIC" | "MANUAL";
+    rules?: RelayRule[];
+}
+
+export interface RelayRuleTestDecision {
+    recipient: string;
+    ruleIndex: number | null;
+    ruleName: string | null;
+    action: RelayRuleAction | "NO_MATCH";
+    targets: string[];
+    server: string | null;
+}
+
+export interface RelayRuleTestView {
+    mode: string;
+    relayEnabled: boolean;
+    facts: {
+        senderAddresses: string[];
+        senderDomains: string[];
+        clientIp: string | null;
+        clientName: string | null;
+        receivedHosts: string[];
+        receivedIps: string[];
+    };
+    decisions: RelayRuleTestDecision[];
+}
+
+/** Odpowiedź 400/409: ValidationProblemDetails z błędami pól (np. rules[0].conditions[1].value). */
+export interface RelayRulesProblem {
+    title: string;
+    status: number;
+    errors: Record<string, string[]>;
+}
+
+export default class RelayRulesController {
+    private readonly url = "api/admin/relay-rules";
+
+    public async get(): Promise<RelayRulesView> {
+        return (await axios.get(this.url)).data as RelayRulesView;
+    }
+
+    public async replace(rules: RelayRule[], expectedVersion: string): Promise<{ ok: true, view: RelayRulesView } | { ok: false, problem: RelayRulesProblem }> {
+        const response = await axios.put(this.url, { rules: rules.map(toInput), expectedVersion },
+            { validateStatus: s => s === 200 || s === 400 || s === 409 });
+        return response.status === 200
+            ? { ok: true, view: response.data as RelayRulesView }
+            : { ok: false, problem: response.data as RelayRulesProblem };
+    }
+
+    public async test(input: RelayRuleTestInput): Promise<{ ok: true, result: RelayRuleTestView } | { ok: false, problem: RelayRulesProblem }> {
+        const body = { ...input, rules: input.rules ? input.rules.map(toInput) : undefined };
+        const response = await axios.post(`${this.url}/test`, body, { validateStatus: s => s === 200 || s === 400 || s === 404 });
+        if (response.status === 200) {
+            return { ok: true, result: response.data as RelayRuleTestView };
+        }
+
+        const problem = response.status === 404
+            ? { title: "Message not found.", status: 404, errors: {} }
+            : response.data as RelayRulesProblem;
+        return { ok: false, problem };
+    }
+}
+
+function toInput(rule: RelayRule) {
+    return {
+        name: rule.name,
+        isEnabled: rule.isEnabled,
+        action: rule.action,
+        scope: rule.scope,
+        redirectTo: rule.action === "REDIRECT" ? rule.redirectTo.filter(a => a.trim() !== "") : [],
+        targetHost: rule.action !== "BLOCK" && rule.targetHost?.trim() ? rule.targetHost.trim() : null,
+        targetPort: rule.action !== "BLOCK" && rule.targetHost?.trim() ? rule.targetPort : null,
+        targetTlsMode: rule.action !== "BLOCK" && rule.targetHost?.trim() ? rule.targetTlsMode : null,
+        conditions: rule.conditions.map(c => ({ type: c.type, value: c.value })),
+    };
+}

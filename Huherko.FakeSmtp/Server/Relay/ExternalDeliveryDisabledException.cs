@@ -19,6 +19,21 @@ namespace Huherko.FakeSmtp.Server.Relay
         public const string NotConfiguredMessage =
             "External relay and delivery are enabled, but no relay SMTP server is configured. Set the SMTP server in Settings > Message Relay.";
 
+        /// <summary>ADR-048: relay włączony, ale administrator nie zdefiniował żadnej włączonej reguły.</summary>
+        public const string NoRulesMessage =
+            "External relay is enabled, but no relay rules are defined. Nothing leaves Huherko FakeSMTP until an administrator adds rules in the Relay rules tab.";
+
+        /// <summary>ADR-048: komunikat dla adresów, których nie dopuszcza żadna reguła FORWARD.</summary>
+        public static string NotAllowedByRules(System.Collections.Generic.IReadOnlyCollection<string> recipients)
+        {
+            string list = recipients == null || recipients.Count == 0 ? "(no recipients)" : string.Join(", ", System.Linq.Enumerable.Take(recipients, 20));
+            return $"Relay rules do not allow sending to: {list}. An administrator can add a matching rule in the Relay rules tab.";
+        }
+
+        /// <summary>Czy komunikat dotyczy blokady przez reguły relay (a nie braku zgody lub serwera).</summary>
+        public static bool IsRuleBlock(string message) =>
+            message != null && (message == NoRulesMessage || message.StartsWith("Relay rules do not allow", StringComparison.Ordinal));
+
         /// <summary>Zwraca komunikat blokady albo null, gdy wysyłka na zewnątrz jest dozwolona.</summary>
         public static string GetBlockedReason(Settings.RelayOptions options)
         {

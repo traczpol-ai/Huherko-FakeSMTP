@@ -97,6 +97,13 @@ namespace Huherko.FakeSmtp.Tests.E2E
             body.Should().Contain("External relay and delivery are disabled").And.Contain("Settings > Message Relay");
         }
 
+        private static async Task ShouldBeBlockedByRules(HttpResponseMessage response)
+        {
+            response.StatusCode.Should().Be(HttpStatusCode.Conflict);
+            string body = await response.Content.ReadAsStringAsync();
+            body.Should().Contain("Blocked by relay rules").And.Contain("Relay rules");
+        }
+
         [Fact]
         public void ExternalRelay_IsBlockedUntilAdministratorEnablesIt()
         {
@@ -167,6 +174,32 @@ namespace Huherko.FakeSmtp.Tests.E2E
                         await WaitUntil(async () => (await GetServer(admin)).GetProperty("relayExternalDeliveryAllowed").GetBoolean(),
                             "relay powinien być włączony po zapisie ustawień");
 
+                        // ADR-048: zgoda bez reguł administratora nadal niczego nie wysyła (brak reguł domyślnych),
+                        // mimo ustawionego dawnego AutomaticEmails.
+                        await ShouldBeBlockedByRules(await admin.PostAsJsonAsync($"api/messages/{disabledId}/relay",
+                            new { overrideRecipientAddresses = new[] { "manual@external.test" } }));
+                        await ShouldBeBlockedByRules(await PostHtml(admin,
+                            "api/messages/send?to=compose@external.test&from=admin@example.com&subject=Compose"));
+                        SendSmtp(context, "auto-no-rules", AutoRecipient);
+                        await WaitForMessage(admin, "auto-no-rules");
+                        fakeRelay.Connections.Should().Be(0, "bez reguł nic nie wychodzi");
+                        (await carol.GetAsync("api/admin/relay-rules")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+                        (await carol.PutAsJsonAsync("api/admin/relay-rules", new { rules = Array.Empty<object>() }))
+                            .StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+                        var rulesResponse = await admin.PutAsJsonAsync("api/admin/relay-rules", new
+                        {
+                            rules = new object[]
+                            {
+                                new { name = "auto", action = "FORWARD", scope = "AUTOMATIC", conditions = new[] { new { type = "RECIPIENT_EMAIL", value = AutoRecipient } } },
+                                new { name = "manual", action = "FORWARD", scope = "MANUAL", conditions = new[] { new { type = "RECIPIENT_DOMAIN", value = "external.test" } } },
+                            },
+                        });
+                        rulesResponse.StatusCode.Should().Be(HttpStatusCode.OK, await rulesResponse.Content.ReadAsStringAsync());
+
+                        await ShouldBeBlockedByRules(await admin.PostAsJsonAsync($"api/messages/{disabledId}/relay",
+                            new { overrideRecipientAddresses = new[] { "manual@other.test" } }));
+                        fakeRelay.Connections.Should().Be(0, "adres spoza reguł nie wychodzi");
                         (await admin.PostAsJsonAsync($"api/messages/{disabledId}/relay", new { overrideRecipientAddresses = new[] { "manual@external.test" } }))
                             .StatusCode.Should().Be(HttpStatusCode.OK);
                         (await PostHtml(admin, "api/messages/send?to=compose@external.test&from=admin@example.com&subject=Compose"))

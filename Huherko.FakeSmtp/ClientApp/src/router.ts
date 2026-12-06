@@ -14,6 +14,7 @@ export const routes = [
     { path: '/users', component: Home },
     { path: '/listeners', component: Home },
     { path: '/tls-certificate', component: Home },
+    { path: '/relay-rules', component: Home },
     { path: '/audit', component: Home },
     { path: '/diagnostics', component: Home },
     { path: '/login', component: Login },

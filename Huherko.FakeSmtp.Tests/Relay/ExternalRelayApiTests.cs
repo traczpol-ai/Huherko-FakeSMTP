@@ -73,7 +73,7 @@ namespace Huherko.FakeSmtp.Tests.Relay
         [Fact]
         public async Task Relay_WhenBlocked_Returns409_AndRecordsNoRelay()
         {
-            server.TryRelayMessage(Arg.Any<DbModel.Message>(), Arg.Any<MailboxAddress[]>())
+            server.TryRelayMessage(Arg.Any<DbModel.Message>(), Arg.Any<MailboxAddress[]>(), Arg.Any<Huherko.FakeSmtp.Server.Relay.RelayMode>())
                 .Returns(new RelayResult { WasBlocked = true, BlockedReason = ExternalDeliveryDisabledException.DisabledMessage });
 
             var result = await controller.RelayMessage(MessageId, new MessageRelayOptions { OverrideRecipientAddresses = new[] { "x@external.test" } });

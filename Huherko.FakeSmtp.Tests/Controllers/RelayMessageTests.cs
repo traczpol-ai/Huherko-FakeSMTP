@@ -46,7 +46,7 @@ namespace Huherko.FakeSmtp.Tests.Controllers
             // setup
             var messageId = GetData().First().Id;
 
-            server.TryRelayMessage(Arg.Any<DbModel.Message>(), Arg.Any<MailboxAddress[]>()).Returns(new RelayResult()
+            server.TryRelayMessage(Arg.Any<DbModel.Message>(), Arg.Any<MailboxAddress[]>(), Arg.Any<Huherko.FakeSmtp.Server.Relay.RelayMode>()).Returns(new RelayResult()
             {
                 RelayRecipients = new List<RelayRecipientResult>()
                     { new RelayRecipientResult { Email = "relay@blah.com", RelayDate = DateTime.UtcNow } }

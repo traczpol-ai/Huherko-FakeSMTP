@@ -12,7 +12,7 @@ i ADR-001…035; nie był to zewnętrzny test penetracyjny.
 | User | cudze wiadomości (IDOR, wyszukiwanie, liczniki, IMAP/POP3, SignalR) | `MessageAccessService` jako pierwszy filtr SQL w każdym kanale; 404 jak dla nieistniejącej |
 | User | eskalacja (ustawienia, relay, użytkownicy, reguły, sesje, log) | polityka `AdminOnly`, test architektoniczny mapy endpointów |
 | Nadawca poczty | XSS / śledzenie przez HTML wiadomości | sanitizacja na serwerze, `iframe sandbox` bez skryptów, CSP, `nosniff`, załączniki jako `attachment` |
-| Nadawca / skrypt | użycie Huherko FakeSMTP jako przekaźnika | relay OFF domyślnie, trzy warstwy blokady |
+| Nadawca / skrypt | użycie Huherko FakeSMTP jako przekaźnika | relay OFF domyślnie, trzy warstwy blokady; przy włączonym relay wychodzi tylko to, co pasuje do reguł administratora, bez reguł domyślnych (ADR-048); warunki z nagłówków (`From`, `Received`, EHLO) można podrobić, zaufany jest tylko `SOURCE_IP` |
 | Strona w przeglądarce administratora | CSRF, DNS rebinding na `/setup` | antiforgery, `SameSite=Strict`, kontrola `Host` i nagłówków proxy |
 | Lokalny użytkownik Windows | podmiana programu, odczyt bazy, token bootstrapu | ACL katalogu programu i danych, konto wirtualne usługi, token z ACL |
 

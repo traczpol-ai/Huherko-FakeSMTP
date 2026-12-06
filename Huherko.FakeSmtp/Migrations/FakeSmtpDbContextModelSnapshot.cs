@@ -627,6 +627,84 @@ namespace Huherko.FakeSmtp.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Huherko.FakeSmtp.DbModel.RelayRule", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("IsEnabled")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("RedirectTo")
+                        .HasMaxLength(2000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Scope")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("TargetHost")
+                        .HasMaxLength(255)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("TargetPort")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("TargetTlsMode")
+                        .HasMaxLength(32)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SortOrder");
+
+                    b.ToTable("RelayRules");
+                });
+
+            modelBuilder.Entity("Huherko.FakeSmtp.DbModel.RelayRuleCondition", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long>("RuleId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Value")
+                        .IsRequired()
+                        .HasMaxLength(998)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RuleId");
+
+                    b.ToTable("RelayRuleConditions");
+                });
+
             modelBuilder.Entity("Huherko.FakeSmtp.DbModel.Session", b =>
                 {
                     b.Property<Guid>("Id")
@@ -827,6 +905,17 @@ namespace Huherko.FakeSmtp.Migrations
                     b.Navigation("Message");
                 });
 
+            modelBuilder.Entity("Huherko.FakeSmtp.DbModel.RelayRuleCondition", b =>
+                {
+                    b.HasOne("Huherko.FakeSmtp.DbModel.RelayRule", "Rule")
+                        .WithMany("Conditions")
+                        .HasForeignKey("RuleId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Rule");
+                });
+
             modelBuilder.Entity("Huherko.FakeSmtp.DbModel.WebSession", b =>
                 {
                     b.HasOne("Huherko.FakeSmtp.DbModel.AppUser", "User")
@@ -865,6 +954,11 @@ namespace Huherko.FakeSmtp.Migrations
                     b.Navigation("Recipients");
 
                     b.Navigation("Relays");
+                });
+
+            modelBuilder.Entity("Huherko.FakeSmtp.DbModel.RelayRule", b =>
+                {
+                    b.Navigation("Conditions");
                 });
 
             modelBuilder.Entity("Huherko.FakeSmtp.DbModel.Role", b =>
