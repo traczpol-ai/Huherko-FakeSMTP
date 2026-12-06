@@ -5,6 +5,8 @@ export interface ClientSettingsData {
     pageSize: number;
     autoViewNewMessages: boolean;
     darkMode: string;
+    /** ADR-049: brak w starszych zapisach = wartość domyślna serwera. */
+    invertPreviewInDarkMode?: boolean;
 }
 
 type SettingsChangeCallback = (oldSettings: ClientSettingsData | null, newSettings: ClientSettingsData) => void;
@@ -40,7 +42,8 @@ export default class ClientSettingsManager {
         return new ClientSettings(
             storedSettings?.pageSize ?? serverSettings.pageSize,
             storedSettings?.autoViewNewMessages ?? serverSettings.autoViewNewMessages,
-            storedSettings?.darkMode ?? serverSettings.darkMode
+            storedSettings?.darkMode ?? serverSettings.darkMode,
+            storedSettings?.invertPreviewInDarkMode ?? serverSettings.invertPreviewInDarkMode ?? true
         );
     }
 
@@ -52,7 +55,8 @@ export default class ClientSettingsManager {
         const settingsToStore: ClientSettingsData = {
             pageSize: settings.pageSize,
             autoViewNewMessages: settings.autoViewNewMessages,
-            darkMode: settings.darkMode
+            darkMode: settings.darkMode,
+            invertPreviewInDarkMode: settings.invertPreviewInDarkMode
         };
         localStorage.setItem(this.STORAGE_KEY, JSON.stringify(settingsToStore));
         this.emitSettingsChange(oldSettings, settingsToStore);

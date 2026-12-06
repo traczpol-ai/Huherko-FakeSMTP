@@ -108,6 +108,13 @@ Każdy zapis jest w audycie (`settings.relay.rules_replaced`, z listą dodanych 
 API dla Administratora zwraca `409` „External relay and delivery are disabled” (brak zgody) albo „Blocked by relay
 rules” (brak reguł lub adres niedozwolony). User nie ma dostępu do tych endpointów w ogóle (`403`).
 
+## Relay wielu wiadomości i surowy EML (ADR-049)
+
+Relay zaznaczonych wiadomości (`POST /api/messages/bulk/relay`) i wysyłka gotowego pliku `.eml`
+(`POST /api/messages/send/raw`) przechodzą przez te same reguły co pojedynczy relay i Compose; przy surowym EML
+każdy nadawca (koperta, `From`, `Sender`) jest sprawdzany osobno. Szczegóły:
+[funkcje-z-upstream.md](funkcje-z-upstream.md).
+
 ## Jak włączyć
 
 - Panel: Settings → **Message Relay** → „Allow external relay and delivery” (zapis wymaga potwierdzenia), opcjonalnie

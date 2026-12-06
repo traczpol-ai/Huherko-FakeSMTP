@@ -7,6 +7,23 @@ import MessageRelayOptions from './MessageRelayOptions';
 import axios from "axios";
 import PagedResult from './PagedResult';
 
+/** ADR-049: wynik hurtowego usuwania. */
+export interface BulkDeleteResult {
+    deleted: string[];
+    /** Nie istnieją albo są poza zakresem użytkownika. */
+    notFound: string[];
+}
+
+export interface BulkRelayItemResult {
+    id: string;
+    status: "relayed" | "blocked" | "failed" | "notFound";
+    detail: string | null;
+}
+
+export interface BulkRelayResult {
+    results: BulkRelayItemResult[];
+}
+
 export interface MessageHtmlForDisplay {
     html: string;
     /** false tylko, gdy Administrator wyłączył sanitizację. */
@@ -247,13 +264,25 @@ export default class MessagesController {
         return (await axios.delete(this.deleteAll_url(mailboxName), null || undefined)).data as void;
     }
 
-    // put: api/Messages
-    public import_url(mailboxName: string): string {
-        return `${this.apiBaseUrl}?mailboxName=${encodeURIComponent(mailboxName)}`;
+    // post: api/Messages/bulk/delete (ADR-049)
+    public async bulkDelete(ids: string[]): Promise<BulkDeleteResult> {
+        return (await axios.post(`${this.apiBaseUrl}/bulk/delete`, { ids })).data as BulkDeleteResult;
     }
 
-    public async import(emlContent: string, mailboxName: string): Promise<string> {
-        return (await axios.put(this.import_url(mailboxName), emlContent, {
+    // post: api/Messages/bulk/relay (ADR-049)
+    public async bulkRelay(ids: string[], overrideRecipientAddresses: string[] | null): Promise<BulkRelayResult> {
+        return (await axios.post(`${this.apiBaseUrl}/bulk/relay`, { ids, overrideRecipientAddresses })).data as BulkRelayResult;
+    }
+
+    // put: api/Messages
+    public import_url(mailboxName: string, folderName?: string | null): string {
+        const folder = folderName ? `&folderName=${encodeURIComponent(folderName)}` : "";
+        return `${this.apiBaseUrl}?mailboxName=${encodeURIComponent(mailboxName)}${folder}`;
+    }
+
+    /** ADR-049: folderName (np. "Sent") musi istnieć w skrzynce; brak = INBOX. */
+    public async import(emlContent: string, mailboxName: string, folderName?: string | null): Promise<string> {
+        return (await axios.put(this.import_url(mailboxName, folderName), emlContent, {
             headers: { 
                 'Content-Type': 'message/rfc822' 
             }

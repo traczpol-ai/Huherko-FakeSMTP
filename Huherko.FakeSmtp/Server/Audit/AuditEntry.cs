@@ -93,6 +93,9 @@ namespace Huherko.FakeSmtp.Server.Audit
         public const string MailboxMessagesDeleted = "message.deleted_all";
         public const string FolderDeleted = "message.folder_deleted";
         public const string MessageRelayed = "message.relayed";
+
+        /// <summary>ADR-049: import pliku .eml do wybranej skrzynki i folderu.</summary>
+        public const string MessageImported = "message.imported";
         public const string MessagesPurgedByRetention = "message.retention_purged";
         /// <summary>Zajętość przekroczyła limit miejsca (zapisywane przy przejściu w stan przekroczenia).</summary>
         public const string StorageLimitExceeded = "message.storage_limit_exceeded";

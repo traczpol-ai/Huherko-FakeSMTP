@@ -46,5 +46,8 @@ namespace Huherko.FakeSmtp.Server
         Task DeleteSession(Guid id);
         Task DeleteAllSessions();
         void Send(IDictionary<string, string> headers, string[] to, string[] cc, string from, string[] envelopeRecipients, string subject, string bodyHtml, IEnumerable<AttachmentInfo> attachments = null);
+
+        /// <summary>ADR-049: wysyłka gotowej wiadomości MIME (surowy EML) z tymi samymi bramkami relay co <see cref="Send"/>.</summary>
+        void SendRaw(MimeKit.MimeMessage message, string envelopeFrom, string[] envelopeRecipients);
     }
 }

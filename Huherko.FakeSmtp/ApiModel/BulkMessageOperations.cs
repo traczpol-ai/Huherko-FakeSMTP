@@ -1,0 +1,55 @@
+using System;
+using System.Collections.Generic;
+
+namespace Huherko.FakeSmtp.ApiModel
+{
+    /// <summary>
+    /// ADR-049: operacja na wielu zaznaczonych wiadomościach (pomysł z upstream smtp4dev PR #2114, własna implementacja).
+    /// Każdy identyfikator jest sprawdzany osobno w zakresie ACL użytkownika; wiadomość spoza zakresu
+    /// wygląda tak samo jak nieistniejąca (ADR-005).
+    /// </summary>
+    public class BulkMessageRequest
+    {
+        /// <summary>Największa liczba wiadomości w jednym żądaniu.</summary>
+        public const int MaxIds = 500;
+
+        public Guid[] Ids { get; set; }
+    }
+
+    public class BulkRelayRequest : BulkMessageRequest
+    {
+        /// <summary>Puste = pierwotni odbiorcy każdej wiadomości (jak w POST /api/messages/{id}/relay).</summary>
+        public string[] OverrideRecipientAddresses { get; set; }
+    }
+
+    public class BulkDeleteResult
+    {
+        public List<Guid> Deleted { get; set; } = new();
+
+        /// <summary>Nie istnieją albo są poza zakresem użytkownika.</summary>
+        public List<Guid> NotFound { get; set; } = new();
+    }
+
+    public static class BulkRelayStatus
+    {
+        public const string Relayed = "relayed";
+        public const string Blocked = "blocked";
+        public const string Failed = "failed";
+        public const string NotFound = "notFound";
+    }
+
+    public class BulkRelayItemResult
+    {
+        public Guid Id { get; set; }
+
+        /// <summary>Jedna z wartości <see cref="BulkRelayStatus"/>.</summary>
+        public string Status { get; set; }
+
+        public string Detail { get; set; }
+    }
+
+    public class BulkRelayResult
+    {
+        public List<BulkRelayItemResult> Results { get; set; } = new();
+    }
+}

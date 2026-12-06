@@ -31,6 +31,16 @@
 
 
                 </el-button-group>
+
+                <!-- ADR-049 (upstream issue #2156): w trybie ciemnym można wyłączyć odwracanie kolorów podglądu. -->
+                <UseDark v-slot="{isDark}">
+                    <el-switch v-if="isDark"
+                               v-model="invertPreview"
+                               class="previewinverttoggle"
+                               active-text="Invert colours"
+                               title="Invert the colours of the message preview in dark mode. Turn off to see the message as it looks in light mode."
+                               @change="onInvertPreviewChanged" />
+                </UseDark>
             </div>
 
             <div class="pad">
@@ -254,6 +264,7 @@
     import MessagePartPreview from "@/components/messagepartpreview.vue";
     import { UseDark } from '@vueuse/components';
     import { getCachedAccount } from "@/AccountState";
+    import ClientSettingsManager from "@/ApiClient/ClientSettingsManager";
 
     @Component({
         components: {
@@ -282,6 +293,13 @@
         selectedPart: MessageEntitySummary | null = null;
         warnings: MessageWarning[] = [];
         analysisWarningCount = { clients: 0, html: 0 };
+        /** ADR-049: odwracanie kolorów podglądu w trybie ciemnym (ustawienie przeglądarki). */
+        invertPreview = true;
+        private unsubscribeSettings: (() => void) | null = null;
+
+        onInvertPreviewChanged(value: boolean) {
+            ClientSettingsManager.updateClientSettings({ invertPreviewInDarkMode: value });
+        }
 
         @Watch("connection")
         async onConnectionChanged() {
@@ -458,10 +476,18 @@
         }
 
         async mounted() {
+            this.unsubscribeSettings = ClientSettingsManager.onSettingsChanged((_, s) => {
+                this.invertPreview = s.invertPreviewInDarkMode !== false;
+            });
+            ClientSettingsManager.getClientSettings()
+                .then(s => this.invertPreview = s.invertPreviewInDarkMode !== false)
+                .catch(() => { /* zostaje wartość domyślna */ });
             await this.refresh();
         }
 
-        async destroyed() { }
+        unmounted() {
+            this.unsubscribeSettings?.();
+        }
 
         get headers() {
             return this.message != null ? this.message.headers : [];

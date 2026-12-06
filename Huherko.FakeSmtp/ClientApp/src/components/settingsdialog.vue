@@ -133,6 +133,10 @@
                                 <el-option key="light" label="Light" value="light"></el-option>
                             </el-select>
                         </el-form-item>
+
+                        <el-form-item label="Invert message preview colours in dark mode">
+                            <el-switch v-model="clientSettings.invertPreviewInDarkMode" class="invertpreviewsetting" />
+                        </el-form-item>
                     </el-tab-pane>
                     <el-tab-pane label="SMTP Server">
 
@@ -780,7 +784,8 @@
                         ClientSettingsManager.updateClientSettings({
                             pageSize: this.clientSettings.pageSize,
                             autoViewNewMessages: this.clientSettings.autoViewNewMessages,
-                            darkMode: this.clientSettings.darkMode
+                            darkMode: this.clientSettings.darkMode,
+                            invertPreviewInDarkMode: this.clientSettings.invertPreviewInDarkMode
                         });
                     }
 

@@ -258,18 +258,42 @@ namespace Huherko.FakeSmtp.Tests.TestHelpers
         public static HttpContext HttpContextFor(AppUser user) =>
             new DefaultHttpContext { User = user == null ? new System.Security.Claims.ClaimsPrincipal() : AppAuth.CreatePrincipal(user) };
 
-        public MessagesController MessagesControllerFor(AppUser user, Huherko.FakeSmtp.Server.Settings.ServerOptions serverOptions = null)
+        public MessagesController MessagesControllerFor(AppUser user, Huherko.FakeSmtp.Server.Settings.ServerOptions serverOptions = null,
+            IFakeSmtpServer server = null)
         {
             var context = NewContext();
             var access = new MessageAccessService(context);
             var repository = new MessagesRepository(new ImmediateTaskQueue(), Sender, context, access);
             HttpContext http = HttpContextFor(user);
-            return new MessagesController(repository, Substitute.For<IFakeSmtpServer>(), new MimeProcessingService(), access,
+            return new MessagesController(repository, server ?? Substitute.For<IFakeSmtpServer>(), new MimeProcessingService(), access,
                 serverOptions == null ? null : new TestOptionsMonitor<Huherko.FakeSmtp.Server.Settings.ServerOptions>(serverOptions),
                 AuditLogFor(http))
             {
                 ControllerContext = new ControllerContext { HttpContext = http },
+                ProblemDetailsFactory = new Huherko.FakeSmtp.Tests.Relay.ExternalRelayApiTests.TestProblemDetailsFactory(),
             };
+        }
+
+        /// <summary>ADR-049: skrzynka z folderami INBOX i Sent (jak tworzy je serwer przy starcie), bez wiadomości.</summary>
+        public void EnsureMailbox(string name, params string[] extraFolders)
+        {
+            using var context = new FakeSmtpDbContext(db.ContextOptions);
+            var mailbox = context.Mailboxes.Include(m => m.MailboxFolders).SingleOrDefault(m => m.Name == name);
+            if (mailbox == null)
+            {
+                mailbox = new Mailbox { Name = name };
+                context.Mailboxes.Add(mailbox);
+            }
+
+            foreach (string folder in new[] { MailboxFolder.INBOX, MailboxFolder.SENT }.Concat(extraFolders))
+            {
+                if (mailbox.MailboxFolders.All(f => f.Name != folder))
+                {
+                    mailbox.MailboxFolders.Add(new MailboxFolder { Name = folder, Mailbox = mailbox });
+                }
+            }
+
+            context.SaveChanges();
         }
 
         /// <summary>Audit log zapisujący do bazy świata, z aktorem i IP z podanego żądania (etap 14).</summary>

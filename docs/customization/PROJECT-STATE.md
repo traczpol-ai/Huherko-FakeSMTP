@@ -430,6 +430,12 @@ Szczegóły: ADR-036. Pierwszy przebieg CI na prawdziwym Windows (run 4740159090
 - `DbModel/RelayRule.cs` (`RelayRules`, `RelayRuleConditions`, migracja `AddRelayRules`), `Server/Relay/` (`RelayRuleValueNormalizer`, `RelayMessageFacts` z parserem `Received`, `RelayRuleEngine`, `EfRelayRuleProvider`, `RelayRuleAdministrationService`), `Controllers/AdminRelayRulesController.cs` (`api/admin/relay-rules`, `InteractiveAdmin`), `FakeSmtpServer.TryRelayMessage`/`Send` przez reguły i serwer z reguły, zakładka `relayrules.vue` (`#/relay-rules`), audyt `settings.relay.rules_replaced`. `AutomaticEmails`/`AutomaticRelayExpression` ignorowane (ostrzeżenie przy starcie), usunięte z ustawień w UI.
 - Testy: `Relay/RelayRuleEngineTests.cs`, `Relay/RelayRuleAdministrationServiceTests.cs`, rozszerzone `Relay/ExternalRelayTests.cs`, `E2E/E2ETests_RelayRules.cs`, `E2E/E2ETests_ExternalRelay.cs` (bez reguł nic nie wychodzi), `E2E/WebUI/E2ETests_WebUI_RelayRules.cs`. Dokumentacja `docs/pl/relay.md`. Logi i zrzuty: `/mnt/project-files/relay-reguly/`.
 
+## Funkcje przejęte z upstream smtp4dev (ADR-049)
+
+- Polecenie właściciela 2026-12-06 („wprowadźmy to”) do raportu przeglądu upstream: pięć punktów w kolejności Reply-To (issue #2158), zaznaczanie wielu z hurtowym usuwaniem i relay (PR #2114), wyłączanie odwracania kolorów w trybie ciemnym (#2156), własne nagłówki i surowy EML w API (PR #2103), import do folderu (PR #2104). Kod własny.
+- `ClientApp/src/components/utils/replyAddressing.ts`, `messagelist.vue` (kolumna wyboru, `Delete (N)`, `Relay (N)…`, import do bieżącego folderu), `messageview.vue` + `main.ts` + `site.css` (przełącznik kolorów), `ApiModel/BulkMessageOperations.cs`, `MessagesController` (`bulk/delete`, `bulk/relay`, `send/raw`, `header=`, `folderName`), `Server/Sending/OutgoingHeaderPolicy.cs`, `FakeSmtpServer.SendRaw`/`PlanManualSend`, `ClientOptions.InvertPreviewInDarkMode`, audyt `message.imported`.
+- Testy: `Sending/RawSendAndCustomHeadersTests.cs`, `Controllers/BulkMessageOperationsTests.cs`, `Controllers/ImportToFolderTests.cs`, E2E `E2ETests_SendImportBulk.cs`, `WebUI/E2ETests_WebUI_UpstreamPorts.cs`. Dokumentacja `docs/pl/funkcje-z-upstream.md`. Logi i zrzuty: `/mnt/project-files/upstream-funkcje/`.
+
 ## Następne zadanie (dokładnie jedno)
 
 **Końcowa regresja i wydanie** (decyzja właściciela): wszystkie etapy 0–16 zrobione (13 pominięty). Do ustalenia z właścicielem: wypchnięcie etapu 16, pierwszy tag `fork-v*` (paczka Windows z CI) i ewentualny ręczny test na Windows według `docs/pl/windows-test-reczny.md`.

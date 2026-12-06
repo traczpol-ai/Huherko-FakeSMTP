@@ -146,7 +146,7 @@ namespace Huherko.FakeSmtp.Tests.Relay
         public void Dispose() => context.Dispose();
 
         /// <summary>Minimalna fabryka ProblemDetails dla kontrolera poza hostem ASP.NET Core.</summary>
-        private sealed class TestProblemDetailsFactory : Microsoft.AspNetCore.Mvc.Infrastructure.ProblemDetailsFactory
+        internal sealed class TestProblemDetailsFactory : Microsoft.AspNetCore.Mvc.Infrastructure.ProblemDetailsFactory
         {
             public override ProblemDetails CreateProblemDetails(HttpContext httpContext, int? statusCode = null, string title = null,
                 string type = null, string detail = null, string instance = null) =>

@@ -49,6 +49,11 @@ tworzy reguły tylko dla `LocalSubnet` albo podanych adresów) i listenery z TLS
 | `LockSettings` | `--locksettings` | panel Settings tylko do odczytu |
 | `Users` | `--user=login=hasło` | **przestarzałe**, tylko SMTP AUTH dla loginów spoza bazy (hasła w pliku jawnym tekstem, ostrzeżenie w diagnostyce). SMTP AUTH, IMAP, POP3 i Web używają kont z bazy (O3, ADR-040) |
 
+| Opcja (`ClientOptions`) | CLI | Znaczenie |
+|---|---|---|
+| `PageSize`, `AutoViewNewMessages`, `DarkMode` | — | wartości domyślne panelu dla nowych przeglądarek |
+| `InvertPreviewInDarkMode` | — | `true` (domyślnie): w trybie ciemnym podgląd wiadomości ma odwrócone kolory; `false` = prawdziwe kolory ([szczegóły](funkcje-z-upstream.md)) |
+
 | Opcja (`RelayOptions`) | CLI | Znaczenie |
 |---|---|---|
 | `Enabled` | `--relayenabled` | zgoda na jakąkolwiek wysyłkę na zewnątrz |

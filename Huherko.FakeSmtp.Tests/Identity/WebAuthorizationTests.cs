@@ -160,7 +160,7 @@ namespace Huherko.FakeSmtp.Tests.Identity
             PolicyOf(typeof(ServerController), nameof(ServerController.GetServer)).Should().BeNull("odczyt dla zalogowanych, bez sekretów");
 
             var messages = typeof(MessagesController);
-            foreach (var adminAction in new[] { "Reply", "Send", "RelayMessage", "ImportMessage" })
+            foreach (var adminAction in new[] { "Reply", "Send", "SendRaw", "RelayMessage", "BulkRelay", "ImportMessage" })
             {
                 PolicyOf(messages, adminAction).Should().Be(AppAuth.AdminOnlyPolicy, adminAction);
             }
@@ -169,6 +169,7 @@ namespace Huherko.FakeSmtp.Tests.Identity
             PolicyOf(messages, "MarkAllRead").Should().Be(AppAuth.CanMarkMessagesReadPolicy);
             PolicyOf(messages, "Delete").Should().Be(AppAuth.CanDeleteMessagesPolicy);
             PolicyOf(messages, "DeleteAll").Should().Be(AppAuth.CanDeleteMessagesPolicy);
+            PolicyOf(messages, "BulkDelete").Should().Be(AppAuth.CanDeleteMessagesPolicy, "ADR-049: to samo uprawnienie co usuwanie jednej wiadomości");
             PolicyOf(messages, "GetMessage").Should().BeNull();
         }
 

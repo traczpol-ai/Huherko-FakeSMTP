@@ -29,7 +29,8 @@ namespace Huherko.FakeSmtp.Controllers
             {
                 PageSize = clientProps.PageSize,
                 AutoViewNewMessages = clientProps.AutoViewNewMessages,
-                DarkMode = clientProps.DarkMode
+                DarkMode = clientProps.DarkMode,
+                InvertPreviewInDarkMode = clientProps.InvertPreviewInDarkMode
             };
         }
     }

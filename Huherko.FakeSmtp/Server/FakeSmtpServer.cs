@@ -1152,8 +1152,66 @@ namespace Huherko.FakeSmtp.Server
 
         public void Send(IDictionary<string, string> headers, string[] to, string[] cc, string from, string[] envelopeRecipients, string subject, string bodyHtml, IEnumerable<AttachmentInfo> attachments = null)
         {
-            // Etap 10b (ADR-012, ADR-028): odpowiedź i nowa wiadomość to też dostarczenie na zewnątrz.
             RelayOptions currentRelayOptions = this.relayOptions.CurrentValue;
+            var byServer = PlanManualSend(currentRelayOptions, from, Array.Empty<string>(), envelopeRecipients);
+
+            // Jedna wysyłka na serwer docelowy (odbiorcy z reguł bez własnego serwera idą przez serwer z ustawień).
+            if (byServer.Count > 1)
+            {
+                foreach (var group in byServer)
+                {
+                    SendVia(EffectiveRelayOptions(currentRelayOptions, group.Key), headers, to, cc, from,
+                        group.SelectMany(d => d.Targets).Distinct(StringComparer.OrdinalIgnoreCase).ToArray(), subject, bodyHtml, attachments);
+                }
+
+                return;
+            }
+
+            SendVia(EffectiveRelayOptions(currentRelayOptions, byServer[0].Key), headers, to, cc, from,
+                envelopeRecipients, subject, bodyHtml, attachments);
+        }
+
+        /// <summary>
+        /// ADR-049: wysyłka gotowej wiadomości MIME (surowy EML z API) bez zmiany treści. Te same bramki co
+        /// <see cref="Send"/>: zgoda na relay, co najmniej jedna reguła i reguła FORWARD (MANUAL/BOTH) dla każdego
+        /// adresu z koperty. Dodatkowo każdy nadawca z nagłówków From i Sender musi sam przejść reguły, żeby
+        /// nagłówek nie pozwalał wysłać czegoś, czego nie dopuszcza nadawca z koperty, i odwrotnie.
+        /// </summary>
+        public void SendRaw(MimeMessage message, string envelopeFrom, string[] envelopeRecipients)
+        {
+            ArgumentNullException.ThrowIfNull(message);
+            RelayOptions currentRelayOptions = this.relayOptions.CurrentValue;
+            var headerSenders = message.From.Mailboxes
+                .Concat(message.Sender != null ? new[] { message.Sender } : Array.Empty<MailboxAddress>())
+                .Select(m => m.Address)
+                .ToList();
+            var byServer = PlanManualSend(currentRelayOptions, envelopeFrom, headerSenders, envelopeRecipients);
+
+            if (string.IsNullOrEmpty(message.MessageId))
+            {
+                message.MessageId = $"<{Guid.NewGuid()}@{this.serverOptions.CurrentValue.HostName}>";
+            }
+
+            foreach (var group in byServer)
+            {
+                using var relaySmtpClient = this.relaySmtpClientFactory(EffectiveRelayOptions(currentRelayOptions, group.Key))
+                    ?? throw new InvalidOperationException("Relay SMTP server must be configued to send messages.");
+                string[] targets = group.SelectMany(d => d.Targets).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+
+                // MailKit nie wysyła nagłówka Bcc (ukryte nagłówki przy formatowaniu wiadomości).
+                relaySmtpClient.Send(new MailKit.SendRequest(message, MailboxAddress.Parse(envelopeFrom), targets.Select(t => MailboxAddress.Parse(t))));
+            }
+        }
+
+        /// <summary>
+        /// Bramki ręcznej wysyłki (ADR-012, ADR-028, ADR-048): relay włączony, są reguły, każdy adres z koperty
+        /// dopuszcza reguła FORWARD. <paramref name="additionalSenders"/> (ADR-049, surowy EML) są sprawdzane
+        /// osobno i każdy musi dostać FORWARD; routing wyznacza nadawca z koperty.
+        /// </summary>
+        private List<IGrouping<Relay.RelayTargetServer, Relay.RelayDecision>> PlanManualSend(RelayOptions currentRelayOptions, string from,
+            IReadOnlyCollection<string> additionalSenders, string[] envelopeRecipients)
+        {
+            // Etap 10b (ADR-012, ADR-028): odpowiedź i nowa wiadomość to też dostarczenie na zewnątrz.
             if (!currentRelayOptions.Enabled)
             {
                 log.Information("Send blocked: external relay and delivery are disabled.");
@@ -1173,6 +1231,20 @@ namespace Huherko.FakeSmtp.Server
                 .Select(r => Relay.RelayRuleEngine.Decide(rules, composedFacts, r, Relay.RelayMode.Manual))
                 .ToList();
             var deniedRecipients = sendDecisions.Where(d => d.Rule?.Action != DbModel.RelayRuleAction.FORWARD || !d.IsAllowed).Select(d => d.Recipient).ToList();
+
+            foreach (string sender in (additionalSenders ?? Array.Empty<string>()).Distinct(StringComparer.OrdinalIgnoreCase))
+            {
+                Relay.RelayMessageFacts senderFacts = Relay.RelayMessageFacts.ForComposedMessage(sender);
+                foreach (string recipient in envelopeRecipients ?? Array.Empty<string>())
+                {
+                    var decision = Relay.RelayRuleEngine.Decide(rules, senderFacts, recipient, Relay.RelayMode.Manual);
+                    if ((decision.Rule?.Action != DbModel.RelayRuleAction.FORWARD || !decision.IsAllowed) && !deniedRecipients.Contains(recipient))
+                    {
+                        deniedRecipients.Add(recipient);
+                    }
+                }
+            }
+
             if (deniedRecipients.Count > 0 || sendDecisions.Count == 0)
             {
                 log.Information("Send blocked by relay rules. Recipients: {recipients}", deniedRecipients);
@@ -1185,21 +1257,7 @@ namespace Huherko.FakeSmtp.Server
                 throw new Relay.ExternalDeliveryDisabledException(Relay.ExternalDeliveryDisabledException.NotConfiguredMessage);
             }
 
-            // Jedna wysyłka na serwer docelowy (odbiorcy z reguł bez własnego serwera idą przez serwer z ustawień).
-            var byServer = sendDecisions.GroupBy(d => d.Server).ToList();
-            if (byServer.Count > 1)
-            {
-                foreach (var group in byServer)
-                {
-                    SendVia(EffectiveRelayOptions(currentRelayOptions, group.Key), headers, to, cc, from,
-                        group.SelectMany(d => d.Targets).Distinct(StringComparer.OrdinalIgnoreCase).ToArray(), subject, bodyHtml, attachments);
-                }
-
-                return;
-            }
-
-            SendVia(EffectiveRelayOptions(currentRelayOptions, byServer[0].Key), headers, to, cc, from,
-                envelopeRecipients, subject, bodyHtml, attachments);
+            return sendDecisions.GroupBy(d => d.Server).ToList();
         }
 
         private void SendVia(RelayOptions effectiveOptions, IDictionary<string, string> headers, string[] to, string[] cc, string from, string[] envelopeRecipients, string subject, string bodyHtml, IEnumerable<AttachmentInfo> attachments)

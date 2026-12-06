@@ -59,6 +59,7 @@
     import MessagesController from '../ApiClient/MessagesController';
     import { ElNotification } from 'element-plus';
     import type { UploadFile, UploadUserFile } from 'element-plus';
+    import { replyToAddresses } from './utils/replyAddressing';
 
     @Component({ components: { quillEditor: QuillEditor } })
     class MessageCompose extends Vue {
@@ -140,11 +141,10 @@
 
                 if (this.replyAll) {
                     this.cc = this.replyToMessage.cc.join(", ");
-                    this.to = ((this.replyToMessage.headers.find(h => h.name.localeCompare("Reply-To"))?.value ?? this.replyToMessage.from) + ", " + this.replyToMessage.to.join(","));
+                    this.to = replyToAddresses(this.replyToMessage.headers, this.replyToMessage.from, this.replyToMessage.to, true);
                 } else {
                     this.cc = "";
-                    this.to = this.replyToMessage.headers.find(h => h.name.localeCompare("Reply-To"))?.value ?? this.replyToMessage.from;
-
+                    this.to = replyToAddresses(this.replyToMessage.headers, this.replyToMessage.from, this.replyToMessage.to, false);
                 }
 
                 this.bcc = "";

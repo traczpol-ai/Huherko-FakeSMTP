@@ -53,12 +53,19 @@ function applyDarkMode(mode: string | null) {
     }
 }
 
+// ADR-049 (upstream issue #2156): bez odwracania kolorów podglądu wiadomości w trybie ciemnym.
+// Klasa na <html>, reguły w css/site.css; filtr działa na elemencie iframe, więc sandbox i CSP podglądu bez zmian.
+function applyPreviewInvert(invert: boolean | undefined | null) {
+    document.documentElement.classList.toggle('no-preview-invert', invert === false);
+}
+
 // Apply any locally stored setting immediately to avoid flicker on load
 try {
     const stored = ClientSettingsManager.getStoredSettings();
     if (stored && stored.darkMode) {
         applyDarkMode(stored.darkMode);
     }
+    applyPreviewInvert(stored?.invertPreviewInDarkMode);
 } catch (e) {
     console.warn('Failed to read stored client settings for dark mode:', e);
 }
@@ -66,12 +73,15 @@ try {
 // When the merged server+stored settings become available, apply them
 ClientSettingsManager.getClientSettings().then(s => {
     if (s && s.darkMode) applyDarkMode(s.darkMode);
+    if (s) applyPreviewInvert(s.invertPreviewInDarkMode);
 }).catch(e => console.warn('Failed to load client settings for dark mode:', e));
 
 // Listen for live changes to client settings (e.g., via settings dialog save)
 ClientSettingsManager.onSettingsChanged((oldSettings, newSettings) => {
     try {
         applyDarkMode(newSettings.darkMode);
+        // Brak wartości w lokalnym zapisie = domyślna serwera, którą stosuje getClientSettings().
+        if (newSettings.invertPreviewInDarkMode !== undefined) applyPreviewInvert(newSettings.invertPreviewInDarkMode);
     } catch (e) {
         console.error('Error applying dark mode from client settings change:', e);
     }

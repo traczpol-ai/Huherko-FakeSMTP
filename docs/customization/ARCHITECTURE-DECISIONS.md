@@ -526,3 +526,47 @@ Uwaga do numeracji: ADR-036 zajął równolegle etap 12b (poprawka instalacji us
 - Reguły nie są cache'owane: `EfRelayRuleProvider` czyta włączone reguły przy każdej próbie wysyłki (tylko gdy relay jest włączony), więc zmiana działa od następnej wiadomości. Każda decyzja trafia do logu (`Relay rule decision`).
 - API `api/admin/relay-rules` (`GET`, `PUT` całej listy z `expectedVersion` i `409`, `POST test` z danymi albo `messageId` i opcjonalnie niezapisanymi regułami, `GET types`), polityka `InteractiveAdmin` (jak reguły ACL, ADR-042: wyciek tokenu API nie otwiera drogi wysyłki). Błędy `400` z nazwą pola. Audyt `settings.relay.rules_replaced` (wersje, liczba reguł, dodane/usunięte opisy). UI: zakładka „Relay rules” (`relayrules.vue`): lista z kolejnością, akcją, zakresem, serwerem docelowym i warunkami, błędy przy polach, potwierdzenie zapisu przy włączonym relay, panel testu.
 **Konsekwencje:** zmiana zachowania względem upstream i ADR-028: po aktualizacji instalacja z włączonym relay i `AutomaticEmails` przestaje przekazywać pocztę, dopóki administrator nie doda reguł (opisane w `docs/pl/relay.md`). Warunki z nagłówków i EHLO można podrobić; zaufany jest tylko `SOURCE_IP`. Testy: `Relay/RelayRuleEngineTests`, `Relay/RelayRuleAdministrationServiceTests`, `Relay/ExternalRelayTests`, E2E `E2ETests_RelayRules`, `E2ETests_ExternalRelay`, `WebUI/E2ETests_WebUI_RelayRules`.
+
+## ADR-049: Funkcje przejęte z upstream smtp4dev (Reply-To, zaznaczanie wielu, kolory podglądu, wysyłka przez API, import do folderu)
+
+**Status:** przyjęta 2026-12-06 (polecenie właściciela „wprowadźmy to” do raportu przeglądu upstream z 2026-12-06).
+**Kontekst:** upstream nie ma nowych commitów po bazie efbf4b29; wartościowe są otwarte zgłoszenia i PR: issue #2158
+(Reply-To), #2156 (odwracanie kolorów), PR #2114 (zaznaczanie wielu), #2103 (nagłówki i surowy EML w API),
+#2104 (import do folderu). Pliki, których dotyczą, są u nas mocno przebudowane (ACL, reguły relay, tokeny API),
+a PR #2103 i #2104 to szkice. **Kod jest napisany od nowa**, PR posłużyły tylko jako opis pomysłu; nic nie skopiowano.
+**Decyzja:**
+- **Reply-To:** `components/utils/replyAddressing.ts`: nazwa nagłówka porównywana bez rozróżniania wielkości liter
+  (`localeCompare` zwracało 0 przy zgodności, więc brany był pierwszy niepasujący nagłówek, zwykle `Received`).
+  Reply All = Reply-To (albo nadawca) + adresaci To.
+- **Zaznaczanie wielu:** kolumna wyboru w `messagelist.vue` (gdy użytkownik może usuwać albo jest Administratorem);
+  `POST /api/messages/bulk/delete` (polityka `CanDeleteMessages`, czyli uprawnienie nadawane przez administratora,
+  decyzja właściciela nr 1) i `POST /api/messages/bulk/relay` (`AdminOnly`). Każdy identyfikator osobno przez
+  `*InScope` (cudza = `notFound`, ADR-005), relay przez wspólne `RelayOneAsync` z regułami relay (ADR-048),
+  audyt na wiadomość, limit 500 identyfikatorów (`400`). Wynik częściowy zwracany per wiadomość.
+- **Kolory podglądu:** `ClientOptions.InvertPreviewInDarkMode` (domyślnie `true`, jak dotąd), ustawienie przeglądarki
+  w `ClientSettingsManager`, przełącznik na pasku podglądu i w User Settings; klasa `no-preview-invert` na `<html>`
+  wyłącza `filter: invert()` w `site.css`. Filtr działa na elemencie iframe, sandbox i CSP z ADR-029 bez zmian.
+- **Własne nagłówki:** `POST /api/messages/send` przyjmuje powtarzany parametr `header=Nazwa: wartość`.
+  `Server/Sending/OutgoingHeaderPolicy` odrzuca (`400`, ValidationProblem przy `header`) nagłówki nadawcy
+  i adresatów, `Subject`, `Message-ID`, `Date`, `MIME-Version`, `Content-*`, ślad transportu (`Received`,
+  `Authentication-Results`, `ARC-*`, `DKIM-Signature`), znaki sterujące CR/LF/NUL, nazwy spoza ASCII drukowalnego,
+  wartości ponad 998 znaków i ponad 50 nagłówków. Dzięki temu nadawca widziany przez reguły relay jest tym z `From`.
+- **Surowy EML:** `POST /api/messages/send/raw` (`AdminOnly`, więc także token API Administratora, ADR-042;
+  `message/rfc822`, limit 50 MB), koperta z `from`/`to` albo z nagłówków (`Sender`/`From`, `To`+`Cc`+`Bcc`).
+  `FakeSmtpServer.SendRaw` używa tych samych bramek co `Send` (wydzielone `PlanManualSend`): zgoda, reguły,
+  `FORWARD` w zakresie `MANUAL`/`BOTH` dla każdego odbiorcy. **Każdy nadawca z nagłówków `From` i `Sender` jest
+  oceniany osobno i też musi dostać `FORWARD`** (AND, w odróżnieniu od OR przy poczcie odebranej), żeby nagłówek
+  nie pozwalał wysłać czegoś, czego nie dopuszcza koperta. Fakty wiadomości jak przy Compose (tylko nadawca), więc
+  `Received` z pliku nie spełnia warunków `RELAY_HOST`/`RELAY_IP`. Treść bez zmian, `Bcc` ukryty przez MailKit,
+  brakujący `Message-ID` uzupełniany. Audyt `message.relayed` z `kind=raw`.
+- **Import do folderu:** `PUT /api/messages?folderName=` (domyślnie `INBOX`, `INBOX` bez względu na wielkość liter).
+  Skrzynka i folder muszą istnieć, inaczej `400` (upstream tworzył brakującą skrzynkę bez folderów, a wiadomość była
+  niewidoczna). `Sent` = od razu przeczytana. Nowy wpis audytu `message.imported`. ACL bez zmian: źródło
+  `Imported`, niezaufana koperta (ADR-021), więc zakres daje `HEADER_FROM`/`SENDER_DOMAIN`.
+**Konsekwencje:** zmiana zachowania importu (brakująca skrzynka = `400` zamiast cichego utworzenia). Token API
+Administratora może wysyłać dowolnie zbudowane wiadomości w granicach reguł relay (zapisane w raporcie
+bezpieczeństwa). Zaznaczenie obejmuje bieżącą stronę listy. **Testy:** `Sending/RawSendAndCustomHeadersTests`
+(polityka nagłówków, `SendRaw` z prawdziwym udawanym serwerem SMTP, kontroler), `Controllers/BulkMessageOperationsTests`,
+`Controllers/ImportToFolderTests`, rozszerzone `Identity/WebAuthorizationTests` (polityki nowych akcji),
+E2E `E2ETests_SendImportBulk` i `WebUI/E2ETests_WebUI_UpstreamPorts` (Reply-To, zaznaczanie i usuwanie, przełącznik
+kolorów). Dokumentacja: `docs/pl/funkcje-z-upstream.md`.

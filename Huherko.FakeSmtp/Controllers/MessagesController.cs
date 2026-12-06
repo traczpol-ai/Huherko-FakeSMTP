@@ -391,11 +391,13 @@ namespace Huherko.FakeSmtp.Controllers
         /// <param name="subject">The subject of message</param>
         /// <param name="bodyHtml">HTML body content (when using multipart/form-data)</param>
         /// <param name="attachments">Optional files to attach (when using multipart/form-data)</param>
+        /// <param name="header">Optional custom headers in the form "Name: value" (repeat the query parameter for more). Headers that describe the sender, recipients or MIME structure (From, To, Subject, Content-*, Received, ...) cannot be set (ADR-049).</param>
         /// <returns></returns>
         [HttpPost("send")]
         [Microsoft.AspNetCore.Authorization.Authorize(Policy = Huherko.FakeSmtp.Server.Identity.AppAuth.AdminOnlyPolicy)] // etap 4
         [Consumes("text/html", "multipart/form-data")]
         [SwaggerResponse(System.Net.HttpStatusCode.OK, typeof(void), Description = "")]
+        [SwaggerResponse(System.Net.HttpStatusCode.BadRequest, typeof(ValidationProblemDetails), Description = "If a custom header is invalid or reserved.")]
         [SwaggerResponse(System.Net.HttpStatusCode.InternalServerError, typeof(void), Description = "If message fails to send.")]
         [SwaggerResponse(System.Net.HttpStatusCode.Conflict, typeof(ProblemDetails), Description = "If external relay and delivery are disabled or not configured.")]
         public async Task<IActionResult> Send(
@@ -406,15 +408,27 @@ namespace Huherko.FakeSmtp.Controllers
             bool deliverToAll, 
             string subject,
             [FromForm] string bodyHtml = null,
-            [FromForm] List<IFormFile> attachments = null)
+            [FromForm] List<IFormFile> attachments = null,
+            [FromQuery(Name = "header")] string[] header = null)
         {
+            // ADR-049: własne nagłówki sprawdzane przed wysyłką; zastrzeżone (From, To, Received, Content-*...) dają 400.
+            IReadOnlyList<string> headerErrors = Huherko.FakeSmtp.Server.Sending.OutgoingHeaderPolicy.TryParse(header, out var customHeaders);
+            if (headerErrors.Count > 0)
+            {
+                return ValidationProblem(new ValidationProblemDetails(new Dictionary<string, string[]> { ["header"] = headerErrors.ToArray() }));
+            }
+
             // Handle different content types
             if (HttpContext.Request.ContentType?.StartsWith("text/html") == true)
             {
                 bodyHtml = await HttpContext.Request.Body.ReadStringAsync(Encoding.UTF8);
             }
 
-            Dictionary<string, string> headers = new Dictionary<string, string>();
+            Dictionary<string, string> headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var customHeader in customHeaders)
+            {
+                headers[customHeader.Name] = customHeader.Value;
+            }
       
             var toRecips = to?.Split(",", StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) ?? [];
             var ccRecips = cc?.Split(",", StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) ?? [];
@@ -444,6 +458,86 @@ namespace Huherko.FakeSmtp.Controllers
             }
 
             await AuditSendAsync("compose", null, subject, envelopeRecips, Huherko.FakeSmtp.Server.Audit.AuditOutcome.Success);
+            return Ok();
+        }
+
+        /// <summary>Największy surowy EML przyjmowany przez <see cref="SendRaw"/> (jak domyślny MaxMessageSize).</summary>
+        public const long MaxRawMessageBytes = 50L * 1024 * 1024;
+
+        /// <summary>
+        /// Sends a complete message (raw EML, message/rfc822) through the relay, without changing its content (ADR-049).
+        /// The same relay rules apply as for Compose: every envelope recipient must be allowed by a FORWARD rule,
+        /// and every sender from the envelope and the From/Sender headers is checked separately.
+        /// </summary>
+        /// <param name="from">Envelope sender (MAIL FROM). Defaults to the Sender header, then the first From address.</param>
+        /// <param name="to">Envelope recipients (RCPT TO), separated by commas. Defaults to all To, Cc and Bcc addresses of the message.</param>
+        [HttpPost("send/raw")]
+        [Microsoft.AspNetCore.Authorization.Authorize(Policy = Huherko.FakeSmtp.Server.Identity.AppAuth.AdminOnlyPolicy)]
+        [Consumes("message/rfc822")]
+        [RequestSizeLimit(MaxRawMessageBytes)]
+        [SwaggerResponse(System.Net.HttpStatusCode.OK, typeof(void), Description = "")]
+        [SwaggerResponse(System.Net.HttpStatusCode.BadRequest, typeof(ProblemDetails), Description = "If the EML is invalid or has no sender or recipients.")]
+        [SwaggerResponse(System.Net.HttpStatusCode.Conflict, typeof(ProblemDetails), Description = "If external relay is disabled or relay rules do not allow the message.")]
+        public async Task<IActionResult> SendRaw(string from = null, string to = null)
+        {
+            MimeMessage message;
+            try
+            {
+                using var buffer = new MemoryStream();
+                await HttpContext.Request.Body.CopyToAsync(buffer);
+                if (buffer.Length == 0)
+                {
+                    return Problem(detail: "EML content is empty.", statusCode: StatusCodes.Status400BadRequest, title: "Invalid message");
+                }
+
+                buffer.Position = 0;
+                message = await MimeMessage.LoadAsync(buffer);
+            }
+            catch (Exception e) when (e is FormatException || e is ParseException)
+            {
+                return Problem(detail: "EML content could not be parsed: " + e.Message, statusCode: StatusCodes.Status400BadRequest, title: "Invalid message");
+            }
+
+            string envelopeFrom = !string.IsNullOrWhiteSpace(from)
+                ? from.Trim()
+                : message.Sender?.Address ?? message.From.Mailboxes.FirstOrDefault()?.Address;
+            if (string.IsNullOrWhiteSpace(envelopeFrom) || !MailboxAddress.TryParse(envelopeFrom, out MailboxAddress parsedFrom))
+            {
+                return Problem(detail: "Envelope sender is missing or invalid (give 'from' or a From header).", statusCode: StatusCodes.Status400BadRequest, title: "Invalid sender");
+            }
+
+            envelopeFrom = parsedFrom.Address;
+            string[] envelopeRecipients = !string.IsNullOrWhiteSpace(to)
+                ? to.Split(",", StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                : message.To.Mailboxes.Concat(message.Cc.Mailboxes).Concat(message.Bcc.Mailboxes).Select(m => m.Address).ToArray();
+            envelopeRecipients = envelopeRecipients.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+            if (envelopeRecipients.Length == 0)
+            {
+                return Problem(detail: "No recipients (give 'to' or To/Cc/Bcc headers).", statusCode: StatusCodes.Status400BadRequest, title: "Invalid recipients");
+            }
+
+            string invalidRecipient = envelopeRecipients.FirstOrDefault(r => !MailboxAddress.TryParse(r, out _));
+            if (invalidRecipient != null)
+            {
+                return Problem(detail: $"Invalid recipient address: {invalidRecipient}", statusCode: StatusCodes.Status400BadRequest, title: "Invalid recipients");
+            }
+
+            try
+            {
+                this.server.SendRaw(message, envelopeFrom, envelopeRecipients);
+            }
+            catch (Huherko.FakeSmtp.Server.Relay.ExternalDeliveryDisabledException e)
+            {
+                await AuditSendAsync("raw", null, message.Subject, envelopeRecipients, Huherko.FakeSmtp.Server.Audit.AuditOutcome.Denied);
+                return ExternalDeliveryDisabled(e.Message);
+            }
+            catch (Exception)
+            {
+                await AuditSendAsync("raw", null, message.Subject, envelopeRecipients, Huherko.FakeSmtp.Server.Audit.AuditOutcome.Failure);
+                throw;
+            }
+
+            await AuditSendAsync("raw", null, message.Subject, envelopeRecipients, Huherko.FakeSmtp.Server.Audit.AuditOutcome.Success);
             return Ok();
         }
 
@@ -523,9 +617,32 @@ namespace Huherko.FakeSmtp.Controllers
         public async Task<IActionResult> RelayMessage(Guid id, [FromBody] MessageRelayOptions options)
         {
             var message = await GetDbMessage(id, true);
+            RelayOutcome outcome = await RelayOneAsync(message, options?.OverrideRecipientAddresses);
+
+            if (outcome.Status == BulkRelayStatus.Blocked)
+            {
+                return ExternalDeliveryDisabled(outcome.Detail);
+            }
+
+            if (outcome.Status == BulkRelayStatus.Failed)
+            {
+                return Problem("Failed to relay to recipients: " + outcome.Detail);
+            }
+
+            return Ok();
+        }
+
+        private sealed record RelayOutcome(string Status, string Detail);
+
+        /// <summary>
+        /// Relay jednej wiadomości z zakresu użytkownika: reguły relay (ADR-048), audyt i zapis historii relay.
+        /// Wspólne dla pojedynczego relay i relay hurtowego (ADR-049).
+        /// </summary>
+        private async Task<RelayOutcome> RelayOneAsync(Message message, string[] overrideRecipientAddresses)
+        {
             var relayResult = server.TryRelayMessage(message,
-                options?.OverrideRecipientAddresses?.Length > 0
-                    ? options?.OverrideRecipientAddresses.Select(a => MailboxAddress.Parse(a)).ToArray()
+                overrideRecipientAddresses?.Length > 0
+                    ? overrideRecipientAddresses.Select(a => MailboxAddress.Parse(a)).ToArray()
                     : null,
                 Huherko.FakeSmtp.Server.Relay.RelayMode.Manual);
 
@@ -534,20 +651,20 @@ namespace Huherko.FakeSmtp.Controllers
                     relayResult.WasBlocked ? Huherko.FakeSmtp.Server.Audit.AuditOutcome.Denied
                     : relayResult.Exceptions.Any() ? Huherko.FakeSmtp.Server.Audit.AuditOutcome.Failure
                     : Huherko.FakeSmtp.Server.Audit.AuditOutcome.Success)
-                .Target(Huherko.FakeSmtp.Server.Audit.AuditTargets.Message, id, message.Subject)
+                .Target(Huherko.FakeSmtp.Server.Audit.AuditTargets.Message, message.Id, message.Subject)
                 .With("kind", "relay")
                 .With("recipients", relayResult.RelayRecipients?.Select(r => r.Email).ToList())
                 .With("failedRecipients", relayResult.Exceptions.Select(e => e.Key.Address).ToList()));
 
             if (relayResult.WasBlocked)
             {
-                return ExternalDeliveryDisabled(relayResult.BlockedReason);
+                return new RelayOutcome(BulkRelayStatus.Blocked, relayResult.BlockedReason);
             }
 
             if (relayResult.Exceptions.Any())
             {
-                var relayErrorSummary = string.Join(". ", relayResult.Exceptions.Select(e => e.Key.Address + ": " + e.Value.Message));
-                return Problem("Failed to relay to recipients: " + relayErrorSummary);
+                return new RelayOutcome(BulkRelayStatus.Failed,
+                    string.Join(". ", relayResult.Exceptions.Select(e => e.Key.Address + ": " + e.Value.Message)));
             }
 
             if (relayResult.WasRelayed)
@@ -560,7 +677,102 @@ namespace Huherko.FakeSmtp.Controllers
                 messagesRepository.DbContext.SaveChanges();
             }
 
-            return Ok();
+            return new RelayOutcome(BulkRelayStatus.Relayed, null);
+        }
+
+        /// <summary>
+        /// Usuwa wiele zaznaczonych wiadomości (ADR-049). Wymaga tego samego uprawnienia co usuwanie jednej
+        /// wiadomości (nadaje je administrator). Wiadomości spoza zakresu użytkownika trafiają do <c>notFound</c>.
+        /// </summary>
+        [HttpPost("bulk/delete")]
+        [Microsoft.AspNetCore.Authorization.Authorize(Policy = Huherko.FakeSmtp.Server.Identity.AppAuth.CanDeleteMessagesPolicy)]
+        [SwaggerResponse(System.Net.HttpStatusCode.OK, typeof(BulkDeleteResult), Description = "")]
+        [SwaggerResponse(System.Net.HttpStatusCode.BadRequest, typeof(ProblemDetails), Description = "If no ids or more than 500 ids are given")]
+        public async Task<ActionResult<BulkDeleteResult>> BulkDelete([FromBody] BulkMessageRequest request)
+        {
+            if (ValidateBulkIds(request?.Ids) is ActionResult invalid)
+            {
+                return invalid;
+            }
+
+            AccessPrincipal principal = await GetAccessPrincipal();
+            var result = new BulkDeleteResult();
+            foreach (Guid id in request.Ids.Distinct())
+            {
+                var info = await Huherko.FakeSmtp.Server.Audit.MessageAudit.DescribeAsync(messagesRepository.GetMessagesInScope(principal), id);
+                if (await messagesRepository.DeleteMessageInScope(id, principal))
+                {
+                    result.Deleted.Add(id);
+                    await audit.RecordAsync(Huherko.FakeSmtp.Server.Audit.MessageAudit.Deleted(id, info).With("bulk", true));
+                }
+                else
+                {
+                    result.NotFound.Add(id);
+                }
+            }
+
+            log.Information("Bulk delete. Deleted: {deleted}, not found: {notFound}", result.Deleted.Count, result.NotFound.Count);
+            return Ok(result);
+        }
+
+        /// <summary>
+        /// Przekazuje (relay) wiele zaznaczonych wiadomości (ADR-049). Tylko administrator; każda wiadomość przechodzi
+        /// przez reguły relay administratora (ADR-048) tak samo jak przy relay pojedynczej wiadomości.
+        /// Zwraca wynik dla każdej wiadomości (częściowy sukces jest możliwy).
+        /// </summary>
+        [HttpPost("bulk/relay")]
+        [Microsoft.AspNetCore.Authorization.Authorize(Policy = Huherko.FakeSmtp.Server.Identity.AppAuth.AdminOnlyPolicy)]
+        [SwaggerResponse(System.Net.HttpStatusCode.OK, typeof(BulkRelayResult), Description = "")]
+        [SwaggerResponse(System.Net.HttpStatusCode.BadRequest, typeof(ProblemDetails), Description = "If no ids or more than 500 ids are given, or a recipient address is invalid")]
+        public async Task<ActionResult<BulkRelayResult>> BulkRelay([FromBody] BulkRelayRequest request)
+        {
+            if (ValidateBulkIds(request?.Ids) is ActionResult invalid)
+            {
+                return invalid;
+            }
+
+            string[] overrides = request.OverrideRecipientAddresses?
+                .Where(a => !string.IsNullOrWhiteSpace(a)).Select(a => a.Trim()).ToArray() ?? [];
+            foreach (string address in overrides)
+            {
+                if (!MailboxAddress.TryParse(address, out _))
+                {
+                    return Problem(detail: $"Invalid recipient address: {address}", statusCode: StatusCodes.Status400BadRequest, title: "Invalid recipient");
+                }
+            }
+
+            AccessPrincipal principal = await GetAccessPrincipal();
+            var result = new BulkRelayResult();
+            foreach (Guid id in request.Ids.Distinct())
+            {
+                Message message = await messagesRepository.TryGetMessageInScope(id, principal, true);
+                if (message == null)
+                {
+                    result.Results.Add(new BulkRelayItemResult { Id = id, Status = BulkRelayStatus.NotFound });
+                    continue;
+                }
+
+                RelayOutcome outcome = await RelayOneAsync(message, overrides);
+                result.Results.Add(new BulkRelayItemResult { Id = id, Status = outcome.Status, Detail = outcome.Detail });
+            }
+
+            return Ok(result);
+        }
+
+        private ActionResult ValidateBulkIds(Guid[] ids)
+        {
+            if (ids == null || ids.Length == 0)
+            {
+                return Problem(detail: "At least one message id is required.", statusCode: StatusCodes.Status400BadRequest, title: "No messages selected");
+            }
+
+            if (ids.Length > BulkMessageRequest.MaxIds)
+            {
+                return Problem(detail: $"At most {BulkMessageRequest.MaxIds} messages can be processed in one request.",
+                    statusCode: StatusCodes.Status400BadRequest, title: "Too many messages");
+            }
+
+            return null;
         }
 
         /// <summary>
@@ -799,15 +1011,40 @@ namespace Huherko.FakeSmtp.Controllers
         /// <summary>
         /// Imports a single EML file as a new message.
         /// </summary>
-        /// <param name="mailboxName">Mailbox name to import the message into</param>
+        /// <param name="mailboxName">Mailbox name to import the message into. The mailbox must exist.</param>
+        /// <param name="folderName">Folder to import into (e.g. "Sent"). Defaults to INBOX. The folder must exist in the mailbox (ADR-049).</param>
         /// <returns>The ID of the imported message</returns>
         [HttpPut]
         [Microsoft.AspNetCore.Authorization.Authorize(Policy = Huherko.FakeSmtp.Server.Identity.AppAuth.AdminOnlyPolicy)] // etap 4
         [Consumes("message/rfc822")]
         [SwaggerResponse(System.Net.HttpStatusCode.OK, typeof(Guid), Description = "ID of the imported message")]
-        [SwaggerResponse(System.Net.HttpStatusCode.BadRequest, typeof(void), Description = "If the EML content is invalid")]
-        public async Task<ActionResult<Guid>> ImportMessage(string mailboxName = MailboxOptions.DEFAULTNAME)
+        [SwaggerResponse(System.Net.HttpStatusCode.BadRequest, typeof(void), Description = "If the EML content is invalid, or the mailbox or folder does not exist")]
+        public async Task<ActionResult<Guid>> ImportMessage(string mailboxName = MailboxOptions.DEFAULTNAME, string folderName = MailboxFolder.INBOX)
         {
+            // ADR-049 (pomysł z upstream PR #2104): import do wybranego folderu. Skrzynka i folder muszą istnieć;
+            // dawniej brakująca skrzynka była tworzona bez folderów, a wiadomość zostawała bez folderu (niewidoczna).
+            var dbContext = messagesRepository.DbContext;
+            if (string.IsNullOrWhiteSpace(folderName))
+            {
+                folderName = MailboxFolder.INBOX;
+            }
+
+            var mailbox = await dbContext.Mailboxes.FirstOrDefaultAsync(m => m.Name == mailboxName);
+            if (mailbox == null)
+            {
+                return BadRequest($"Mailbox '{mailboxName}' does not exist");
+            }
+
+            // INBOX bez rozróżniania wielkości liter (RFC 3501), pozostałe foldery dokładnie po nazwie.
+            bool isInbox = string.Equals(folderName, MailboxFolder.INBOX, StringComparison.OrdinalIgnoreCase);
+            var folder = isInbox
+                ? await dbContext.MailboxFolders.FirstOrDefaultAsync(f => f.MailboxId == mailbox.Id && f.Name == MailboxFolder.INBOX)
+                : await dbContext.MailboxFolders.FirstOrDefaultAsync(f => f.MailboxId == mailbox.Id && f.Name == folderName);
+            if (folder == null)
+            {
+                return BadRequest($"Folder '{folderName}' does not exist in mailbox '{mailboxName}'");
+            }
+
             try
             {
                 // Read EML content from request body
@@ -862,25 +1099,21 @@ namespace Huherko.FakeSmtp.Controllers
                 var messageConverter = new MessageConverter(mimeProcessingService);
                 var dbMessage = await messageConverter.ConvertAsync(importedMessage, recipients.ToArray(), DbModel.MessageAclDataSource.Imported);
 
-                // Set the mailbox
-                var dbContext = messagesRepository.DbContext;
-                var mailbox = await dbContext.Mailboxes.FirstOrDefaultAsync(m => m.Name == mailboxName);
-                if (mailbox == null)
-                {
-                    mailbox = new Mailbox { Name = mailboxName };
-                    dbContext.Mailboxes.Add(mailbox);
-                    await dbContext.SaveChangesAsync();
-                }
-
                 dbMessage.Mailbox = mailbox;
-                dbMessage.MailboxFolder = await dbContext.MailboxFolders.FirstOrDefaultAsync(f => f.Mailbox.Name == mailboxName && f.Name == MailboxFolder.INBOX);
-                dbMessage.IsUnread = true;
+                dbMessage.MailboxFolder = folder;
+                // Wiadomość zaimportowana do Sent to własna wysłana poczta: od razu przeczytana.
+                dbMessage.IsUnread = folder.Name != MailboxFolder.SENT;
 
                 dbMessage.ImapUid = ImapUidAllocator.AllocateNextUid(dbContext);
 
                 // Add to database
                 dbContext.Messages.Add(dbMessage);
                 await dbContext.SaveChangesAsync();
+
+                await audit.RecordAsync(new Huherko.FakeSmtp.Server.Audit.AuditEntry(Huherko.FakeSmtp.Server.Audit.AuditActions.MessageImported)
+                    .Target(Huherko.FakeSmtp.Server.Audit.AuditTargets.Message, dbMessage.Id, dbMessage.Subject)
+                    .With("mailbox", mailbox.Name)
+                    .With("folder", folder.Name));
 
                 return Ok(dbMessage.Id);
             }

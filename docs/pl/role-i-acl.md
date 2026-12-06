@@ -79,6 +79,9 @@ przez Web, IMAP, POP3 i SignalR, IDOR na każdym endpoincie).
   Token widzi to samo co Ty (rola, uprawnienia, reguły). Bez cookie nie jest potrzebny nagłówek antiforgery.
   Nie da się nim zarządzać kontami, regułami, tokenami ani zmienić hasła. Nieużywany token unieważnij („Revoke”);
   administrator widzi tokeny każdego konta (Users → API tokens) i może je unieważnić.
+- Gdy administrator nadał Ci uprawnienie do usuwania, możesz zaznaczyć wiele wiadomości na liście i usunąć je
+  naraz (**Delete (N)**, `POST /api/messages/bulk/delete`). Usuwane są tylko wiadomości z Twojego zakresu
+  ([szczegóły](funkcje-z-upstream.md)).
 - W kliencie pocztowym widzisz jeden folder INBOX. Nie możesz tworzyć folderów ani wrzucać wiadomości.
 - Jeśli nie widzisz wiadomości, której się spodziewasz, poproś administratora o sprawdzenie reguł („Preview”).
 - Kolumna **To**, pole BCC i „Delivered to” pokazują z koperty SMTP tylko adresy, które są w nagłówkach To/Cc

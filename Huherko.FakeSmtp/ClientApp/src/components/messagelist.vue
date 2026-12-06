@@ -20,16 +20,19 @@
                        title="Import EML files">Import</el-button>
 
             <el-button-group>
+                <!-- ADR-049: przy zaznaczonych wierszach (checkboxy) przyciski działają na całym zaznaczeniu. -->
                 <el-button icon="Delete"
+                           class="deletebutton"
                            v-on:click="deleteSelected"
-                           :disabled="!selectedmessage || !canDeleteMessages"
-                           title="Delete">Delete</el-button>
+                           :disabled="(!selectedmessage && checkedMessages.length == 0) || !canDeleteMessages"
+                           :title="checkedMessages.length ? `Delete ${checkedMessages.length} selected` : 'Delete'">Delete{{ checkedMessages.length ? ` (${checkedMessages.length})` : '' }}</el-button>
 
                 <el-button v-if="isAdministrator" v-on:click="relaySelected"
                            icon="d-arrow-right"
-                           :disabled="!selectedmessage || !isRelayAvailable"
+                           class="relaybutton"
+                           :disabled="(!selectedmessage && checkedMessages.length == 0) || !isRelayAvailable"
                            :loading="isRelayInProgress"
-                           :title="isRelayAvailable ? 'Relay' : relayUnavailableTitle">Relay...</el-button>
+                           :title="isRelayAvailable ? (checkedMessages.length ? `Relay ${checkedMessages.length} selected` : 'Relay') : relayUnavailableTitle">Relay{{ checkedMessages.length ? ` (${checkedMessages.length})` : '' }}...</el-button>
             </el-button-group>
 
             <el-button-group>
@@ -156,16 +159,16 @@
                   :empty-text="emptyText"
                   highlight-current-row
                   @current-change="handleCurrentChange"
+                  @selection-change="handleSelectionChange"
                   @sort-change="sort"
                   :default-sort="{ prop: 'receivedDate', order: 'descending' }"
                   class="table"
-                  type="selection"
-                  reserve-selection="true"
                   row-key="id"
                   :row-class-name="getRowClass"
                   :row-attrs="getRowAttrs"
                   ref="table"
                   stripe>
+            <el-table-column v-if="canSelectMultiple" type="selection" width="36" class-name="selectcolumn" />
             <el-table-column property="receivedDate"
                              label="Received"
                              width="160"
@@ -292,6 +295,23 @@
 
         get canMarkMessagesRead(): boolean {
             return getCachedAccount()?.canMarkMessagesRead === true;
+        }
+
+        /** ADR-049: zaznaczanie wielu ma sens tylko, gdy użytkownik może usuwać albo (administrator) przekazywać. */
+        get canSelectMultiple(): boolean {
+            return this.canDeleteMessages || this.isAdministrator;
+        }
+
+        /** Wiadomości zaznaczone checkboxami (tylko bieżąca strona listy). */
+        checkedMessages: MessageSummary[] = [];
+
+        handleSelectionChange(selection: MessageSummary[]) {
+            this.checkedMessages = selection;
+        }
+
+        private clearChecked() {
+            (this.$refs.table as TableInstance | undefined)?.clearSelection();
+            this.checkedMessages = [];
         }
 
         composeDialogVisible = false;
@@ -440,6 +460,10 @@
         }
 
         async relaySelected() {
+            if (this.checkedMessages.length > 0) {
+                await this.relayChecked();
+                return;
+            }
             if (this.selectedmessage == null) {
                 return;
             }
@@ -483,8 +507,103 @@
             }
         }
 
+        /**
+         * ADR-049: relay zaznaczonych wiadomości. Puste pole = pierwotni odbiorcy każdej wiadomości.
+         * Serwer stosuje reguły relay administratora do każdej wiadomości; wynik może być częściowy.
+         */
+        async relayChecked() {
+            const ids = this.checkedMessages.map(m => m.id);
+            let emails: string[] | null;
+            try {
+                const dialogResult = await ElMessageBox.prompt(
+                    `Relay ${ids.length} message(s). Email address(es) to relay to (separate multiple with ,). Leave empty to relay each message to its original recipients.`,
+                    "Relay Messages",
+                    {
+                        confirmButtonText: "OK",
+                        inputValue: "",
+                        cancelButtonText: "Cancel",
+                        inputPattern: /^\s*$|[^, ]+(, *[^, ]+)*/,
+                        inputErrorMessage: "Invalid email addresses",
+                    }
+                );
+                const value = (dialogResult.value ?? "").trim();
+                emails = value ? value.split(",").map((e) => e.trim()).filter(e => e) : null;
+            } catch {
+                return;
+            }
+
+            try {
+                this.isRelayInProgress = true;
+                const result = await new MessagesController().bulkRelay(ids, emails);
+                const ok = result.results.filter(r => r.status === "relayed").length;
+                const problems = result.results.filter(r => r.status !== "relayed");
+                if (problems.length === 0) {
+                    ElNotification.success({ title: "Relay Messages Success", message: `Relayed ${ok} of ${ids.length} message(s)` });
+                } else {
+                    const details = [...new Set(problems.map(p => p.status === "notFound" ? "Message not found" : (p.detail ?? p.status)))].join("; ");
+                    ElNotification({
+                        type: ok > 0 ? "warning" : "error",
+                        title: ok > 0 ? "Relay Messages Partially Failed" : "Relay Messages Failed",
+                        message: `Relayed ${ok} of ${ids.length} message(s). ${details}`,
+                        duration: 8000,
+                    });
+                }
+                this.clearChecked();
+                await this.refresh(false);
+            } catch (e: any) {
+                const message = e.response?.data?.detail ?? e.message;
+                ElNotification.error({ title: "Relay Messages Failed", message: message });
+            } finally {
+                this.isRelayInProgress = false;
+            }
+        }
+
+        /** ADR-049: usunięcie zaznaczonych wiadomości po potwierdzeniu (uprawnienie nadaje administrator). */
+        async deleteChecked() {
+            const ids = this.checkedMessages.map(m => m.id);
+            try {
+                await ElMessageBox.confirm(`Delete ${ids.length} selected message(s)?`, "Delete Messages",
+                    { confirmButtonText: "Delete", cancelButtonText: "Cancel", type: "warning" });
+            } catch {
+                return;
+            }
+
+            this.loading = true;
+            try {
+                const result = await new MessagesController().bulkDelete(ids);
+                if (this.selectedmessage && result.deleted.includes(this.selectedmessage.id)) {
+                    (this.$refs.table as TableInstance).setCurrentRow(undefined);
+                    this.handleCurrentChange(null);
+                }
+                if (result.notFound.length > 0) {
+                    ElNotification.warning({
+                        title: "Delete Messages",
+                        message: `Deleted ${result.deleted.length} of ${ids.length} message(s). ${result.notFound.length} no longer exist.`,
+                    });
+                } else {
+                    ElNotification.success({ title: "Delete Messages", message: `Deleted ${result.deleted.length} message(s)` });
+                }
+                this.clearChecked();
+                await this.refresh(false);
+            } catch (e: any) {
+                ElNotification.error({
+                    title: "Delete Messages Failed",
+                    message: e.response?.data?.detail ?? e.message,
+                });
+            } finally {
+                this.loading = false;
+            }
+        }
+
         async deleteSelected() {
-            if (this.selectedmessage == null || !this.canDeleteMessages) {
+            if (!this.canDeleteMessages) {
+                return;
+            }
+            if (this.checkedMessages.length > 0) {
+                await this.deleteChecked();
+                return;
+            }
+            if (this.selectedmessage == null) {
                 return;
             }
 
@@ -556,7 +675,7 @@
                         const emlContent = await this.readFileAsText(file);
                         
                         // Call the import API for this single file
-                        const messageId = await new MessagesController().import(emlContent, this.selectedMailbox);
+                        const messageId = await new MessagesController().import(emlContent, this.selectedMailbox!, this.selectedFolder || null);
                         
                         successCount++;
                         importedIds.push(messageId);

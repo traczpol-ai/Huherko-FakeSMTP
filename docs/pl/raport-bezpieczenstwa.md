@@ -51,6 +51,11 @@ i ADR-001…035; nie był to zewnętrzny test penetracyjny.
 - **Certyfikat TLS z panelu (ADR-047):** tylko Administrator, hasło PFX nie jest zapisywane ani logowane, plik bez
   hasła w katalogu danych chronionym ACL (Linux `0600`), limit 256 KB, walidacja klucza, dat i przeznaczenia,
   zmiana i odrzucona próba w audycie.
+- **Funkcje z upstream (ADR-049):** hurtowe usuwanie z tym samym uprawnieniem i zakresem ACL co pojedyncze (limit
+  500), hurtowy relay i surowy EML tylko dla Administratora i przez reguły relay; przy surowym EML każdy nadawca
+  (koperta, From, Sender) musi przejść reguły, a `Received` z pliku nie otwiera reguł serwera pośredniego; własne
+  nagłówki bez nagłówków nadawcy, adresatów, MIME i śladu transportu, bez CR/LF (wstrzykiwanie nagłówków).
+  Ryzyko: token API Administratora pozwala wysłać dowolnie zbudowaną wiadomość tam, gdzie dopuszczają ją reguły.
 - **Windows:** konto wirtualne usługi, LocalSystem odrzucane, ACL bez dziedziczenia, zapora bez Any, hasło
   administratora tylko przez stdin.
 

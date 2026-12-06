@@ -35,6 +35,9 @@ namespace Huherko.FakeSmtp.Tests.TestHelpers
 
         public ConcurrentQueue<string> Messages { get; } = new();
 
+        /// <summary>Adresy MAIL FROM (ADR-049: test koperty przy wysyłce surowego EML).</summary>
+        public ConcurrentQueue<string> MailFrom { get; } = new();
+
         private async Task AcceptLoop()
         {
             while (!cts.IsCancellationRequested)
@@ -73,7 +76,12 @@ namespace Huherko.FakeSmtp.Tests.TestHelpers
                             await writer.WriteLineAsync("250-fake-relay");
                             await writer.WriteLineAsync("250 8BITMIME");
                         }
-                        else if (upper.StartsWith("HELO") || upper.StartsWith("MAIL FROM") || upper.StartsWith("RSET") || upper.StartsWith("NOOP"))
+                        else if (upper.StartsWith("MAIL FROM"))
+                        {
+                            MailFrom.Enqueue(line.Substring(line.IndexOf(':') + 1).Trim().Trim('<', '>').Split('>')[0]);
+                            await writer.WriteLineAsync("250 OK");
+                        }
+                        else if (upper.StartsWith("HELO") || upper.StartsWith("RSET") || upper.StartsWith("NOOP"))
                         {
                             await writer.WriteLineAsync("250 OK");
                         }

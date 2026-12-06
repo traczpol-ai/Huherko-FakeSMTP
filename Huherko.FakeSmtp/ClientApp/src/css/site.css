@@ -20,7 +20,8 @@ html.dark .textview {
     filter: invert();
 }
 
-html.dark .htmlview:not(.supports-dark-mode), html.dark .plaintextview {
+/* ADR-049: klasa no-preview-invert (ustawienie użytkownika) wyłącza odwracanie podglądu wiadomości. */
+html.dark:not(.no-preview-invert) .htmlview:not(.supports-dark-mode), html.dark:not(.no-preview-invert) .plaintextview {
     filter: invert();
 }
 

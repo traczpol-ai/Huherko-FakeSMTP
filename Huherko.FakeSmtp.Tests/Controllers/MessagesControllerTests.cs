@@ -487,6 +487,14 @@ namespace Huherko.FakeSmtp.Tests.Controllers
             var sqliteForTesting = new SqliteInMemory();
             var context = new FakeSmtpDbContext(sqliteForTesting.ContextOptions);
             context.Database.Migrate();
+            // ADR-049: import wymaga istniejącej skrzynki i folderu (tworzy je serwer przy starcie).
+            if (!context.Mailboxes.Any(m => m.Name == MailboxOptions.DEFAULTNAME))
+            {
+                var mailbox = new Mailbox { Name = MailboxOptions.DEFAULTNAME };
+                mailbox.MailboxFolders.Add(new MailboxFolder { Name = MailboxFolder.INBOX, Mailbox = mailbox });
+                context.Mailboxes.Add(mailbox);
+                context.SaveChanges();
+            }
 
             var messagesRepository = new MessagesRepository(Substitute.For<ITaskQueue>(), Substitute.For<INotificationsSender>(), context, new Huherko.FakeSmtp.Server.Acl.MessageAccessService(context));
             var messagesController = new MessagesController(messagesRepository, null, new MimeProcessingService(), Huherko.FakeSmtp.Tests.TestHelpers.TestAccess.Administrator);
