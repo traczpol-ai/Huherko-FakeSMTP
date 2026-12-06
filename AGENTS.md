@@ -215,8 +215,6 @@ type(optional-scope): description
 ### Build Issues
 - **Desktop project fails on Linux**: Expected - it's Windows-only
 - **NPM peer dependency warnings**: Expected and harmless
-- **Sass deprecation warnings**: Expected with current Vite/Sass versions
-- **Large chunk size warnings**: Expected due to comprehensive frontend dependencies
 
 ### Runtime Issues
 - **Port conflicts**: Use non-standard ports (2525 for SMTP, 1143 for IMAP, 5001+ for web)

@@ -2,7 +2,7 @@
 sudo apt update
 sudo apt install -y telnet curl
 
-# .NET 11 SDK pochodzi z obrazu bazowego (mcr.microsoft.com/devcontainers/dotnet:2-11.0).
+# .NET 11 SDK pochodzi z obrazu bazowego (mcr.microsoft.com/devcontainers/dotnet:3-11.0).
 
 # Install Node.js 26 LTS and npm (as specified in AGENTS.md)
 curl -fsSL https://deb.nodesource.com/setup_26.x | sudo -E bash -

@@ -76,6 +76,18 @@
     <PackageReference Include="System.Linq.Dynamic.Core" Version="1.8.0" />
     <PackageReference Include="System.Reactive" Version="7.0.0" />
     <PackageReference Include="Microsoft.AspNetCore.SpaServices.Extensions" Version="11.0.0" />
+
+    <!-- Jawne przypięcie nowszych wersji zależności pośrednich (poprawki i wydania mniejsze).
+         Pakiety nadrzędne w najnowszych wersjach nadal wskazują starsze minimum:
+         SQLite (natywna biblioteka) przez SQLitePCLRaw.bundle_e_sqlite3 (EF Core Sqlite), Newtonsoft.Json
+         przez NSwag/NJsonSchema, Acornima przez Jint, Markdig i System.IO.Abstractions przez Terminal.Gui
+         (System.IO.Abstractions 23.1.0 sam podnosi TestableIO.* do 23.1.0 i Testably.* do 11.1.0).
+         Usunąć, gdy pakiety nadrzędne same zaczną wymagać tych (lub nowszych) wersji. -->
+    <PackageReference Include="SQLite" Version="3.54.1" />
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
+    <PackageReference Include="Acornima" Version="1.9.2" />
+    <PackageReference Include="Markdig" Version="1.6.0" />
+    <PackageReference Include="System.IO.Abstractions" Version="23.1.0" />
     </ItemGroup>
 
   <ItemGroup>

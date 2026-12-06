@@ -293,36 +293,36 @@
     export default toNative(ServerLog);
 </script>
 
-<style scoped lang="scss">
+<style scoped>
     .serverlog {
         display: flex;
         flex-direction: column;
-        
-        .toolbar {
-            padding: 10px;
-            border-bottom: 1px solid var(--el-border-color);
-            background-color: var(--el-bg-color);
-            display: flex;
-            align-items: center;
-            flex-wrap: wrap;
-            gap: 5px;
-        }
+    }
 
-        .log-container {
-            overflow: auto;
-            flex: 1;
-            background-color: var(--el-bg-color);
-        }
+    .serverlog .toolbar {
+        padding: 10px;
+        border-bottom: 1px solid var(--el-border-color);
+        background-color: var(--el-bg-color);
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 5px;
+    }
 
-        .log-content {
-            margin: 0;
-            padding: 10px;
-            font-family: 'Courier New', Courier, monospace;
-            font-size: 12px;
-            white-space: pre-wrap;
-            word-wrap: break-word;
-            overflow-x: auto;
-            min-height: 100%;
-        }
+    .serverlog .log-container {
+        overflow: auto;
+        flex: 1;
+        background-color: var(--el-bg-color);
+    }
+
+    .serverlog .log-content {
+        margin: 0;
+        padding: 10px;
+        font-family: 'Courier New', Courier, monospace;
+        font-size: 12px;
+        white-space: pre-wrap;
+        word-wrap: break-word;
+        overflow-x: auto;
+        min-height: 100%;
     }
 </style>
