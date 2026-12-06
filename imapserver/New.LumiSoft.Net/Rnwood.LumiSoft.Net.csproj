@@ -1,8 +1,8 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <!--<TargetFramework>netstandard2.0</TargetFramework>-->
-    <TargetFrameworks>net45;net46;netstandard2.0;</TargetFrameworks>
+    <!-- Tylko netstandard2.0: używa go program (net11.0) i testy; cele net45/net46 (.NET Framework bez wsparcia) usunięte. -->
+    <TargetFramework>netstandard2.0</TargetFramework>
     <Version>1.0.2</Version>
     <PackageRequireLicenseAcceptance>false</PackageRequireLicenseAcceptance>
     <GeneratePackageOnBuild>true</GeneratePackageOnBuild>

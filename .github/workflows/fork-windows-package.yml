@@ -6,7 +6,7 @@
 #   package  - dotnet publish win-x64, testy integracyjne Pester z prawdziwym exe, zip + SHA256,
 #   smoke    - instalacja uslugi z paczki (install-service.ps1, domyslnie bez IMAP/POP3), aktualizacja z -EnableImap,
 #              verify-installation.ps1, poczta SMTP -> IMAP administratora, restart uslugi, aktualizacja zapory, deinstalacja z usunieciem danych.
-#   msi      - testy akcji MSI, budowa MSI (WiX 5.0.2) + SHA256, druga kompilacja z wyzsza wersja do testu aktualizacji,
+#   msi      - testy akcji MSI, budowa MSI (WiX 7.0.1) + SHA256, druga kompilacja z wyzsza wersja do testu aktualizacji,
 #   msi-test - ciche instalacje msiexec /qn z parametrami i bledne parametry, aktualizacja, odinstalowanie (z danymi i REMOVE_DATA=1).
 #   release  - tylko dla tagu fork-v* (ubuntu-latest): wydanie GitHub z paczka zip, MSI i plikami .sha256.
 name: fork - Windows package (win-x64)
@@ -44,8 +44,8 @@ jobs:
         shell: pwsh
         run: |
           Set-PSRepository PSGallery -InstallationPolicy Trusted
-          Install-Module PSScriptAnalyzer -MinimumVersion 1.24.0 -Scope CurrentUser -Force
-          Install-Module Pester -MinimumVersion 5.5.0 -MaximumVersion 5.99.99 -Scope CurrentUser -Force -SkipPublisherCheck
+          Install-Module PSScriptAnalyzer -MinimumVersion 1.25.0 -Scope CurrentUser -Force
+          Install-Module Pester -MinimumVersion 6.2.0 -MaximumVersion 6.99.99 -Scope CurrentUser -Force -SkipPublisherCheck
 
       - name: PSScriptAnalyzer
         shell: pwsh
@@ -125,7 +125,7 @@ jobs:
           FAKESMTP_EXE: ${{ github.workspace }}\out\app\Huherko.FakeSmtp.exe
         run: |
           Set-PSRepository PSGallery -InstallationPolicy Trusted
-          Install-Module Pester -MinimumVersion 5.5.0 -MaximumVersion 5.99.99 -Scope CurrentUser -Force -SkipPublisherCheck
+          Install-Module Pester -MinimumVersion 6.2.0 -MaximumVersion 6.99.99 -Scope CurrentUser -Force -SkipPublisherCheck
           $c = New-PesterConfiguration
           $c.Run.Path = 'deploy/windows/tests/FakeSmtpDeployment.Integration.Tests.ps1'
           $c.Run.Exit = $true
@@ -273,7 +273,7 @@ jobs:
           Get-WinEvent -FilterHashtable @{ LogName = 'System'; ProviderName = 'Service Control Manager'; StartTime = (Get-Date).AddHours(-1) } -ErrorAction SilentlyContinue | Format-List TimeCreated, Id, Message
 
   msi:
-    name: Instalator MSI (WiX 5)
+    name: Instalator MSI (WiX 7)
     needs: package
     runs-on: windows-latest
     timeout-minutes: 30
@@ -298,12 +298,16 @@ jobs:
           dotnet test deploy/windows/msi/CustomActions.Tests -c Release --logger "console;verbosity=normal"
           if ($LASTEXITCODE -ne 0) { throw 'Testy akcji MSI' }
 
-      # WiX 5.0.2: WiX 6 i 7 wymagaja akceptacji umowy Open Source Maintenance Fee (ADR-046).
-      - name: WiX Toolset 5.0.2
+      # WiX 7 wymaga akceptacji umowy Open Source Maintenance Fee (OSMF EULA), inaczej konczy sie bledem WIX7015.
+      # Akceptujemy ja jawnie: Huherko FakeSMTP jest darmowy i niekomercyjny (wlasciciel nie prowadzi dzialalnosci
+      # gospodarczej, nie zarabia na projekcie, kazdy pobiera go za darmo), wiec oplata OSMF projektu nie dotyczy.
+      # Gdyby projekt stal sie komercyjny: wykupic OSMF albo wrocic do WiX 5.0.2 (docs/pl/instalator-msi.md, ADR-046).
+      - name: WiX Toolset 7.0.1 (akceptacja OSMF EULA)
         shell: pwsh
         run: |
-          dotnet tool install --global wix --version 5.0.2
-          wix extension add -g WixToolset.UI.wixext/5.0.2
+          dotnet tool install --global wix --version 7.0.1
+          wix eula accept wix7
+          wix extension add -g WixToolset.UI.wixext/7.0.1
           wix --version
 
       - name: Budowa MSI + SHA256

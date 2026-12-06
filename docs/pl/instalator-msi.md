@@ -276,11 +276,28 @@ Instalator buduje CI na Windows (`fork-windows-package.yml`: zadania `msi` i `ms
 
 ```powershell
 dotnet publish Huherko.FakeSmtp/Huherko.FakeSmtp.csproj -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -o out/app
-dotnet tool install --global wix --version 5.0.2
-wix extension add -g WixToolset.UI.wixext/5.0.2
+dotnet tool install --global wix --version 7.0.1
+wix eula accept wix7
+wix extension add -g WixToolset.UI.wixext/7.0.1
 ./deploy/windows/msi/build-msi.ps1 -AppPath out/app -Version 1.0.0 -OutputPath out/msi
 ```
 
 Źródła: `deploy/windows/msi/` (`Package.wxs`, `Ui.wxs`, akcje niestandardowe `CustomActions/` z testami
-`CustomActions.Tests/`, test na Windows `tests/Invoke-MsiSmokeTest.ps1`). Narzędzie: WiX Toolset 5.0.2 (licencja
-MS-RL); wersje 6 i 7 wymagają akceptacji umowy Open Source Maintenance Fee, więc nie są używane (ADR-046).
+`CustomActions.Tests/`, test na Windows `tests/Invoke-MsiSmokeTest.ps1`). Narzędzie: WiX Toolset 7.0.1 (ADR-046).
+
+### Licencja WiX 7 (OSMF EULA)
+
+Binaria WiX 7 (narzędzie `wix`, rozszerzenie `WixToolset.UI.wixext`, pakiety `WixToolset.Dtf.*`) są objęte umową
+[Open Source Maintenance Fee](https://wixtoolset.org/osmf/). Bez jej akceptacji `wix` i kompilacja akcji
+niestandardowych kończą się błędem `WIX7015`. Opłata dotyczy tylko podmiotów, które zarabiają na projekcie
+korzystającym z WiX. Huherko FakeSMTP jest darmowy i niekomercyjny: właściciel nie prowadzi działalności
+gospodarczej, nie zarabia na projekcie, a każdy może go pobrać bezpłatnie. Dlatego umowę akceptujemy jawnie:
+
+- CI: krok `wix eula accept wix7` w zadaniu `msi` (`fork-windows-package.yml`),
+- akcje niestandardowe: właściwość `<AcceptEula>wix7</AcceptEula>` w `CustomActions/HuherkoFakeSmtp.MsiActions.csproj`,
+- lokalnie: każdy budujący sam uruchamia `wix eula accept wix7` (patrz polecenia wyżej).
+
+**Jeśli projekt stanie się komercyjny** (sprzedaż, płatne wsparcie, przychód firmy z jego użycia), trzeba albo
+wykupić OSMF u opiekunów WiX, albo wrócić do WiX 5.0.2 (licencja MS-RL, bez OSMF): `wix` i
+`WixToolset.UI.wixext` w wersji 5.0.2, `WixToolset.Dtf.*` 5.0.2, bez `AcceptEula` i kroku `wix eula accept`.
+Składnia `Package.wxs`/`Ui.wxs` jest ta sama w obu wersjach.

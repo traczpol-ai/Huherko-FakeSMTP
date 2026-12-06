@@ -11,7 +11,7 @@ namespace New.LumiSoft.Net.Tests
     public class ImapServerTests
     {
         [Fact]
-        public void WhenStarted_AutomaticPortNumberAvailable()
+        public async Task WhenStarted_AutomaticPortNumberAvailable()
         {
 
             IMAP_Server imapServer = new IMAP_Server()
@@ -31,8 +31,8 @@ namespace New.LumiSoft.Net.Tests
             var startedTask = startedTcs.Task;
 
 
-            int index = Task.WaitAny(startedTask, errorTask);
-            Assert.Equal(0, index);
+            var first = await Task.WhenAny(startedTask, errorTask);
+            Assert.Same(startedTask, first);
 
             Assert.NotEqual(0, ((IPEndPoint)imapServer.ListeningPoints.Single().Socket.LocalEndPoint).Port);
 

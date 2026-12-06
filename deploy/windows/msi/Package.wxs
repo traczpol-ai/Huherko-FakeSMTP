@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Instalator MSI Huherko FakeSMTP (WiX Toolset 5). Budowa: deploy/windows/msi/build-msi.ps1 (tylko Windows).
+  Instalator MSI Huherko FakeSMTP (WiX Toolset 7). Budowa: deploy/windows/msi/build-msi.ps1 (tylko Windows).
 
   Zasada: MSI kopiuje pliki i wywołuje TE SAME skrypty co paczka zip (deploy\install-service.ps1,
   deploy\uninstall-service.ps1, FakeSmtpDeployment.psm1). Usługa, konto wirtualne, ACL, ustawienia, pierwszy

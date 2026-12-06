@@ -1,0 +1,17 @@
+# escape=`
+# Obraz Windows (Nano Server 2025) z ASP.NET Core Runtime 11 - aplikacja jest publikowana jako zalezna od frameworka,
+# wiec sam nanoserver (bez runtime'u .NET) nie wystarcza. Microsoft publikuje obrazy .NET 11 tylko dla ltsc2025,
+# dlatego obrazy ltsc2019/ltsc2022 zostaly usuniete.
+# Budowanie: dotnet publish Huherko.FakeSmtp -c Release -r win-x64 --self-contained false -o out
+#            docker build -f Dockerfile.windows.ltsc2025 -t huherko-fakesmtp:windows .
+FROM mcr.microsoft.com/dotnet/aspnet:11.0-nanoserver-ltsc2025 AS final
+COPY out /app
+EXPOSE 80
+EXPOSE 25
+EXPOSE 143
+EXPOSE 110
+ENV ASPNETCORE_HTTP_PORTS=80
+ENV SERVEROPTIONS__URLS=http://*:80
+VOLUME c:\HuherkoFakeSMTP
+WORKDIR c:\
+ENTRYPOINT ["dotnet", "C:\\app\\Huherko.FakeSmtp.dll"]

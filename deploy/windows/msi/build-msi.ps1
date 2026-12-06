@@ -1,7 +1,7 @@
 #Requires -Version 7.0
 <#
 .SYNOPSIS
-    Buduje instalator MSI Huherko FakeSMTP (WiX Toolset 5) z opublikowanego programu. Tylko Windows.
+    Buduje instalator MSI Huherko FakeSMTP (WiX Toolset 7) z opublikowanego programu. Tylko Windows.
 
 .DESCRIPTION
     1. kompiluje akcje niestandardowe (CustomActions, .NET Framework 4.7.2, pakiet DTF *.CA.dll),
@@ -10,8 +10,9 @@
     3. wywołuje "wix build" (x64, kultura pl-PL, rozszerzenie WixToolset.UI.wixext),
     4. sprawdza pakiet ICE ("wix msi validate") i zapisuje sumę SHA256 obok pliku MSI.
 
-    Wymaga: .NET SDK (11.x), narzędzia wix 5.0.2 (dotnet tool install --global wix --version 5.0.2) i rozszerzenia
-    UI (wix extension add -g WixToolset.UI.wixext/5.0.2). WiX 6/7 wymagają akceptacji umowy OSMF, dlatego wersja 5.
+    Wymaga: .NET SDK (11.x), narzędzia wix 7.0.1 (dotnet tool install --global wix --version 7.0.1), akceptacji
+    umowy OSMF EULA (wix eula accept wix7) i rozszerzenia UI (wix extension add -g WixToolset.UI.wixext/7.0.1).
+    Projekt jest darmowy i niekomercyjny, więc opłata OSMF go nie dotyczy (docs/pl/instalator-msi.md, ADR-046).
 
 .PARAMETER AppPath
     Katalog z "dotnet publish -r win-x64 --self-contained false" (Huherko.FakeSmtp.exe, wwwroot, LICENSE.md).
@@ -27,7 +28,7 @@ param(
     [Parameter(Mandatory)] [string] $AppPath,
     [Parameter(Mandatory)] [ValidatePattern('^\d{1,3}\.\d{1,3}\.\d{1,5}$')] [string] $Version,
     [string] $OutputPath = (Join-Path (Get-Location) 'out'),
-    [string] $WixExtensionVersion = '5.0.2',
+    [string] $WixExtensionVersion = '7.0.1',
     [switch] $SkipValidation
 )
 

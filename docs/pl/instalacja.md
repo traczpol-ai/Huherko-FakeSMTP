@@ -81,3 +81,11 @@ Przed aktualizacją zrób kopię `database.db` (najlepiej przy zatrzymanej usłu
 Obraz upstream nadal się buduje (`Dockerfile.linux`), ale fork nie był w nim testowany jako wdrożenie
 wieloużytkownikowe. Przy Dockerze: wolumen na katalog danych, `--bootstrap-admin` przez `docker run -i` ze stdin,
 a panel za reverse proxy z TLS. Szczegóły w [Znane ograniczenia](ograniczenia.md).
+
+Obrazy (aplikacja jest publikowana jako zależna od frameworka, więc obraz musi zawierać ASP.NET Core Runtime 11):
+
+- Linux: `Dockerfile.linux` (x64) i `Dockerfile.linux.arm64`, baza `mcr.microsoft.com/dotnet/aspnet:11.0`.
+- Windows: `Dockerfile.windows.ltsc2025`, baza `mcr.microsoft.com/dotnet/aspnet:11.0-nanoserver-ltsc2025`
+  (host Windows Server 2025). Obrazy `ltsc2019` i `ltsc2022` zostały usunięte: Microsoft nie publikuje .NET 11
+  dla tych wersji Nano Server, a dotychczasowe pliki bazowały na samym `nanoserver` bez runtime'u .NET, więc
+  po przejściu na publikację zależną od frameworka program by w nich nie wystartował.
