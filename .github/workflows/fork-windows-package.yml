@@ -41,6 +41,7 @@ jobs:
       - uses: actions/checkout@v7
 
       - name: Moduly testowe
+        id: modules
         shell: pwsh
         run: |
           Set-PSRepository PSGallery -InstallationPolicy Trusted
@@ -52,6 +53,9 @@ jobs:
         run: ./deploy/windows/tests/Invoke-ScriptAnalysis.ps1
 
       - name: Pester (PowerShell 7)
+        id: pester
+        # Pester uruchamia sie takze po uwagach PSScriptAnalyzer, zeby jeden przebieg pokazal wszystkie problemy.
+        if: ${{ !cancelled() && steps.modules.outcome == 'success' }}
         shell: pwsh
         run: |
           $c = New-PesterConfiguration
@@ -62,15 +66,16 @@ jobs:
           $c.TestResult.OutputPath = 'pester-pwsh.xml'
           Invoke-Pester -Configuration $c
 
+      # Tylko gdy Pester ruszyl: inaczej brak pester-*.xml dawal ostrzezenie "No files were found".
       - uses: actions/upload-artifact@v7
-        if: always()
+        if: ${{ always() && (steps.pester.outcome == 'success' || steps.pester.outcome == 'failure') }}
         with:
           name: pester-scripts
           path: pester-*.xml
 
   package:
     name: Build win-x64 (.NET 11, zalezny od frameworka)
-    needs: scripts
+    # Bez needs: build startuje rownolegle z analiza skryptow (krotsza sciezka krytyczna); wydanie i tak czeka na oba.
     outputs:
       version: ${{ steps.version.outputs.version }}
       msiversion: ${{ steps.version.outputs.msiversion }}
@@ -85,6 +90,13 @@ jobs:
         with:
           dotnet-version: '11.0.x'
 
+      # Pakiety NuGet z poprzedniego przebiegu: przywracanie bez cache trwa na runnerze ok. 2 min.
+      - uses: actions/cache@v6
+        with:
+          path: ~/.nuget/packages
+          key: nuget-win-x64-${{ hashFiles('**/*.csproj') }}
+          restore-keys: nuget-win-x64-
+
       - name: Wersja SDK
         shell: pwsh
         run: |
@@ -95,6 +107,8 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: '26'
+          cache: npm
+          cache-dependency-path: Huherko.FakeSmtp/ClientApp/package-lock.json
 
       - name: Wersja
         id: version
@@ -448,6 +462,7 @@ jobs:
           path: msi-upgrade
 
       - name: Suma SHA256 i test instalatora
+        id: msitest
         shell: pwsh
         # Limit kroku: przy zawieszeniu krok konczy sie bledem, a logi MSI i dziennik zdarzen nizej i tak sa zbierane.
         timeout-minutes: 20
@@ -458,8 +473,9 @@ jobs:
           pwsh -Version
           ./deploy/windows/msi/tests/Invoke-MsiSmokeTest.ps1 -MsiPath $msi.FullName -UpgradeMsiPath (Get-ChildItem msi-upgrade/*.msi | Select-Object -First 1).FullName -LogDir msi-logs
 
+      # Tylko gdy test MSI ruszyl (katalog msi-logs tworzy skrypt testu).
       - uses: actions/upload-artifact@v7
-        if: always()
+        if: ${{ always() && (steps.msitest.outcome == 'success' || steps.msitest.outcome == 'failure') }}
         with:
           name: msi-test-logs
           path: msi-logs
@@ -472,7 +488,7 @@ jobs:
 
   release:
     name: Wydanie GitHub (tylko tag fork-v*)
-    needs: [smoke, msi-test]
+    needs: [scripts, smoke, msi-test]
     if: startsWith(github.ref, 'refs/tags/fork-v')
     runs-on: ubuntu-latest
     timeout-minutes: 10

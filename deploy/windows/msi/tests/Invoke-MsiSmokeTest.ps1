@@ -36,6 +36,7 @@ New-Item -ItemType Directory -Path $LogDir -Force | Out-Null
 $installDir = Join-Path $env:ProgramFiles 'HuherkoFakeSMTP'
 $dataDir = Join-Path $env:ProgramData 'HuherkoFakeSMTP'
 $service = 'HuherkoFakeSMTP'
+$msiTimeoutMs = $MsiTimeoutSeconds * 1000
 
 # Losowe hasło tylko dla tego przebiegu (maskowane w logu GitHub Actions).
 $bytes = New-Object byte[] 18
@@ -73,7 +74,7 @@ function Write-Step([string] $Text) { Write-Host "`n==== $(Get-Date -Format HH:m
 
 # Każde połączenie testowe i każdy msiexec ma limit czasu: zawieszenie ma dać czytelny błąd z miejscem,
 # a nie anulowanie joba w CI po 30 minutach ("The operation was canceled.").
-function New-TestTcpClient([int] $Port) {
+function Connect-TestTcpClient([int] $Port) {
     $c = New-Object System.Net.Sockets.TcpClient
     if (-not $c.ConnectAsync('127.0.0.1', $Port).Wait(10000)) { $c.Dispose(); throw "Brak połączenia z 127.0.0.1:$Port w 10 s." }
     $c.ReceiveTimeout = 15000
@@ -85,7 +86,7 @@ function Invoke-Msi([string] $Name, [string[]] $Arguments) {
     $log = Join-Path $LogDir "$Name.log"
     $all = @($Arguments) + @('/qn', '/norestart', '/l*v', "`"$log`"")
     $p = Start-Process -FilePath 'msiexec.exe' -ArgumentList $all -PassThru
-    if (-not $p.WaitForExit($MsiTimeoutSeconds * 1000)) {
+    if (-not $p.WaitForExit($msiTimeoutMs)) {
         $p.Kill($true)
         throw "msiexec $Name nie zakończył się w $MsiTimeoutSeconds s (log: $log)."
     }
@@ -116,7 +117,7 @@ function Wait-Port([int] $Port, [int] $Seconds = 60) {
 }
 
 function Get-ImapMessageCount([string] $User, [string] $Pass) {
-    $c = New-TestTcpClient 143
+    $c = Connect-TestTcpClient 143
     try {
         $s = $c.GetStream(); $rd = New-Object IO.StreamReader($s); $wr = New-Object IO.StreamWriter($s); $wr.NewLine = "`r`n"; $wr.AutoFlush = $true
         $null = $rd.ReadLine()
@@ -137,7 +138,7 @@ function Get-StoreCertificate([string] $Thumbprint) {
 
 function Get-StartTlsThumbprint([int] $Port) {
     # EHLO -> STARTTLS -> uzgodnienie TLS; zwraca odcisk certyfikatu, którym przedstawił się serwer.
-    $c = New-TestTcpClient $Port
+    $c = Connect-TestTcpClient $Port
     try {
         $s = $c.GetStream()
         $rd = New-Object IO.StreamReader($s, [Text.Encoding]::ASCII, $false, 1, $true)
@@ -270,7 +271,11 @@ $r = Invoke-Msi 'uninstall' @('/x', "`"$UpgradeMsiPath`"")
 Assert-True ($r.ExitCode -eq 0) "odinstalowanie: kod $($r.ExitCode)"
 Assert-True ($null -eq (Get-Service $service -ErrorAction SilentlyContinue)) 'usługa nadal istnieje'
 Assert-True (@(Get-NetFirewallRule -Group $service -ErrorAction SilentlyContinue).Count -eq 0) 'reguły zapory nadal istnieją'
-Assert-True (-not (Test-Path -LiteralPath $installDir)) "katalog programu nadal istnieje: $(Get-ChildItem $installDir -Recurse -ErrorAction SilentlyContinue | Select-Object -ExpandProperty FullName)"
+# Lista plików tylko, gdy katalog istnieje: Get-ChildItem <nieistniejąca ścieżka> -Recurse traktuje ostatni człon jako filtr
+# i przeszukuje cały katalog nadrzędny (C:\Program Files) - to zabierało 2-5 minut każdego przebiegu.
+if (Test-Path -LiteralPath $installDir) {
+    throw "NIE: katalog programu nadal istnieje: $(Get-ChildItem -LiteralPath $installDir -Recurse | Select-Object -ExpandProperty FullName)"
+}
 Assert-True (Test-Path -LiteralPath (Join-Path $dataDir 'database.db')) 'dane zostały usunięte bez REMOVE_DATA'
 Assert-True (-not (Test-Path 'HKLM:\SOFTWARE\HuherkoFakeSMTP')) 'wpis rejestru został'
 Assert-True ($null -ne (Get-StoreCertificate $pfxThumbprint)) 'certyfikat TLS zniknął bez REMOVE_DATA (zachowane ustawienia go używają)'
