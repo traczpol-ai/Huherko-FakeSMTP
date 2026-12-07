@@ -5,13 +5,33 @@ on:
     types: [published]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: dev-drprasad/delete-older-releases@v0.3.4
-        with:
-          keep_latest: 20
-          delete_tag_pattern: -ci
+      # Replaces dev-drprasad/delete-older-releases@v0.3.4 (node20 action, no node24 release)
+      # with the same logic: among non-draft releases whose tag matches DELETE_TAG_PATTERN
+      # (regex, as in the action), keep the KEEP_LATEST most recently published and delete
+      # the rest. Only releases are deleted; their git tags are kept (delete_tags was not set).
+      - name: Delete older releases
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          KEEP_LATEST: 20
+          DELETE_TAG_PATTERN: -ci
+        run: |
+          set -euo pipefail
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" > releases.json
+          jq -r -s --argjson keep "$KEEP_LATEST" --arg pattern "$DELETE_TAG_PATTERN" '
+            add // []
+            | map(select((.draft | not) and (.tag_name | test($pattern))))
+            | sort_by(.published_at) | reverse
+            | .[$keep:][]
+            | "\(.id)\t\(.tag_name)"' releases.json > to-delete.tsv
+          echo "Matching releases kept: at most $KEEP_LATEST; to delete: $(wc -l < to-delete.tsv)"
+          while IFS=$'\t' read -r id tag; do
+            echo "Deleting release $tag (id $id); the tag stays"
+            gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/$id"
+          done < to-delete.tsv
