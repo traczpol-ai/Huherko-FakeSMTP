@@ -6,7 +6,8 @@
 #   package  - dotnet publish win-x64, testy integracyjne Pester z prawdziwym exe, zip + SHA256,
 #   smoke    - instalacja uslugi z paczki (install-service.ps1, domyslnie bez IMAP/POP3), aktualizacja z -EnableImap,
 #              verify-installation.ps1, poczta SMTP -> IMAP administratora, restart uslugi, aktualizacja zapory, deinstalacja z usunieciem danych.
-#   msi      - testy akcji MSI, budowa MSI (WiX 7.0.1) + SHA256, druga kompilacja z wyzsza wersja do testu aktualizacji,
+#   wix      - WiX Toolset 7 zbudowany z kopii kodu third_party/wix (windows-2022, wynik w cache),
+#   msi      - testy akcji MSI, budowa MSI (WiX 7.0.1 z nuget.org oraz z third_party/wix) + SHA256, druga kompilacja z wyzsza wersja do testu aktualizacji,
 #   msi-test - ciche instalacje msiexec /qn z parametrami i bledne parametry, aktualizacja, odinstalowanie (z danymi i REMOVE_DATA=1).
 #   release  - tylko dla tagu fork-v* (ubuntu-latest): wydanie GitHub z paczka zip, MSI i plikami .sha256.
 name: fork - Windows package (win-x64)
@@ -372,11 +373,70 @@ jobs:
           Get-WinEvent -LogName Application -MaxEvents 200 | Where-Object ProviderName -match 'HuherkoFakeSMTP|\.NET Runtime' | Format-List TimeCreated, ProviderName, Message
           Get-WinEvent -FilterHashtable @{ LogName = 'System'; ProviderName = 'Service Control Manager'; StartTime = (Get-Date).AddHours(-1) } -ErrorAction SilentlyContinue | Format-List TimeCreated, Id, Message
 
+  # WiX Toolset 7 zbudowany z kopii kodu w third_party/wix (+ latki z third_party/wix-patches, bez blokady WIX7015).
+  # Wynik (lokalny feed NuGet) jest w cache: ponowna budowa tylko po zmianie kodu WiX, latek albo skryptu budowy.
+  # windows-2022, bo na tym obrazie buduje sie WiX 7.0.1 w CI projektu WiX (Visual Studio 2022, C++ v143 x86/x64/ARM64).
+  wix:
+    name: WiX Toolset 7 z kopii zrodel (third_party/wix)
+    runs-on: windows-2022
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Cache feedu WiX
+        id: cache
+        uses: actions/cache@v6
+        with:
+          path: out/wix-feed
+          key: wix-feed-windows-2022-${{ hashFiles('third_party/wix/**', 'third_party/wix-patches/**', 'third_party/wix-source.json', 'deploy/windows/msi/build-wix-from-source.ps1') }}
+
+      # global.json WiX 7.0.1: SDK 9.0.300, rollForward latestFeature.
+      - uses: actions/setup-dotnet@v6
+        if: steps.cache.outputs.cache-hit != 'true'
+        with:
+          dotnet-version: '9.0.x'
+
+      - name: Budowa WiX z kopii zrodel
+        if: steps.cache.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: ./deploy/windows/msi/build-wix-from-source.ps1 -OutputPath out/wix-feed -WorkPath "$env:RUNNER_TEMP\w"
+
+      - name: Feed WiX
+        shell: pwsh
+        run: |
+          Get-ChildItem out/wix-feed | Format-Table Name, Length
+          Get-Content out/wix-feed/wix-build-info.json
+
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: wix-build-logs
+          path: ${{ runner.temp }}/w/build/logs/*.binlog
+          if-no-files-found: ignore
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: wix-feed
+          path: out/wix-feed
+          if-no-files-found: error
+
+  # Dwie drogi do czasu potwierdzenia nowej: "nuget" (dotychczasowe pakiety WiX 7.0.1 z nuget.org, akceptacja OSMF EULA)
+  # i "source" (WiX zbudowany z third_party/wix, bez akceptacji EULA). Do wydania idzie MSI z drogi "nuget".
   msi:
-    name: Instalator MSI (WiX 7)
-    needs: package
+    name: Instalator MSI (WiX 7, ${{ matrix.wix }})
+    needs: [package, wix]
+    # Droga "nuget" dziala takze, gdy budowa WiX z kopii zrodel sie nie uda.
+    if: ${{ !cancelled() && needs.package.result == 'success' }}
     runs-on: windows-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - wix: nuget
+            suffix: ''
+          - wix: source
+            suffix: '-wix-source'
     steps:
       - uses: actions/checkout@v7
 
@@ -403,6 +463,7 @@ jobs:
       # gospodarczej, nie zarabia na projekcie, kazdy pobiera go za darmo), wiec oplata OSMF projektu nie dotyczy.
       # If the project becomes commercial: pay the OSMF or go back to WiX 5.0.2 (docs/msi-installer.md, ADR-046).
       - name: WiX Toolset 7.0.1 (akceptacja OSMF EULA)
+        if: matrix.wix == 'nuget'
         shell: pwsh
         run: |
           dotnet tool install --global wix --version 7.0.1
@@ -410,17 +471,43 @@ jobs:
           wix extension add -g WixToolset.UI.wixext/7.0.1
           wix --version
 
+      - uses: actions/download-artifact@v8
+        if: matrix.wix == 'source'
+        env:
+          NODE_OPTIONS: --disable-warning=DEP0005
+        with:
+          name: wix-feed
+          path: out/wix-feed
+
+      # Narzedzie wix tylko z feedu zbudowanego z third_party/wix (konfiguracja NuGet bez nuget.org), bez "wix eula accept".
+      - name: WiX Toolset 7.0.1 z kopii zrodel (bez akceptacji EULA)
+        if: matrix.wix == 'source'
+        shell: pwsh
+        run: |
+          $feed = (Resolve-Path out/wix-feed).Path
+          $config = Join-Path $env:RUNNER_TEMP 'nuget.wix-feed.config'
+          "<?xml version=`"1.0`" encoding=`"utf-8`"?><configuration><packageSources><clear /><add key=`"wix-source`" value=`"$feed`" /></packageSources></configuration>" | Set-Content $config
+          dotnet tool install --global wix --version 7.0.1 --configfile $config
+          if ($LASTEXITCODE -ne 0) { throw 'dotnet tool install wix' }
+          $dll = Get-ChildItem "$HOME/.dotnet/tools/.store/wix" -Recurse -Filter wix.dll | Select-Object -First 1
+          Write-Host "$($dll.FullName): $($dll.VersionInfo.CompanyName) $($dll.VersionInfo.FileVersion)"
+          if ($dll.VersionInfo.CompanyName -ne 'WiX Dev Build') { throw 'Narzedzie wix nie pochodzi z kopii zrodel' }
+          if (Test-Path "$HOME/.wix/wix7-osmf-eula.txt") { throw 'Nieoczekiwana akceptacja OSMF EULA na runnerze' }
+          wix --version
+
       - name: Budowa MSI + SHA256
         shell: pwsh
         run: |
-          ./deploy/windows/msi/build-msi.ps1 -AppPath out/app -Version '${{ needs.package.outputs.msiversion }}' -OutputPath out/msi
+          $src = @{}
+          if ('${{ matrix.wix }}' -eq 'source') { $src.WixPackageSource = 'out/wix-feed' }
+          ./deploy/windows/msi/build-msi.ps1 -AppPath out/app -Version '${{ needs.package.outputs.msiversion }}' -OutputPath out/msi @src
           # Ta sama zawartosc z wyzsza wersja: tylko do testu aktualizacji (major upgrade), nie trafia do wydania.
-          ./deploy/windows/msi/build-msi.ps1 -AppPath out/app -Version '${{ needs.package.outputs.msiupgradeversion }}' -OutputPath out/msi-upgrade -SkipValidation
+          ./deploy/windows/msi/build-msi.ps1 -AppPath out/app -Version '${{ needs.package.outputs.msiupgradeversion }}' -OutputPath out/msi-upgrade -SkipValidation @src
           Get-ChildItem out/msi, out/msi-upgrade -Filter *.msi* | Format-Table Name, Length
 
       - uses: actions/upload-artifact@v7
         with:
-          name: huherko-fakesmtp-msi
+          name: huherko-fakesmtp-msi${{ matrix.suffix }}
           path: |
             out/msi/*.msi
             out/msi/*.msi.sha256
@@ -428,15 +515,24 @@ jobs:
 
       - uses: actions/upload-artifact@v7
         with:
-          name: msi-upgrade-test
+          name: msi-upgrade-test${{ matrix.suffix }}
           path: out/msi-upgrade/*.msi
           if-no-files-found: error
 
   msi-test:
-    name: Test MSI na Windows (ciche instalacje, aktualizacja, odinstalowanie)
+    name: Test MSI na Windows (WiX 7, ${{ matrix.wix }})
     needs: msi
+    if: ${{ !cancelled() }}
     runs-on: windows-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - wix: nuget
+            suffix: ''
+          - wix: source
+            suffix: '-wix-source'
     steps:
       - uses: actions/checkout@v7
 
@@ -450,7 +546,7 @@ jobs:
           # download-artifact@v8 (najnowsze) uzywa wewnetrznie Buffer(); wyciszamy tylko DEP0005.
           NODE_OPTIONS: --disable-warning=DEP0005
         with:
-          name: huherko-fakesmtp-msi
+          name: huherko-fakesmtp-msi${{ matrix.suffix }}
           path: msi
 
       - uses: actions/download-artifact@v8
@@ -458,7 +554,7 @@ jobs:
           # download-artifact@v8 (najnowsze) uzywa wewnetrznie Buffer(); wyciszamy tylko DEP0005.
           NODE_OPTIONS: --disable-warning=DEP0005
         with:
-          name: msi-upgrade-test
+          name: msi-upgrade-test${{ matrix.suffix }}
           path: msi-upgrade
 
       - name: Suma SHA256 i test instalatora
@@ -477,7 +573,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: ${{ always() && (steps.msitest.outcome == 'success' || steps.msitest.outcome == 'failure') }}
         with:
-          name: msi-test-logs
+          name: msi-test-logs${{ matrix.suffix }}
           path: msi-logs
 
       - name: Dziennik zdarzen (przy bledzie)

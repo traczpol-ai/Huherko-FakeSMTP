@@ -1,0 +1,72 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Huherko FakeSMTP <noreply@example.invalid>
+Date: Mon, 7 Dec 2026 06:33:46 +0000
+Subject: [PATCH] Remove the OSMF EULA acceptance gate (WIX7015) for
+ self-compiled builds
+
+WiX Toolset v7 refuses to run (wix.exe command line) and to compile projects
+that consume its NuGet packages (CheckLicenseAcceptance.targets, WixToolset.Sdk)
+until the Open Source Maintenance Fee EULA is accepted. That EULA covers the
+binaries distributed by the WiX maintainers. Huherko FakeSMTP compiles WiX
+from source itself, so this patch removes only the three checks that raise
+WIX7015. Nothing else changes; the 'wix eula' command still exists.
+
+The source code stays under the Microsoft Reciprocal License (MS-RL), see
+LICENSE.TXT; this file is the published form of our modification.
+---
+ src/internal/targets/CheckLicenseAcceptance.targets | 6 ------
+ src/wix/WixToolset.Core/CommandLine/CommandLine.cs  | 6 ------
+ src/wix/WixToolset.Sdk/tools/wix.targets            | 6 ------
+ 3 files changed, 18 deletions(-)
+
+diff --git a/src/internal/targets/CheckLicenseAcceptance.targets b/src/internal/targets/CheckLicenseAcceptance.targets
+index 6115582..b8212b9 100644
+--- a/src/internal/targets/CheckLicenseAcceptance.targets
++++ b/src/internal/targets/CheckLicenseAcceptance.targets
+@@ -19,12 +19,6 @@
+       <Output TaskParameter="ItemFound" ItemName="_Wix7LicenseAccepted" />
+     </FindInList>
+ 
+-    <Error
+-      Text="You must accept the Open Source Maintenance Fee (OSMF) EULA to use WiX Toolset v7. For instructions, see https://wixtoolset.org/osmf/"
+-      Code="WIX7015"
+-      File="$(MSBuildProjectFile)"
+-      HelpLink="https://wixtoolset.org/osmf"
+-      Condition=" '@(_Wix7LicenseAccepted)' == '' and !Exists('$(_Wix7EulaFile)')" />
+   </Target>
+ 
+ </Project>
+diff --git a/src/wix/WixToolset.Core/CommandLine/CommandLine.cs b/src/wix/WixToolset.Core/CommandLine/CommandLine.cs
+index 655a97c..65df72a 100644
+--- a/src/wix/WixToolset.Core/CommandLine/CommandLine.cs
++++ b/src/wix/WixToolset.Core/CommandLine/CommandLine.cs
+@@ -128,12 +128,6 @@ namespace WixToolset.Core.CommandLine
+                 extension.PostParse();
+             }
+ 
+-            if (command != null && this.RequiresEulaAcceptance(command) && !EulaCommand.IsAccepted(this.AcceptedEulaValues))
+-            {
+-                parser.ReportErrorArgument("eula", CoreErrors.AcceptEulaRequired());
+-                command = null;
+-            }
+-
+             // If we hit an error, do not return a command.
+             if (!String.IsNullOrEmpty(parser.ErrorArgument))
+             {
+diff --git a/src/wix/WixToolset.Sdk/tools/wix.targets b/src/wix/WixToolset.Sdk/tools/wix.targets
+index 4ae809f..774e54f 100644
+--- a/src/wix/WixToolset.Sdk/tools/wix.targets
++++ b/src/wix/WixToolset.Sdk/tools/wix.targets
+@@ -219,12 +219,6 @@
+       <WixEulaFile>$(USERPROFILE)\.wix\wix$(WixToolsetMajorVersion)-osmf-eula.txt</WixEulaFile>
+     </PropertyGroup>
+ 
+-    <Error
+-      Text="You must accept the Open Source Maintenance Fee (OSMF) EULA to use WiX Toolset v$(WixToolsetMajorVersion). For instructions, see https://wixtoolset.org/osmf/"
+-      Code="WIX7015"
+-      File="$(MSBuildProjectFile)"
+-      HelpLink="https://wixtoolset.org/osmf"
+-      Condition=" !Exists('$(WixEulaFile)') " />
+   </Target>
+ 
+   <!--

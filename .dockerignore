@@ -9,3 +9,4 @@
 **/obj
 Huherko.FakeSmtp/ClientApp/node_modules
 Huherko.FakeSmtp/wwwroot
+third_party

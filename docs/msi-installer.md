@@ -357,6 +357,13 @@ wix extension add -g WixToolset.UI.wixext/7.0.1
 Sources: `deploy/windows/msi/` (`Package.wxs`, `Ui.wxs`, custom actions `CustomActions/` with tests
 `CustomActions.Tests/`, the Windows test `tests/Invoke-MsiSmokeTest.ps1`). Tool: WiX Toolset 7.0.1 (ADR-046).
 
+### WiX built from source (`third_party/wix`)
+
+The repository holds a copy of the WiX Toolset 7.0.1 source code in `third_party/wix` (ADR-051). CI builds WiX from
+that copy (job `wix`, cached) and builds and tests the MSI with it (`msi` and `msi-test`, matrix leg `source`), next to
+the build with the nuget.org packages (leg `nuget`). The self-built WiX has no OSMF EULA gate and needs no acceptance.
+Building WiX, the patches, the license and the update procedure: [`third_party/README.md`](../third_party/README.md).
+
 ### WiX 7 license (OSMF EULA)
 
 WiX 7 binaries (the `wix` tool, the `WixToolset.UI.wixext` extension, the `WixToolset.Dtf.*` packages) are covered by the

@@ -1,0 +1,2 @@
+# Keep the patches byte-exact (LF), so "git apply" reads them the same on every system.
+*.patch -text

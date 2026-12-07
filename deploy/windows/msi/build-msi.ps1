@@ -17,6 +17,11 @@
 .PARAMETER AppPath
     Katalog z "dotnet publish -r win-x64 --self-contained false" (Huherko.FakeSmtp.exe, wwwroot, LICENSE.md).
 
+.PARAMETER WixPackageSource
+    Folder with WiX packages built from third_party/wix (build-wix-from-source.ps1). The custom actions then use
+    WixToolset.Dtf.* from that folder (own NuGet cache, no OSMF EULA acceptance) and "wix build" loads the UI
+    extension from the WixToolset.UI.wixext package there. The "wix" tool on PATH must also be installed from it.
+
 .PARAMETER Version
     Wersja produktu MSI: trzy liczby (np. 1.0.0). Aktualizacja (major upgrade) wymaga wyższej wersji.
 
@@ -29,6 +34,7 @@ param(
     [Parameter(Mandatory)] [ValidatePattern('^\d{1,3}\.\d{1,3}\.\d{1,5}$')] [string] $Version,
     [string] $OutputPath = (Join-Path (Get-Location) 'out'),
     [string] $WixExtensionVersion = '7.0.1',
+    [string] $WixPackageSource,
     [switch] $SkipValidation
 )
 
@@ -58,7 +64,48 @@ function Invoke-Native([string] $File, [string[]] $Arguments) {
 # --- 1. Akcje niestandardowe ---------------------------------------------------------------------------
 $caProject = Join-Path $msiDir 'CustomActions\HuherkoFakeSmtp.MsiActions.csproj'
 $caOut = Join-Path $work 'ca'
-Invoke-Native 'dotnet' @('build', $caProject, '-c', 'Release', '-p:Platform=x64', '-o', $caOut, '--nologo')
+$caBuild = @('build', $caProject, '-c', 'Release', '-p:Platform=x64', '-o', $caOut, '--nologo')
+$uiExtension = "WixToolset.UI.wixext/$WixExtensionVersion"
+if ($WixPackageSource) {
+    # WiX built from third_party/wix: WixToolset.* only from that feed (package source mapping), in a separate
+    # NuGet cache, so the official packages with the same version cannot be used by mistake.
+    $feed = (Resolve-Path -LiteralPath $WixPackageSource).Path
+    $nugetConfig = Join-Path $work 'nuget.wix-source.config'
+    @"
+<?xml version="1.0" encoding="utf-8"?>
+<configuration>
+  <packageSources>
+    <clear />
+    <add key="nuget.org" value="https://api.nuget.org/v3/index.json" protocolVersion="3" />
+    <add key="wix-source" value="$([System.Security.SecurityElement]::Escape($feed))" />
+  </packageSources>
+  <packageSourceMapping>
+    <packageSource key="nuget.org"><package pattern="*" /></packageSource>
+    <packageSource key="wix-source"><package pattern="WixToolset.*" /></packageSource>
+  </packageSourceMapping>
+</configuration>
+"@ | Set-Content -LiteralPath $nugetConfig -Encoding utf8
+    $env:NUGET_PACKAGES = Join-Path $work 'nuget-packages'
+    # Without the OSMF EULA gate (third_party/wix-patches) the build must pass with no acceptance at all.
+    $caBuild += @("-p:RestoreConfigFile=$nugetConfig", '-p:AcceptEula=')
+
+    $uiPackage = Get-ChildItem -LiteralPath $feed -Filter "WixToolset.UI.wixext.$WixExtensionVersion.nupkg" | Select-Object -First 1
+    if ($null -eq $uiPackage) { throw "No WixToolset.UI.wixext.$WixExtensionVersion.nupkg in $feed." }
+    $uiDir = Join-Path $work 'wixext'
+    Expand-Archive -LiteralPath $uiPackage.FullName -DestinationPath $uiDir
+    $uiExtension = (Get-ChildItem -LiteralPath $uiDir -Recurse -Filter 'WixToolset.UI.wixext.dll' | Select-Object -First 1).FullName
+    if (-not $uiExtension) { throw "No WixToolset.UI.wixext.dll in $($uiPackage.Name)." }
+}
+Invoke-Native 'dotnet' $caBuild
+if ($WixPackageSource) {
+    $dtf = Get-ChildItem -LiteralPath (Join-Path $env:NUGET_PACKAGES 'wixtoolset.dtf.windowsinstaller') -Recurse -Filter 'WixToolset.Dtf.WindowsInstaller.dll' | Select-Object -First 1
+    foreach ($dll in @($dtf, (Get-Item -LiteralPath $uiExtension))) {
+        if ($null -eq $dll -or $dll.VersionInfo.CompanyName -ne 'WiX Dev Build') {
+            throw "Expected WiX built from third_party/wix ('WiX Dev Build'), got '$($dll.VersionInfo.CompanyName)' in $($dll.FullName)."
+        }
+        Write-Host "WiX built from source: $($dll.FullName) $($dll.VersionInfo.FileVersion)"
+    }
+}
 $caDll = Join-Path $caOut 'HuherkoFakeSmtp.MsiActions.CA.dll'
 if (-not (Test-Path -LiteralPath $caDll)) {
     # Część wersji DTF zostawia pakiet *.CA.dll w obj, a nie w katalogu wyjściowym.
@@ -105,7 +152,7 @@ $msiName = "HuherkoFakeSMTP-$Version-x64.msi"
 $msiPath = Join-Path $OutputPath $msiName
 Invoke-Native 'wix' @(
     'build', '-arch', 'x64', '-culture', 'pl-PL',
-    '-ext', "WixToolset.UI.wixext/$WixExtensionVersion",
+    '-ext', $uiExtension,
     '-d', "ProductVersion=$Version",
     '-bindpath', "app=$AppPath",
     '-bindpath', "deploy=$deployStage",
