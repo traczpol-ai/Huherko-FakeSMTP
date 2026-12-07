@@ -17,12 +17,9 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
     <!--
-      Pakiety WixToolset.Dtf.* 7.x są objęte umową OSMF EULA i blokują kompilację (WIX7015) bez jej akceptacji.
-      Akceptujemy ją świadomie: Huherko FakeSMTP jest darmowy i niekomercyjny (właściciel nie prowadzi
-      działalności gospodarczej i nie zarabia na projekcie), więc opłata OSMF nie dotyczy projektu.
-      Jeśli projekt stanie się komercyjny: wykup OSMF albo wróć do WiX 5.0.2 (docs/msi-installer.md, ADR-046).
+      Pakiety WixToolset.Dtf.* 7.0.1 pochodzą z WiX zbudowanego z third_party/wix (build-msi.ps1 -WixPackageSource,
+      ADR-051): bez blokady WIX7015, więc bez AcceptEula. Pakiety z nuget.org (OSMF EULA) nie są używane.
     -->
-    <AcceptEula>wix7</AcceptEula>
   </PropertyGroup>
 
   <ItemGroup>

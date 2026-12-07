@@ -7,7 +7,7 @@
 #   smoke    - instalacja uslugi z paczki (install-service.ps1, domyslnie bez IMAP/POP3), aktualizacja z -EnableImap,
 #              verify-installation.ps1, poczta SMTP -> IMAP administratora, restart uslugi, aktualizacja zapory, deinstalacja z usunieciem danych.
 #   wix      - WiX Toolset 7 zbudowany z kopii kodu third_party/wix (windows-2022, wynik w cache),
-#   msi      - testy akcji MSI, budowa MSI (WiX 7.0.1 z nuget.org oraz z third_party/wix) + SHA256, druga kompilacja z wyzsza wersja do testu aktualizacji,
+#   msi      - testy akcji MSI, budowa MSI (WiX 7.0.1 z third_party/wix) + SHA256, druga kompilacja z wyzsza wersja do testu aktualizacji,
 #   msi-test - ciche instalacje msiexec /qn z parametrami i bledne parametry, aktualizacja, odinstalowanie (z danymi i REMOVE_DATA=1).
 #   release  - tylko dla tagu fork-v* (ubuntu-latest): wydanie GitHub z paczka zip, MSI i plikami .sha256.
 name: fork - Windows package (win-x64)
@@ -420,23 +420,13 @@ jobs:
           path: out/wix-feed
           if-no-files-found: error
 
-  # Dwie drogi do czasu potwierdzenia nowej: "nuget" (dotychczasowe pakiety WiX 7.0.1 z nuget.org, akceptacja OSMF EULA)
-  # i "source" (WiX zbudowany z third_party/wix, bez akceptacji EULA). Do wydania idzie MSI z drogi "nuget".
+  # MSI budowany WiX-em z third_party/wix (ADR-051): narzedzie wix, rozszerzenie UI i pakiety DTF z feedu zadania wix,
+  # bez pakietow WiX z nuget.org i bez akceptacji OSMF EULA (ta umowa dotyczy tylko binariow rozpowszechnianych przez WiX).
   msi:
-    name: Instalator MSI (WiX 7, ${{ matrix.wix }})
+    name: Instalator MSI (WiX 7 z third_party/wix)
     needs: [package, wix]
-    # Droga "nuget" dziala takze, gdy budowa WiX z kopii zrodel sie nie uda.
-    if: ${{ !cancelled() && needs.package.result == 'success' }}
     runs-on: windows-latest
     timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - wix: nuget
-            suffix: ''
-          - wix: source
-            suffix: '-wix-source'
     steps:
       - uses: actions/checkout@v7
 
@@ -458,21 +448,7 @@ jobs:
           dotnet test deploy/windows/msi/CustomActions.Tests -c Release --logger "console;verbosity=normal"
           if ($LASTEXITCODE -ne 0) { throw 'Testy akcji MSI' }
 
-      # WiX 7 wymaga akceptacji umowy Open Source Maintenance Fee (OSMF EULA), inaczej konczy sie bledem WIX7015.
-      # Akceptujemy ja jawnie: Huherko FakeSMTP jest darmowy i niekomercyjny (wlasciciel nie prowadzi dzialalnosci
-      # gospodarczej, nie zarabia na projekcie, kazdy pobiera go za darmo), wiec oplata OSMF projektu nie dotyczy.
-      # If the project becomes commercial: pay the OSMF or go back to WiX 5.0.2 (docs/msi-installer.md, ADR-046).
-      - name: WiX Toolset 7.0.1 (akceptacja OSMF EULA)
-        if: matrix.wix == 'nuget'
-        shell: pwsh
-        run: |
-          dotnet tool install --global wix --version 7.0.1
-          wix eula accept wix7
-          wix extension add -g WixToolset.UI.wixext/7.0.1
-          wix --version
-
       - uses: actions/download-artifact@v8
-        if: matrix.wix == 'source'
         env:
           NODE_OPTIONS: --disable-warning=DEP0005
         with:
@@ -481,7 +457,6 @@ jobs:
 
       # Narzedzie wix tylko z feedu zbudowanego z third_party/wix (konfiguracja NuGet bez nuget.org), bez "wix eula accept".
       - name: WiX Toolset 7.0.1 z kopii zrodel (bez akceptacji EULA)
-        if: matrix.wix == 'source'
         shell: pwsh
         run: |
           $feed = (Resolve-Path out/wix-feed).Path
@@ -498,16 +473,14 @@ jobs:
       - name: Budowa MSI + SHA256
         shell: pwsh
         run: |
-          $src = @{}
-          if ('${{ matrix.wix }}' -eq 'source') { $src.WixPackageSource = 'out/wix-feed' }
-          ./deploy/windows/msi/build-msi.ps1 -AppPath out/app -Version '${{ needs.package.outputs.msiversion }}' -OutputPath out/msi @src
+          ./deploy/windows/msi/build-msi.ps1 -AppPath out/app -Version '${{ needs.package.outputs.msiversion }}' -OutputPath out/msi -WixPackageSource out/wix-feed
           # Ta sama zawartosc z wyzsza wersja: tylko do testu aktualizacji (major upgrade), nie trafia do wydania.
-          ./deploy/windows/msi/build-msi.ps1 -AppPath out/app -Version '${{ needs.package.outputs.msiupgradeversion }}' -OutputPath out/msi-upgrade -SkipValidation @src
+          ./deploy/windows/msi/build-msi.ps1 -AppPath out/app -Version '${{ needs.package.outputs.msiupgradeversion }}' -OutputPath out/msi-upgrade -SkipValidation -WixPackageSource out/wix-feed
           Get-ChildItem out/msi, out/msi-upgrade -Filter *.msi* | Format-Table Name, Length
 
       - uses: actions/upload-artifact@v7
         with:
-          name: huherko-fakesmtp-msi${{ matrix.suffix }}
+          name: huherko-fakesmtp-msi
           path: |
             out/msi/*.msi
             out/msi/*.msi.sha256
@@ -515,24 +488,15 @@ jobs:
 
       - uses: actions/upload-artifact@v7
         with:
-          name: msi-upgrade-test${{ matrix.suffix }}
+          name: msi-upgrade-test
           path: out/msi-upgrade/*.msi
           if-no-files-found: error
 
   msi-test:
-    name: Test MSI na Windows (WiX 7, ${{ matrix.wix }})
+    name: Test MSI na Windows (ciche instalacje, aktualizacja, odinstalowanie)
     needs: msi
-    if: ${{ !cancelled() }}
     runs-on: windows-latest
     timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - wix: nuget
-            suffix: ''
-          - wix: source
-            suffix: '-wix-source'
     steps:
       - uses: actions/checkout@v7
 
@@ -546,7 +510,7 @@ jobs:
           # download-artifact@v8 (najnowsze) uzywa wewnetrznie Buffer(); wyciszamy tylko DEP0005.
           NODE_OPTIONS: --disable-warning=DEP0005
         with:
-          name: huherko-fakesmtp-msi${{ matrix.suffix }}
+          name: huherko-fakesmtp-msi
           path: msi
 
       - uses: actions/download-artifact@v8
@@ -554,7 +518,7 @@ jobs:
           # download-artifact@v8 (najnowsze) uzywa wewnetrznie Buffer(); wyciszamy tylko DEP0005.
           NODE_OPTIONS: --disable-warning=DEP0005
         with:
-          name: msi-upgrade-test${{ matrix.suffix }}
+          name: msi-upgrade-test
           path: msi-upgrade
 
       - name: Suma SHA256 i test instalatora
@@ -573,7 +537,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: ${{ always() && (steps.msitest.outcome == 'success' || steps.msitest.outcome == 'failure') }}
         with:
-          name: msi-test-logs${{ matrix.suffix }}
+          name: msi-test-logs
           path: msi-logs
 
       - name: Dziennik zdarzen (przy bledzie)

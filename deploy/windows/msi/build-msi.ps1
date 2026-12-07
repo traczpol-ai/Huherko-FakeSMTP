@@ -10,9 +10,9 @@
     3. wywołuje "wix build" (x64, kultura pl-PL, rozszerzenie WixToolset.UI.wixext),
     4. sprawdza pakiet ICE ("wix msi validate") i zapisuje sumę SHA256 obok pliku MSI.
 
-    Wymaga: .NET SDK (11.x), narzędzia wix 7.0.1 (dotnet tool install --global wix --version 7.0.1), akceptacji
-    umowy OSMF EULA (wix eula accept wix7) i rozszerzenia UI (wix extension add -g WixToolset.UI.wixext/7.0.1).
-    Projekt jest darmowy i niekomercyjny, więc opłata OSMF go nie dotyczy (docs/msi-installer.md, ADR-046).
+    Wymaga: .NET SDK (11.x) i WiX 7.0.1 zbudowanego z third_party/wix (build-wix-from-source.ps1, ADR-051):
+    narzędzie wix zainstalowane z tego feedu i parametr -WixPackageSource. Szczegóły: third_party/README.md.
+    Bez -WixPackageSource skrypt użyje pakietów WiX z nuget.org, które wymagają akceptacji OSMF EULA.
 
 .PARAMETER AppPath
     Katalog z "dotnet publish -r win-x64 --self-contained false" (Huherko.FakeSmtp.exe, wwwroot, LICENSE.md).

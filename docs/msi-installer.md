@@ -344,39 +344,36 @@ The MSI is not signed. Windows SmartScreen and AppLocker / WDAC policies may req
 
 ## Building the installer (for maintainers)
 
-CI builds the installer on Windows (`fork-windows-package.yml`: jobs `msi` and `msi-test`). Locally on Windows:
+CI builds the installer on Windows (`fork-windows-package.yml`: jobs `wix`, `msi` and `msi-test`). The MSI is built with
+WiX Toolset 7.0.1 compiled from the source copy in `third_party/wix` (ADR-051), not with the WiX packages from nuget.org.
+Locally on Windows (Visual Studio 2022 with C++ is needed to build WiX):
 
 ```powershell
 dotnet publish Huherko.FakeSmtp/Huherko.FakeSmtp.csproj -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -o out/app
-dotnet tool install --global wix --version 7.0.1
-wix eula accept wix7
-wix extension add -g WixToolset.UI.wixext/7.0.1
-./deploy/windows/msi/build-msi.ps1 -AppPath out/app -Version 1.0.0 -OutputPath out/msi
+./deploy/windows/msi/build-wix-from-source.ps1 -OutputPath out/wix-feed -WorkPath C:\w
+'<configuration><packageSources><clear /><add key="wix-source" value="' + (Resolve-Path out/wix-feed) + '" /></packageSources></configuration>' | Set-Content out/wix-feed.config
+dotnet tool install --global wix --version 7.0.1 --configfile out/wix-feed.config
+./deploy/windows/msi/build-msi.ps1 -AppPath out/app -Version 1.0.0 -OutputPath out/msi -WixPackageSource out/wix-feed
 ```
 
 Sources: `deploy/windows/msi/` (`Package.wxs`, `Ui.wxs`, custom actions `CustomActions/` with tests
-`CustomActions.Tests/`, the Windows test `tests/Invoke-MsiSmokeTest.ps1`). Tool: WiX Toolset 7.0.1 (ADR-046).
+`CustomActions.Tests/`, the Windows test `tests/Invoke-MsiSmokeTest.ps1`). Tool: WiX Toolset 7.0.1 (ADR-046, ADR-051).
 
 ### WiX built from source (`third_party/wix`)
 
-The repository holds a copy of the WiX Toolset 7.0.1 source code in `third_party/wix` (ADR-051). CI builds WiX from
-that copy (job `wix`, cached) and builds and tests the MSI with it (`msi` and `msi-test`, matrix leg `source`), next to
-the build with the nuget.org packages (leg `nuget`). The self-built WiX has no OSMF EULA gate and needs no acceptance.
+The repository holds an unmodified copy of the WiX Toolset 7.0.1 source code in `third_party/wix`. CI builds WiX from
+it (job `wix` on `windows-2022`, about 5 minutes, then cached until the copy, the patches or the build script change)
+and checks that the `wix` tool, the UI extension and the DTF packages used for the MSI are the self-built ones
+(company name `WiX Dev Build`). Every WiX update replaces the copy in one commit, so its diff shows what changed upstream.
 Building WiX, the patches, the license and the update procedure: [`third_party/README.md`](../third_party/README.md).
 
-### WiX 7 license (OSMF EULA)
+### WiX license (MS-RL, no OSMF EULA)
 
-WiX 7 binaries (the `wix` tool, the `WixToolset.UI.wixext` extension, the `WixToolset.Dtf.*` packages) are covered by the
-[Open Source Maintenance Fee](https://wixtoolset.org/osmf/) agreement. Without accepting it, `wix` and the build of the custom
-actions fail with error `WIX7015`. The fee applies only to parties that earn money from a project
-using WiX. Huherko FakeSMTP is free and non-commercial: the owner runs no business,
-earns nothing from the project, and anyone can download it free of charge. Therefore we accept the agreement explicitly:
+The WiX source code is under the Microsoft Reciprocal License (MS-RL). The [Open Source Maintenance Fee](https://wixtoolset.org/osmf/)
+EULA covers only the binaries that the WiX maintainers distribute (the nuget.org packages); its section 4 leaves
+self-compiled binaries outside the agreement. Because we compile WiX ourselves, there is no OSMF acceptance anywhere:
+no `wix eula accept` step and no `AcceptEula` property. Our one change to WiX, the removal of the acceptance check
+(`WIX7015`), is published as `third_party/wix-patches/0001-remove-osmf-eula-gate.patch`, as MS-RL requires.
 
-- CI: the `wix eula accept wix7` step in the `msi` job (`fork-windows-package.yml`),
-- custom actions: the property `<AcceptEula>wix7</AcceptEula>` in `CustomActions/HuherkoFakeSmtp.MsiActions.csproj`,
-- locally: everyone building runs `wix eula accept wix7` themselves (see the commands above).
-
-**If the project becomes commercial** (sales, paid support, company revenue from its use), you must either
-buy OSMF from the WiX maintainers or go back to WiX 5.0.2 (MS-RL license, no OSMF): `wix` and
-`WixToolset.UI.wixext` in version 5.0.2, `WixToolset.Dtf.*` 5.0.2, without `AcceptEula` and the `wix eula accept` step.
-The `Package.wxs`/`Ui.wxs` syntax is the same in both versions.
+If someone builds the MSI with the WiX packages from nuget.org instead (without `-WixPackageSource`), those packages
+are covered by the OSMF EULA and the build stops with `WIX7015` until it is accepted.

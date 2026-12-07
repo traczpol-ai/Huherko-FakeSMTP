@@ -56,8 +56,8 @@ Self-built assemblies say `WiX Dev Build` as the company name (official ones say
 sure the MSI was not built with the nuget.org packages by mistake. `wix --version` prints `7.0.1+<commit>`, where the
 commit is the one of the temporary build repository, not the upstream commit.
 
-In CI (`.github/workflows/fork-windows-package.yml`) the `wix` job runs the script on `windows-2022` and keeps the
-feed in the Actions cache. The cache key is the hash of `third_party/wix`, `third_party/wix-patches`,
+In CI (`.github/workflows/fork-windows-package.yml`) the `wix` job runs the script on `windows-2022` (about 5 minutes)
+and keeps the feed in the Actions cache; the `msi` job builds the installer only with this feed. The cache key is the hash of `third_party/wix`, `third_party/wix-patches`,
 `wix-source.json` and the build script, so WiX is rebuilt only when one of them changes.
 
 To build the MSI locally with self-built WiX:
