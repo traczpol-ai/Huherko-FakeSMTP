@@ -167,6 +167,35 @@ if (-not $SkipValidation) {
     Invoke-Native 'wix' @('msi', 'validate', $msiPath)
 }
 
+# Kreator: przycisk nie może otwierać dialogu, na którym jest (NewDialog/SpawnDialog na siebie = błąd 2856,
+# "Creating a second copy of the dialog"). ICE tego nie sprawdzają, więc czytamy tabelę ControlEvent z MSI.
+$installer = New-Object -ComObject WindowsInstaller.Installer
+$db = $null
+$view = $null
+try {
+    $db = $installer.GetType().InvokeMember('OpenDatabase', 'InvokeMethod', $null, $installer, @($msiPath, 0))
+    $query = "SELECT ``Dialog_``, ``Control_``, ``Event``, ``Argument`` FROM ``ControlEvent`` WHERE ``Event`` = 'NewDialog' OR ``Event`` = 'SpawnDialog'"
+    $view = $db.GetType().InvokeMember('OpenView', 'InvokeMethod', $null, $db, @($query))
+    [void] $view.GetType().InvokeMember('Execute', 'InvokeMethod', $null, $view, $null)
+    $selfOpen = @()
+    $rows = 0
+    while ($null -ne ($record = $view.GetType().InvokeMember('Fetch', 'InvokeMethod', $null, $view, $null))) {
+        $f = 1..4 | ForEach-Object { $record.GetType().InvokeMember('StringData', 'GetProperty', $null, $record, @($_)) }
+        $rows++
+        if ($f[0] -eq $f[3]) { $selfOpen += "$($f[0])/$($f[1]): $($f[2]) $($f[3])" }
+    }
+    [void] $view.GetType().InvokeMember('Close', 'InvokeMethod', $null, $view, $null)
+}
+finally {
+    # Zwolnienie uchwytów, żeby plik MSI nie był zablokowany przy liczeniu sumy kontrolnej.
+    foreach ($com in @($view, $db, $installer)) {
+        if ($null -ne $com) { [void] [System.Runtime.InteropServices.Marshal]::FinalReleaseComObject($com) }
+    }
+}
+if ($rows -eq 0) { throw 'Tabela ControlEvent w MSI nie ma zdarzeń NewDialog/SpawnDialog: sprawdzenie kreatora nie zadziałało.' }
+if ($selfOpen.Count -gt 0) { throw "Dialog kreatora otwiera sam siebie (błąd 2856 w Windows Installer): $($selfOpen -join '; ')" }
+Write-Host "Kreator: $rows zdarzeń NewDialog/SpawnDialog, żaden dialog nie otwiera samego siebie."
+
 $hash = (Get-FileHash -LiteralPath $msiPath -Algorithm SHA256).Hash.ToLowerInvariant()
 "$hash  $msiName" | Set-Content -LiteralPath "$msiPath.sha256" -Encoding ascii
 Write-Host "MSI: $msiPath"

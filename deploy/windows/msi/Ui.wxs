@@ -94,7 +94,11 @@
       <!-- ================================================================================================= -->
       <!-- Wymagane komponenty                                                                             -->
       <!-- ================================================================================================= -->
-      <Dialog Id="PrereqDlg" Width="370" Height="270" Title="[ProductName] - instalacja">
+      <!-- "Sprawdź ponownie" musi pokazać nowe wyniki, a Windows Installer odświeża tekst kontrolek tylko przy
+           tworzeniu dialogu. NewDialog na ten sam dialog kończy się błędem 2856 ("Creating a second copy of the
+           dialog"), więc są dwie identyczne kopie (PrereqDlg i PrereqDlg2), a przycisk przełącza na drugą. -->
+      <?foreach PrereqDlgId in PrereqDlg;PrereqDlg2 ?>
+      <Dialog Id="$(var.PrereqDlgId)" Width="370" Height="270" Title="[ProductName] - instalacja">
         <Control Id="BannerBitmap" Type="Bitmap" X="0" Y="0" Width="370" Height="44" TabSkip="no" Text="WixUI_Bmp_Banner" />
         <Control Id="BannerLine" Type="Line" X="0" Y="44" Width="370" Height="0" />
         <Control Id="Title" Type="Text" X="15" Y="6" Width="290" Height="15" Transparent="yes" NoPrefix="yes" Text="{\WixUI_Font_Title}Wymagane komponenty" />
@@ -105,7 +109,11 @@
         <Control Id="PwshLink" Type="Hyperlink" X="20" Y="196" Width="330" Height="12" Text="&lt;a href=&quot;https://aka.ms/powershell-release?tag=lts&quot;&gt;Pobierz PowerShell 7 LTS (plik MSI x64)&lt;/a&gt;" />
         <Control Id="Recheck" Type="PushButton" X="20" Y="212" Width="90" Height="17" Text="&amp;Sprawdź ponownie">
           <Publish Event="DoAction" Value="FakeSmtpCheckPrereqUi" Order="1" />
+<?if $(var.PrereqDlgId) = "PrereqDlg" ?>
+          <Publish Event="NewDialog" Value="PrereqDlg2" Order="2" />
+<?else?>
           <Publish Event="NewDialog" Value="PrereqDlg" Order="2" />
+<?endif?>
         </Control>
         <Control Id="BottomLine" Type="Line" X="0" Y="234" Width="370" Height="0" />
         <Control Id="Back" Type="PushButton" X="180" Y="243" Width="56" Height="17" Text="!(loc.WixUIBack)">
@@ -120,6 +128,7 @@
           <Publish Event="SpawnDialog" Value="CancelDlg" />
         </Control>
       </Dialog>
+      <?endforeach?>
 
       <!-- ================================================================================================= -->
       <!-- Protokoły i porty                                                                               -->

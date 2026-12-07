@@ -441,6 +441,12 @@ Details: ADR-036. The first CI run on a real Windows (run 47401590902) failed in
 - All documentation, the README and CONTRIBUTING are in English only; the former Polish `docs/pl/` was translated into `docs/` with English file names (`installation.md`, `configuration-overview.md`, `roles-and-acl.md`, `listeners.md`, `tls-certificate.md`, `relay.md`, `api-send-import-bulk.md`, `audit.md`, `windows-deployment.md`, `msi-installer.md`, `windows-manual-test.md`, `limitations.md`, `security-report.md`). The documents in `docs/customization/` (ADRs, this file) were translated too. Communication with the owner stays in Polish.
 - User-visible texts in the program, installer and scripts (the wizard, script messages such as `BŁĄD (10)`, log lines `Wymagania:`/`Konfiguracja:`) are still partly Polish; translating them is a separate task.
 
+## MSI wizard: error 2856 on "Check again" (2026-12-07)
+
+- The owner's report on fork-v1.0.1 (Windows 10): "Sprawdź ponownie" on the "Wymagane komponenty" page showed Windows Installer error 2856 ("Creating a second copy of the dialog"), because the button did `NewDialog` to the dialog already on screen.
+- `Ui.wxs` now builds two identical copies of the page with `<?foreach?>` (`PrereqDlg`, `PrereqDlg2`); "Check again" runs the check and switches to the other copy, so the new results are shown.
+- Tests: Pester `Kreator MSI: przycisk nie otwiera ponownie dialogu...` (static check of `Ui.wxs` with the preprocessor loop expanded) and a check in `build-msi.ps1` that reads the `ControlEvent` table of the built MSI and fails when any dialog opens itself.
+
 ## Next task (exactly one)
 
 **Final regression and release** (the owner's decision): all stages 0-16 done (13 skipped). To settle with the owner: pushing the English-documentation change, and optionally translating the remaining Polish texts in the installer UI and scripts; a manual test on Windows per `docs/windows-manual-test.md`.

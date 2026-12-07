@@ -966,3 +966,72 @@ Describe 'Get-FakeSmtpConfiguredTlsThumbprint' {
         Get-FakeSmtpConfiguredTlsThumbprint -Previous $null -SettingsJson '{ zepsuty' | Should -Be ''
     }
 }
+
+Describe 'Kreator MSI: przycisk nie otwiera ponownie dialogu, na którym jest (błąd 2856)' {
+    # Windows Installer przerywa NewDialog/SpawnDialog na dialog już wyświetlony błędem 2856 ("Creating a second copy
+    # of the dialog"). "Sprawdź ponownie" przełącza więc między dwiema kopiami dialogu wymagań (PrereqDlg, PrereqDlg2).
+    BeforeAll {
+        $uiPath = Join-Path (Split-Path -Path $PSScriptRoot -Parent) 'msi/Ui.wxs'
+        $xml = [xml]::new()
+        $xml.PreserveWhitespace = $false
+        $xml.Load($uiPath)
+
+        # Dialogi po rozwinięciu <?foreach?>; zwraca pary (Id dialogu, Id kontrolki, zdarzenie, dialog docelowy).
+        function Get-DialogEvent([System.Xml.XmlElement] $Dialog, [hashtable] $Vars) {
+            $expand = { param([string] $s) foreach ($k in $Vars.Keys) { $s = $s.Replace("`$(var.$k)", $Vars[$k]) }; $s }
+            $dialogId = & $expand $Dialog.GetAttribute('Id')
+            foreach ($control in @($Dialog.ChildNodes | Where-Object { $_ -is [System.Xml.XmlElement] -and $_.LocalName -eq 'Control' })) {
+                $active = @($true)
+                foreach ($node in $control.ChildNodes) {
+                    if ($node -is [System.Xml.XmlProcessingInstruction]) {
+                        switch ($node.Name) {
+                            'if' {
+                                if ($node.Data -notmatch '^\s*\$\(var\.(\w+)\)\s*=\s*"([^"]*)"\s*$') { throw "Nieobsługiwany warunek <?if $($node.Data)?>" }
+                                $active += ($active[-1] -and $Vars[$Matches[1]] -eq $Matches[2])
+                            }
+                            'else' { $active[-1] = ($active[-2] -and -not $active[-1]) }
+                            'endif' { $active = $active[0..($active.Count - 2)] }
+                        }
+                        continue
+                    }
+                    if ($active[-1] -and $node -is [System.Xml.XmlElement] -and $node.LocalName -eq 'Publish' -and $node.GetAttribute('Event') -in 'NewDialog', 'SpawnDialog') {
+                        [pscustomobject]@{ Dialog = $dialogId; Control = $control.GetAttribute('Id'); Event = $node.GetAttribute('Event'); Target = (& $expand $node.GetAttribute('Value')) }
+                    }
+                }
+            }
+        }
+
+        $script:events = @()
+        $script:dialogIds = @()
+        $foreachVar = $null; $foreachValues = @()
+        $ui = $xml.DocumentElement.SelectSingleNode("//*[local-name()='UI']")
+        foreach ($node in $ui.ChildNodes) {
+            if ($node -is [System.Xml.XmlProcessingInstruction] -and $node.Name -eq 'foreach') {
+                if ($node.Data -notmatch '^\s*(\w+)\s+in\s+(\S+)\s*$') { throw "Nieobsługiwane <?foreach $($node.Data)?>" }
+                $foreachVar = $Matches[1]; $foreachValues = $Matches[2] -split ';'
+            }
+            elseif ($node -is [System.Xml.XmlProcessingInstruction] -and $node.Name -eq 'endforeach') { $foreachVar = $null }
+            elseif ($node -is [System.Xml.XmlElement] -and $node.LocalName -eq 'Dialog') {
+                $varSets = if ($foreachVar) { @($foreachValues | ForEach-Object { @{ $foreachVar = $_ } }) } else { @(@{}) }
+                foreach ($vars in $varSets) {
+                    $id = $node.GetAttribute('Id')
+                    foreach ($k in $vars.Keys) { $id = $id.Replace("`$(var.$k)", $vars[$k]) }
+                    $script:dialogIds += $id
+                    $script:events += @(Get-DialogEvent $node $vars)
+                }
+            }
+        }
+    }
+
+    It 'żaden dialog kreatora nie otwiera samego siebie' {
+        $script:events.Count | Should -BeGreaterThan 0
+        @($script:events | Where-Object { $_.Dialog -eq $_.Target } | ForEach-Object { "$($_.Dialog)/$($_.Control): $($_.Event) $($_.Target)" }) | Should -BeNullOrEmpty
+    }
+
+    It 'Sprawdź ponownie przełącza między PrereqDlg i PrereqDlg2' {
+        $script:dialogIds | Should -Contain 'PrereqDlg'
+        $script:dialogIds | Should -Contain 'PrereqDlg2'
+        ($script:events | Where-Object { $_.Dialog -eq 'PrereqDlg' -and $_.Control -eq 'Recheck' -and $_.Event -eq 'NewDialog' }).Target | Should -Be 'PrereqDlg2'
+        ($script:events | Where-Object { $_.Dialog -eq 'PrereqDlg2' -and $_.Control -eq 'Recheck' -and $_.Event -eq 'NewDialog' }).Target | Should -Be 'PrereqDlg'
+    }
+}
