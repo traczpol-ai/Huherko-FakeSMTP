@@ -265,7 +265,8 @@ $optionsAfter = (Get-Content -LiteralPath $settingsPath -Raw | ConvertFrom-Json)
 Assert-True ($optionsAfter -eq $optionsBefore) "aktualizacja zmieniła ustawienia: przed $optionsBefore, po $optionsAfter"
 Wait-Port 110
 $rules = @(Get-NetFirewallRule -Group $service)
-Assert-True ($rules.Count -eq 2) "reguły zapory po aktualizacji: $($rules.Count)"
+# SMTP i IMAP z instalacji oraz POP3: po usunięciu klucza Pop3Port działa domyślny port 110, więc zapora dostaje trzecią regułę.
+Assert-True ($rules.Count -eq 3) "reguły zapory po aktualizacji: $($rules.Count) (oczekiwano SMTP, IMAP i POP3)"
 Assert-True ((@(($rules[0] | Get-NetFirewallAddressFilter).RemoteAddress) -join ',') -like '10.0.0.0/*') 'aktualizacja zresetowała zakres zapory'
 Assert-True ((Get-ImapMessageCount 'ciadmin' $password) -ge 1) 'po aktualizacji: brak wiadomości albo konta'
 # Win32_Product nie: uruchamia sprawdzanie spójności wszystkich MSI. Wpisy "Programy i funkcje" z rejestru.
