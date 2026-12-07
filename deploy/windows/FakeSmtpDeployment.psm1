@@ -446,7 +446,7 @@ function Get-FakeSmtpMailProtocolSetting {
     .DESCRIPTION
         Decyzja właściciela 2026-12-05: IMAP i POP3 są domyślnie wyłączone; administrator włącza je świadomie.
         Kolejność: jawny port (-ImapPort) > -Enable (port domyślny, chyba że w ustawieniach jest już port) >
-        -Disable (wyłączenie) > brak klucza w ustawieniach użytkownika (pierwsza instalacja: wyłączenie).
+        -Disable (wyłączenie) > -KeepWhenMissing (aktualizacja bez klucza: bez zmian) > brak klucza w ustawieniach użytkownika (pierwsza instalacja: wyłączenie).
         Gdy klucz już jest (np. administrator włączył protokół w panelu), ponowna instalacja bez parametrów go nie rusza.
     .OUTPUTS
         Obiekt z polami Change (czy zapisać) i Value (port albo $null = wyłączony).
@@ -459,7 +459,8 @@ function Get-FakeSmtpMailProtocolSetting {
         [Parameter(Mandatory)] [int] $DefaultPort,
         [int] $Port = 0,
         [switch] $Enable,
-        [switch] $Disable
+        [switch] $Disable,
+        [switch] $KeepWhenMissing
     )
 
     if ($Disable -and ($Enable -or $Port -gt 0)) { throw "Sprzeczne parametry dla ${Key}: włączenie i wyłączenie jednocześnie." }
@@ -479,6 +480,9 @@ function Get-FakeSmtpMailProtocolSetting {
         if ($hasKey -and $null -ne $current -and [int] $current -gt 0) { return [pscustomobject]@{ Change = $false; Value = [int] $current } }
         return [pscustomobject]@{ Change = $true; Value = $DefaultPort }
     }
+    # Aktualizacja istniejącej instalacji, w której ustawień nie ma w pliku: protokół działa z wartością domyślną
+    # aplikacji (IMAP 143, POP3 110). Bez tego wyjątku aktualizacja wyłączałaby listenery, które już działały.
+    if ($KeepWhenMissing -and -not $Disable -and -not $hasKey) { return [pscustomobject]@{ Change = $false; Value = $null } }
     if ($Disable -or -not $hasKey) { return [pscustomobject]@{ Change = $true; Value = $null } }
     return [pscustomobject]@{ Change = $false; Value = $current }
 }

@@ -270,9 +270,9 @@ $settings = @{}
 if ($PSBoundParameters.ContainsKey('WebUrls')) { $settings['Urls'] = $WebUrls }
 if ($PSBoundParameters.ContainsKey('SmtpPort')) { $settings['Port'] = $SmtpPort }
 # IMAP i POP3 domyślnie wyłączone (decyzja właściciela 2026-12-05); włączenie tylko jawnym parametrem.
-$imap = Get-FakeSmtpMailProtocolSetting -ExistingJson $current -Key ImapPort -DefaultPort 143 -Port $(if ($PSBoundParameters.ContainsKey('ImapPort')) { $ImapPort } else { 0 }) -Enable:$EnableImap -Disable:$DisableImap
+$imap = Get-FakeSmtpMailProtocolSetting -ExistingJson $current -Key ImapPort -DefaultPort 143 -Port $(if ($PSBoundParameters.ContainsKey('ImapPort')) { $ImapPort } else { 0 }) -Enable:$EnableImap -Disable:$DisableImap -KeepWhenMissing:($null -ne $existing)
 if ($imap.Change) { $settings['ImapPort'] = $imap.Value }
-$pop3 = Get-FakeSmtpMailProtocolSetting -ExistingJson $current -Key Pop3Port -DefaultPort 110 -Port $(if ($PSBoundParameters.ContainsKey('Pop3Port')) { $Pop3Port } else { 0 }) -Enable:$EnablePop3 -Disable:$DisablePop3
+$pop3 = Get-FakeSmtpMailProtocolSetting -ExistingJson $current -Key Pop3Port -DefaultPort 110 -Port $(if ($PSBoundParameters.ContainsKey('Pop3Port')) { $Pop3Port } else { 0 }) -Enable:$EnablePop3 -Disable:$DisablePop3 -KeepWhenMissing:($null -ne $existing)
 if ($pop3.Change) { $settings['Pop3Port'] = $pop3.Value }
 if ($PSBoundParameters.ContainsKey('BindAddress')) { $settings['BindAddress'] = $BindAddress }
 foreach ($key in $tlsSettings.Keys) { $settings[$key] = $tlsSettings[$key] }

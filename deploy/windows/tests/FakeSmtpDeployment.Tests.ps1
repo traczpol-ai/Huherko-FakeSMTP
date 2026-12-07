@@ -288,6 +288,11 @@ Describe 'Get-FakeSmtpMailProtocolSetting (IMAP/POP3 domyślnie wyłączone)' {
         $r.Value | Should -BeNullOrEmpty
         (Get-FakeSmtpMailProtocolSetting -ExistingJson '{"ServerOptions":{"Port":25}}' -Key Pop3Port -DefaultPort 110).Value | Should -BeNullOrEmpty
     }
+    It 'aktualizacja istniejącej usługi bez klucza w ustawieniach: nie wyłącza protokołu' {
+        (Get-FakeSmtpMailProtocolSetting -ExistingJson '{"ServerOptions":{"Port":25}}' -Key ImapPort -DefaultPort 143 -KeepWhenMissing).Change | Should -BeFalse
+        (Get-FakeSmtpMailProtocolSetting -ExistingJson '' -Key ImapPort -DefaultPort 143 -KeepWhenMissing -Disable).Value | Should -BeNullOrEmpty
+        (Get-FakeSmtpMailProtocolSetting -ExistingJson '{"ServerOptions":{"Port":25}}' -Key Pop3Port -DefaultPort 110 -KeepWhenMissing -Disable).Change | Should -BeTrue
+    }
     It '-Enable włącza na porcie domyślnym' {
         $r = Get-FakeSmtpMailProtocolSetting -ExistingJson '{"ServerOptions":{"ImapPort":null}}' -Key ImapPort -DefaultPort 143 -Enable
         $r.Change | Should -BeTrue
