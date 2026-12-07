@@ -169,18 +169,19 @@ if (-not $SkipValidation) {
 
 # Kreator: przycisk nie może otwierać dialogu, na którym jest (NewDialog/SpawnDialog na siebie = błąd 2856,
 # "Creating a second copy of the dialog"). ICE tego nie sprawdzają, więc czytamy tabelę ControlEvent z MSI.
+# Argumenty COM rzutowane jawnie: wartości opakowane w PSObject (np. ścieżka z Join-Path) dają DISP_E_TYPEMISMATCH.
 $installer = New-Object -ComObject WindowsInstaller.Installer
 $db = $null
 $view = $null
 try {
-    $db = $installer.GetType().InvokeMember('OpenDatabase', 'InvokeMethod', $null, $installer, @($msiPath, 0))
+    $db = $installer.GetType().InvokeMember('OpenDatabase', 'InvokeMethod', $null, $installer, [object[]] @([string] $msiPath, [int] 0))
     $query = "SELECT ``Dialog_``, ``Control_``, ``Event``, ``Argument`` FROM ``ControlEvent`` WHERE ``Event`` = 'NewDialog' OR ``Event`` = 'SpawnDialog'"
-    $view = $db.GetType().InvokeMember('OpenView', 'InvokeMethod', $null, $db, @($query))
+    $view = $db.GetType().InvokeMember('OpenView', 'InvokeMethod', $null, $db, [object[]] @([string] $query))
     [void] $view.GetType().InvokeMember('Execute', 'InvokeMethod', $null, $view, $null)
     $selfOpen = @()
     $rows = 0
     while ($null -ne ($record = $view.GetType().InvokeMember('Fetch', 'InvokeMethod', $null, $view, $null))) {
-        $f = 1..4 | ForEach-Object { $record.GetType().InvokeMember('StringData', 'GetProperty', $null, $record, @($_)) }
+        $f = 1..4 | ForEach-Object { $record.GetType().InvokeMember('StringData', 'GetProperty', $null, $record, [object[]] @([int] $_)) }
         $rows++
         if ($f[0] -eq $f[3]) { $selfOpen += "$($f[0])/$($f[1]): $($f[2]) $($f[3])" }
     }
