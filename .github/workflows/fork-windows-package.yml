@@ -500,7 +500,7 @@ jobs:
     name: Test MSI na Windows (ciche instalacje, aktualizacja, odinstalowanie)
     needs: msi
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
 
@@ -529,7 +529,7 @@ jobs:
         id: msitest
         shell: pwsh
         # Limit kroku: przy zawieszeniu krok konczy sie bledem, a logi MSI i dziennik zdarzen nizej i tak sa zbierane.
-        timeout-minutes: 20
+        timeout-minutes: 12
         run: |
           $msi = Get-ChildItem msi/*.msi | Select-Object -First 1
           $expected = (Get-Content "$($msi.FullName).sha256").Split(' ')[0]
