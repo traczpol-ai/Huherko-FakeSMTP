@@ -251,9 +251,19 @@ Assert-True ((Get-StartTlsThumbprint 2525) -eq $pfxThumbprint) 'SMTP STARTTLS ni
 
 # =====================================================================================================
 Write-Step '3. Aktualizacja (nowsza wersja MSI, bez parametrów): ustawienia i dane zostają'
+# Instalacja sprzed wprowadzenia jawnych kluczy: w pliku nie ma Pop3Port, a aplikacja używa wartości domyślnej (110).
+# Aktualizacja nie może ani dopisać tego klucza (wyłączając POP3), ani zmienić żadnego innego ustawienia.
+$settingsPath = Join-Path $dataDir 'appsettings.json'
+$settingsJson = Get-Content -LiteralPath $settingsPath -Raw | ConvertFrom-Json
+$settingsJson.ServerOptions.PSObject.Properties.Remove('Pop3Port')
+[System.IO.File]::WriteAllText($settingsPath, ($settingsJson | ConvertTo-Json -Depth 10), (New-Object System.Text.UTF8Encoding($false)))
+$optionsBefore = (Get-Content -LiteralPath $settingsPath -Raw | ConvertFrom-Json).ServerOptions | ConvertTo-Json -Depth 10 -Compress
 $r = Invoke-Msi 'upgrade' @('/i', "`"$UpgradeMsiPath`"")
 Assert-True ($r.ExitCode -eq 0) "aktualizacja: kod $($r.ExitCode), log $($r.LogPath)"
 Wait-Port 2525; Wait-Port 143
+$optionsAfter = (Get-Content -LiteralPath $settingsPath -Raw | ConvertFrom-Json).ServerOptions | ConvertTo-Json -Depth 10 -Compress
+Assert-True ($optionsAfter -eq $optionsBefore) "aktualizacja zmieniła ustawienia: przed $optionsBefore, po $optionsAfter"
+Wait-Port 110
 $rules = @(Get-NetFirewallRule -Group $service)
 Assert-True ($rules.Count -eq 2) "reguły zapory po aktualizacji: $($rules.Count)"
 Assert-True ((@(($rules[0] | Get-NetFirewallAddressFilter).RemoteAddress) -join ',') -like '10.0.0.0/*') 'aktualizacja zresetowała zakres zapory'
