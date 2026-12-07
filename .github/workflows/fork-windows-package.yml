@@ -21,6 +21,10 @@ on:
       - 'claude/**'
     tags:
       - 'fork-v*'
+  # A release published by hand in the GitHub UI for an existing fork-v* tag (for example after deleting and recreating it)
+  # does not push the tag again, so without this trigger it would stay without the zip and MSI files.
+  release:
+    types: [published]
 
 permissions:
   contents: read
