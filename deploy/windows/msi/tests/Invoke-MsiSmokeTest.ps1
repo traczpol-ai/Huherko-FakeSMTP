@@ -246,8 +246,11 @@ Assert-True ($webSettings.Urls -match 'https://127\.0\.0\.1:5443') "Urls bez adr
 Wait-Port 5443
 $httpsRoot = Invoke-WebRequest -Uri 'https://127.0.0.1:5443/' -SkipCertificateCheck -UseBasicParsing
 Assert-True ($httpsRoot.StatusCode -eq 200) "panel przez https: $($httpsRoot.StatusCode)"
-$redirect = Invoke-WebRequest -Uri 'http://127.0.0.1:5000/' -MaximumRedirection 0 -SkipHttpErrorCheck -UseBasicParsing
-Assert-True (@(302, 307, 308) -contains [int] $redirect.StatusCode -and [string] $redirect.Headers.Location -like 'https://127.0.0.1:5443/*') "przekierowanie http -> https: $($redirect.StatusCode) $($redirect.Headers.Location)"
+$redirectHandler = [System.Net.Http.HttpClientHandler]::new()
+$redirectHandler.AllowAutoRedirect = $false
+$redirectClient = [System.Net.Http.HttpClient]::new($redirectHandler)
+try { $redirect = $redirectClient.GetAsync('http://127.0.0.1:5000/').GetAwaiter().GetResult() } finally { $redirectClient.Dispose() }
+Assert-True (@(302, 307, 308) -contains [int] $redirect.StatusCode -and [string] $redirect.Headers.Location -like 'https://127.0.0.1:5443/*') "przekierowanie http -> https: $([int] $redirect.StatusCode) $($redirect.Headers.Location)"
 Assert-True ($LASTEXITCODE -eq 0) "verify-installation po instalacji MSI: $LASTEXITCODE"
 
 # Certyfikat TLS z pliku PFX: w magazynie komputera ze znacznikiem instalatora, w ustawieniach po odcisku, STARTTLS działa.
