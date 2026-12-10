@@ -38,6 +38,33 @@ env:
   DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
 
 jobs:
+  unit-tests:
+    # Testy xUnit serwera (bez E2E, ktore uruchamiaja przegladarke i prawdziwy proces). Wczesniej w CI biegly tylko publish,
+    # Pester i testy akcji MSI, wiec zmiany w kodzie serwera nie byly sprawdzane testami jednostkowymi.
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '11.0.x'
+      - uses: actions/cache@v6
+        with:
+          path: ~/.nuget/packages
+          key: nuget-linux-tests-${{ hashFiles('**/*.csproj') }}
+          restore-keys: nuget-linux-tests-
+      - name: dotnet test (bez E2E)
+        run: >
+          dotnet test Huherko.FakeSmtp.Tests/Huherko.FakeSmtp.Tests.csproj -c Release -p:SkipClientApp=true
+          --filter "FullyQualifiedName!~E2E"
+          --logger "console;verbosity=minimal" --logger "trx;LogFileName=unit.trx" --results-directory out/test-results
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: unit-test-results
+          path: out/test-results
+          if-no-files-found: warn
+
   scripts:
     name: Skrypty PowerShell (analiza + Pester)
     runs-on: windows-latest
