@@ -398,5 +398,76 @@ namespace Huherko.FakeSmtp.Tests.Server.Tls
 
             act.Should().Throw<FileNotFoundException>().WithMessage("*admin panel*");
         }
+
+        private JsonNode SavedServerOptions() => JsonNode.Parse(File.ReadAllText(SettingsPath))["ServerOptions"];
+
+        [Fact]
+        public void ApplyWebHttps_EnableWithHttpsUrlAndRedirect_SavesSettingsKeepingOthers()
+        {
+            File.WriteAllText(SettingsPath, "{\"ServerOptions\":{\"Port\":2525}}");
+            options = options with { Urls = "http://127.0.0.1:5000" };
+
+            var result = Service().ApplyWebHttps(new WebHttpsChange { Enabled = true, Redirect = true, HttpsUrl = "https://*:5443" }, out var previous);
+
+            result.Applied.Should().BeTrue();
+            result.RestartRequired.Should().BeTrue();
+            previous.WebHttps.Should().BeFalse();
+            result.Status.WebHttps.Should().BeTrue();
+            result.Status.WebHttpsRedirect.Should().BeTrue();
+            result.Status.WebHasHttpsUrl.Should().BeTrue();
+            var saved = SavedServerOptions();
+            ((bool)saved["WebHttps"]).Should().BeTrue();
+            ((bool)saved["WebHttpsRedirect"]).Should().BeTrue();
+            ((string)saved["Urls"]).Should().Be("http://127.0.0.1:5000;https://*:5443");
+            ((int)saved["Port"]).Should().Be(2525);
+        }
+
+        [Fact]
+        public void ApplyWebHttps_RedirectWithoutHttpsUrl_IsRejectedAndChangesNothing()
+        {
+            options = options with { Urls = "http://127.0.0.1:5000" };
+
+            var result = Service().ApplyWebHttps(new WebHttpsChange { Enabled = true, Redirect = true }, out _);
+
+            result.Applied.Should().BeFalse();
+            result.Errors.Should().Contain(e => e.Contains("https://"));
+            File.Exists(SettingsPath).Should().BeFalse();
+        }
+
+        [Theory]
+        [InlineData("http://*:5443")]
+        [InlineData("https://bad host:5443")]
+        [InlineData("ftp://x")]
+        public void ApplyWebHttps_InvalidUrl_IsRejected(string url)
+        {
+            var result = Service().ApplyWebHttps(new WebHttpsChange { Enabled = true, HttpsUrl = url }, out _);
+
+            result.Applied.Should().BeFalse();
+            result.Errors.Should().NotBeEmpty();
+            File.Exists(SettingsPath).Should().BeFalse();
+        }
+
+        [Fact]
+        public void ApplyWebHttps_Disable_TurnsOffRedirectToo()
+        {
+            options = options with { Urls = "https://*:5443", WebHttps = true, WebHttpsRedirect = true };
+
+            var result = Service().ApplyWebHttps(new WebHttpsChange { Enabled = false }, out _);
+
+            result.Applied.Should().BeTrue();
+            result.RestartRequired.Should().BeFalse();
+            ((bool)SavedServerOptions()["WebHttps"]).Should().BeFalse();
+            ((bool)SavedServerOptions()["WebHttpsRedirect"]).Should().BeFalse();
+        }
+
+        [Fact]
+        public void ApplyWebHttps_SettingsLocked_Throws()
+        {
+            hosting.SettingsAreEditable.Returns(false);
+
+            Action act = () => Service().ApplyWebHttps(new WebHttpsChange { Enabled = true }, out _);
+
+            act.Should().Throw<InvalidOperationException>();
+        }
     }
 }

@@ -86,6 +86,9 @@ namespace Huherko.FakeSmtp.Server.Audit
         public const string TlsCertificateReplaced = "settings.tls_certificate.replaced";
         public const string TlsCertificateRestored = "settings.tls_certificate.restored";
 
+        /// <summary>ADR-052: administrator zmienił HTTPS panelu WWW albo przekierowanie http na https.</summary>
+        public const string WebHttpsChanged = "settings.web_https.changed";
+
         /// <summary>ADR-048: administrator zapisał listę reguł relay.</summary>
         public const string RelayRulesReplaced = "settings.relay.rules_replaced";
 

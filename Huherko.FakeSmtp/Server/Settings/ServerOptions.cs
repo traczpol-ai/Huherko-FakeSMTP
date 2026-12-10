@@ -17,6 +17,12 @@ namespace Huherko.FakeSmtp.Server.Settings
 
         public string Urls { get; set; }
 
+        /// <summary>ADR-052: adresy https:// panelu używają certyfikatu TLS serwera (jak SMTP/IMAP/POP3). Domyślnie wyłączone.</summary>
+        public bool WebHttps { get; set; } = false;
+
+        /// <summary>ADR-052: żądania http:// do panelu są przekierowywane na https:// (wymaga WebHttps i adresu https w Urls).</summary>
+        public bool WebHttpsRedirect { get; set; } = false;
+
         public int Port { get; set; } = 25;
         public bool AllowRemoteConnections { get; set; } = true;
         public string BindAddress { get; set; }

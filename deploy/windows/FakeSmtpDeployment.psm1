@@ -1479,15 +1479,20 @@ function Test-FakeSmtpPfxCertificate {
     param(
         [Parameter(Mandatory)] [string] $Path,
         [AllowNull()] [System.Security.SecureString] $Password,
-        [datetime] $Now = [datetime]::UtcNow
+        [datetime] $Now = [datetime]::UtcNow,
+        [AllowNull()] [AllowEmptyString()] [string] $HostName
     )
 
     if (-not [System.IO.Path]::IsPathRooted($Path)) { throw "Plik PFX: podaj pełną ścieżkę (np. C:\certyfikaty\serwer.pfx), jest '$Path'." }
     if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { throw "Plik PFX '$Path' nie istnieje albo nie jest plikiem." }
     if ($null -eq $Password) { $Password = New-Object System.Security.SecureString }
 
+    $collection = $null
     try {
         $cert = [System.Security.Cryptography.X509Certificates.X509Certificate2]::new($Path, $Password, [System.Security.Cryptography.X509Certificates.X509KeyStorageFlags]::EphemeralKeySet)
+        $collection = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2Collection
+        $plain = ConvertFrom-FakeSmtpSecureString -SecureString $Password
+        try { $collection.Import($Path, $plain, [System.Security.Cryptography.X509Certificates.X509KeyStorageFlags]::EphemeralKeySet) } finally { $plain = $null }
     }
     catch {
         throw "Nie można otworzyć pliku PFX '$Path': nieprawidłowe hasło albo plik nie jest w formacie PFX (PKCS#12)."
@@ -1510,17 +1515,143 @@ function Test-FakeSmtpPfxCertificate {
         foreach ($extension in $cert.Extensions) {
             if ($extension -is [System.Security.Cryptography.X509Certificates.X509SubjectAlternativeNameExtension]) { $dns += @($extension.EnumerateDnsNames()) }
         }
+        $warnings = @()
+        if ($HostName -and -not (Test-FakeSmtpCertificateHostName -DnsNames $dns -Subject $cert.Subject -HostName $HostName)) {
+            $warnings += "Certyfikat nie obejmuje nazwy serwera '$HostName' (CN ani SAN); klienci zgłoszą błąd nazwy. Ustaw ServerOptions:HostName albo użyj certyfikatu z tą nazwą."
+        }
+        $chainWarning = Test-FakeSmtpCertificateChain -Certificate $cert -Collection $collection
+        if ($chainWarning) { $warnings += $chainWarning }
         return [pscustomobject]@{
             Thumbprint  = $cert.Thumbprint
             Subject     = $cert.Subject
             NotAfter    = $cert.NotAfter
             DnsNames    = [string[]] $dns
             ExpiresSoon = ($cert.NotAfter.ToUniversalTime() -lt $Now.AddDays(30))
+            Warnings    = [string[]] $warnings
         }
     }
     finally {
         $cert.Dispose()
     }
+}
+
+function Test-FakeSmtpCertificateHostName {
+    <#
+    .SYNOPSIS
+        Czy nazwa serwera pasuje do SAN (DNS, także z wildcardem *.domena) albo, bez SAN, do CN certyfikatu.
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param(
+        [AllowNull()] [string[]] $DnsNames,
+        [AllowNull()] [AllowEmptyString()] [string] $Subject,
+        [Parameter(Mandatory)] [string] $HostName
+    )
+
+    $names = @($DnsNames | Where-Object { $_ })
+    if ($names.Count -eq 0 -and $Subject -match '(?i)(?:^|,\s*)CN=([^,]+)') { $names = @($Matches[1].Trim()) }
+    foreach ($n in $names) {
+        if ($n -ieq $HostName) { return $true }
+        if ($n.StartsWith('*.') -and $HostName -like ('*.' + $n.Substring(2)) -and ($HostName.Split('.').Count -eq $n.Split('.').Count)) { return $true }
+    }
+    return $false
+}
+
+function Test-FakeSmtpCertificateChain {
+    <#
+    .SYNOPSIS
+        Sprawdza łańcuch certyfikatu (bez sprawdzania odwołań); zwraca komunikat ostrzeżenia albo $null.
+    .DESCRIPTION
+        Certyfikaty pośrednie z pliku PFX są dodawane jako dodatkowe. Samopodpisany certyfikat liścia nie jest błędem
+        (testy), ale brak zaufanego korzenia albo brakujący certyfikat pośredni tak: klienci nie zaufają serwerowi.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param(
+        [Parameter(Mandatory)] [System.Security.Cryptography.X509Certificates.X509Certificate2] $Certificate,
+        [AllowNull()] [System.Security.Cryptography.X509Certificates.X509Certificate2Collection] $Collection
+    )
+
+    $chain = New-Object System.Security.Cryptography.X509Certificates.X509Chain
+    try {
+        $chain.ChainPolicy.RevocationMode = [System.Security.Cryptography.X509Certificates.X509RevocationMode]::NoCheck
+        if ($null -ne $Collection) { foreach ($c in $Collection) { if ($c.Thumbprint -ne $Certificate.Thumbprint) { [void] $chain.ChainPolicy.ExtraStore.Add($c) } } }
+        if ($chain.Build($Certificate)) { return $null }
+        if ($Certificate.Subject -eq $Certificate.Issuer) { return 'Certyfikat jest samopodpisany: klienci muszą mu zaufać ręcznie.' }
+        $statuses = @($chain.ChainStatus | ForEach-Object { $_.Status.ToString() }) -join ', '
+        return "Łańcuch certyfikatu jest niepełny albo niezaufany ($statuses). Dołącz certyfikaty pośrednie do pliku PFX; w przeciwnym razie klienci zgłoszą błąd zaufania."
+    }
+    finally { $chain.Dispose() }
+}
+
+function Get-FakeSmtpWebHttpsSetting {
+    <#
+    .SYNOPSIS
+        Ustala, co instalator zapisuje dla HTTPS panelu WWW: WebHttps, WebHttpsRedirect i ewentualnie Urls (ADR-052).
+    .DESCRIPTION
+        Zgodność wsteczna: bez żadnego przełącznika instalacja (także aktualizacja) nie zmienia ustawień panelu, z jednym
+        wyjątkiem: pierwsza instalacja z nowym certyfikatem PFX (-AutoEnable) włącza https panelu i przekierowanie
+        http na https (adres https:// dopisany do Urls: ten sam host, port 5443). Ustawienia są zmieniane wyłącznie
+        wtedy, gdy certyfikat TLS jest dostępny (-TlsThumbprint); bez niego rzucamy błąd, żeby nie zostawić błędnej
+        konfiguracji. -Disable wyłącza https i przekierowanie, ale nie usuwa adresu https z Urls.
+    .OUTPUTS
+        Hashtable kluczy ServerOptions do zapisania (pusty = bez zmian).
+    #>
+    [CmdletBinding()]
+    [OutputType([hashtable])]
+    param(
+        [AllowEmptyString()] [AllowNull()] [string] $ExistingJson,
+        [AllowEmptyString()] [AllowNull()] [string] $WebUrls,
+        [AllowEmptyString()] [AllowNull()] [string] $TlsThumbprint,
+        [switch] $Enable,
+        [switch] $Disable,
+        [switch] $Redirect,
+        [switch] $DisableRedirect,
+        [switch] $AutoEnable
+    )
+
+    if ($Disable -and ($Enable -or $Redirect)) { throw 'Podaj -WebHttps/-WebHttpsRedirect albo -DisableWebHttps, nie oba.' }
+    if ($Redirect -and $DisableRedirect) { throw 'Podaj -WebHttpsRedirect albo -DisableWebHttpsRedirect, nie oba.' }
+
+    $settings = @{}
+    if ($Disable) {
+        $settings['WebHttps'] = $false
+        $settings['WebHttpsRedirect'] = $false
+        return $settings
+    }
+
+    $auto = $AutoEnable -and -not $Enable -and -not $Redirect -and -not $DisableRedirect
+    $wantHttps = $Enable -or $Redirect -or $auto
+    if ($DisableRedirect -and -not $wantHttps) {
+        $settings['WebHttpsRedirect'] = $false
+        return $settings
+    }
+    if (-not $wantHttps) { return $settings }
+
+    if (-not $TlsThumbprint -and -not $auto) { throw 'HTTPS panelu wymaga certyfikatu TLS: podaj -TlsCertificatePath z plikiem PFX (albo najpierw zainstaluj certyfikat).' }
+    if (-not $TlsThumbprint) { return @{} }
+
+    $urls = $WebUrls
+    if ([string]::IsNullOrWhiteSpace($urls) -and -not [string]::IsNullOrWhiteSpace($ExistingJson)) {
+        $parsed = $ExistingJson | ConvertFrom-Json -ErrorAction Stop
+        if ($null -ne $parsed.PSObject.Properties['ServerOptions'] -and $null -ne $parsed.ServerOptions -and $null -ne $parsed.ServerOptions.PSObject.Properties['Urls']) {
+            $urls = [string] $parsed.ServerOptions.Urls
+        }
+    }
+    if ([string]::IsNullOrWhiteSpace($urls)) { $urls = 'http://127.0.0.1:5000' }
+    $list = @($urls.Split(';', [System.StringSplitOptions]::RemoveEmptyEntries) | ForEach-Object { $_.Trim() })
+    if (@($list | Where-Object { $_ -like 'https://*' }).Count -eq 0) {
+        $first = $list | Select-Object -First 1
+        $hostPart = '127.0.0.1'
+        if ($first -match '^https?://(\[[0-9A-Fa-f:.]+\]|[^:/]+)') { $hostPart = $Matches[1] }
+        $list += "https://${hostPart}:5443"
+    }
+    $newUrls = $list -join ';'
+    if ($newUrls -ne $urls -or $PSBoundParameters.ContainsKey('WebUrls')) { $settings['Urls'] = $newUrls }
+    $settings['WebHttps'] = $true
+    if ($Redirect -or $auto) { $settings['WebHttpsRedirect'] = $true }
+    if ($DisableRedirect) { $settings['WebHttpsRedirect'] = $false }
+    return $settings
 }
 
 function Get-FakeSmtpTlsSetting {
@@ -1595,16 +1726,21 @@ function Get-FakeSmtpPrivateKeyFile {
     if ($null -eq $key) { throw "Certyfikat $($Certificate.Thumbprint): nieobsługiwany typ klucza (obsługiwane RSA i ECDSA)." }
 
     $crypto = Join-Path ([Environment]::GetFolderPath('CommonApplicationData')) 'Microsoft\Crypto'
-    $candidates = @()
-    if ($key -is [System.Security.Cryptography.RSACng] -or $key -is [System.Security.Cryptography.ECDsaCng]) {
-        $name = $key.Key.UniqueName
-        $candidates = @((Join-Path $crypto "Keys\$name"), (Join-Path $crypto "SystemKeys\$name"))
-    }
-    elseif ($key -is [System.Security.Cryptography.RSACryptoServiceProvider]) {
-        $candidates = @(Join-Path $crypto "RSA\MachineKeys\$($key.CspKeyContainerInfo.UniqueKeyContainerName)")
-    }
+    $name = $null
+    if ($key -is [System.Security.Cryptography.RSACng] -or $key -is [System.Security.Cryptography.ECDsaCng]) { $name = $key.Key.UniqueName }
+    elseif ($key -is [System.Security.Cryptography.RSACryptoServiceProvider]) { $name = $key.CspKeyContainerInfo.UniqueKeyContainerName }
+    if ([string]::IsNullOrEmpty($name)) { throw "Certyfikat $($Certificate.Thumbprint): nie można ustalić nazwy pliku klucza prywatnego." }
+
+    # Klucz CNG leży w Keys albo SystemKeys, klucz CSP (także starszy klucz z PFX, który .NET otwiera przez CNG) w
+    # RSA\MachineKeys, więc sprawdzamy wszystkie trzy miejsca niezależnie od typu obiektu klucza (błąd FAKESMTP-25023).
+    $candidates = @((Join-Path $crypto "Keys\$name"), (Join-Path $crypto "SystemKeys\$name"), (Join-Path $crypto "RSA\MachineKeys\$name"))
     $file = $candidates | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
-    if (-not $file) { throw "Nie znaleziono pliku klucza prywatnego certyfikatu $($Certificate.Thumbprint) ($($candidates -join ', '))." }
+    if (-not $file) {
+        # Ostatnia deska ratunku: szukanie po nazwie w całym katalogu Crypto (np. inna lokalizacja magazynu kluczy).
+        $found = Get-ChildItem -LiteralPath $crypto -Recurse -File -Filter $name -Force -ErrorAction SilentlyContinue | Select-Object -First 1
+        if ($found) { $file = $found.FullName }
+    }
+    if (-not $file) { throw "Nie znaleziono pliku klucza prywatnego certyfikatu $($Certificate.Thumbprint) (nazwa klucza $name; szukano w $($candidates -join ', ') i w całym $crypto). Upewnij się, że plik PFX zawiera klucz prywatny i że instalator działa jako administrator (SYSTEM)." }
     return [string] $file
 }
 
@@ -1780,6 +1916,6 @@ Export-ModuleMember -Function @(
     'Set-FakeSmtpService', 'Start-FakeSmtpService', 'Stop-FakeSmtpService', 'Remove-FakeSmtpService', 'Register-FakeSmtpEventSource', 'Unregister-FakeSmtpEventSource', 'Set-FakeSmtpDataDirAcl',
     'Get-FakeSmtpDataDirAclRule', 'Set-FakeSmtpInstallDirAcl', 'Test-FakeSmtpInstallDirAclRule', 'Get-FakeSmtpFirewallRule', 'Sync-FakeSmtpFirewallRule', 'Remove-FakeSmtpFirewallRule',
     'Read-FakeSmtpInstallConfig', 'Save-FakeSmtpInstallConfig', 'Resolve-FakeSmtpInstallParameter', 'Read-FakeSmtpPasswordFromStdin', 'Get-FakeSmtpDotnetRuntime',
-    'Read-FakeSmtpSecretFromStdin', 'Test-FakeSmtpPfxCertificate', 'Get-FakeSmtpTlsSetting', 'Get-FakeSmtpConfiguredTlsThumbprint', 'Get-FakeSmtpPrivateKeyFile', 'Grant-FakeSmtpPrivateKeyAccess',
+    'Read-FakeSmtpSecretFromStdin', 'Test-FakeSmtpPfxCertificate', 'Get-FakeSmtpTlsSetting', 'Get-FakeSmtpWebHttpsSetting', 'Test-FakeSmtpCertificateHostName', 'Test-FakeSmtpCertificateChain', 'Get-FakeSmtpConfiguredTlsThumbprint', 'Get-FakeSmtpPrivateKeyFile', 'Grant-FakeSmtpPrivateKeyAccess',
     'Test-FakeSmtpPrivateKeyAccess', 'Get-FakeSmtpStoreCertificate', 'Import-FakeSmtpPfxCertificate', 'Remove-FakeSmtpTlsCertificate'
 )

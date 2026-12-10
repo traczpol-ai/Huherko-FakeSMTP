@@ -68,6 +68,18 @@
     Tryb TLS dla SMTP: StartTls (domyślnie przy nowym certyfikacie; STARTTLS na zwykłym porcie), ImplicitTls (TLS od
     pierwszego bajtu, np. port 465) albo None (wyłącza TLS dla SMTP i POP3, certyfikat zostaje w magazynie).
 
+.PARAMETER WebHttps
+    ADR-052: panel WWW używa certyfikatu TLS serwera (ServerOptions:WebHttps) na adresach https://. Wymaga certyfikatu
+    (-TlsCertificatePath albo zainstalowanego wcześniej); gdy Urls nie ma adresu https://, dopisuje https://<host>:5443.
+    Pierwsza instalacja z -TlsCertificatePath włącza https i przekierowanie sama (wyłączysz: -DisableWebHttps);
+    aktualizacja bez tych przełączników nie zmienia ustawień panelu.
+
+.PARAMETER WebHttpsRedirect
+    Włącza przekierowanie http:// na https:// panelu (implikuje -WebHttps). -DisableWebHttpsRedirect je wyłącza.
+
+.PARAMETER DisableWebHttps
+    Wyłącza https panelu i przekierowanie (adresy z -WebUrls zostają; panel wraca do adresów http://).
+
 .PARAMETER EnableImap
     Włącza IMAP (domyślnie wyłączony) na porcie 143 albo na porcie już zapisanym w ustawieniach.
     -ImapPort <port> też włącza IMAP. Ponowna instalacja bez tych parametrów nie zmienia stanu IMAP.
@@ -104,6 +116,10 @@ param(
     [System.Management.Automation.PSCredential] $AdminCredential,
     [switch] $AdminPasswordFromStdin,
     [string] $WebUrls,
+    [switch] $WebHttps,
+    [switch] $DisableWebHttps,
+    [switch] $WebHttpsRedirect,
+    [switch] $DisableWebHttpsRedirect,
     [ValidateRange(0, 65535)] [int] $SmtpPort,
     [ValidateRange(1, 65535)] [int] $ImapPort,
     [ValidateRange(1, 65535)] [int] $Pop3Port,
@@ -187,9 +203,20 @@ try {
     if ($TlsCertificatePath) {
         if ($TlsCertificatePasswordFromStdin) { $TlsCertificatePassword = Read-FakeSmtpSecretFromStdin -Description 'hasło pliku PFX' -AllowEmpty }
         elseif ($null -eq $TlsCertificatePassword) { $TlsCertificatePassword = Read-Host 'Hasło pliku PFX (Enter = plik bez hasła)' -AsSecureString }
-        $pfx = Test-FakeSmtpPfxCertificate -Path $TlsCertificatePath -Password $TlsCertificatePassword
+        $configuredHostName = ''
+        if (-not [string]::IsNullOrWhiteSpace($previousSettings)) {
+            try { $ps = $previousSettings | ConvertFrom-Json -ErrorAction Stop; if ($null -ne $ps.ServerOptions -and $null -ne $ps.ServerOptions.PSObject.Properties['HostName']) { $configuredHostName = [string] $ps.ServerOptions.HostName } } catch { $configuredHostName = '' }
+        }
+        $pfx = Test-FakeSmtpPfxCertificate -Path $TlsCertificatePath -Password $TlsCertificatePassword -HostName $configuredHostName
+        foreach ($w in @($pfx.Warnings)) { Write-Warning $w }
     }
     $tlsSettings = Get-FakeSmtpTlsSetting -Thumbprint $(if ($pfx) { $pfx.Thumbprint } else { '' }) -TlsMode $TlsMode -PreviousThumbprint $previousThumbprint
+    # ADR-052: HTTPS panelu na tym samym certyfikacie. Bez przełączników nic się nie zmienia; wyjątek: pierwsza instalacja
+    # z certyfikatem PFX włącza https i przekierowanie, o ile nie podano -DisableWebHttps.
+    $webTlsThumbprint = $(if ($pfx) { $pfx.Thumbprint } else { $previousThumbprint })
+    $webHttpsSettings = Get-FakeSmtpWebHttpsSetting -ExistingJson $previousSettings -WebUrls $WebUrls -TlsThumbprint $webTlsThumbprint `
+        -Enable:$WebHttps -Disable:$DisableWebHttps -Redirect:$WebHttpsRedirect -DisableRedirect:$DisableWebHttpsRedirect `
+        -AutoEnable:($null -ne $pfx -and -not (Get-Service -Name $ServiceName -ErrorAction SilentlyContinue))
 
     $SourcePath = [System.IO.Path]::GetFullPath($SourcePath)
     $DataDir = [System.IO.Path]::GetFullPath($DataDir)
@@ -276,6 +303,7 @@ $pop3 = Get-FakeSmtpMailProtocolSetting -ExistingJson $current -Key Pop3Port -De
 if ($pop3.Change) { $settings['Pop3Port'] = $pop3.Value }
 if ($PSBoundParameters.ContainsKey('BindAddress')) { $settings['BindAddress'] = $BindAddress }
 foreach ($key in $tlsSettings.Keys) { $settings[$key] = $tlsSettings[$key] }
+foreach ($key in $webHttpsSettings.Keys) { $settings[$key] = $webHttpsSettings[$key] }
 if ($settings.Count -gt 0) {
     Write-Step "Zapis ustawień ($(($settings.Keys | Sort-Object | ForEach-Object { '{0}={1}' -f $_, $(if ($null -eq $settings[$_]) { 'wyłączony' } else { $settings[$_] }) }) -join ', ')) do $settingsFile"
     $json = Merge-FakeSmtpSettingsJson -ExistingJson $current -ServerOptions $settings

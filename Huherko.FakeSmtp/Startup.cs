@@ -314,6 +314,7 @@ namespace Huherko.FakeSmtp
             services.AddHostedService<Huherko.FakeSmtp.Server.Retention.RetentionBackgroundService>();
             services.AddScoped<Huherko.FakeSmtp.Server.Diagnostics.DiagnosticsService>();
             services.AddSingleton<Huherko.FakeSmtp.Server.Tls.ManagedTlsCertificateService>();
+            services.AddSingleton<Huherko.FakeSmtp.Server.Tls.WebHttpsCertificateProvider>();
 
             services.AddSingleton<Func<RelayOptions, SmtpClient>>(relayOptions =>
             {
@@ -410,6 +411,27 @@ namespace Huherko.FakeSmtp
             {
                 await notificationsHub.OnServerLogReceived(logEntry);
             };
+
+            // ADR-052: przekierowanie HTTP -> HTTPS panelu (ustawienie ServerOptions:WebHttpsRedirect, zmiana działa od razu).
+            var redirectOptions = app.ApplicationServices.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<ServerOptions>>();
+            app.Use((context, next) =>
+            {
+                ServerOptions current = redirectOptions.CurrentValue;
+                if (current.WebHttps && current.WebHttpsRedirect)
+                {
+                    string target = Huherko.FakeSmtp.Server.Tls.WebHttpsRedirect.BuildTarget(context.Request.Scheme, context.Request.Host,
+                        context.Request.PathBase, context.Request.Path, context.Request.QueryString,
+                        app.ServerFeatures.Get<Microsoft.AspNetCore.Hosting.Server.Features.IServerAddressesFeature>()?.Addresses);
+                    if (target != null)
+                    {
+                        context.Response.Headers.CacheControl = "no-store";
+                        context.Response.Redirect(target, permanent: false, preserveMethod: true);
+                        return System.Threading.Tasks.Task.CompletedTask;
+                    }
+                }
+
+                return next(context);
+            });
 
             // Etap 10c (ADR-029): przeglądarka nie zgaduje typu żadnej odpowiedzi (treści wiadomości i części mają
             // typy deklarowane przez nadawcę, więc bez tego np. "image/png" z HTML w środku mógłby się wyrenderować).

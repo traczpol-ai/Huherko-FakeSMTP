@@ -857,6 +857,53 @@ Describe 'Test-FakeSmtpPfxCertificate' {
     }
 }
 
+Describe 'Get-FakeSmtpWebHttpsSetting' {
+    It 'bez przełączników: brak zmian (zgodność wsteczna)' {
+        (Get-FakeSmtpWebHttpsSetting -TlsThumbprint 'ABC').Count | Should -Be 0
+        (Get-FakeSmtpWebHttpsSetting -ExistingJson '{"ServerOptions":{"Urls":"http://*:5000"}}').Count | Should -Be 0
+    }
+    It 'pierwsza instalacja z certyfikatem (-AutoEnable): https na 5443, ten sam host, przekierowanie włączone' {
+        $s = Get-FakeSmtpWebHttpsSetting -TlsThumbprint 'ABC' -AutoEnable
+        $s.WebHttps | Should -BeTrue
+        $s.WebHttpsRedirect | Should -BeTrue
+        $s.Urls | Should -Be 'http://127.0.0.1:5000;https://127.0.0.1:5443'
+    }
+    It '-AutoEnable bez certyfikatu: nic nie zmienia' {
+        (Get-FakeSmtpWebHttpsSetting -TlsThumbprint '' -AutoEnable).Count | Should -Be 0
+    }
+    It '-WebHttps bez certyfikatu: błąd zamiast błędnej konfiguracji' {
+        { Get-FakeSmtpWebHttpsSetting -TlsThumbprint '' -Enable } | Should -Throw '*certyfikatu TLS*'
+    }
+    It '-WebHttps używa hosta z istniejących adresów i nie dubluje adresu https' {
+        $s = Get-FakeSmtpWebHttpsSetting -ExistingJson '{"ServerOptions":{"Urls":"http://*:5000"}}' -TlsThumbprint 'ABC' -Enable
+        $s.Urls | Should -Be 'http://*:5000;https://*:5443'
+        $s.ContainsKey('WebHttpsRedirect') | Should -BeFalse
+        $again = Get-FakeSmtpWebHttpsSetting -ExistingJson '{"ServerOptions":{"Urls":"https://*:6443"}}' -TlsThumbprint 'ABC' -Enable
+        $again.ContainsKey('Urls') | Should -BeFalse
+        $again.WebHttps | Should -BeTrue
+    }
+    It '-WebHttpsRedirect implikuje https; -DisableWebHttps wyłącza oba' {
+        (Get-FakeSmtpWebHttpsSetting -TlsThumbprint 'ABC' -Redirect).WebHttpsRedirect | Should -BeTrue
+        $off = Get-FakeSmtpWebHttpsSetting -Disable
+        $off.WebHttps | Should -BeFalse
+        $off.WebHttpsRedirect | Should -BeFalse
+    }
+    It 'sprzeczne przełączniki są odrzucane' {
+        { Get-FakeSmtpWebHttpsSetting -Enable -Disable } | Should -Throw
+        { Get-FakeSmtpWebHttpsSetting -Redirect -DisableRedirect -TlsThumbprint 'ABC' } | Should -Throw
+    }
+}
+
+Describe 'Test-FakeSmtpCertificateHostName' {
+    It 'dopasowuje SAN, wildcard i CN bez SAN' {
+        Test-FakeSmtpCertificateHostName -DnsNames @('mail.example.test') -Subject 'CN=x' -HostName 'MAIL.example.test' | Should -BeTrue
+        Test-FakeSmtpCertificateHostName -DnsNames @('*.example.test') -Subject 'CN=x' -HostName 'mail.example.test' | Should -BeTrue
+        Test-FakeSmtpCertificateHostName -DnsNames @() -Subject 'CN=mail.example.test, O=X' -HostName 'mail.example.test' | Should -BeTrue
+        Test-FakeSmtpCertificateHostName -DnsNames @('*.example.test') -Subject 'CN=x' -HostName 'a.b.example.test' | Should -BeFalse
+        Test-FakeSmtpCertificateHostName -DnsNames @('other.test') -Subject 'CN=mail.example.test' -HostName 'mail.example.test' | Should -BeFalse
+    }
+}
+
 Describe 'Get-FakeSmtpTlsSetting' {
     It 'nowy certyfikat: odcisk, StartTls dla SMTP i STLS dla POP3' {
         $s = Get-FakeSmtpTlsSetting -Thumbprint 'abc123' -TlsMode '' -PreviousThumbprint ''

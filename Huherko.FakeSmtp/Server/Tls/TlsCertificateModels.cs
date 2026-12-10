@@ -66,6 +66,18 @@ namespace Huherko.FakeSmtp.Server.Tls
 
         public TlsCertificateDetails Certificate { get; init; }
 
+        /// <summary>ADR-052: panel WWW korzysta z tego certyfikatu na adresach https:// (ServerOptions:WebHttps).</summary>
+        public bool WebHttps { get; init; }
+
+        /// <summary>ADR-052: żądania http:// do panelu są przekierowywane na https:// (ServerOptions:WebHttpsRedirect).</summary>
+        public bool WebHttpsRedirect { get; init; }
+
+        /// <summary>Adresy panelu z konfiguracji (ServerOptions:Urls; parametr wiersza poleceń --urls ma pierwszeństwo przy starcie).</summary>
+        public string WebUrls { get; init; }
+
+        /// <summary>Czy konfiguracja ma adres https://, na którym panel może słuchać po restarcie usługi.</summary>
+        public bool WebHasHttpsUrl { get; init; }
+
         /// <summary>Błąd wczytania certyfikatu (np. brak w magazynie), bez sekretów.</summary>
         public string Error { get; init; }
 
@@ -82,6 +94,25 @@ namespace Huherko.FakeSmtp.Server.Tls
         public TlsCertificateDetails Certificate { get; init; }
 
         /// <summary>Stan po zastosowaniu (ustawienia przeładowują się asynchronicznie, więc GET tuż po zmianie może być nieaktualny).</summary>
+        public TlsCertificateStatus Status { get; init; }
+    }
+
+    /// <summary>Żądanie zmiany HTTPS panelu (PUT api/admin/tls-certificate/web). Pola puste = bez zmiany.</summary>
+    public sealed record WebHttpsChange
+    {
+        public bool? Enabled { get; init; }
+        public bool? Redirect { get; init; }
+
+        /// <summary>Adres https:// do dopisania do Urls, gdy konfiguracja jeszcze go nie ma (np. https://*:5443). Wymaga restartu usługi.</summary>
+        public string HttpsUrl { get; init; }
+    }
+
+    /// <summary>Wynik zmiany HTTPS panelu.</summary>
+    public sealed record WebHttpsResult
+    {
+        public bool Applied { get; init; }
+        public bool RestartRequired { get; init; }
+        public IReadOnlyList<string> Errors { get; init; } = Array.Empty<string>();
         public TlsCertificateStatus Status { get; init; }
     }
 }

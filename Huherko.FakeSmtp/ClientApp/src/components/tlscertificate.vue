@@ -72,6 +72,34 @@
                     </el-descriptions>
                 </div>
 
+                <h4 class="tls-heading">Web panel HTTPS</h4>
+                <div id="tls-web" class="tls-section">
+                    <p class="tls-note">
+                        The panel can use the same certificate on its https:// address. Panel addresses: <code id="tls-web-urls">{{ status.webUrls || "—" }}</code>.
+                    </p>
+                    <el-alert v-if="!status.webHasHttpsUrl" type="info" :closable="false" show-icon class="tls-alert" id="tls-web-nourl"
+                              title="The panel has no https:// address yet. Enter one below (for example https://*:5443); it is added to the addresses and takes effect after the service restarts." />
+                    <el-form v-if="status.canUpload" label-width="160px" class="tls-form" @submit.prevent>
+                        <el-form-item v-if="!status.webHasHttpsUrl" label="HTTPS address">
+                            <el-input id="tls-web-url" v-model="webUrl" placeholder="https://*:5443" />
+                        </el-form-item>
+                        <el-form-item label="HTTPS for the panel">
+                            <el-switch id="tls-web-https" :model-value="status.webHttps" :loading="webBusy" @change="onWebHttps" />
+                        </el-form-item>
+                        <el-form-item label="Redirect HTTP to HTTPS">
+                            <el-switch id="tls-web-redirect" :model-value="status.webHttpsRedirect" :disabled="!status.webHttps" :loading="webBusy"
+                                       @change="onWebRedirect" />
+                        </el-form-item>
+                    </el-form>
+                    <el-alert v-for="(e, i) in webErrors" :key="i" type="error" show-icon :closable="false" :title="e" class="tls-alert" />
+                    <el-alert v-if="webRestart" type="warning" show-icon :closable="false" id="tls-web-restart" class="tls-alert"
+                              title="Restart the HuherkoFakeSMTP service for the new https:// address to start listening." />
+                    <p class="tls-note">
+                        The switches are applied after the certificate checks above succeed. If something goes wrong, turn HTTPS (and the redirect)
+                        off here, or restore the previous certificate; a redirect is turned off automatically together with HTTPS.
+                    </p>
+                </div>
+
                 <p class="tls-note">
                     The PFX password is used only to read the file and is never stored. The certificate is saved without a password in the
                     data directory, which only the service account and administrators can read. Changes are recorded in the audit log.
@@ -99,6 +127,10 @@
                 checking: false,
                 applying: false,
                 restoring: false,
+                webBusy: false,
+                webUrl: "",
+                webErrors: [] as string[],
+                webRestart: false,
                 error: "",
             };
         },
@@ -173,6 +205,34 @@
                     this.error = this.describeError(e, "Could not remove the certificate.");
                 } finally {
                     this.restoring = false;
+                }
+            },
+            onWebHttps(value: string | number | boolean) {
+                return this.setWeb({ enabled: value === true });
+            },
+            onWebRedirect(value: string | number | boolean) {
+                return this.setWeb({ redirect: value === true });
+            },
+            async setWeb(change: { enabled?: boolean; redirect?: boolean }) {
+                this.webBusy = true;
+                this.webErrors = [];
+                try {
+                    const result = await new TlsCertificateController().setWeb({
+                        ...change,
+                        httpsUrl: change.enabled && this.webUrl.trim() ? this.webUrl.trim() : undefined,
+                    });
+                    this.webErrors = result.errors ?? [];
+                    if (result.applied && result.status) {
+                        this.status = result.status;
+                        this.webRestart = this.webRestart || result.restartRequired;
+                        ElNotification.success({ title: "Web panel HTTPS updated", message: result.status.webHttps ? "HTTPS on" : "HTTPS off" });
+                    } else {
+                        await this.refresh();
+                    }
+                } catch (e: any) {
+                    this.error = this.describeError(e, "Could not change the web panel HTTPS settings.");
+                } finally {
+                    this.webBusy = false;
                 }
             },
             clearForm() {

@@ -102,6 +102,10 @@
     <Property Id="TLS_PFX_FILE" Secure="yes" />
     <Property Id="TLS_PFX_PASSWORD" Secure="yes" Hidden="yes" />
     <Property Id="TLS_MODE" Secure="yes" />
+    <!-- ADR-051: HTTPS panelu WWW na certyfikacie TLS (1 włącza, 0 wyłącza, puste = bez zmian; pierwsza instalacja
+         z TLS_PFX_FILE włącza https i przekierowanie sama) oraz przekierowanie http na https. -->
+    <Property Id="WEB_HTTPS" Secure="yes" />
+    <Property Id="WEB_HTTPS_REDIRECT" Secure="yes" />
     <Property Id="START_SERVICE" Secure="yes" />
     <Property Id="SKIP_PORT_CHECK" Secure="yes" />
     <Property Id="PWSH_PATH" Secure="yes" />

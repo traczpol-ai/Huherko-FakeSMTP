@@ -21,7 +21,7 @@ namespace Huherko.FakeSmtp.MsiActions
         {
             "INSTALLDIR", "DATADIR", "SERVICE_ACCOUNT", "SMTP_PORT", "ENABLE_IMAP", "IMAP_PORT", "ENABLE_POP3", "POP3_PORT",
             "LISTEN_ADDRESS", "WEB_URLS", "FIREWALL_REMOTE_ADDRESSES", "FIREWALL_PROFILES", "SKIP_FIREWALL", "ADMIN_USER",
-            "ADMIN_PASSWORD", "START_SERVICE", "SKIP_PORT_CHECK", "PWSH_PATH", "TLS_PFX_FILE", "TLS_PFX_PASSWORD", "TLS_MODE",
+            "ADMIN_PASSWORD", "START_SERVICE", "SKIP_PORT_CHECK", "PWSH_PATH", "TLS_PFX_FILE", "TLS_PFX_PASSWORD", "TLS_MODE", "WEB_HTTPS", "WEB_HTTPS_REDIRECT",
         };
 
         private static readonly string[] TlsModes = { "None", "StartTls", "ImplicitTls" };
@@ -57,6 +57,8 @@ namespace Huherko.FakeSmtp.MsiActions
         public string TlsPfxFile { get; private set; }
         public string TlsPfxPassword { get; private set; }
         public string TlsMode { get; private set; }
+        public bool? WebHttps { get; private set; }
+        public bool? WebHttpsRedirect { get; private set; }
 
         /// <summary>Wczytuje i sprawdza właściwości. Błędy nie przerywają wczytywania, żeby zgłosić wszystkie naraz.</summary>
         public static InstallerConfig Parse(Func<string, string> getProperty, List<InstallerError> errors)
@@ -199,6 +201,13 @@ namespace Huherko.FakeSmtp.MsiActions
                 c.TlsMode = string.Empty;
             }
 
+            c.WebHttps = ParseTriState(Get("WEB_HTTPS"), "WEB_HTTPS", errors);
+            c.WebHttpsRedirect = ParseTriState(Get("WEB_HTTPS_REDIRECT"), "WEB_HTTPS_REDIRECT", errors);
+            if (c.WebHttps == false && c.WebHttpsRedirect == true)
+            {
+                errors.Add(new InstallerError(InstallerErrors.InvalidProperty, "WEB_HTTPS_REDIRECT=1 wymaga włączonego HTTPS panelu (WEB_HTTPS nie może być 0)."));
+            }
+
             foreach (var (name, value) in new[] { ("INSTALLDIR", c.InstallDir), ("DATADIR", c.DataDir), ("SERVICE_ACCOUNT", c.ServiceAccount), ("PWSH_PATH", c.PwshPath), ("TLS_PFX_FILE", c.TlsPfxFile) })
             {
                 if (value.Any(ch => char.IsControl(ch) || ch == '"'))
@@ -228,6 +237,8 @@ namespace Huherko.FakeSmtp.MsiActions
             }
 
             if (WebUrls.Length == 0 && firstInstall) ports.Add(("WWW", 5000));
+            // ADR-052: pierwsza instalacja z certyfikatem PFX włącza https panelu na 5443 (chyba że WEB_HTTPS=0).
+            if (WebUrls.Length == 0 && firstInstall && TlsPfxFile.Length > 0 && WebHttps != false) ports.Add(("WWW HTTPS", 5443));
             return ports;
         }
 
@@ -257,6 +268,13 @@ namespace Huherko.FakeSmtp.MsiActions
             else sb.Append(" -SkipBootstrap");
             if (TlsPfxFile.Length > 0) sb.Append(" -TlsCertificatePath ").Append(Quote(TlsPfxFile)).Append(" -TlsCertificatePasswordFromStdin");
             if (TlsMode.Length > 0) sb.Append(" -TlsMode ").Append(Quote(TlsMode));
+            if (WebHttps == false) sb.Append(" -DisableWebHttps");
+            else
+            {
+                if (WebHttps == true) sb.Append(" -WebHttps");
+                if (WebHttpsRedirect == true) sb.Append(" -WebHttpsRedirect");
+                else if (WebHttpsRedirect == false) sb.Append(" -DisableWebHttpsRedirect");
+            }
             if (!StartService) sb.Append(" -NoStart");
             sb.Append("; exit $LASTEXITCODE");
             return sb.ToString();
@@ -316,7 +334,7 @@ namespace Huherko.FakeSmtp.MsiActions
                    $"IMAP={T(EnableImap)} port {P(ImapPort)}; POP3={T(EnablePop3)} port {P(Pop3Port)}; LISTEN_ADDRESS={S(ListenAddress)}; " +
                    $"WEB_URLS={S(WebUrls)}; FIREWALL={(SkipFirewall ? "pominięta" : string.Join(",", FirewallRemoteAddresses.DefaultIfEmpty("(bez zmian)")))}; " +
                    $"PROFILES={string.Join(",", FirewallProfiles.DefaultIfEmpty("(bez zmian)"))}; ADMIN_USER={S(AdminUser)}; ADMIN_PASSWORD={(AdminPassword.Length > 0 ? "(podane, ukryte)" : "(brak)")}; " +
-                   $"TLS_PFX_FILE={S(TlsPfxFile)}; TLS_PFX_PASSWORD={(TlsPfxPassword.Length > 0 ? "(podane, ukryte)" : "(brak)")}; TLS_MODE={S(TlsMode)}; " +
+                   $"TLS_PFX_FILE={S(TlsPfxFile)}; TLS_PFX_PASSWORD={(TlsPfxPassword.Length > 0 ? "(podane, ukryte)" : "(brak)")}; TLS_MODE={S(TlsMode)}; WEB_HTTPS={T(WebHttps)}; WEB_HTTPS_REDIRECT={T(WebHttpsRedirect)}; " +
                    $"START_SERVICE={(StartService ? 1 : 0)}; pierwsza instalacja={(firstInstall ? "tak" : "nie")}";
         }
 

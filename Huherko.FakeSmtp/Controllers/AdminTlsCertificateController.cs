@@ -166,6 +166,60 @@ namespace Huherko.FakeSmtp.Controllers
             return Ok(current);
         }
 
+        /// <summary>
+        /// ADR-052: HTTPS panelu na certyfikacie serwera i przekierowanie http na https. 400 z <c>errors</c>, gdy warunek
+        /// nie jest spełniony (nic nie jest zapisane); <c>restartRequired</c> po dopisaniu adresu https do Urls.
+        /// Wyłączenie (<c>enabled=false</c>) jest zawsze możliwe i wycofuje zmianę.
+        /// </summary>
+        [HttpPut("web")]
+        public async Task<ActionResult<WebHttpsResult>> SetWeb([FromBody] WebHttpsChange change)
+        {
+            NoStore();
+            if (change == null)
+            {
+                return BadRequest(new WebHttpsResult { Errors = new[] { "Missing request body." } });
+            }
+
+            if (!certificates.CanUpload)
+            {
+                return Conflict(Problem409());
+            }
+
+            WebHttpsResult result;
+            TlsCertificateStatus previous;
+            try
+            {
+                result = certificates.ApplyWebHttps(change, out previous);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException)
+            {
+                Serilog.Log.ForContext<AdminTlsCertificateController>().Error(e, "Saving the web panel HTTPS settings failed");
+                return StatusCode(StatusCodes.Status500InternalServerError, new ProblemDetails
+                {
+                    Status = StatusCodes.Status500InternalServerError,
+                    Title = "The settings could not be saved in the data directory. See the server log.",
+                });
+            }
+
+            await audit.RecordAsync(new AuditEntry(AuditActions.WebHttpsChanged, result.Applied ? AuditOutcome.Success : AuditOutcome.Failure)
+                .Target(AuditTargets.TlsCertificate, "web", "Web panel HTTPS")
+                .With("previousHttps", previous.WebHttps)
+                .With("previousRedirect", previous.WebHttpsRedirect)
+                .With("https", result.Status?.WebHttps)
+                .With("redirect", result.Status?.WebHttpsRedirect)
+                .With("restartRequired", result.RestartRequired)
+                .With("errors", result.Errors.ToList()));
+            if (!result.Applied)
+            {
+                return BadRequest(result);
+            }
+
+            Serilog.Log.ForContext<AdminTlsCertificateController>().Information(
+                "Web panel HTTPS changed by {User}: https={Https}, redirect={Redirect}, restart required={Restart}",
+                User?.Identity?.Name, result.Status.WebHttps, result.Status.WebHttpsRedirect, result.RestartRequired);
+            return Ok(result);
+        }
+
         private static async Task<byte[]> ReadAsync(IFormFile file)
         {
             if (file == null || file.Length == 0)

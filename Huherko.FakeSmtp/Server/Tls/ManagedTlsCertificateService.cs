@@ -122,6 +122,10 @@ namespace Huherko.FakeSmtp.Server.Tls
                 CanRestore = source == TlsCertificateSources.Uploaded && CanUpload,
                 FallbackSource = fallback,
                 Certificate = details,
+                WebHttps = options.WebHttps,
+                WebHttpsRedirect = options.WebHttpsRedirect,
+                WebUrls = options.Urls,
+                WebHasHttpsUrl = HasHttpsUrl(options.Urls),
                 Error = error,
                 Warnings = warnings,
             };
@@ -202,6 +206,90 @@ namespace Huherko.FakeSmtp.Server.Tls
 
             status = GetStatus(current with { TlsManagedCertificate = relative });
             return checkedPfx.Result with { Applied = true };
+        }
+
+        public static bool HasHttpsUrl(string urls) =>
+            !string.IsNullOrEmpty(urls) && urls.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Any(u => u.StartsWith("https://", StringComparison.OrdinalIgnoreCase));
+
+        private static readonly System.Text.RegularExpressions.Regex HttpsUrlPattern = new(
+            @"^https://(\*|\+|\[[0-9A-Fa-f:.]+\]|[A-Za-z0-9.-]+)(:\d{1,5})?/?$", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+        /// <summary>
+        /// ADR-052: włącza albo wyłącza HTTPS panelu na certyfikacie serwera i przekierowanie http na https. Włączenie
+        /// wymaga certyfikatu, który się wczytuje, nie wygasł i ma klucz; przekierowanie dodatkowo adresu https:// w Urls
+        /// (dopisywanego z <paramref name="change"/>.HttpsUrl, wymaga restartu usługi). Nic nie jest zapisywane, gdy
+        /// któryś warunek nie jest spełniony. Wyłączenie jest zawsze możliwe (to jest też droga wycofania zmiany).
+        /// </summary>
+        public WebHttpsResult ApplyWebHttps(WebHttpsChange change, out TlsCertificateStatus previous)
+        {
+            ServerOptions current = serverOptions.CurrentValue;
+            previous = GetStatus(current);
+            if (!CanUpload)
+            {
+                throw new InvalidOperationException("Settings are locked or not stored in the data directory.");
+            }
+
+            bool enabled = change.Enabled ?? current.WebHttps;
+            bool redirect = change.Redirect ?? current.WebHttpsRedirect;
+            if (!enabled)
+            {
+                redirect = false;
+            }
+
+            string urls = current.Urls;
+            var errors = new List<string>();
+            bool urlsChanged = false;
+
+            if (enabled)
+            {
+                TlsCertificateStatus check = GetStatus(current);
+                if (check.Error != null || check.Certificate == null && check.Source != TlsCertificateSources.SelfSigned)
+                {
+                    errors.Add(check.Error ?? "The server certificate could not be loaded.");
+                }
+                else if (check.Certificate != null && (check.Certificate.IsExpired || !check.Certificate.HasPrivateKey))
+                {
+                    errors.Add(check.Certificate.IsExpired ? "The certificate has expired." : "The certificate has no private key.");
+                }
+
+                if (!string.IsNullOrWhiteSpace(change.HttpsUrl))
+                {
+                    string url = change.HttpsUrl.Trim();
+                    if (!HttpsUrlPattern.IsMatch(url))
+                    {
+                        errors.Add($"'{url}' is not a valid https://host:port address (use * for all interfaces).");
+                    }
+                    else if (!HasHttpsUrl(urls))
+                    {
+                        urls = string.IsNullOrWhiteSpace(urls) ? url : urls.TrimEnd(';') + ";" + url;
+                        urlsChanged = true;
+                    }
+                }
+
+                if (redirect && !HasHttpsUrl(urls))
+                {
+                    errors.Add("The redirect needs an https:// panel address (Urls). Provide one, e.g. https://*:5443; it takes effect after the service restarts.");
+                }
+            }
+
+            if (errors.Count > 0)
+            {
+                return new WebHttpsResult { Applied = false, Errors = errors, Status = previous };
+            }
+
+            MutateSettings(file =>
+            {
+                file.WebHttps = enabled;
+                file.WebHttpsRedirect = redirect;
+                if (urlsChanged)
+                {
+                    file.Urls = urls;
+                }
+            });
+
+            ServerOptions next = current with { WebHttps = enabled, WebHttpsRedirect = redirect, Urls = urls };
+            return new WebHttpsResult { Applied = true, RestartRequired = urlsChanged, Status = GetStatus(next) };
         }
 
         /// <summary>Usuwa certyfikat wgrany w panelu; serwer wraca do magazynu, pliku z konfiguracji albo samopodpisanego.</summary>
@@ -563,7 +651,9 @@ namespace Huherko.FakeSmtp.Server.Tls
         }
 
         /// <summary>Zmienia wyłącznie <c>ServerOptions:TlsManagedCertificate</c> w appsettings.json katalogu danych.</summary>
-        private void WriteSetting(string value)
+        private void WriteSetting(string value) => MutateSettings(file => file.TlsManagedCertificate = value);
+
+        private void MutateSettings(Action<ServerOptionsSource> change)
         {
             string path = hostingEnvironmentHelper.GetEditableSettingsFilePath();
             lock (SettingsLock)
@@ -572,7 +662,7 @@ namespace Huherko.FakeSmtp.Server.Tls
                     ? JsonSerializer.Deserialize(File.ReadAllText(path), SettingsFileSerializationContext.Default.SettingsFile) ?? new SettingsFile()
                     : new SettingsFile();
                 file.ServerOptions ??= new ServerOptionsSource();
-                file.ServerOptions.TlsManagedCertificate = value;
+                change(file.ServerOptions);
 
                 string dir = Path.GetDirectoryName(path);
                 if (!System.IO.Directory.Exists(dir))

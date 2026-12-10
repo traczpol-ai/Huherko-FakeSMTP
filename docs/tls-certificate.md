@@ -89,6 +89,7 @@ All calls need the Administrator role: a browser session (with the `X-XSRF-TOKEN
 | `GET api/admin/tls-certificate` | state: source, certificate data, TLS modes, warnings, `canUpload`, `canRestore` | 200 |
 | `POST api/admin/tls-certificate/validate` | checks a file without changes (multipart: `file`, `password`) | 200, 400 (errors in `errors`), 413 |
 | `POST api/admin/tls-certificate` | checks, saves and applies (multipart: `file`, `password`); the response contains the state after the change in `status` | 200, 400, 409, 413, 500 |
+| `PUT api/admin/tls-certificate/web` | JSON `{enabled, redirect, httpsUrl}` (fields optional): HTTPS for the web panel and the HTTP to HTTPS redirect (see below) | 200, 400 (`errors`), 409 |
 | `DELETE api/admin/tls-certificate` | removes the certificate uploaded in the panel, returns to the previous source | 200, 409 |
 
 Example (PowerShell 7, administrator token in `$token`, PFX password read without echo):
@@ -102,3 +103,20 @@ Invoke-RestMethod https://mail-test.example/api/admin/tls-certificate -Method Po
 
 An API token with the administrator role can replace the server certificate, so keep it like an administrator password
 (short validity, only on the computer that renews certificates).
+
+## Web panel HTTPS (ADR-052)
+
+The certificate is used by SMTP, IMAP and POP3, and optionally by the web panel itself. This is off by default (the panel keeps
+listening on `ServerOptions:Urls`, `http://127.0.0.1:5000`), so existing installations do not change.
+
+- **Turn it on:** in the **Web panel HTTPS** section of the tab, switch **HTTPS for the panel** on. If `Urls` has no `https://` address yet,
+  enter one (for example `https://*:5443`); it is appended to `Urls` and **needs a service restart**. The server refuses to turn HTTPS on when the
+  certificate cannot be read, has expired or has no private key, and shows the reason; nothing is saved then.
+- **Redirect:** the **Redirect HTTP to HTTPS** switch (available once HTTPS is on and an `https://` address exists) answers requests on `http://`
+  with a redirect to the `https://` address (same host name). It applies at once, without a restart.
+- **Replacing the certificate** in the panel applies to the panel immediately for new connections.
+- **Rollback:** switch **HTTPS for the panel** off (this also turns the redirect off), or remove the uploaded certificate. If you lock yourself
+  out, edit `ServerOptions:WebHttpsRedirect` to `false` in the `appsettings.json` of the data directory.
+- **Installer:** `install-service.ps1 -WebHttps -WebHttpsRedirect` or the MSI properties `WEB_HTTPS=1 WEB_HTTPS_REDIRECT=1`. The first
+  installation with a PFX file turns both on by itself (`WEB_HTTPS=0` prevents it); an update changes nothing unless asked. See [msi-installer.md](msi-installer.md).
+

@@ -99,6 +99,8 @@ before any change to the system; a wrong value ends the installation with code `
 | `TLS_PFX_FILE` | full path to a `.pfx` / `.p12` file on this computer | none (no TLS) | TLS certificate with a private key; imported into the computer store `LocalMachine\My`, see [TLS certificate from a PFX file](#tls-certificate-from-a-pfx-file); on upgrade empty = certificate unchanged |
 | `TLS_PFX_PASSWORD` | PFX file password | empty (file without a password) | **hidden property** like `ADMIN_PASSWORD`: asterisks in the MSI log, to the script only through standard input, stored nowhere; without `TLS_PFX_FILE` it is an error |
 | `TLS_MODE` | `StartTls`, `ImplicitTls`, `None` | `StartTls` (when `TLS_PFX_FILE` is given) | TLS mode for SMTP; `None` turns TLS off for SMTP and POP3 (the certificate stays in the store); `StartTls`/`ImplicitTls` without a file need a certificate from a previous installation |
+| `WEB_HTTPS` | `1`, `0` | empty (no change); first installation with `TLS_PFX_FILE`: on | Web panel over HTTPS on the server certificate (adds `https://<host>:5443` to the panel addresses when none is there); `0` turns it off |
+| `WEB_HTTPS_REDIRECT` | `1`, `0` | empty (no change); first installation with `TLS_PFX_FILE`: on | Redirect `http://` requests of the panel to `https://`; `1` needs HTTPS on |
 | `START_SERVICE` | `1` / `0` | `1` | `0` = do not start the service after installation |
 | `SKIP_PORT_CHECK` | `1` | checking | skips the free-port check |
 | `PWSH_PATH` | path to `pwsh.exe` | searched for | PowerShell 7 in a non-standard place |

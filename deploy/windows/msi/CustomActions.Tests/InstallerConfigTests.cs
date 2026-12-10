@@ -190,5 +190,45 @@ namespace Huherko.FakeSmtp.MsiActions.Tests
             var u = Parse(new(), out _);
             Assert.Empty(u.GetListeningPorts(false));
         }
+
+        [Fact]
+        public void WebHttps_NotSet_AddsNoWebHttpsParameters()
+        {
+            string cmd = Parse(new(), out var errors).BuildInstallCommand();
+            Assert.Empty(errors);
+            Assert.DoesNotContain("WebHttps", cmd);
+            Assert.DoesNotContain("DisableWebHttps", cmd);
+        }
+
+        [Fact]
+        public void WebHttps_Properties_MapToScriptParameters()
+        {
+            string on = Parse(new() { ["WEB_HTTPS"] = "1", ["WEB_HTTPS_REDIRECT"] = "1" }, out var e1).BuildInstallCommand();
+            Assert.Empty(e1);
+            Assert.Contains(" -WebHttps -WebHttpsRedirect", on);
+
+            string redirectOff = Parse(new() { ["WEB_HTTPS"] = "1", ["WEB_HTTPS_REDIRECT"] = "0" }, out _).BuildInstallCommand();
+            Assert.Contains(" -WebHttps -DisableWebHttpsRedirect", redirectOff);
+
+            string off = Parse(new() { ["WEB_HTTPS"] = "0" }, out var e2).BuildInstallCommand();
+            Assert.Empty(e2);
+            Assert.Contains(" -DisableWebHttps", off);
+            Assert.DoesNotContain("-WebHttps ", off);
+        }
+
+        [Fact]
+        public void WebHttps_RedirectWithHttpsOff_IsRejected()
+        {
+            Parse(new() { ["WEB_HTTPS"] = "0", ["WEB_HTTPS_REDIRECT"] = "1" }, out var errors);
+            Assert.Contains(errors, e => e.Detail.Contains("WEB_HTTPS_REDIRECT"));
+        }
+
+        [Fact]
+        public void WebHttps_FirstInstallWithPfx_ReservesHttpsPort()
+        {
+            var c = Parse(new() { ["TLS_PFX_FILE"] = @"C:\certs\server.pfx" }, out _);
+            Assert.Contains(("WWW HTTPS", 5443), c.GetListeningPorts(firstInstall: true));
+            Assert.DoesNotContain(("WWW HTTPS", 5443), c.GetListeningPorts(firstInstall: false));
+        }
     }
 }

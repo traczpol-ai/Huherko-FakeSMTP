@@ -32,8 +32,26 @@ export interface TlsCertificateStatus {
     canRestore: boolean;
     fallbackSource: TlsCertificateSource;
     certificate: TlsCertificateDetails | null;
+    webHttps: boolean;
+    webHttpsRedirect: boolean;
+    webUrls: string | null;
+    webHasHttpsUrl: boolean;
     error: string | null;
     warnings: string[];
+}
+
+/** ADR-051: HTTPS panelu WWW na certyfikacie serwera i przekierowanie http -> https. */
+export interface WebHttpsChange {
+    enabled?: boolean;
+    redirect?: boolean;
+    httpsUrl?: string;
+}
+
+export interface WebHttpsResult {
+    applied: boolean;
+    restartRequired: boolean;
+    errors: string[];
+    status: TlsCertificateStatus | null;
 }
 
 export interface TlsCertificateUploadResult {
@@ -62,6 +80,10 @@ export default class TlsCertificateController {
 
     public async restore(): Promise<TlsCertificateStatus> {
         return (await axios.delete(this.url)).data as TlsCertificateStatus;
+    }
+
+    public async setWeb(change: WebHttpsChange): Promise<WebHttpsResult> {
+        return (await axios.put(`${this.url}/web`, change, { validateStatus: s => s === 200 || s === 400 })).data as WebHttpsResult;
     }
 
     private form(file: File, password: string): FormData {

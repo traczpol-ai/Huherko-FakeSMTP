@@ -14,6 +14,9 @@ namespace Huherko.FakeSmtp.Server.Settings
     {
         public string Urls { get; set; }
 
+        public bool? WebHttps { get; set; }
+        public bool? WebHttpsRedirect { get; set; }
+
         public int? Port { get; set; }
         public bool? AllowRemoteConnections { get; set; }
         public string BindAddress { get; set; }
