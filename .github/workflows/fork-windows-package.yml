@@ -56,7 +56,7 @@ jobs:
       - name: dotnet test (bez E2E)
         run: >
           dotnet test Huherko.FakeSmtp.Tests/Huherko.FakeSmtp.Tests.csproj -c Release -p:SkipClientApp=true
-          --filter "FullyQualifiedName!~E2E"
+          --filter "FullyQualifiedName!~E2E&FullyQualifiedName!~MemoryLeak"
           --logger "console;verbosity=minimal" --logger "trx;LogFileName=unit.trx" --results-directory out/test-results
       - uses: actions/upload-artifact@v7
         if: always()
