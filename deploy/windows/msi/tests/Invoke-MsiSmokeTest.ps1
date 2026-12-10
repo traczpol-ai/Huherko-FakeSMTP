@@ -238,6 +238,16 @@ $smtp.Dispose()
 Start-Sleep -Seconds 2
 Assert-True ((Get-ImapMessageCount 'ciadmin' $password) -ge 1) 'administrator nie widzi wiadomości przez IMAP'
 & (Join-Path $installDir 'deploy\verify-installation.ps1')
+
+# ADR-052: pierwsza instalacja z certyfikatem włącza https panelu na tym certyfikacie i przekierowanie http -> https.
+$webSettings = (Get-Content -LiteralPath (Join-Path $env:ProgramData 'HuherkoFakeSMTP\appsettings.json') -Raw | ConvertFrom-Json).ServerOptions
+Assert-True ($webSettings.WebHttps -eq $true -and $webSettings.WebHttpsRedirect -eq $true) 'pierwsza instalacja z PFX miała włączyć WebHttps i WebHttpsRedirect'
+Assert-True ($webSettings.Urls -match 'https://127\.0\.0\.1:5443') "Urls bez adresu https: $($webSettings.Urls)"
+Wait-Port 5443
+$httpsRoot = Invoke-WebRequest -Uri 'https://127.0.0.1:5443/' -SkipCertificateCheck -UseBasicParsing
+Assert-True ($httpsRoot.StatusCode -eq 200) "panel przez https: $($httpsRoot.StatusCode)"
+$redirect = Invoke-WebRequest -Uri 'http://127.0.0.1:5000/' -MaximumRedirection 0 -SkipHttpErrorCheck -UseBasicParsing
+Assert-True (@(302, 307, 308) -contains [int] $redirect.StatusCode -and [string] $redirect.Headers.Location -like 'https://127.0.0.1:5443/*') "przekierowanie http -> https: $($redirect.StatusCode) $($redirect.Headers.Location)"
 Assert-True ($LASTEXITCODE -eq 0) "verify-installation po instalacji MSI: $LASTEXITCODE"
 
 # Certyfikat TLS z pliku PFX: w magazynie komputera ze znacznikiem instalatora, w ustawieniach po odcisku, STARTTLS działa.

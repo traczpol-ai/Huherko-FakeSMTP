@@ -753,10 +753,12 @@ function Get-FakeSmtpHttpStatus {
     #>
     [CmdletBinding()]
     [OutputType([int])]
-    param([Parameter(Mandatory)] [string] $Uri, [int] $TimeoutMilliseconds = 10000)
+    param([Parameter(Mandatory)] [string] $Uri, [int] $TimeoutMilliseconds = 10000, [switch] $SkipCertificateCheck)
 
     $handler = [System.Net.Http.HttpClientHandler]::new()
     $handler.AllowAutoRedirect = $false
+    # Lokalny test żyje: certyfikat serwera jest zwykle samopodpisany albo wystawiony na inną nazwę niż 127.0.0.1.
+    if ($SkipCertificateCheck) { $handler.ServerCertificateCustomValidationCallback = [System.Net.Http.HttpClientHandler]::DangerousAcceptAnyServerCertificateValidator }
     $client = [System.Net.Http.HttpClient]::new($handler)
     $client.Timeout = [TimeSpan]::FromMilliseconds($TimeoutMilliseconds)
     try {

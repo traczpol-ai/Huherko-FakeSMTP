@@ -165,7 +165,20 @@ else {
             while ($root -eq 0 -and [DateTime]::UtcNow -lt $webDeadline) { Start-Sleep -Milliseconds 500; $root = Get-FakeSmtpHttpStatus -Uri "$base/" }
             if ($root -ge 200 -and $root -lt 400) { Add-Check 'Panel WWW odpowiada' 'PASS' "$base/ -> $root" } else { Add-Check 'Panel WWW odpowiada' 'FAIL' "$base/ -> $root" }
             $api = Get-FakeSmtpHttpStatus -Uri "$base/api/messages"
-            if ($api -eq 401) { Add-Check 'API wymaga logowania' 'PASS' "$base/api/messages -> 401" } else { Add-Check 'API wymaga logowania' 'FAIL' "$base/api/messages -> $api" }
+            if (@(301, 302, 307, 308) -contains $api -and $web[0].scheme -eq 'http') {
+                # ADR-052: przekierowanie http na https jest włączone; sprawdzamy adres https (certyfikat nie jest tu oceniany).
+                Add-Check 'Przekierowanie http na https' 'PASS' "$base/api/messages -> $api"
+                $secure = @($info.web | Where-Object { $_.scheme -eq 'https' } | Select-Object -First 1)
+                if ($secure.Count -gt 0) {
+                    $secureHost = 'localhost'
+                    if ($secure[0].bindAddress) { $secureHost = $secure[0].bindAddress; if ($secureHost.Contains(':')) { $secureHost = "[$secureHost]" } }
+                    $secureBase = "https://$($secureHost):$($secure[0].port)$($basePath.TrimEnd('/'))"
+                    $secureApi = Get-FakeSmtpHttpStatus -Uri "$secureBase/api/messages" -SkipCertificateCheck
+                    if ($secureApi -eq 401) { Add-Check 'Panel WWW przez https: API wymaga logowania' 'PASS' "$secureBase/api/messages -> 401" } else { Add-Check 'Panel WWW przez https: API wymaga logowania' 'FAIL' "$secureBase/api/messages -> $secureApi" }
+                }
+                else { Add-Check 'Przekierowanie http na https' 'FAIL' 'brak adresu https w Urls' }
+            }
+            elseif ($api -eq 401) { Add-Check 'API wymaga logowania' 'PASS' "$base/api/messages -> 401" } else { Add-Check 'API wymaga logowania' 'FAIL' "$base/api/messages -> $api" }
         }
     }
 }
