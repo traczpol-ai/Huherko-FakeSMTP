@@ -2,7 +2,7 @@
     <el-container class="fill hfillpanel">
         <el-header height="35" style="display:flex; flex-wrap:wrap; align-items: end; column-gap: 12px;">
             <div style="flex: 0 0 content">
-                <a :href="branding.repositoryUrl" target="_blank" rel="noopener noreferrer">
+                <a :href="homeUrl" id="logo-home-link" :title="`${branding.productName}: strona główna tej instancji`">
 
                     <UseDark v-slot="{ isDark }">
                         <img height="35" :src="isDark ? './logo-dark.svg' : './logo.svg'" class="logo" :alt="branding.productName" />
@@ -26,7 +26,7 @@
                     <el-dropdown-menu>
                         <el-dropdown-item icon="Connection" command="api">API</el-dropdown-item>
                         <el-dropdown-item icon="QuestionFilled" command="help">Help</el-dropdown-item>
-                        <el-dropdown-item icon="Service" command="issues">Issues</el-dropdown-item>
+                        <el-dropdown-item icon="Service" command="issues" id="report-problem-menuitem">Zgłoś problem</el-dropdown-item>
                         <el-dropdown-item icon="InfoFilled" command="about" id="about-menuitem">About</el-dropdown-item>
                         <el-dropdown-item v-if="accountName" icon="Lock" command="changepassword" divided>Change password</el-dropdown-item>
                         <el-dropdown-item v-if="accountName" icon="Key" command="apitokens" id="apitokens-menuitem">API tokens</el-dropdown-item>
@@ -222,6 +222,11 @@
 
         branding = branding;
 
+        /** Strona główna bieżącej instancji (z uwzględnieniem BasePath), nie repozytorium na GitHubie. */
+        get homeUrl(): string {
+            return new URL("./", document.baseURI).href;
+        }
+
         showSettings(visible: boolean) {
             this.settingsVisible = visible;
         }
@@ -244,7 +249,7 @@
                     window.open(branding.helpUrl);
                     break;
                 case "issues":
-                    window.open(branding.issuesUrl);
+                    window.open(branding.issuesUrl, "_blank", "noopener,noreferrer");
                     break;
                 case "about":
                     this.aboutVisible = true;

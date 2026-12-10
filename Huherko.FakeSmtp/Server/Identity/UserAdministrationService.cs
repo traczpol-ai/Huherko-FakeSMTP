@@ -78,6 +78,8 @@ namespace Huherko.FakeSmtp.Server.Identity
     /// <summary>Zmiana pól użytkownika; null = bez zmian.</summary>
     public sealed class UpdateUserCommand
     {
+        /// <summary>Nowy login (null = bez zmiany). Zapisywany w bazie; stary login przestaje działać od razu.</summary>
+        public string UserName { get; init; }
         public string DisplayName { get; init; }
         public string Role { get; init; }
         public bool? IsEnabled { get; init; }
@@ -256,6 +258,12 @@ namespace Huherko.FakeSmtp.Server.Identity
             var errors = new List<string>();
             int? newRoleId = command.Role == null ? null : ParseRole(command.Role, errors);
             string displayName = command.DisplayName == null ? null : NormalizeDisplayName(command.DisplayName, errors);
+            string newUserName = command.UserName?.Trim();
+            if (command.UserName != null)
+            {
+                ValidateUserName(newUserName, errors);
+            }
+
             if (errors.Count > 0)
             {
                 return new UserAdminResult { Outcome = UserAdminOutcome.Invalid, Errors = errors };
@@ -292,6 +300,23 @@ namespace Huherko.FakeSmtp.Server.Identity
 
                 var changed = new List<string>();
                 bool securityRelevant = false;
+
+                string previousUserName = user.UserName;
+                if (command.UserName != null && !string.Equals(user.UserName, newUserName, StringComparison.Ordinal))
+                {
+                    string normalizedNew = AppUser.NormalizeUserName(newUserName);
+                    if (normalizedNew != user.NormalizedUserName
+                        && await dbContext.AppUsers.AnyAsync(u => u.NormalizedUserName == normalizedNew && u.Id != user.Id, cancellationToken))
+                    {
+                        return new UserAdminResult { Outcome = UserAdminOutcome.DuplicateUserName, Errors = new[] { "Użytkownik o tym loginie już istnieje." } };
+                    }
+
+                    // Uprawnienia (rola, flagi, reguły) są związane z identyfikatorem konta, nie z loginem, więc zmiana nie odbiera niczego.
+                    user.UserName = newUserName;
+                    user.NormalizedUserName = normalizedNew;
+                    changed.Add(nameof(AppUser.UserName));
+                    securityRelevant = true;
+                }
 
                 if (command.DisplayName != null && !string.Equals(user.DisplayName, displayName, StringComparison.Ordinal))
                 {
@@ -365,6 +390,7 @@ namespace Huherko.FakeSmtp.Server.Identity
                 var entry = Entry(AuditActions.UserUpdated, actorId, user)
                     .With("changedFields", changed)
                     .With("sessionsRevoked", securityRelevant);
+                if (changed.Contains(nameof(AppUser.UserName))) entry.With("previousUserName", previousUserName).With("newUserName", user.UserName);
                 if (changed.Contains(nameof(AppUser.RoleId))) entry.With("role", RoleName(user.RoleId));
                 if (changed.Contains(nameof(AppUser.IsEnabled))) entry.With("isEnabled", user.IsEnabled);
                 if (changed.Contains(nameof(AppUser.MustChangePassword))) entry.With("changeRequiredAtLogin", user.MustChangePassword);

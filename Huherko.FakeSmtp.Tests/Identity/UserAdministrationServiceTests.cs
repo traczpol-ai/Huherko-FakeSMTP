@@ -353,5 +353,52 @@ namespace Huherko.FakeSmtp.Tests.Identity
                 }
             }
         }
+
+        [Fact]
+        public async Task Update_UserName_IsStoredNewLoginWorksOldOneDoesNotAndAdminRightsStay()
+        {
+            var admin = await AddUser("admin", Role.AdministratorId);
+            var other = await AddUser("second-admin", Role.AdministratorId);
+            string oldStamp = (await Reload(admin.Id)).SecurityStamp;
+
+            var result = await With(s => s.UpdateAsync(other.Id, admin.Id, new UpdateUserCommand { UserName = "  Szef.IT  " }));
+
+            result.Succeeded.Should().BeTrue();
+            var reloaded = await Reload(admin.Id);
+            reloaded.UserName.Should().Be("Szef.IT");
+            reloaded.NormalizedUserName.Should().Be(AppUser.NormalizeUserName("Szef.IT"));
+            reloaded.RoleId.Should().Be(Role.AdministratorId, "uprawnienia nie zależą od nazwy loginu");
+            reloaded.IsEnabled.Should().BeTrue();
+            reloaded.SecurityStamp.Should().NotBe(oldStamp, "sesje ze starym loginem tracą ważność");
+
+            await using var context = NewContext();
+            (await context.AppUsers.AnyAsync(u => u.NormalizedUserName == AppUser.NormalizeUserName("admin"))).Should().BeFalse("stary login nie jest już akceptowany");
+            (await context.AppUsers.AnyAsync(u => u.NormalizedUserName == AppUser.NormalizeUserName("szef.it"))).Should().BeTrue();
+        }
+
+        [Fact]
+        public async Task Update_UserName_DuplicateOrInvalid_IsRejectedAndChangesNothing()
+        {
+            var admin = await AddUser("admin", Role.AdministratorId);
+            var bob = await AddUser("bob");
+
+            var duplicate = await With(s => s.UpdateAsync(admin.Id, bob.Id, new UpdateUserCommand { UserName = "ADMIN" }));
+            var invalid = await With(s => s.UpdateAsync(admin.Id, bob.Id, new UpdateUserCommand { UserName = "zły login!" }));
+
+            duplicate.Outcome.Should().Be(UserAdminOutcome.DuplicateUserName);
+            invalid.Outcome.Should().Be(UserAdminOutcome.Invalid);
+            (await Reload(bob.Id)).UserName.Should().Be("bob");
+        }
+
+        [Fact]
+        public async Task Update_UserName_OnlyCaseChange_IsAllowed()
+        {
+            var admin = await AddUser("admin", Role.AdministratorId);
+
+            var result = await With(s => s.UpdateAsync(admin.Id, admin.Id, new UpdateUserCommand { UserName = "Admin" }));
+
+            result.Succeeded.Should().BeTrue();
+            (await Reload(admin.Id)).UserName.Should().Be("Admin");
+        }
     }
 }

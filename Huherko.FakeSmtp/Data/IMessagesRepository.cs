@@ -53,6 +53,10 @@ namespace Huherko.FakeSmtp.Data
         /// <summary><c>false</c>, gdy wiadomości nie ma albo jest poza zakresem (→ 404).</summary>
         Task<bool> MarkMessageReadInScope(Guid id, AccessPrincipal principal);
 
+        /// <summary>Ustawia stan przeczytania jednej wiadomości z zakresu principala; <c>false</c>, gdy jej nie ma albo jest poza zakresem.</summary>
+        Task<bool> SetMessageReadInScope(Guid id, AccessPrincipal principal, bool isRead) =>
+            isRead ? MarkMessageReadInScope(id, principal) : throw new NotSupportedException();
+
         /// <summary>Oznacza tylko wiadomości mailboxa z zakresu principala.</summary>
         Task MarkAllMessagesReadInScope(string mailbox, AccessPrincipal principal);
 

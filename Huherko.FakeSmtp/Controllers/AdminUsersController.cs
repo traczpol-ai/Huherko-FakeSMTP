@@ -48,6 +48,7 @@ namespace Huherko.FakeSmtp.Controllers
 
         public class UpdateUserRequest
         {
+            public string UserName { get; set; }
             public string DisplayName { get; set; }
             public string Role { get; set; }
             public bool? IsEnabled { get; set; }
@@ -105,6 +106,7 @@ namespace Huherko.FakeSmtp.Controllers
             NoStore();
             UserAdminResult result = await users.UpdateAsync(ActorId, id, request == null ? null : new UpdateUserCommand
             {
+                UserName = request.UserName,
                 DisplayName = request.DisplayName,
                 Role = request.Role,
                 IsEnabled = request.IsEnabled,

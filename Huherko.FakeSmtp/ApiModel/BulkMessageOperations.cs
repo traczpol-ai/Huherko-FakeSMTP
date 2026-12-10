@@ -22,6 +22,20 @@ namespace Huherko.FakeSmtp.ApiModel
         public string[] OverrideRecipientAddresses { get; set; }
     }
 
+    /// <summary>Oznaczanie wskazanych wiadomości jako przeczytane (<c>read</c> = true, domyślnie) albo nieprzeczytane.</summary>
+    public class BulkMarkReadRequest : BulkMessageRequest
+    {
+        public bool? Read { get; set; }
+    }
+
+    public class BulkMarkReadResult
+    {
+        public List<Guid> Updated { get; set; } = new();
+
+        /// <summary>Nie istnieją albo są poza zakresem użytkownika (nie zostały zmienione).</summary>
+        public List<Guid> NotFound { get; set; } = new();
+    }
+
     public class BulkDeleteResult
     {
         public List<Guid> Deleted { get; set; } = new();

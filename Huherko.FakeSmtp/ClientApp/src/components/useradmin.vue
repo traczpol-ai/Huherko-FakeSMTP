@@ -58,7 +58,7 @@
         <el-dialog v-model="dialogVisible" :title="dialogTitle" width="480px" append-to-body destroy-on-close>
             <el-alert v-for="(e, i) in dialogErrors" :key="i" type="error" :closable="false" show-icon class="useradmin-error useradmin-dialog-error" :title="e" />
             <el-form label-position="top" @submit.prevent="submitDialog">
-                <template v-if="mode === 'create'">
+                <template v-if="mode === 'create' || mode === 'edit'">
                     <el-form-item label="Login" for="ua-username">
                         <el-input id="ua-username" v-model="form.userName" autocomplete="off" />
                     </el-form-item>
@@ -187,6 +187,7 @@
                 this.dialogErrors = [];
                 this.form = emptyForm();
                 if (user) {
+                    this.form.userName = user.userName;
                     this.form.displayName = user.displayName ?? "";
                     this.form.role = user.role;
                     this.form.isEnabled = user.isEnabled;
@@ -225,6 +226,7 @@
                         });
                     } else if (this.mode === "edit" && this.editing) {
                         await this.api().update(this.editing.id, {
+                            userName: this.form.userName,
                             displayName: this.form.displayName ?? "",
                             role: this.form.role,
                             isEnabled: this.form.isEnabled,

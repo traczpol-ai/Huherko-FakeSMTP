@@ -31,6 +31,7 @@ export interface CreateUserRequest {
 }
 
 export interface UpdateUserRequest {
+    userName?: string;
     displayName?: string | null;
     role?: string;
     isEnabled?: boolean;

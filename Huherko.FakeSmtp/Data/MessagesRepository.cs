@@ -71,12 +71,12 @@ namespace Huherko.FakeSmtp.Data
             }, false);
         }
 
-        private bool MarkOneRead(IQueryable<Message> query, Guid id)
+        private bool MarkOneRead(IQueryable<Message> query, Guid id, bool isRead = true)
         {
             var message = query.Include(m => m.Mailbox).FirstOrDefault(m => m.Id == id);
             if (message == null) return false;
-            if (!message.IsUnread) return true;
-            message.IsUnread = false;
+            if (message.IsUnread == !isRead) return true;
+            message.IsUnread = !isRead;
             dbContext.SaveChanges();
             Notify(message.Mailbox.Name, Audience(new[] { message.Id }));
             return true;
@@ -91,6 +91,13 @@ namespace Huherko.FakeSmtp.Data
         {
             bool found = false;
             await taskQueue.QueueTask(() => found = MarkOneRead(Scoped(principal), id), true);
+            return found;
+        }
+
+        public async Task<bool> SetMessageReadInScope(Guid id, AccessPrincipal principal, bool isRead)
+        {
+            bool found = false;
+            await taskQueue.QueueTask(() => found = MarkOneRead(Scoped(principal), id, isRead), true);
             return found;
         }
 

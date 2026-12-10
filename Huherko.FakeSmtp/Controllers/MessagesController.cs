@@ -561,6 +561,41 @@ namespace Huherko.FakeSmtp.Controllers
         }
 
         /// <summary>
+        /// Oznacza jako przeczytane (albo nieprzeczytane) wyłącznie wskazane wiadomości. Każda wiadomość jest sprawdzana
+        /// względem zakresu użytkownika po stronie serwera; wiadomości spoza zakresu trafiają do <c>notFound</c>
+        /// i nie są zmieniane. Wymaga uprawnienia do oznaczania wiadomości.
+        /// </summary>
+        [HttpPost("bulk/markRead")]
+        [Microsoft.AspNetCore.Authorization.Authorize(Policy = Huherko.FakeSmtp.Server.Identity.AppAuth.CanMarkMessagesReadPolicy)]
+        [SwaggerResponse(System.Net.HttpStatusCode.OK, typeof(BulkMarkReadResult), Description = "")]
+        [SwaggerResponse(System.Net.HttpStatusCode.BadRequest, typeof(ProblemDetails), Description = "If no ids or more than 500 ids are given")]
+        public async Task<ActionResult<BulkMarkReadResult>> BulkMarkRead([FromBody] BulkMarkReadRequest request)
+        {
+            if (ValidateBulkIds(request?.Ids) is ActionResult invalid)
+            {
+                return invalid;
+            }
+
+            AccessPrincipal principal = await GetAccessPrincipal();
+            bool isRead = request.Read ?? true;
+            var result = new BulkMarkReadResult();
+            foreach (Guid id in request.Ids.Distinct())
+            {
+                if (await messagesRepository.SetMessageReadInScope(id, principal, isRead))
+                {
+                    result.Updated.Add(id);
+                }
+                else
+                {
+                    result.NotFound.Add(id);
+                }
+            }
+
+            log.Information("Bulk mark {state}. Updated: {updated}, not found: {notFound}", isRead ? "read" : "unread", result.Updated.Count, result.NotFound.Count);
+            return Ok(result);
+        }
+
+        /// <summary>
         /// Marks all messages as read.
         /// </summary>
         /// <returns></returns>

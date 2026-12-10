@@ -8,6 +8,11 @@ import axios from "axios";
 import PagedResult from './PagedResult';
 
 /** ADR-049: wynik hurtowego usuwania. */
+export interface BulkMarkReadResult {
+    updated: string[];
+    notFound: string[];
+}
+
 export interface BulkDeleteResult {
     deleted: string[];
     /** Nie istnieją albo są poza zakresem użytkownika. */
@@ -262,6 +267,11 @@ export default class MessagesController {
     public async deleteAll(mailboxName: string): Promise<void> {
 
         return (await axios.delete(this.deleteAll_url(mailboxName), null || undefined)).data as void;
+    }
+
+    // post: api/Messages/bulk/markRead: tylko wskazane wiadomości (read=false oznacza jako nieprzeczytane)
+    public async bulkMarkRead(ids: string[], read: boolean): Promise<BulkMarkReadResult> {
+        return (await axios.post(`${this.apiBaseUrl}/bulk/markRead`, { ids, read })).data as BulkMarkReadResult;
     }
 
     // post: api/Messages/bulk/delete (ADR-049)

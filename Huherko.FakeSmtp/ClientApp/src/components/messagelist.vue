@@ -40,10 +40,20 @@
                            v-on:click="refresh"
                            :disabled="loading || !selectedMailbox"
                            title="Refresh"></el-button>
-                <el-button v-on:click="markAllMessageRead"
+                <el-button v-on:click="markSelectedRead(true)" class="markselectedread"
+                           :disabled="loading || !canMarkMessagesRead || (!selectedmessage && checkedMessages.length == 0)"
+                           :title="checkedMessages.length ? `Mark ${checkedMessages.length} selected as read` : 'Mark selected as read'">
+                    <font-awesome-icon :icon="['fa-regular','envelope-open']" />
+                </el-button>
+                <el-button v-on:click="markSelectedRead(false)" class="markselectedunread"
+                           :disabled="loading || !canMarkMessagesRead || (!selectedmessage && checkedMessages.length == 0)"
+                           :title="checkedMessages.length ? `Mark ${checkedMessages.length} selected as unread` : 'Mark selected as unread'">
+                    <font-awesome-icon :icon="['fa-regular','envelope']" />
+                </el-button>
+                <el-button v-on:click="markAllMessageRead" class="markallread"
                            :disabled="loading  || !selectedMailbox || !canMarkMessagesRead"
                            title="Mark all as read">
-                    <font-awesome-icon :icon="['fa-regular','envelope-open']" />
+                    <font-awesome-icon :icon="['fa-solid','check-double']" />
                 </el-button>
                 <el-button icon="close" title="Clear" @click="clear" :disabled="!canDeleteMessages"></el-button>
             </el-button-group>
@@ -838,6 +848,28 @@
         private mutex = new Mutex();
 
         initialMailboxLoadDone = false;
+
+        /** Oznacza (jako przeczytane albo nieprzeczytane) wyłącznie zaznaczone wiadomości, a bez zaznaczenia otwartą wiadomość. */
+        async markSelectedRead(read: boolean) {
+            const targets = this.checkedMessages.length > 0 ? this.checkedMessages : (this.selectedmessage ? [this.selectedmessage] : []);
+            if (targets.length === 0 || !this.canMarkMessagesRead) {
+                return;
+            }
+
+            try {
+                const result = await new MessagesController().bulkMarkRead(targets.map(m => m.id), read);
+                if (result.notFound.length > 0) {
+                    ElNotification.warning({
+                        title: "Mark Messages",
+                        message: `Updated ${result.updated.length} of ${targets.length} message(s). ${result.notFound.length} no longer exist or are not available to you.`,
+                    });
+                }
+                await this.refresh(false);
+                await this.refreshCounts();
+            } catch (e: any) {
+                ElNotification.error({ title: "Mark Messages Failed", message: e.response?.data?.detail ?? e.message });
+            }
+        }
 
         async markAllMessageRead() {
             await new MessagesController().markAllMessageRead(this.selectedMailbox!);
