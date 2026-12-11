@@ -7,6 +7,7 @@
 
         <mailfolders v-if="foldersDialogVisible" @closed="foldersDialogVisible = false" @changed="onFoldersChanged" />
         <mailrules v-if="rulesDialogVisible" :draft="ruleDraft" @closed="closeRules" />
+        <messageimport v-if="importDialogVisible" @closed="importDialogVisible = false" @imported="onImported" />
 
         <el-dialog v-model="detailsVisible" title="Message details" width="560px" append-to-body align-center destroy-on-close>
             <el-descriptions v-if="detailsMessage" :column="1" border size="small">
@@ -34,7 +35,8 @@
                 <div v-if="isDeletedFolder" class="ctxitem" @mouseenter="ctxSub = ''" @click="ctxRestore">Restore</div>
             </template>
             <div class="ctxsep"></div>
-            <div class="ctxitem" :class="{ disabled: ctxTargets.length !== 1 }" @mouseenter="ctxSub = ''" @click="ctxTargets.length === 1 && ctxDownload()">Download EML</div>
+            <div class="ctxitem" @mouseenter="ctxSub = ''" @click="ctxDownload('eml')">Download EML{{ ctxTargets.length > 1 ? ` (${ctxTargets.length}, ZIP)` : '' }}</div>
+            <div class="ctxitem" @mouseenter="ctxSub = ''" @click="ctxDownload('msg')">Download MSG{{ ctxTargets.length > 1 ? ` (${ctxTargets.length}, ZIP)` : '' }}</div>
             <div v-if="userFolders.length > 0" class="ctxitem" :class="{ disabled: ctxTargets.length !== 1 }" @mouseenter="ctxSub = ''" @click="ctxTargets.length === 1 && ctxCreateRule()">Create rule from message...</div>
             <div class="ctxitem" :class="{ disabled: ctxTargets.length !== 1 }" @mouseenter="ctxSub = ''" @click="ctxTargets.length === 1 && ctxDetails()">Details</div>
             <div v-if="ctxSub" class="ctxsubmenu" :style="{ left: ctxSubLeft + 'px' }">
@@ -52,11 +54,16 @@
                        :disabled="!isRelayAvailable"
                        :title="isRelayAvailable ? 'Compose' : relayUnavailableTitle">Compose</el-button>
 
+            <el-button icon="Upload"
+                       class="importmessagesbutton"
+                       v-on:click="importDialogVisible = true"
+                       title="Import .eml and .msg files and choose who gets access">Import</el-button>
+
             <el-button v-if="isAdministrator"
                        v-on:click="showFileSelector"
                        icon="Upload"
                        :disabled="!selectedMailbox"
-                       title="Import EML files">Import</el-button>
+                       title="Import EML files into the selected mailbox (access follows the recipients and ACL rules)">Import to mailbox</el-button>
 
             <el-button-group>
                 <!-- ADR-049: przy zaznaczonych wierszach (checkboxy) przyciski działają na całym zaznaczeniu. -->
@@ -329,6 +336,8 @@
     import MailFolders from "@/components/mailfolders.vue";
     import MailFoldersController, { UserFolder } from "@/ApiClient/MailFoldersController";
     import MailRules from "@/components/mailrules.vue";
+    import MessageImport from "@/components/messageimport.vue";
+    import MessageTransferController from "@/ApiClient/MessageTransferController";
     import MailRulesController, { MailRuleDraft } from "@/ApiClient/MailRulesController";
 
     @Component({
@@ -336,6 +345,7 @@
             Messagelistpager,
             mailfolders: MailFolders,
             mailrules: MailRules,
+            messageimport: MessageImport,
             messagecompose: MessageCompose
         },
     })
@@ -460,6 +470,7 @@
         ctxY = 0;
         ctxSub: "" | "move" | "copy" = "";
         ctxTargets: MessageSummary[] = [];
+        importDialogVisible = false;
         rulesDialogVisible = false;
         ruleDraft: MailRuleDraft | null = null;
         detailsVisible = false;
@@ -530,16 +541,23 @@
             await this.trashSelected(targets);
         }
 
-        ctxDownload() {
-            const target = this.ctxTargets[0];
+        async ctxDownload(format: "eml" | "msg") {
+            const ids = this.ctxTargets.map(m => m.id);
             this.closeContextMenu();
-            if (target) {
-                const link = document.createElement("a");
-                link.href = new MessagesController().downloadMessage_url(target.id);
-                link.download = "";
-                document.body.appendChild(link);
-                link.click();
-                link.remove();
+            if (ids.length === 0) {
+                return;
+            }
+
+            try {
+                await new MessageTransferController().download(ids, format);
+            } catch (e: any) {
+                // Odpowiedź błędu przy responseType=blob jest Blobem, więc tytuł wyciągamy ręcznie.
+                let message = e?.message ?? "Download failed";
+                try {
+                    const text = await (e?.response?.data as Blob)?.text?.();
+                    message = (text && JSON.parse(text).title) || message;
+                } catch { /* zostaje ogólny komunikat */ }
+                ElNotification.error({ title: "Download Failed", message });
             }
         }
 
@@ -558,6 +576,11 @@
             this.detailsMessage = this.ctxTargets[0] ?? null;
             this.closeContextMenu();
             this.detailsVisible = this.detailsMessage != null;
+        }
+
+        async onImported() {
+            await this.refresh(false);
+            await this.refreshCounts();
         }
 
         openRules(draft: MailRuleDraft | null) {

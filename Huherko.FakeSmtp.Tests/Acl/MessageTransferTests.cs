@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using AwesomeAssertions;
 using Microsoft.AspNetCore.Mvc;
 using MimeKit;
+using Huherko.FakeSmtp.Controllers;
 using Huherko.FakeSmtp.DbModel;
 using Huherko.FakeSmtp.Server.Audit;
 using Huherko.FakeSmtp.Server.Transfer;

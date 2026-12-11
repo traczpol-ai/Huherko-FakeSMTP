@@ -28,6 +28,10 @@
                     <el-button v-if="isAdministrator" v-on:click="relay" icon="d-arrow-right" :disabled="!messageSummary || !isRelayAvailable" :loading="isRelayInProgress" :title="isRelayAvailable ? 'Relay...' : 'External relay and delivery are disabled (Settings > Message Relay)'">Relay...</el-button>
                     <el-button icon="download"
                                v-on:click="download">Download</el-button>
+                    <el-button icon="download"
+                               class="downloadmsgbutton"
+                               title="Download as an Outlook .msg file"
+                               v-on:click="downloadMsg">MSG</el-button>
 
 
                 </el-button-group>
@@ -246,6 +250,7 @@
     import { Component, Vue, Prop, Watch, toNative, } from "vue-facing-decorator";
 
     import MessagesController from "../ApiClient/MessagesController";
+    import MessageTransferController from "../ApiClient/MessageTransferController";
     import MessageSummary from "../ApiClient/MessageSummary";
     import Message from "../ApiClient/Message";
     import MessageEntitySummary from "../ApiClient/MessageEntitySummary";
@@ -473,6 +478,17 @@
             window.open(
                 new MessagesController().downloadMessage_url(this.messageSummary.id)
             );
+        }
+
+        async downloadMsg() {
+            if (this.messageSummary == null) {
+                return;
+            }
+            try {
+                await new MessageTransferController().download([this.messageSummary.id], "msg");
+            } catch (e: any) {
+                ElNotification.error({ title: "Download Failed", message: e?.message ?? "Download failed" });
+            }
         }
 
         async mounted() {
