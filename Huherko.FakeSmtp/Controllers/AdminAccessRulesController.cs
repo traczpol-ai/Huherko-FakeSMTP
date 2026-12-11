@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -58,6 +59,44 @@ namespace Huherko.FakeSmtp.Controllers
 
             await notifications.OnUserScopeChanged(id);
             return Ok(result.Rules);
+        }
+
+        public class ExpressionBody
+        {
+            public string Expression { get; set; }
+            public string ExpectedVersion { get; set; }
+        }
+
+        /// <summary>ADR-054: zapisane reguły jako tekstowe wyrażenie (tylko włączone reguły). Pusty tekst = brak reguł.</summary>
+        [HttpGet("expression")]
+        public async Task<ActionResult<object>> GetExpression(Guid id)
+        {
+            NoStore();
+            AccessRulesView view = await rules.GetAsync(id, HttpContext.RequestAborted);
+            if (view == null)
+            {
+                return NotFoundUser();
+            }
+
+            AccessRuleGroupSnapshot root = AccessExpressionConverter.FromView(view);
+            return new { expression = root == null ? string.Empty : AccessExpression.Format(root), version = view.Version };
+        }
+
+        /// <summary>
+        /// ADR-054: zastępuje reguły użytkownika wyrażeniem tekstowym (ta sama walidacja, audyt i zakres co zapis z formularza).
+        /// Niepoprawne wyrażenie nic nie zmienia (400 z pozycją błędu).
+        /// </summary>
+        [HttpPut("expression")]
+        public async Task<IActionResult> ReplaceFromExpression(Guid id, [FromBody] ExpressionBody body)
+        {
+            NoStore();
+            AccessExpressionResult parsed = AccessExpression.Parse(body?.Expression);
+            if (!parsed.Succeeded)
+            {
+                return BadRequest(new { errors = parsed.Errors.Select(e => $"Position {e.Position}: {e.Message}").ToArray(), details = parsed.Errors });
+            }
+
+            return await Replace(id, AccessExpressionConverter.ToInput(parsed.Root, body.ExpectedVersion));
         }
 
         /// <summary>„Co widzi użytkownik” z zapisanymi regułami.</summary>
