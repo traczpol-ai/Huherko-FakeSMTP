@@ -76,6 +76,14 @@ export default class AccessRulesController {
         return (await axios.put(this.url(userId), input)).data as AccessRules;
     }
 
+    public async getExpression(userId: string): Promise<{ expression: string; version: string }> {
+        return (await axios.get(`${this.url(userId)}/expression`)).data;
+    }
+
+    public async replaceFromExpression(userId: string, expression: string, expectedVersion?: string): Promise<AccessRules> {
+        return (await axios.put(`${this.url(userId)}/expression`, { expression, expectedVersion })).data as AccessRules;
+    }
+
     public async preview(userId: string, proposed?: AccessRulesInput): Promise<AccessPreview> {
         const response = proposed
             ? await axios.post(`${this.url(userId)}/preview`, proposed)
@@ -109,4 +117,24 @@ export function getFieldErrors(e: any, fallback: string): { fields: Record<strin
         general.push(fallback);
     }
     return { fields, general };
+}
+
+export interface AccessSample {
+    envelopeFrom: string;
+    headerFrom: string;
+    recipients: string[];
+    clientAddress: string;
+    localPort: number | null;
+}
+
+export interface AccessExpressionTestResult {
+    valid: boolean;
+    errors: { position: number; message: string }[];
+    normalized: string | null;
+    matches: boolean[];
+}
+
+/** Client of /api/admin/access-expressions (ADR-054): validates an expression and tests it on sample messages. */
+export async function testAccessExpression(expression: string, samples: AccessSample[]): Promise<AccessExpressionTestResult> {
+    return (await axios.post("api/admin/access-expressions/test", { expression, samples })).data as AccessExpressionTestResult;
 }

@@ -587,3 +587,14 @@ A note on numbering: ADR-036 was taken in parallel by stage 12b (a Windows servi
 - Admin API `api/admin/user-groups` (list, get, create, update incl. replacing members, delete), interactive administrator session only (like accounts and ACL rules), antiforgery on writes. Every change is audited (`user_group.created/updated/deleted/members_replaced`).
 - Not yet in this ADR: ACL rules owned by a group (stage 3b).
 **Tests:** `Identity/UserGroupTests`.
+
+## ADR-054: text expressions for access rules, tested with the real predicate
+
+**Status:** accepted 2026-12-11 (stage 4 of the access-control prompt: manual rule editor with AND/OR/parentheses and a rule test on sample data).
+**Context:** the rule model already stores nested AND/OR groups (ADR-022), but the panel could only edit a flat OR list and showed nested rules read-only.
+**Decision:**
+- `AccessExpression` is a small recursive-descent parser (no evaluation, no scripting): `TYPE = value` joined by `AND` / `OR` and parentheses, AND binds stronger than OR. Values can be quoted. Limits: 4000 characters, 8 nesting levels, 200 rules. Values go through the same `AccessRuleValueNormalizer` as form rules, so a bad address, IP or CIDR is rejected with its position. `NOT` is rejected because access rules only grant access (an exclusion is expressed by not listing a value). The result is the existing `AccessRuleGroupSnapshot` tree, so there is one engine for form rules, text rules and API.
+- Saving: `PUT api/admin/users/{id}/access-rules/expression` converts the tree to the existing `AccessRulesInput` and calls the same service (validation, version check, audit `acl.rules.replaced`, scope refresh). `GET .../expression` returns the saved rules as text (enabled rules only). An invalid expression changes nothing (HTTP 400 with positions).
+- Test: `POST api/admin/access-expressions/test` evaluates the expression on up to 100 sample messages (envelope sender, From header, recipients, client IP, listener port) with `IMessageAccessService.GetScopePredicate`, the predicate used for SQL queries; the only substitutions are the SQL-only `BytesBetween` function and by-value `byte[]` equality, which SQLite does natively. Nothing is stored. `AccessExpressionIntegrationTests` checks that the scope seen through the real API equals the sample test.
+- The panel adds an "Expression editor" dialog to the user's access rules.
+**Not in this ADR:** shared object groups (IP, CIDR, e-mail, domain lists) and rules owned by a user group.

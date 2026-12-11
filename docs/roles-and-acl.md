@@ -91,3 +91,15 @@ through Web, IMAP, POP3 and SignalR, IDOR on every endpoint).
 - The **To** column, the BCC field and "Delivered to" show from the SMTP envelope only the addresses that are in the To/Cc headers
   of the message, plus your own addresses (from `RECIPIENT_EMAIL` rules). The other recipients, including hidden ones (BCC), are
   invisible, also in search and sorting. An administrator can grant the "Can see all recipients" permission.
+
+## Text expressions (ADR-054)
+
+The access rules dialog has an **Expression editor**. Rules are written as `TYPE = value`, combined with `AND`, `OR` and parentheses (AND binds stronger than OR), for example:
+
+```
+(RECIPIENT_EMAIL = "alice@example.com" OR SENDER_DOMAIN = example.com) AND SOURCE_IP_SUBNET = 10.0.0.0/8
+```
+
+`NOT` is not supported (rules only grant access). Values are validated exactly like form rules; an error shows its position and nothing is saved. **Validate and test** checks the expression on a sample message (envelope sender, From header, recipients, client IP, listener port) with the same matching code as the real message filter and shows the normalized expression. **Apply expression** replaces all rules of the user.
+
+API: `GET/PUT api/admin/users/{id}/access-rules/expression`, `POST api/admin/access-expressions/test` (administrator, browser session).

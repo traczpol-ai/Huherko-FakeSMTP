@@ -68,8 +68,10 @@
                         {{ rules.isSimple ? "Preview what the user sees" : "Show what the user sees" }}
                     </el-button>
                     <el-button id="acl-save" type="primary" @click="save" :loading="saving" :disabled="!rules.isSimple">Save rules</el-button>
+                    <el-button id="acl-expression" @click="expressionVisible = true">Expression editor</el-button>
                     <el-button @click="$emit('update:modelValue', false)">Close</el-button>
                 </div>
+                <access-expression v-model="expressionVisible" :user="user" @saved="onExpressionSaved" />
 
                 <div v-if="previewResult" id="acl-preview-result" class="acl-preview">
                     <div class="acl-preview-summary">
@@ -102,12 +104,14 @@
     import AccessRulesController, { AccessPreview, AccessRuleGroup, AccessRules, accessRuleTypes, getFieldErrors } from "@/ApiClient/AccessRulesController";
     import { AdminUser } from "@/ApiClient/AdminUsersController";
     import ListenersController, { listenerRuleValue } from "@/ApiClient/ListenersController";
+    import AccessExpression from "@/components/accessexpression.vue";
 
     interface Row { type: string; value: string; isEnabled: boolean }
 
     /** Edytor reguł ACL użytkownika i podgląd „co widzi użytkownik” (etap 10a, ADR-027). */
     export default defineComponent({
         name: "UserAccessRules",
+        components: { AccessExpression },
         props: {
             modelValue: { type: Boolean, required: true },
             user: { type: Object as PropType<AdminUser | null>, default: null },
@@ -115,6 +119,7 @@
         emits: ["update:modelValue", "saved"],
         data() {
             return {
+                expressionVisible: false,
                 loading: false,
                 saving: false,
                 previewing: false,
@@ -150,6 +155,10 @@
             },
         },
         methods: {
+            async onExpressionSaved() {
+                await this.load();
+                this.$emit("saved");
+            },
             api() {
                 return new AccessRulesController();
             },
