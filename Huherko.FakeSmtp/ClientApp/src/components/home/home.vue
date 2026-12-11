@@ -125,6 +125,15 @@
                     <entrasettings v-if="activeTabId === 'entra'" class="fill" />
                 </el-tab-pane>
 
+                <el-tab-pane v-if="isAdministrator" label="Export access" name="exportaccess" class="vfillpanel" id="exportaccess-tab">
+                    <template #label>
+                        <span id="exportaccess-tab-label">
+                            <el-icon><lock /></el-icon> Export access
+                        </span>
+                    </template>
+                    <exportpermissions v-if="activeTabId === 'exportaccess'" class="fill" />
+                </el-tab-pane>
+
                 <el-tab-pane v-if="isAdministrator" label="Relay rules" name="relayrules" class="vfillpanel" id="relayrules-tab">
                     <template #label>
                         <span id="relayrules-tab-label">
@@ -176,6 +185,7 @@
     import TlsCertificate from "@/components/tlscertificate.vue";
     import RelayRules from "@/components/relayrules.vue";
     import EntraSettings from "@/components/entrasettings.vue";
+    import ExportPermissions from "@/components/exportpermissions.vue";
     import Diagnostics from "@/components/diagnostics.vue";
     import VersionInfo from "@/components/versionInfo.vue";
     import HubConnectionManager from "@/HubConnectionManager";
@@ -205,6 +215,7 @@
             tlscertificate: TlsCertificate,
             relayrules: RelayRules,
             entrasettings: EntraSettings,
+            exportpermissions: ExportPermissions,
             diagnostics: Diagnostics,
             hubconnstatus: HubConnectionStatus,
             serverstatus: ServerStatus,

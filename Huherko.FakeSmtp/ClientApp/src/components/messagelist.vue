@@ -8,6 +8,7 @@
         <mailfolders v-if="foldersDialogVisible" @closed="foldersDialogVisible = false" @changed="onFoldersChanged" />
         <mailrules v-if="rulesDialogVisible" :draft="ruleDraft" @closed="closeRules" />
         <messageimport v-if="importDialogVisible" @closed="importDialogVisible = false" @imported="onImported" />
+        <exportwizard v-if="exportDialogVisible" :selected-ids="exportIds" :folder="selectedFolder" :search-terms="searchTerm" @closed="exportDialogVisible = false" />
 
         <el-dialog v-model="detailsVisible" title="Message details" width="560px" append-to-body align-center destroy-on-close>
             <el-descriptions v-if="detailsMessage" :column="1" border size="small">
@@ -37,6 +38,7 @@
             <div class="ctxsep"></div>
             <div class="ctxitem" @mouseenter="ctxSub = ''" @click="ctxDownload('eml')">Download EML{{ ctxTargets.length > 1 ? ` (${ctxTargets.length}, ZIP)` : '' }}</div>
             <div class="ctxitem" @mouseenter="ctxSub = ''" @click="ctxDownload('msg')">Download MSG{{ ctxTargets.length > 1 ? ` (${ctxTargets.length}, ZIP)` : '' }}</div>
+            <div class="ctxitem" @mouseenter="ctxSub = ''" @click="ctxExport">Export...</div>
             <div v-if="userFolders.length > 0" class="ctxitem" :class="{ disabled: ctxTargets.length !== 1 }" @mouseenter="ctxSub = ''" @click="ctxTargets.length === 1 && ctxCreateRule()">Create rule from message...</div>
             <div class="ctxitem" :class="{ disabled: ctxTargets.length !== 1 }" @mouseenter="ctxSub = ''" @click="ctxTargets.length === 1 && ctxDetails()">Details</div>
             <div v-if="ctxSub" class="ctxsubmenu" :style="{ left: ctxSubLeft + 'px' }">
@@ -53,6 +55,11 @@
                        v-on:click="composeDialogVisible=true"
                        :disabled="!isRelayAvailable"
                        :title="isRelayAvailable ? 'Compose' : relayUnavailableTitle">Compose</el-button>
+
+            <el-button icon="Download"
+                       class="exportmessagesbutton"
+                       v-on:click="openExport()"
+                       title="Export messages to CSV, XLSX, EML or MSG (selected messages, a folder, search results or everything)">Export</el-button>
 
             <el-button icon="Upload"
                        class="importmessagesbutton"
@@ -337,6 +344,7 @@
     import MailFoldersController, { UserFolder } from "@/ApiClient/MailFoldersController";
     import MailRules from "@/components/mailrules.vue";
     import MessageImport from "@/components/messageimport.vue";
+    import ExportWizard from "@/components/exportwizard.vue";
     import MessageTransferController from "@/ApiClient/MessageTransferController";
     import MailRulesController, { MailRuleDraft } from "@/ApiClient/MailRulesController";
 
@@ -346,6 +354,7 @@
             mailfolders: MailFolders,
             mailrules: MailRules,
             messageimport: MessageImport,
+            exportwizard: ExportWizard,
             messagecompose: MessageCompose
         },
     })
@@ -393,7 +402,20 @@
         }
 
         foldersDialogVisible = false;
+        exportDialogVisible = false;
+        exportIds: string[] = [];
         userFolders: UserFolder[] = [];
+
+        openExport(explicit?: MessageSummary[]) {
+            this.exportIds = (explicit ?? this.currentTargets()).map(m => m.id);
+            this.exportDialogVisible = true;
+        }
+
+        ctxExport() {
+            const targets = this.ctxTargets;
+            this.closeContextMenu();
+            this.openExport(targets);
+        }
 
         get isDeletedFolder(): boolean {
             return this.selectedFolder === "Deleted Items";
