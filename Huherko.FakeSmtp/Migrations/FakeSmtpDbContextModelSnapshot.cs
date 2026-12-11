@@ -586,6 +586,38 @@ namespace Huherko.FakeSmtp.Migrations
                     b.ToTable("Messages");
                 });
 
+            modelBuilder.Entity("Huherko.FakeSmtp.DbModel.MessageAccessGrant", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid?>("GrantedByUserId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("MessageId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<long?>("UserGroupId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<Guid?>("UserId")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("MessageId");
+
+                    b.HasIndex("UserGroupId");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("MessageAccessGrants");
+                });
+
             modelBuilder.Entity("Huherko.FakeSmtp.DbModel.MessageRecipient", b =>
                 {
                     b.Property<long>("Id")
@@ -1178,6 +1210,31 @@ namespace Huherko.FakeSmtp.Migrations
                     b.Navigation("Session");
                 });
 
+            modelBuilder.Entity("Huherko.FakeSmtp.DbModel.MessageAccessGrant", b =>
+                {
+                    b.HasOne("Huherko.FakeSmtp.DbModel.Message", "Message")
+                        .WithMany("AccessGrants")
+                        .HasForeignKey("MessageId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Huherko.FakeSmtp.DbModel.AppUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.HasOne("Huherko.FakeSmtp.DbModel.UserGroup", "UserGroup")
+                        .WithMany()
+                        .HasForeignKey("UserGroupId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.Navigation("Message");
+
+                    b.Navigation("User");
+
+                    b.Navigation("UserGroup");
+                });
+
             modelBuilder.Entity("Huherko.FakeSmtp.DbModel.MessageRecipient", b =>
                 {
                     b.HasOne("Huherko.FakeSmtp.DbModel.Message", null)
@@ -1335,6 +1392,8 @@ namespace Huherko.FakeSmtp.Migrations
 
             modelBuilder.Entity("Huherko.FakeSmtp.DbModel.Message", b =>
                 {
+                    b.Navigation("AccessGrants");
+
                     b.Navigation("Recipients");
 
                     b.Navigation("Relays");

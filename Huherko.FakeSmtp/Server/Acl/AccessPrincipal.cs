@@ -13,9 +13,10 @@ namespace Huherko.FakeSmtp.Server.Acl
     public sealed class AccessPrincipal
     {
         private AccessPrincipal(Guid? userId, bool isAdministrator, IReadOnlyList<AccessRuleGroupSnapshot> rootGroups,
-            bool canViewAllRecipients = false)
+            bool canViewAllRecipients = false, IReadOnlyList<long> memberGroupIds = null)
         {
             UserId = userId;
+            MemberGroupIds = memberGroupIds ?? Array.Empty<long>();
             IsAdministrator = isAdministrator;
             RootGroups = rootGroups;
             CanViewAllRecipients = isAdministrator || canViewAllRecipients;
@@ -34,9 +35,19 @@ namespace Huherko.FakeSmtp.Server.Acl
         /// </summary>
         public IReadOnlySet<string> OwnRecipientAddresses { get; }
 
+        /// <summary>
+        /// ADR-061: identyfikatory włączonych grup użytkowników, do których należy principal; służą do jawnych dostępów
+        /// do wiadomości (<see cref="DbModel.MessageAccessGrant"/>) nadanych grupie.
+        /// </summary>
+        public IReadOnlyList<long> MemberGroupIds { get; }
+
         /// <summary>Kopia z nadanym uprawnieniem widoczności wszystkich odbiorców.</summary>
         public AccessPrincipal WithAllRecipientsVisible(bool canViewAllRecipients = true) =>
-            new AccessPrincipal(UserId, IsAdministrator, RootGroups, canViewAllRecipients);
+            new AccessPrincipal(UserId, IsAdministrator, RootGroups, canViewAllRecipients, MemberGroupIds);
+
+        /// <summary>Kopia z ustawionymi grupami użytkowników, do których należy principal.</summary>
+        public AccessPrincipal WithMemberGroups(IEnumerable<long> groupIds) =>
+            new AccessPrincipal(UserId, IsAdministrator, RootGroups, CanViewAllRecipients, (groupIds ?? Enumerable.Empty<long>()).Distinct().ToArray());
 
         private static IReadOnlySet<string> CollectRecipientAddresses(IReadOnlyList<AccessRuleGroupSnapshot> groups)
         {

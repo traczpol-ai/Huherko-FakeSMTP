@@ -50,6 +50,12 @@ namespace Huherko.FakeSmtp.DbModel
 
         /// <summary>IMAP APPEND (brak koperty SMTP).</summary>
         ImapAppend = 4,
+
+        /// <summary>
+        /// ADR-061: import pliku .eml/.msg przez użytkownika. Wiadomość nie podlega regułom ACL po odbiorcach (koperta jest
+        /// odtworzona z nagłówków), widzą ją tylko wskazani użytkownicy i grupy (<see cref="MessageAccessGrant"/>) oraz administrator.
+        /// </summary>
+        Restricted = 5,
     }
 
     /// <summary>

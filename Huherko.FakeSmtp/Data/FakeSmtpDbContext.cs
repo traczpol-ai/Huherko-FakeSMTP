@@ -96,6 +96,7 @@ namespace Huherko.FakeSmtp.Data
         public DbSet<UserFolder> UserFolders { get; set; }
         public DbSet<UserMessageState> UserMessageStates { get; set; }
         public DbSet<UserMailRule> UserMailRules { get; set; }
+        public DbSet<MessageAccessGrant> MessageAccessGrants { get; set; }
         public DbSet<UserMessageFolder> UserMessageFolders { get; set; }
         public DbSet<RelayRuleCondition> RelayRuleConditions { get; set; }
     }

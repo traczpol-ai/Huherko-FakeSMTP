@@ -120,6 +120,7 @@ namespace Huherko.FakeSmtp.Server.Audit
 
         /// <summary>ADR-049: import pliku .eml do wybranej skrzynki i folderu.</summary>
         public const string MessageImported = "message.imported";
+        public const string MessageExported = "message.exported";
         public const string MessagesPurgedByRetention = "message.retention_purged";
         /// <summary>Zajętość przekroczyła limit miejsca (zapisywane przy przejściu w stan przekroczenia).</summary>
         public const string StorageLimitExceeded = "message.storage_limit_exceeded";

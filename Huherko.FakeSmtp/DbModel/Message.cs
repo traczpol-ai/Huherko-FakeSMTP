@@ -55,6 +55,9 @@ namespace Huherko.FakeSmtp.DbModel
 
         /// <summary>ADR-058: umieszczenia w folderach użytkowników (brak = folder domyślny).</summary>
         public virtual List<UserMessageFolder> UserFolderLinks { get; set; } = new List<UserMessageFolder>();
+
+        /// <summary>ADR-061: jawny dostęp użytkowników i grup nadany przy imporcie.</summary>
+        public virtual List<MessageAccessGrant> AccessGrants { get; set; } = new List<MessageAccessGrant>();
         public string DeliveredTo { get; set; }
 
         public void AddRelay(MessageRelay messageRelay)

@@ -266,6 +266,34 @@ namespace Huherko.FakeSmtp.Tests.TestHelpers
             return new Huherko.FakeSmtp.Server.MailRules.UserMailRuleService(context, access, new Huherko.FakeSmtp.Server.Mail.UserFolderService(context, access));
         }
 
+        /// <summary>ADR-061: usługa importu .eml/.msg z własnym DbContextem (jak żądanie HTTP).</summary>
+        public Huherko.FakeSmtp.Server.Transfer.MessageImportService ImportService(HttpContext http = null)
+        {
+            var context = NewContext();
+            var access = new MessageAccessService(context);
+            var folders = new Huherko.FakeSmtp.Server.Mail.UserFolderService(context, access);
+            return new Huherko.FakeSmtp.Server.Transfer.MessageImportService(context, new MimeProcessingService(), folders,
+                AuditLogFor(http ?? new DefaultHttpContext()), null, new Huherko.FakeSmtp.Server.MailRules.UserMailRuleService(context, access, folders));
+        }
+
+        public MessageTransferController TransferControllerFor(AppUser user)
+        {
+            var context = NewContext();
+            HttpContext http = HttpContextFor(user);
+            return new MessageTransferController(ImportService(http), new MessageAccessService(context), context, AuditLogFor(http))
+            {
+                ControllerContext = new ControllerContext { HttpContext = http },
+                ProblemDetailsFactory = new Huherko.FakeSmtp.Tests.Relay.ExternalRelayApiTests.TestProblemDetailsFactory(),
+            };
+        }
+
+        public async Task<long> CreateUserGroup(string name, bool enabled, params Guid[] members)
+        {
+            var result = await new Huherko.FakeSmtp.Server.Identity.UserGroupAdministrationService(NewContext())
+                .CreateAsync(Guid.Empty, new Huherko.FakeSmtp.Server.Identity.UserGroupCommand { Name = name, IsEnabled = enabled, MemberIds = members });
+            return result.Group.Id;
+        }
+
         public UserMessageState StateOf(Guid userId, Guid messageId)
         {
             using var context = new FakeSmtpDbContext(db.ContextOptions);
