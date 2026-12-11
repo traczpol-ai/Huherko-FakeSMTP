@@ -202,7 +202,7 @@ namespace Huherko.FakeSmtp.Server.Export
 
             if (request.Options != null)
             {
-                string[] allowed = { "delimiter", "bom", "header", "sheetPerFolder" };
+                string[] allowed = { "delimiter", "bom", "header", "sheetPerFolder", "pdfMode", "orientation", "messageId", "folder", "exportDate", "pageNumbers", "titlePage", "toc", "attachments" };
                 foreach (var option in request.Options)
                 {
                     if (!allowed.Contains(option.Key, StringComparer.OrdinalIgnoreCase))
@@ -214,6 +214,14 @@ namespace Huherko.FakeSmtp.Server.Export
                 if (request.Options.TryGetValue("delimiter", out string d) && d != "comma" && d != "semicolon")
                 {
                     return "Option delimiter must be comma or semicolon.";
+                }
+
+                foreach (var choice in new (string Key, string[] Values)[] { ("pdfMode", new[] { "combined", "zip" }), ("orientation", new[] { "portrait", "landscape" }), ("attachments", new[] { "list", "embed", "none" }) })
+                {
+                    if (request.Options.TryGetValue(choice.Key, out string value) && !choice.Values.Contains(value, StringComparer.OrdinalIgnoreCase))
+                    {
+                        return "Option " + choice.Key + " must be " + string.Join(", ", choice.Values) + ".";
+                    }
                 }
             }
 
