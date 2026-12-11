@@ -425,7 +425,7 @@ namespace Huherko.FakeSmtp.Server.Export
         private async Task ReportAsync(ExportJob job, int processed, CancellationToken ct)
         {
             job.ProcessedCount = processed;
-            await db.Database.ExecuteSqlInterpolatedAsync(
+            await db.Database.ExecuteSqlAsync(
                 $"UPDATE ExportJobs SET ProcessedCount = {processed}, ErrorCount = {job.ErrorCount}, TotalCount = {job.TotalCount} WHERE Id = {job.Id.ToString().ToUpperInvariant()}", ct);
         }
 
