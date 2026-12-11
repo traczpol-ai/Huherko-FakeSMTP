@@ -42,7 +42,7 @@ namespace Huherko.FakeSmtp.Data
                     .IsRequired();
 
                 b.HasOne(s => s.Message)
-                    .WithMany()
+                    .WithMany(m => m.UserStates)
                     .HasForeignKey(s => s.MessageId)
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
@@ -55,7 +55,7 @@ namespace Huherko.FakeSmtp.Data
                 b.HasIndex(f => f.FolderId);
 
                 b.HasOne(f => f.Message)
-                    .WithMany()
+                    .WithMany(m => m.UserFolderLinks)
                     .HasForeignKey(f => f.MessageId)
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();

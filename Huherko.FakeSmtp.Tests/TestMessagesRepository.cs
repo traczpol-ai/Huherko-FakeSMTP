@@ -92,6 +92,9 @@ namespace Huherko.FakeSmtp.Tests
         public IQueryable<Message> GetMessagesInScope(Huherko.FakeSmtp.Server.Acl.AccessPrincipal principal, bool unTracked = true) =>
             InScope(principal).AsQueryable();
 
+        public IQueryable<MessageSummaryProjection> GetMessageSummariesInUserFolder(Huherko.FakeSmtp.Server.Acl.AccessPrincipal principal, string mailboxName,
+            Huherko.FakeSmtp.DbModel.UserFolder folder, System.Linq.Expressions.Expression<Func<Message, bool>> filter = null) => throw new NotSupportedException();
+
         public IReadOnlyList<MailboxCountsProjection> GetMessageCountsInScope(Huherko.FakeSmtp.Server.Acl.AccessPrincipal principal) =>
             Array.Empty<MailboxCountsProjection>();
 

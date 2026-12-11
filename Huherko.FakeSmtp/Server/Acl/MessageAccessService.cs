@@ -140,6 +140,19 @@ namespace Huherko.FakeSmtp.Server.Acl
 
         public Expression<Func<Message, bool>> GetScopePredicate(AccessPrincipal principal)
         {
+            Expression<Func<Message, bool>> acl = GetAclPredicate(principal);
+            if (principal == null || principal.UserId == null)
+            {
+                return acl;
+            }
+
+            // ADR-058: wiadomość usunięta z indywidualnego widoku (drugie usunięcie) znika tylko temu użytkownikowi.
+            Guid uid = principal.UserId.Value;
+            return PredicateBuilder.New<Message>(m => !m.UserStates.Any(st => st.UserId == uid && st.IsRemoved)).And(acl);
+        }
+
+        private Expression<Func<Message, bool>> GetAclPredicate(AccessPrincipal principal)
+        {
             if (principal == null || principal.UserId == null)
             {
                 return m => false;

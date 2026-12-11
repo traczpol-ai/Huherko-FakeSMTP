@@ -36,8 +36,10 @@ namespace Huherko.FakeSmtp.Controllers
         
         public MessagesController(IMessagesRepository messagesRepository, IFakeSmtpServer server, MimeProcessingService mimeProcessingService, IMessageAccessService accessService,
             Microsoft.Extensions.Options.IOptionsMonitor<Huherko.FakeSmtp.Server.Settings.ServerOptions> serverOptions = null,
-            Huherko.FakeSmtp.Server.Audit.IAuditLog audit = null)
+            Huherko.FakeSmtp.Server.Audit.IAuditLog audit = null,
+            Huherko.FakeSmtp.Server.Mail.IUserFolderService userFolders = null)
         {
+            this.userFolders = userFolders;
             this.audit = audit ?? Huherko.FakeSmtp.Server.Audit.NullAuditLog.Instance;
             this.messagesRepository = messagesRepository;
             this.server = server;
@@ -50,6 +52,7 @@ namespace Huherko.FakeSmtp.Controllers
         private readonly Microsoft.Extensions.Options.IOptionsMonitor<Huherko.FakeSmtp.Server.Settings.ServerOptions> serverOptions;
 
         private readonly IMessageAccessService accessService;
+        private readonly Huherko.FakeSmtp.Server.Mail.IUserFolderService userFolders;
         private readonly Huherko.FakeSmtp.Server.Audit.IAuditLog audit;
         private AccessPrincipal accessPrincipal;
 
@@ -188,7 +191,19 @@ namespace Huherko.FakeSmtp.Controllers
             }
 
             // ADR-005: scope → mailbox/folder → wyszukiwanie → sortowanie → stronicowanie; RowCount liczony po zakresie.
-            IQueryable<DbModel.Projections.MessageSummaryProjection> query = messagesRepository.GetMessageSummariesInScope(principal, mailboxName, folderName, filter);
+            IQueryable<DbModel.Projections.MessageSummaryProjection> query;
+            if (userFolders != null && principal.UserId != null)
+            {
+                // ADR-058: folder jest indywidualnym folderem użytkownika (ścieżka, np. "Projekty/Alfa"; dawne INBOX i Sent też działają).
+                UserFolder folder = await userFolders.ResolveAsync(principal.UserId.Value, folderName, HttpContext.RequestAborted);
+                query = folder == null
+                    ? Enumerable.Empty<DbModel.Projections.MessageSummaryProjection>().AsQueryable()
+                    : messagesRepository.GetMessageSummariesInUserFolder(principal, mailboxName, folder, filter);
+            }
+            else
+            {
+                query = messagesRepository.GetMessageSummariesInScope(principal, mailboxName, folderName, filter);
+            }
 
             if (!string.IsNullOrEmpty(searchTerms))
             {
@@ -225,7 +240,13 @@ namespace Huherko.FakeSmtp.Controllers
         [SwaggerResponse(System.Net.HttpStatusCode.OK, typeof(DbModel.Projections.MailboxCountsProjection[]), Description = "")]
         public async Task<DbModel.Projections.MailboxCountsProjection[]> GetCounts()
         {
-            return messagesRepository.GetMessageCountsInScope(await GetAccessPrincipal()).ToArray();
+            AccessPrincipal principal = await GetAccessPrincipal();
+            if (userFolders != null && principal.UserId != null)
+            {
+                await userFolders.ListAsync(principal.UserId.Value, HttpContext.RequestAborted); // tworzy foldery systemowe przy pierwszym użyciu
+            }
+
+            return messagesRepository.GetMessageCountsInScope(principal).ToArray();
         }
 
         private async Task<Message> GetDbMessage(Guid id, bool tracked)
@@ -593,6 +614,67 @@ namespace Huherko.FakeSmtp.Controllers
 
             log.Information("Bulk mark {state}. Updated: {updated}, not found: {notFound}", isRead ? "read" : "unread", result.Updated.Count, result.NotFound.Count);
             return Ok(result);
+        }
+
+        /// <summary>
+        /// ADR-058: przenosi wskazane wiadomości do folderu zalogowanego użytkownika. Dotyczy wyłącznie jego widoku:
+        /// pozostali użytkownicy dalej widzą wiadomość tam, gdzie ją mieli. Wiadomości spoza zakresu trafiają do <c>notFound</c>.
+        /// </summary>
+        [HttpPost("bulk/move")]
+        [SwaggerResponse(System.Net.HttpStatusCode.OK, typeof(BulkMailResult), Description = "")]
+        public Task<ActionResult<BulkMailResult>> BulkMove([FromBody] BulkMoveRequest request) => MoveOrCopy(request, copy: false);
+
+        /// <summary>ADR-058: dodaje wiadomości do drugiego folderu użytkownika bez tworzenia fizycznej kopii.</summary>
+        [HttpPost("bulk/copy")]
+        [SwaggerResponse(System.Net.HttpStatusCode.OK, typeof(BulkMailResult), Description = "")]
+        public Task<ActionResult<BulkMailResult>> BulkCopy([FromBody] BulkMoveRequest request) => MoveOrCopy(request, copy: true);
+
+        private async Task<ActionResult<BulkMailResult>> MoveOrCopy(BulkMoveRequest request, bool copy)
+        {
+            if (ValidateBulkIds(request?.Ids) is ActionResult invalid)
+            {
+                return invalid;
+            }
+
+            AccessPrincipal principal = await GetAccessPrincipal();
+            if (userFolders == null || principal.UserId == null)
+            {
+                return BadRequest(new ProblemDetails { Title = "User folders are available only to signed-in users." });
+            }
+
+            var (outcome, result) = await userFolders.MoveAsync(principal, request.Ids, request.FolderId, copy, HttpContext.RequestAborted);
+            if (outcome == Huherko.FakeSmtp.Server.Mail.MailFolderOutcome.NotFound)
+            {
+                return NotFound(new ProblemDetails { Title = "Folder does not exist." });
+            }
+
+            log.Information("Bulk {operation}. Updated: {updated}, not found: {notFound}", copy ? "copy" : "move", result.Updated.Count, result.NotFound.Count);
+            return Ok(new BulkMailResult { Updated = result.Updated, NotFound = result.NotFound, Removed = result.Removed });
+        }
+
+        /// <summary>
+        /// ADR-058: indywidualne usunięcie z własnej skrzynki. Pierwsze usunięcie przenosi wiadomość do Elementów usuniętych,
+        /// drugie (z Elementów usuniętych) odbiera ją temu użytkownikowi. Fizyczny obiekt zostaje, a pozostali
+        /// uprawnieni nadal ją widzą. Fizyczne usunięcie z serwera to osobna operacja z uprawnieniem DELETE_MESSAGE_FROM_SERVER.
+        /// </summary>
+        [HttpPost("bulk/trash")]
+        [SwaggerResponse(System.Net.HttpStatusCode.OK, typeof(BulkMailResult), Description = "")]
+        public async Task<ActionResult<BulkMailResult>> BulkTrash([FromBody] BulkMessageRequest request)
+        {
+            if (ValidateBulkIds(request?.Ids) is ActionResult invalid)
+            {
+                return invalid;
+            }
+
+            AccessPrincipal principal = await GetAccessPrincipal();
+            if (userFolders == null || principal.UserId == null)
+            {
+                return BadRequest(new ProblemDetails { Title = "User folders are available only to signed-in users." });
+            }
+
+            var result = await userFolders.TrashAsync(principal, request.Ids, HttpContext.RequestAborted);
+            log.Information("Bulk trash. Moved: {updated}, removed from view: {removed}, not found: {notFound}", result.Updated.Count - result.Removed.Count, result.Removed.Count, result.NotFound.Count);
+            return Ok(new BulkMailResult { Updated = result.Updated, NotFound = result.NotFound, Removed = result.Removed });
         }
 
         /// <summary>
@@ -1188,7 +1270,13 @@ namespace Huherko.FakeSmtp.Controllers
         [SwaggerResponse(System.Net.HttpStatusCode.OK, typeof(string[]), Description = "")]
         public async Task<string[]> GetFolders(string mailboxName = MailboxOptions.DEFAULTNAME)
         {
-            return messagesRepository.GetFolderNamesInScope(mailboxName, await GetAccessPrincipal())
+            AccessPrincipal principal = await GetAccessPrincipal();
+            if (userFolders != null && principal.UserId != null)
+            {
+                return (await userFolders.ListAsync(principal.UserId.Value, HttpContext.RequestAborted)).Select(f => f.Path).ToArray();
+            }
+
+            return messagesRepository.GetFolderNamesInScope(mailboxName, principal)
                 .OrderBy(f => f == MailboxFolder.INBOX ? 0 : f == MailboxFolder.SENT ? 1 : 2).ThenBy(f => f)
                 .ToArray();
         }

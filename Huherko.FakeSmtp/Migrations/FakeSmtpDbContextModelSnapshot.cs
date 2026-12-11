@@ -1208,7 +1208,7 @@ namespace Huherko.FakeSmtp.Migrations
                         .IsRequired();
 
                     b.HasOne("Huherko.FakeSmtp.DbModel.Message", "Message")
-                        .WithMany()
+                        .WithMany("UserFolderLinks")
                         .HasForeignKey("MessageId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
@@ -1221,7 +1221,7 @@ namespace Huherko.FakeSmtp.Migrations
             modelBuilder.Entity("Huherko.FakeSmtp.DbModel.UserMessageState", b =>
                 {
                     b.HasOne("Huherko.FakeSmtp.DbModel.Message", "Message")
-                        .WithMany()
+                        .WithMany("UserStates")
                         .HasForeignKey("MessageId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
@@ -1280,6 +1280,10 @@ namespace Huherko.FakeSmtp.Migrations
                     b.Navigation("Recipients");
 
                     b.Navigation("Relays");
+
+                    b.Navigation("UserFolderLinks");
+
+                    b.Navigation("UserStates");
                 });
 
             modelBuilder.Entity("Huherko.FakeSmtp.DbModel.RelayRule", b =>

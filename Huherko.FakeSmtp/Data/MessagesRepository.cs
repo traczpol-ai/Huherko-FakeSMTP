@@ -172,6 +172,33 @@ namespace Huherko.FakeSmtp.Data
             return ToSummaries(dbContext.Messages, mailboxName, folderName);
         }
 
+        /// <summary>
+        /// ADR-058: wiadomości jednego folderu użytkownika. Brak własnego umieszczenia = folder domyślny (Elementy wysłane dla
+        /// wiadomości z folderu Sent, w pozostałych przypadkach Odebrane), więc istniejące dane działają bez migracji.
+        /// </summary>
+        public static Expression<Func<Message, bool>> InUserFolder(Guid userId, UserFolder folder)
+        {
+            Guid uid = userId;
+            Guid fid = folder.Id;
+            switch (folder.Kind)
+            {
+                case UserFolderKind.Inbox:
+                    return m => m.UserFolderLinks.Any(l => l.UserId == uid && l.FolderId == fid)
+                        || (!m.UserFolderLinks.Any(l => l.UserId == uid) && (m.MailboxFolder == null || m.MailboxFolder.Name != MailboxFolder.SENT));
+                case UserFolderKind.Sent:
+                    return m => m.UserFolderLinks.Any(l => l.UserId == uid && l.FolderId == fid)
+                        || (!m.UserFolderLinks.Any(l => l.UserId == uid) && m.MailboxFolder != null && m.MailboxFolder.Name == MailboxFolder.SENT);
+                default:
+                    return m => m.UserFolderLinks.Any(l => l.UserId == uid && l.FolderId == fid);
+            }
+        }
+
+        public IQueryable<MessageSummaryProjection> GetMessageSummariesInUserFolder(AccessPrincipal principal, string mailboxName, UserFolder folder, Expression<Func<Message, bool>> filter = null)
+        {
+            IQueryable<Message> scoped = Scoped(principal).Where(m => m.Mailbox.Name == mailboxName).Where(InUserFolder(principal.UserId.Value, folder));
+            return ToSummaries(scoped, mailboxName, null, filter, principal.UserId);
+        }
+
         public IQueryable<MessageSummaryProjection> GetMessageSummariesInScope(AccessPrincipal principal, string mailboxName, string folderName, Expression<Func<Message, bool>> filter = null)
         {
             return ToSummaries(Scoped(principal), mailboxName, folderName, filter, principal?.UserId);
@@ -180,7 +207,9 @@ namespace Huherko.FakeSmtp.Data
         private IQueryable<MessageSummaryProjection> ToSummaries(IQueryable<Message> source, string mailboxName, string folderName, Expression<Func<Message, bool>> filter = null,
             Guid? userId = null)
         {
-            IQueryable<Message> query = source.Where(m => m.Mailbox.Name == mailboxName && m.MailboxFolder.Name == folderName);
+            IQueryable<Message> query = folderName == null
+                ? source.Where(m => m.Mailbox.Name == mailboxName)
+                : source.Where(m => m.Mailbox.Name == mailboxName && m.MailboxFolder.Name == folderName);
             if (filter != null)
             {
                 // Etap 7: filtr wyszukiwania strukturalnego po zakresie i folderze (ADR-005, ADR-024).
@@ -292,6 +321,7 @@ namespace Huherko.FakeSmtp.Data
                 .ToList()
                 .ToDictionary(g => (g.Mailbox, g.Folder), g => g.Unread);
 
+            var userFolders = LoadUserFolderPaths(principal);
             int UnreadOf(string mailbox, string folder) => unreadGroups.TryGetValue((mailbox, folder), out int n) ? n : 0;
             var result = new List<MailboxCountsProjection>();
             foreach (string mailbox in GetMailboxesInScope(principal).Select(mb => mb.Name).ToList().OrderBy(n => n, StringComparer.Ordinal))
@@ -303,6 +333,23 @@ namespace Huherko.FakeSmtp.Data
                     Total = inMailbox.Sum(g => g.Total),
                     Unread = inMailbox.Sum(g => UnreadOf(g.Mailbox, g.Folder)),
                 };
+
+                if (userFolders != null)
+                {
+                    foreach (var (path, folderEntity) in userFolders)
+                    {
+                        var inUserFolder = Scoped(principal).Where(m => m.Mailbox.Name == mailbox).Where(InUserFolder(principal.UserId.Value, folderEntity));
+                        counts.Folders.Add(new FolderCountsProjection
+                        {
+                            Name = path,
+                            Total = inUserFolder.Count(),
+                            Unread = inUserFolder.Where(UnreadFor(principal.UserId)).Count(),
+                        });
+                    }
+
+                    result.Add(counts);
+                    continue;
+                }
 
                 foreach (string folder in GetFolderNamesInScope(mailbox, principal).ToList()
                              .OrderBy(f => f == MailboxFolder.INBOX ? 0 : f == MailboxFolder.SENT ? 1 : 2).ThenBy(f => f, StringComparer.Ordinal))
@@ -317,6 +364,42 @@ namespace Huherko.FakeSmtp.Data
                 }
 
                 result.Add(counts);
+            }
+
+            return result;
+        }
+
+        /// <summary>Foldery użytkownika (kolejność jak w drzewie) z pełnymi ścieżkami; <c>null</c>, gdy użytkownik nie ma jeszcze folderów (tryb sprzed ADR-058).</summary>
+        private List<(string Path, UserFolder Folder)> LoadUserFolderPaths(AccessPrincipal principal)
+        {
+            if (principal?.UserId == null)
+            {
+                return null;
+            }
+
+            Guid uid = principal.UserId.Value;
+            List<UserFolder> all = dbContext.UserFolders.AsNoTracking().Where(f => f.UserId == uid).ToList();
+            if (all.Count == 0)
+            {
+                return null;
+            }
+
+            var result = new List<(string, UserFolder)>();
+            void Visit(UserFolder f, string parent)
+            {
+                string path = parent == null ? f.Name : parent + "/" + f.Name;
+                result.Add((path, f));
+                foreach (UserFolder child in all.Where(c => c.ParentId == f.Id).OrderBy(c => c.Name, StringComparer.CurrentCultureIgnoreCase))
+                {
+                    Visit(child, path);
+                }
+            }
+
+            foreach (UserFolder root in all.Where(f => f.ParentId == null)
+                         .OrderBy(f => f.Kind == UserFolderKind.Custom ? 1 : 0).ThenBy(f => f.Kind == UserFolderKind.Custom ? 0 : (int)f.Kind)
+                         .ThenBy(f => f.Name, StringComparer.CurrentCultureIgnoreCase))
+            {
+                Visit(root, null);
             }
 
             return result;

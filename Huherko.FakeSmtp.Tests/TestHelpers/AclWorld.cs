@@ -268,7 +268,7 @@ namespace Huherko.FakeSmtp.Tests.TestHelpers
             new DefaultHttpContext { User = user == null ? new System.Security.Claims.ClaimsPrincipal() : AppAuth.CreatePrincipal(user) };
 
         public MessagesController MessagesControllerFor(AppUser user, Huherko.FakeSmtp.Server.Settings.ServerOptions serverOptions = null,
-            IFakeSmtpServer server = null)
+            IFakeSmtpServer server = null, bool userFolders = false)
         {
             var context = NewContext();
             var access = new MessageAccessService(context);
@@ -276,11 +276,35 @@ namespace Huherko.FakeSmtp.Tests.TestHelpers
             HttpContext http = HttpContextFor(user);
             return new MessagesController(repository, server ?? Substitute.For<IFakeSmtpServer>(), new MimeProcessingService(), access,
                 serverOptions == null ? null : new TestOptionsMonitor<Huherko.FakeSmtp.Server.Settings.ServerOptions>(serverOptions),
-                AuditLogFor(http))
+                AuditLogFor(http), userFolders ? new Huherko.FakeSmtp.Server.Mail.UserFolderService(context, access) : null)
             {
                 ControllerContext = new ControllerContext { HttpContext = http },
                 ProblemDetailsFactory = new Huherko.FakeSmtp.Tests.Relay.ExternalRelayApiTests.TestProblemDetailsFactory(),
             };
+        }
+
+        public MailFoldersController MailFoldersControllerFor(AppUser user)
+        {
+            var context = NewContext();
+            return new MailFoldersController(new Huherko.FakeSmtp.Server.Mail.UserFolderService(context, new MessageAccessService(context)))
+            {
+                ControllerContext = new ControllerContext { HttpContext = HttpContextFor(user) },
+            };
+        }
+
+        /// <summary>Foldery użytkownika, w których leży wiadomość (ścieżki), jak w widoku tego użytkownika.</summary>
+        public async Task<string[]> FoldersOf(Guid messageId, AppUser user)
+        {
+            var controller = MessagesControllerFor(user, userFolders: true);
+            var folders = await MailFoldersControllerFor(user).List();
+            var found = new List<string>();
+            foreach (var folder in folders)
+            {
+                var page = await controller.GetSummaries(null, folderName: folder.Path, pageSize: 100);
+                if (page.Results.Any(r => r.Id == messageId)) found.Add(folder.Path);
+            }
+
+            return found.ToArray();
         }
 
         /// <summary>ADR-049: skrzynka z folderami INBOX i Sent (jak tworzy je serwer przy starcie), bez wiadomości.</summary>

@@ -40,6 +40,9 @@ namespace Huherko.FakeSmtp.Data
         /// </summary>
         IQueryable<MessageSummaryProjection> GetMessageSummariesInScope(AccessPrincipal principal, string mailboxName, string folderName, Expression<Func<Message, bool>> filter = null);
 
+        /// <summary>ADR-058: wiadomości w zakresie, które leżą w wybranym folderze użytkownika (stan przeczytania tego użytkownika).</summary>
+        IQueryable<MessageSummaryProjection> GetMessageSummariesInUserFolder(AccessPrincipal principal, string mailboxName, UserFolder folder, Expression<Func<Message, bool>> filter = null);
+
         /// <summary>
         /// Liczniki (wszystkie i nieprzeczytane) per mailbox i folder, liczone wyłącznie po zakresie (etap 7, ADR-024).
         /// Zwraca tylko mailboxy i foldery widoczne dla principala (te same co <see cref="GetMailboxesInScope"/> i

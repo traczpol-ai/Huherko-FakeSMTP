@@ -36,6 +36,23 @@ namespace Huherko.FakeSmtp.ApiModel
         public List<Guid> NotFound { get; set; } = new();
     }
 
+    /// <summary>ADR-058: przeniesienie albo kopiowanie wiadomości do folderu użytkownika.</summary>
+    public class BulkMoveRequest : BulkMessageRequest
+    {
+        public Guid FolderId { get; set; }
+    }
+
+    public class BulkMailResult
+    {
+        public List<Guid> Updated { get; set; } = new();
+
+        /// <summary>Usunięte z indywidualnego widoku (drugie usunięcie z Elementów usuniętych).</summary>
+        public List<Guid> Removed { get; set; } = new();
+
+        /// <summary>Nie istnieją albo są poza zakresem użytkownika.</summary>
+        public List<Guid> NotFound { get; set; } = new();
+    }
+
     public class BulkDeleteResult
     {
         public List<Guid> Deleted { get; set; } = new();

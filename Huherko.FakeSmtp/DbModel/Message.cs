@@ -49,6 +49,12 @@ namespace Huherko.FakeSmtp.DbModel
         public string BodyText { get; set; }
 
         public virtual List<MessageRelay> Relays { get; set; } = new List<MessageRelay>();
+
+        /// <summary>ADR-058: indywidualne stany użytkowników (przeczytanie, usunięcie z widoku, flagi).</summary>
+        public virtual List<UserMessageState> UserStates { get; set; } = new List<UserMessageState>();
+
+        /// <summary>ADR-058: umieszczenia w folderach użytkowników (brak = folder domyślny).</summary>
+        public virtual List<UserMessageFolder> UserFolderLinks { get; set; } = new List<UserMessageFolder>();
         public string DeliveredTo { get; set; }
 
         public void AddRelay(MessageRelay messageRelay)
