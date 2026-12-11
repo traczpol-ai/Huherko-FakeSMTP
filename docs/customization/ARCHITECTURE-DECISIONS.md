@@ -697,3 +697,9 @@ A note on numbering: ADR-036 was taken in parallel by stage 12b (a Windows servi
 ## ADR-062: REST API for browsing messages
 
 Status: accepted. The list/get/search/part/EML/folder endpoints already existed and are scope-checked (ADR-024). Stage 10 adds `GET api/messages/{id}/attachments` (a flat, typed attachment list with download URLs), an `unread` search filter evaluated per user (ADR-058), and `docs/api-messages.md`. API tokens share the owner's scope; no separate permission model was added. Not verified: generated OpenAPI output for the new endpoint (NSwag generates it automatically; checked only by the CI smoke job).
+
+## ADR-063: Microsoft Entra ID sign-in
+
+Status: accepted. OIDC authorization code flow with PKCE implemented directly on `Microsoft.IdentityModel.Protocols.OpenIdConnect` and `System.IdentityModel.Tokens.Jwt` (already referenced) instead of adding the ASP.NET OpenIdConnect handler, so the flow is testable behind `IEntraOidcClient`. Single tenant (GUID) only. Users are linked in table `UserExternalIdentities`, keyed by (TenantId, ObjectId) with a unique index; an entry without ObjectId is a pending link matched once by UPN/e-mail on first sign-in. No auto-provisioning; Entra groups and roles are ignored by design. Settings live in the singleton row `EntraSettings`; the client secret is read only from configuration. Password sign-in can be disabled for non-administrators; administrators always keep it. Rollback: the migration `AddEntraLogin` drops both tables; local logins are unaffected.
+
+Not verified: a real sign-in against Entra ID (no tenant available); only the linking logic, state/PKCE handling and the controller flow are tested with a fake identity provider. Known limitation: a password login of a user blocked by the policy is audited as both `auth.login.succeeded` (credentials were valid) and a denied `auth.login.failed` with reason `local_login_disabled`.

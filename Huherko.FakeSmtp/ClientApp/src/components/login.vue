@@ -23,6 +23,10 @@
             <el-alert v-for="(e, i) in errors" :key="i" type="error" :closable="false" show-icon class="login-alert login-error"
                       :title="e" />
 
+            <el-alert v-if="$route.query.entra" type="error" :closable="false" show-icon class="login-alert"
+                      title="Microsoft sign-in was not completed. Ask an administrator to link your account." />
+            <el-button v-if="!isChangePassword && entra.enabled" id="login-entra" class="login-entra" @click="signInWithMicrosoft">Sign in with Microsoft</el-button>
+
             <el-form v-if="!isChangePassword" label-position="top" @submit.prevent="submitLogin">
                 <el-form-item label="User name" for="login-username">
                     <el-input id="login-username" v-model="userName" autocomplete="username" name="username" autofocus />
@@ -63,6 +67,7 @@
 <script lang="ts">
     import { defineComponent } from "vue";
     import AccountController, { getErrorMessages } from "@/ApiClient/AccountController";
+    import EntraController from "@/ApiClient/EntraController";
     import { getAccount, setAccount } from "@/AccountState";
     import AboutDialog from "@/components/aboutdialog.vue";
     import branding from "@/branding";
@@ -83,6 +88,7 @@
                 busy: false,
                 errors: [] as string[],
                 setupRequired: false,
+                entra: { enabled: false, localLoginEnabled: true },
                 forced: false,
             };
         },
@@ -113,6 +119,7 @@
                     const account = await getAccount(true);
                     this.setupRequired = account.setupRequired;
                     this.forced = account.mustChangePassword;
+                    this.entra = await new EntraController().status();
                 } catch (e) {
                     this.errors = getErrorMessages(e, "Nie udało się połączyć z serwerem.");
                 }
@@ -154,6 +161,9 @@
                 } finally {
                     this.busy = false;
                 }
+            },
+            signInWithMicrosoft() {
+                window.location.href = "api/account/entra/login";
             },
             goBack() {
                 this.$router.replace(this.redirectTarget);
@@ -197,6 +207,11 @@
     }
 
     .login-alert {
+        margin-bottom: 12px;
+    }
+
+    .login-entra {
+        width: 100%;
         margin-bottom: 12px;
     }
 

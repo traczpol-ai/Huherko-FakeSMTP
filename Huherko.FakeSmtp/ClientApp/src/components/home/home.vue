@@ -116,6 +116,15 @@
                     <tlscertificate v-if="activeTabId === 'tlscertificate'" class="fill" />
                 </el-tab-pane>
 
+                <el-tab-pane v-if="isAdministrator" label="Entra ID" name="entra" class="vfillpanel" id="entra-tab">
+                    <template #label>
+                        <span id="entra-tab-label">
+                            <el-icon><lock /></el-icon> Entra ID
+                        </span>
+                    </template>
+                    <entrasettings v-if="activeTabId === 'entra'" class="fill" />
+                </el-tab-pane>
+
                 <el-tab-pane v-if="isAdministrator" label="Relay rules" name="relayrules" class="vfillpanel" id="relayrules-tab">
                     <template #label>
                         <span id="relayrules-tab-label">
@@ -166,6 +175,7 @@
     import AuditLog from "@/components/auditlog.vue";
     import TlsCertificate from "@/components/tlscertificate.vue";
     import RelayRules from "@/components/relayrules.vue";
+    import EntraSettings from "@/components/entrasettings.vue";
     import Diagnostics from "@/components/diagnostics.vue";
     import VersionInfo from "@/components/versionInfo.vue";
     import HubConnectionManager from "@/HubConnectionManager";
@@ -194,6 +204,7 @@
             auditlog: AuditLog,
             tlscertificate: TlsCertificate,
             relayrules: RelayRules,
+            entrasettings: EntraSettings,
             diagnostics: Diagnostics,
             hubconnstatus: HubConnectionStatus,
             serverstatus: ServerStatus,
