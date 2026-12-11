@@ -183,6 +183,7 @@ namespace Huherko.FakeSmtp.Tests.Identity
             var allowed = new HashSet<string>
             {
                 "SetupController.*",
+                "EntraAuthController.*", // ADR-063: logowanie przez Entra ID (status, start, powrót)
                 "AccountController.Me",
                 "AccountController.Login",
                 "AccountController.Logout",

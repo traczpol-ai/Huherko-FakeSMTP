@@ -31,6 +31,7 @@ namespace Huherko.FakeSmtp.Tests.Acl
 
         private readonly AclWorld world = new();
         private readonly IEntraOidcClient oidc = Substitute.For<IEntraOidcClient>();
+        private readonly IDataProtectionProvider dataProtection = new EphemeralDataProtectionProvider();
 
         public void Dispose() => world.Dispose();
 
@@ -137,7 +138,7 @@ namespace Huherko.FakeSmtp.Tests.Acl
             var http = new DefaultHttpContext { RequestServices = services };
             http.Request.Scheme = "https";
             http.Request.Host = new HostString("mail.example");
-            var controller = new EntraAuthController(Service(), oidc, Substitute.For<IWebSessionService>(), new EphemeralDataProtectionProvider(), world.AuditLogFor(http))
+            var controller = new EntraAuthController(Service(), oidc, Substitute.For<IWebSessionService>(), dataProtection, world.AuditLogFor(http))
             {
                 ControllerContext = new ControllerContext { HttpContext = http },
             };
