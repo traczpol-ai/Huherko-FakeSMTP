@@ -443,7 +443,7 @@ namespace Huherko.FakeSmtp.Tests.Acl
             await world.MessagesControllerFor(alice).MarkMessageRead(shared);
 
             (await Counts(alice))[0].Unread.Should().Be(1);
-            (await Counts(bob))[0].Unread.Should().Be(2, "IsUnread jest globalne (decyzja nr 2)");
+            (await Counts(bob))[0].Unread.Should().Be(2, "stan przeczytania jest indywidualny (ADR-058)");
             (await Counts(alice))[0].Total.Should().Be(3);
         }
 

@@ -38,13 +38,56 @@ namespace Huherko.FakeSmtp.Data
         private IReadOnlyCollection<Guid> Audience(IReadOnlyCollection<Guid> messageIds) =>
             notificationsSender?.GetAudienceAsync(dbContext, messageIds).GetAwaiter().GetResult() ?? Array.Empty<Guid>();
 
-        private void MarkRead(IQueryable<Message> query, string mailbox)
+        /// <summary>
+        /// ADR-058: stan przeczytania jest indywidualny. Dla użytkownika (<see cref="AccessPrincipal.UserId"/>) wynik to jego
+        /// <see cref="UserMessageState.IsRead"/>, a bez własnego stanu stan początkowy wiadomości (<see cref="Message.IsUnread"/>,
+        /// którego odtąd nikt nie zmienia). Bez użytkownika (TUI, kod wewnętrzny) obowiązuje stan globalny.
+        /// </summary>
+        private Expression<Func<Message, bool>> UnreadFor(Guid? userId)
+        {
+            if (userId == null)
+            {
+                return m => m.IsUnread;
+            }
+
+            Guid uid = userId.Value;
+            return m => !(dbContext.UserMessageStates.Where(s => s.UserId == uid && s.MessageId == m.Id)
+                .Select(s => s.IsRead).FirstOrDefault() ?? !m.IsUnread);
+        }
+
+        private void SetReadFor(Guid userId, IEnumerable<Guid> messageIds, bool isRead)
+        {
+            var ids = messageIds.Distinct().ToList();
+            var existing = dbContext.UserMessageStates.Where(s => s.UserId == userId && ids.Contains(s.MessageId)).ToDictionary(s => s.MessageId);
+            DateTime now = DateTime.UtcNow;
+            foreach (Guid id in ids)
+            {
+                if (existing.TryGetValue(id, out UserMessageState state))
+                {
+                    state.IsRead = isRead;
+                    state.UpdatedAt = now;
+                }
+                else
+                {
+                    dbContext.UserMessageStates.Add(new UserMessageState { UserId = userId, MessageId = id, IsRead = isRead, UpdatedAt = now });
+                }
+            }
+        }
+
+        private void MarkRead(IQueryable<Message> query, string mailbox, Guid? userId = null)
         {
             // More performant to bulk update but will need to test platform compat of SQLitePCLRaw.bundle_e_sqlite3 https://github.com/borisdj/EFCore.BulkExtensions
-            var unReadMessages = query.Where(m => m.Mailbox.Name == mailbox && m.IsUnread).ToList();
-            foreach (var msg in unReadMessages)
+            var unReadMessages = query.Where(m => m.Mailbox.Name == mailbox).Where(UnreadFor(userId)).ToList();
+            if (userId != null)
             {
-                msg.IsUnread = false;
+                SetReadFor(userId.Value, unReadMessages.Select(m => m.Id), true);
+            }
+            else
+            {
+                foreach (var msg in unReadMessages)
+                {
+                    msg.IsUnread = false;
+                }
             }
 
             dbContext.SaveChanges();
@@ -58,7 +101,7 @@ namespace Huherko.FakeSmtp.Data
 
         public Task MarkAllMessagesReadInScope(string mailbox, AccessPrincipal principal)
         {
-            return taskQueue.QueueTask(() => MarkRead(Scoped(principal), mailbox), true);
+            return taskQueue.QueueTask(() => MarkRead(Scoped(principal), mailbox, principal?.UserId), true);
         }
 
         public Task AddMessage(Message message)
@@ -71,10 +114,20 @@ namespace Huherko.FakeSmtp.Data
             }, false);
         }
 
-        private bool MarkOneRead(IQueryable<Message> query, Guid id, bool isRead = true)
+        private bool MarkOneRead(IQueryable<Message> query, Guid id, bool isRead = true, Guid? userId = null)
         {
             var message = query.Include(m => m.Mailbox).FirstOrDefault(m => m.Id == id);
             if (message == null) return false;
+            if (userId != null)
+            {
+                bool currentlyRead = !dbContext.Messages.Where(m => m.Id == id).Where(UnreadFor(userId)).Any();
+                if (currentlyRead == isRead) return true;
+                SetReadFor(userId.Value, new[] { id }, isRead);
+                dbContext.SaveChanges();
+                Notify(message.Mailbox.Name, Audience(new[] { message.Id }));
+                return true;
+            }
+
             if (message.IsUnread == !isRead) return true;
             message.IsUnread = !isRead;
             dbContext.SaveChanges();
@@ -90,14 +143,14 @@ namespace Huherko.FakeSmtp.Data
         public async Task<bool> MarkMessageReadInScope(Guid id, AccessPrincipal principal)
         {
             bool found = false;
-            await taskQueue.QueueTask(() => found = MarkOneRead(Scoped(principal), id), true);
+            await taskQueue.QueueTask(() => found = MarkOneRead(Scoped(principal), id, true, principal?.UserId), true);
             return found;
         }
 
         public async Task<bool> SetMessageReadInScope(Guid id, AccessPrincipal principal, bool isRead)
         {
             bool found = false;
-            await taskQueue.QueueTask(() => found = MarkOneRead(Scoped(principal), id, isRead), true);
+            await taskQueue.QueueTask(() => found = MarkOneRead(Scoped(principal), id, isRead, principal?.UserId), true);
             return found;
         }
 
@@ -128,10 +181,11 @@ namespace Huherko.FakeSmtp.Data
 
         public IQueryable<MessageSummaryProjection> GetMessageSummariesInScope(AccessPrincipal principal, string mailboxName, string folderName, Expression<Func<Message, bool>> filter = null)
         {
-            return ToSummaries(Scoped(principal), mailboxName, folderName, filter);
+            return ToSummaries(Scoped(principal), mailboxName, folderName, filter, principal?.UserId);
         }
 
-        private static IQueryable<MessageSummaryProjection> ToSummaries(IQueryable<Message> source, string mailboxName, string folderName, Expression<Func<Message, bool>> filter = null)
+        private IQueryable<MessageSummaryProjection> ToSummaries(IQueryable<Message> source, string mailboxName, string folderName, Expression<Func<Message, bool>> filter = null,
+            Guid? userId = null)
         {
             IQueryable<Message> query = source.Where(m => m.Mailbox.Name == mailboxName && m.MailboxFolder.Name == folderName);
             if (filter != null)
@@ -140,6 +194,8 @@ namespace Huherko.FakeSmtp.Data
                 query = query.Where(filter);
             }
 
+            bool hasUser = userId != null;
+            Guid uid = userId ?? Guid.Empty;
             return query
                 .Select(m => new MessageSummaryProjection()
                 {
@@ -151,7 +207,9 @@ namespace Huherko.FakeSmtp.Data
                     AttachmentCount = m.AttachmentCount,
                     DeliveredTo = m.DeliveredTo,
                     IsRelayed = m.Relays.Count > 0,
-                    IsUnread = m.IsUnread,
+                    IsUnread = hasUser
+                        ? !(dbContext.UserMessageStates.Where(st => st.UserId == uid && st.MessageId == m.Id).Select(st => st.IsRead).FirstOrDefault() ?? !m.IsUnread)
+                        : m.IsUnread,
                     HasBareLineFeed = m.HasBareLineFeed,
                     MimeMetadata = m.MimeMetadata,
                     BodyText = m.BodyText,
@@ -233,9 +291,15 @@ namespace Huherko.FakeSmtp.Data
             // widoczne (te same reguły co lista mailboxów i folderów), więc liczniki niczego nie ujawniają.
             var groups = Scoped(principal)
                 .GroupBy(m => new { Mailbox = m.Mailbox.Name, Folder = m.MailboxFolder.Name })
-                .Select(g => new { g.Key.Mailbox, g.Key.Folder, Total = g.Count(), Unread = g.Count(m => m.IsUnread) })
+                .Select(g => new { g.Key.Mailbox, g.Key.Folder, Total = g.Count() })
                 .ToList();
+            var unreadGroups = Scoped(principal).Where(UnreadFor(principal?.UserId))
+                .GroupBy(m => new { Mailbox = m.Mailbox.Name, Folder = m.MailboxFolder.Name })
+                .Select(g => new { g.Key.Mailbox, g.Key.Folder, Unread = g.Count() })
+                .ToList()
+                .ToDictionary(g => (g.Mailbox, g.Folder), g => g.Unread);
 
+            int UnreadOf(string mailbox, string folder) => unreadGroups.TryGetValue((mailbox, folder), out int n) ? n : 0;
             var result = new List<MailboxCountsProjection>();
             foreach (string mailbox in GetMailboxesInScope(principal).Select(mb => mb.Name).ToList().OrderBy(n => n, StringComparer.Ordinal))
             {
@@ -244,7 +308,7 @@ namespace Huherko.FakeSmtp.Data
                 {
                     Name = mailbox,
                     Total = inMailbox.Sum(g => g.Total),
-                    Unread = inMailbox.Sum(g => g.Unread),
+                    Unread = inMailbox.Sum(g => UnreadOf(g.Mailbox, g.Folder)),
                 };
 
                 foreach (string folder in GetFolderNamesInScope(mailbox, principal).ToList()
@@ -255,7 +319,7 @@ namespace Huherko.FakeSmtp.Data
                     {
                         Name = folder,
                         Total = inFolder.Sum(g => g.Total),
-                        Unread = inFolder.Sum(g => g.Unread),
+                        Unread = inFolder.Sum(g => UnreadOf(g.Mailbox, g.Folder)),
                     });
                 }
 

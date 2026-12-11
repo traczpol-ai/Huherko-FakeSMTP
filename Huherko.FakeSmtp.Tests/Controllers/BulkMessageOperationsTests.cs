@@ -64,16 +64,16 @@ namespace Huherko.FakeSmtp.Tests.Controllers
         public async Task BulkMarkRead_MarksOnlySelectedMessagesInScope()
         {
             await Seed();
-            world.Find(aliceOne).IsUnread.Should().BeTrue();
-            world.Find(aliceTwo).IsUnread.Should().BeTrue();
+            world.IsUnreadFor(aliceOne, alice).Should().BeTrue();
+            world.IsUnreadFor(aliceTwo, alice).Should().BeTrue();
 
             var result = await world.MessagesControllerFor(alice).BulkMarkRead(new BulkMarkReadRequest { Ids = new[] { aliceOne, bobs } });
 
             var body = result.Result.Should().BeOfType<OkObjectResult>().Which.Value.Should().BeOfType<BulkMarkReadResult>().Which;
             body.Updated.Should().BeEquivalentTo(new[] { aliceOne });
             body.NotFound.Should().BeEquivalentTo(new[] { bobs }, "wiadomość spoza zakresu nie jest zmieniana");
-            world.Find(aliceOne).IsUnread.Should().BeFalse();
-            world.Find(aliceTwo).IsUnread.Should().BeTrue("niezaznaczona wiadomość zostaje nieprzeczytana");
+            world.IsUnreadFor(aliceOne, alice).Should().BeFalse();
+            world.IsUnreadFor(aliceTwo, alice).Should().BeTrue("niezaznaczona wiadomość zostaje nieprzeczytana");
             world.Find(bobs).IsUnread.Should().BeTrue();
         }
 
@@ -85,8 +85,8 @@ namespace Huherko.FakeSmtp.Tests.Controllers
 
             await world.MessagesControllerFor(alice).BulkMarkRead(new BulkMarkReadRequest { Ids = new[] { aliceTwo }, Read = false });
 
-            world.Find(aliceOne).IsUnread.Should().BeFalse();
-            world.Find(aliceTwo).IsUnread.Should().BeTrue();
+            world.IsUnreadFor(aliceOne, alice).Should().BeFalse();
+            world.IsUnreadFor(aliceTwo, alice).Should().BeTrue();
         }
 
         [Fact]

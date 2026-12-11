@@ -216,7 +216,7 @@ namespace Huherko.FakeSmtp.Tests.Acl
             world.Find(toBob).IsUnread.Should().BeTrue();
 
             (await world.MessagesControllerFor(alice).MarkMessageRead(toAlice)).Should().BeOfType<OkResult>();
-            world.Find(toAlice).IsUnread.Should().BeFalse();
+            world.IsUnreadFor(toAlice, alice).Should().BeFalse();
         }
 
         [Fact]
@@ -237,8 +237,9 @@ namespace Huherko.FakeSmtp.Tests.Acl
         {
             await Seed();
             await world.MessagesControllerFor(alice).MarkAllRead("Default");
-            world.Find(toAlice).IsUnread.Should().BeFalse();
-            world.Find(toBoth).IsUnread.Should().BeFalse("IsUnread jest globalne (decyzja nr 2), a wiadomość jest w zakresie alice");
+            world.IsUnreadFor(toAlice, alice).Should().BeFalse();
+            world.IsUnreadFor(toBoth, alice).Should().BeFalse();
+            world.IsUnreadFor(toBoth, bob).Should().BeTrue("stan przeczytania jest indywidualny (ADR-058)");
             world.Find(toBob).IsUnread.Should().BeTrue();
             world.Find(bobArchived).IsUnread.Should().BeTrue();
 

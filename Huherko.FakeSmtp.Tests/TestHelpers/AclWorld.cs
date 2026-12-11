@@ -249,6 +249,15 @@ namespace Huherko.FakeSmtp.Tests.TestHelpers
             return message.Id;
         }
 
+        /// <summary>ADR-058: efektywny stan „nieprzeczytana” dla użytkownika (własny stan, a bez niego stan początkowy wiadomości).</summary>
+        public bool IsUnreadFor(Guid messageId, AppUser user)
+        {
+            using var context = new FakeSmtpDbContext(db.ContextOptions);
+            bool? own = context.UserMessageStates.AsNoTracking()
+                .Where(s => s.UserId == user.Id && s.MessageId == messageId).Select(s => s.IsRead).SingleOrDefault();
+            return !(own ?? !context.Messages.AsNoTracking().Single(m => m.Id == messageId).IsUnread);
+        }
+
         public DbModel.Message Find(Guid id)
         {
             using var context = new FakeSmtpDbContext(db.ContextOptions);
