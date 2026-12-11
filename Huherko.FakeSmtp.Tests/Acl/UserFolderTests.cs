@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 using AwesomeAssertions;
 using Microsoft.AspNetCore.Mvc;
 using Huherko.FakeSmtp.ApiModel;
+using Huherko.FakeSmtp.Controllers;
 using Huherko.FakeSmtp.DbModel;
 using Huherko.FakeSmtp.Server.Mail;
 using Huherko.FakeSmtp.Tests.TestHelpers;
