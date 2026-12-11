@@ -74,8 +74,23 @@ namespace Huherko.FakeSmtp.Server.Acl
         private static bool BytesBetweenInMemory(byte[] value, byte[] start, byte[] end) =>
             value != null && value.AsSpan().SequenceCompareTo(start) >= 0 && value.AsSpan().SequenceCompareTo(end) <= 0;
 
+        private static bool BytesEqualInMemory(byte[] a, byte[] b) =>
+            a != null && b != null && a.AsSpan().SequenceEqual(b);
+
         private sealed class BytesBetweenRewriter : ExpressionVisitor
         {
+            // W SQL porównanie BLOB-ów jest po wartości; w pamięci == na byte[] porównywałoby referencje.
+            protected override Expression VisitBinary(BinaryExpression node)
+            {
+                if (node.NodeType == ExpressionType.Equal && node.Left.Type == typeof(byte[]) && node.Right.Type == typeof(byte[]))
+                {
+                    return Expression.Call(typeof(AccessExpressionTester).GetMethod(nameof(BytesEqualInMemory),
+                        System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!, Visit(node.Left), Visit(node.Right));
+                }
+
+                return base.VisitBinary(node);
+            }
+
             protected override Expression VisitMethodCall(MethodCallExpression node)
             {
                 if (node.Method.DeclaringType == typeof(AclDbFunctions) && node.Method.Name == nameof(AclDbFunctions.BytesBetween))
