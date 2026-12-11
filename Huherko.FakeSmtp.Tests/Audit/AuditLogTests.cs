@@ -76,7 +76,7 @@ namespace Huherko.FakeSmtp.Tests.Audit
         public void EveryAction_HasKnownCategory()
         {
             AuditActions.All.Should().OnlyHaveUniqueItems();
-            AuditActions.Categories.Should().BeEquivalentTo(new[] { "acl", "acl_object", "api_token", "audit", "auth", "listener", "message", "settings", "user", "user_group" });
+            AuditActions.Categories.Should().BeEquivalentTo(new[] { "acl", "acl_object", "api_token", "audit", "auth", "listener", "message", "mail_rule", "settings", "user", "user_group" });
             AuditActions.All.Should().OnlyContain(a => a.Length <= AuditModelConfiguration.ActionMaxLength);
         }
     }
