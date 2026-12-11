@@ -68,7 +68,7 @@ namespace Huherko.FakeSmtp.Tests.Acl
             moved.Result.Should().BeOfType<OkObjectResult>().Which.Value.Should().BeOfType<BulkMailResult>().Which.Updated.Should().Equal(shared);
 
             (await world.FoldersOf(shared, alice)).Should().Equal("Projekty");
-            (await world.FoldersOf(shared, bob)).Should().Equal("Inbox", "B nadal widzi wiadomość w swojej skrzynce odbiorczej");
+            (await world.FoldersOf(shared, bob)).Should().Equal(new[] { "Inbox" }, "B nadal widzi wiadomość w swojej skrzynce odbiorczej");
             world.IsUnreadFor(shared, alice).Should().BeFalse();
             world.IsUnreadFor(shared, bob).Should().BeTrue("B zachowuje własny stan przeczytania");
 
@@ -84,7 +84,7 @@ namespace Huherko.FakeSmtp.Tests.Acl
             world.Find(shared).Should().NotBeNull();
             await world.MessagesControllerFor(bob, userFolders: true).Awaiting(c => c.GetMessage(shared)).Should().NotThrowAsync();
             await world.MessagesControllerFor(alice, userFolders: true).Awaiting(c => c.GetMessage(shared)).Should().ThrowAsync<System.IO.FileNotFoundException>();
-            (await world.FoldersOf(other, alice)).Should().Equal("Inbox", "pozostałe wiadomości A są nietknięte");
+            (await world.FoldersOf(other, alice)).Should().Equal(new[] { "Inbox" }, "pozostałe wiadomości A są nietknięte");
         }
 
         [Fact]
