@@ -79,6 +79,68 @@ namespace Huherko.FakeSmtp.Migrations
                     b.ToTable("AccessRuleGroups");
                 });
 
+            modelBuilder.Entity("Huherko.FakeSmtp.DbModel.AclObjectEntry", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("GroupId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Value")
+                        .IsRequired()
+                        .HasMaxLength(320)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("GroupId", "Value")
+                        .IsUnique();
+
+                    b.ToTable("AclObjectEntries");
+                });
+
+            modelBuilder.Entity("Huherko.FakeSmtp.DbModel.AclObjectGroup", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("NormalizedName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("NormalizedName")
+                        .IsUnique();
+
+                    b.ToTable("AclObjectGroups");
+                });
+
             modelBuilder.Entity("Huherko.FakeSmtp.DbModel.ApiToken", b =>
                 {
                     b.Property<Guid>("Id")
@@ -863,6 +925,17 @@ namespace Huherko.FakeSmtp.Migrations
                     b.ToTable("WebSessions");
                 });
 
+            modelBuilder.Entity("Huherko.FakeSmtp.DbModel.AclObjectEntry", b =>
+                {
+                    b.HasOne("Huherko.FakeSmtp.DbModel.AclObjectGroup", "Group")
+                        .WithMany("Entries")
+                        .HasForeignKey("GroupId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Group");
+                });
+
             modelBuilder.Entity("Huherko.FakeSmtp.DbModel.AccessRule", b =>
                 {
                     b.HasOne("Huherko.FakeSmtp.DbModel.AccessRuleGroup", "Group")
@@ -1008,6 +1081,11 @@ namespace Huherko.FakeSmtp.Migrations
                         .IsRequired();
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("Huherko.FakeSmtp.DbModel.AclObjectGroup", b =>
+                {
+                    b.Navigation("Entries");
                 });
 
             modelBuilder.Entity("Huherko.FakeSmtp.DbModel.AccessRuleGroup", b =>

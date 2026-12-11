@@ -31,6 +31,25 @@ namespace Huherko.FakeSmtp.Server.Acl
             }
 
             string value = raw.Trim();
+            if (AclObjects.IsReference(value))
+            {
+                // ADR-055: odwołanie do grupy obiektów ($nazwa); istnienie i rodzaj grupy sprawdza serwis zapisu.
+                if (AclObjects.KindFor(type) == null)
+                {
+                    error = "Object groups cannot be used with this rule type.";
+                    return false;
+                }
+
+                if (!AclObjects.TryParseReference(value, out string groupName))
+                {
+                    error = "The object group reference must be $ followed by the group name (1 to 100 characters).";
+                    return false;
+                }
+
+                normalized = AclObjects.ReferencePrefix + groupName;
+                return true;
+            }
+
             switch (type)
             {
                 case AccessRuleType.RECIPIENT_EMAIL:

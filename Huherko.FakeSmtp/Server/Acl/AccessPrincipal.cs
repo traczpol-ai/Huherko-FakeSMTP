@@ -45,7 +45,7 @@ namespace Huherko.FakeSmtp.Server.Acl
             {
                 foreach (var rule in group.Rules ?? Array.Empty<AccessRuleSnapshot>())
                 {
-                    if (rule.Type == AccessRuleType.RECIPIENT_EMAIL)
+                    if (rule.Type == AccessRuleType.RECIPIENT_EMAIL && !AclObjects.IsReference(rule.Value))
                     {
                         string normalized = AccessRuleValueNormalizer.NormalizeOrNull(rule.Type, rule.Value);
                         if (normalized != null)

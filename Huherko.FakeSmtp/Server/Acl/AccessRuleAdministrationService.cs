@@ -212,6 +212,12 @@ namespace Huherko.FakeSmtp.Server.Acl
                 return Invalid(parsed.Errors);
             }
 
+            var referenceErrors = await ValidateReferencesAsync(parsed.Groups, cancellationToken);
+            if (referenceErrors.Count > 0)
+            {
+                return Invalid(referenceErrors);
+            }
+
             await WriteLock.WaitAsync(cancellationToken);
             try
             {
@@ -299,9 +305,16 @@ namespace Huherko.FakeSmtp.Server.Acl
                     return Invalid(parsed.Errors);
                 }
 
+                var referenceErrors = await ValidateReferencesAsync(parsed.Groups, cancellationToken);
+                if (referenceErrors.Count > 0)
+                {
+                    return Invalid(referenceErrors);
+                }
+
+                var snapshots = await AclObjectExpander.ExpandAsync(dbContext, parsed.Groups.Where(g => g.IsEnabled).Select(ToSnapshot).ToList(), cancellationToken);
                 principal = !user.IsEnabled ? AccessPrincipal.None
                     : user.RoleId == Role.AdministratorId ? AccessPrincipal.Administrator(user.Id)
-                    : user.RoleId == Role.UserId ? AccessPrincipal.User(user.Id, parsed.Groups.Where(g => g.IsEnabled).Select(ToSnapshot))
+                    : user.RoleId == Role.UserId ? AccessPrincipal.User(user.Id, snapshots)
                     : AccessPrincipal.None;
             }
 
@@ -436,6 +449,47 @@ namespace Huherko.FakeSmtp.Server.Acl
         }
 
         private static string OperatorName(AccessRuleGroupOperator op) => op == AccessRuleGroupOperator.And ? "AND" : "OR";
+
+        /// <summary>ADR-055: odwołania <c>$nazwa</c> muszą wskazywać istniejącą grupę o rodzaju pasującym do typu reguły.</summary>
+        private async Task<IDictionary<string, string[]>> ValidateReferencesAsync(List<ParsedGroup> groups, CancellationToken cancellationToken)
+        {
+            var references = new List<ParsedRule>();
+            void Visit(ParsedGroup g)
+            {
+                references.AddRange(g.Rules.Where(r => AclObjects.IsReference(r.Value)));
+                g.Groups.ForEach(Visit);
+            }
+
+            groups.ForEach(Visit);
+            var errors = new Dictionary<string, string[]>();
+            if (references.Count == 0)
+            {
+                return errors;
+            }
+
+            var names = references.Select(r => AclObjectGroup.NormalizeName(r.Value.Substring(1))).Distinct().ToList();
+            var kinds = await dbContext.AclObjectGroups.AsNoTracking().Where(g => names.Contains(g.NormalizedName))
+                .ToDictionaryAsync(g => g.NormalizedName, g => g.Kind, cancellationToken);
+            var messages = new List<string>();
+            foreach (var r in references)
+            {
+                if (!kinds.TryGetValue(AclObjectGroup.NormalizeName(r.Value.Substring(1)), out var kind))
+                {
+                    messages.Add($"Object group '{r.Value.Substring(1)}' does not exist.");
+                }
+                else if (AclObjects.KindFor(r.Type) != kind)
+                {
+                    messages.Add($"Object group '{r.Value.Substring(1)}' holds {kind} entries and cannot be used with {r.Type}.");
+                }
+            }
+
+            if (messages.Count > 0)
+            {
+                errors["rules"] = messages.Distinct().ToArray();
+            }
+
+            return errors;
+        }
 
         private sealed record ParsedRule(AccessRuleType Type, string Value, bool IsEnabled);
 

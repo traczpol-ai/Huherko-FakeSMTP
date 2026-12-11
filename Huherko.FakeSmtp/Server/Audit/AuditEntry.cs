@@ -41,6 +41,7 @@ namespace Huherko.FakeSmtp.Server.Audit
         public const string TlsCertificate = "TlsCertificate";
         public const string RelayRules = "RelayRules";
         public const string UserGroup = "UserGroup";
+        public const string AclObjectGroup = "AclObjectGroup";
     }
 
     /// <summary>
@@ -74,6 +75,11 @@ namespace Huherko.FakeSmtp.Server.Audit
         public const string UserGroupUpdated = "user_group.updated";
         public const string UserGroupDeleted = "user_group.deleted";
         public const string UserGroupMembersReplaced = "user_group.members_replaced";
+
+        // ADR-055: grupy obiektów ACL.
+        public const string AclObjectGroupCreated = "acl_object.created";
+        public const string AclObjectGroupUpdated = "acl_object.updated";
+        public const string AclObjectGroupDeleted = "acl_object.deleted";
 
         /// <summary>O2 (ADR-042): tokeny API.</summary>
         public const string ApiTokenCreated = "api_token.created";

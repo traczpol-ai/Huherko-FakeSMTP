@@ -109,7 +109,7 @@ namespace Huherko.FakeSmtp.Server.Acl
             }
 
             // Grupa podrzędna wyłączonej grupy nie jest grupą główną: wybieramy tylko te bez rodzica.
-            var roots = byParent[null].Select(g => Build(g.Id, new HashSet<long> { g.Id })).ToArray();
+            var roots = (await AclObjectExpander.ExpandAsync(dbContext, byParent[null].Select(g => Build(g.Id, new HashSet<long> { g.Id })).ToArray(), cancellationToken)).ToArray();
             bool groupViewAll = await dbContext.UserGroupMembers.AsNoTracking()
                 .AnyAsync(m => m.UserId == userId && m.Group.IsEnabled && m.Group.CanViewAllRecipients, cancellationToken);
             return AccessPrincipal.User(user.Id, roots).WithAllRecipientsVisible(user.CanViewAllRecipients || groupViewAll);
@@ -231,7 +231,7 @@ namespace Huherko.FakeSmtp.Server.Acl
 
         private Expression<Func<Message, bool>> BuildRule(AccessRuleSnapshot rule)
         {
-            string value = AccessRuleValueNormalizer.NormalizeOrNull(rule.Type, rule.Value);
+            string value = AclObjects.IsReference(rule.Value) ? null : AccessRuleValueNormalizer.NormalizeOrNull(rule.Type, rule.Value);
             if (value == null)
             {
                 log.Warning("Reguła ACL typu {type} ma niepoprawną wartość i nie dopasowuje żadnej wiadomości", rule.Type);

@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
+using Huherko.FakeSmtp.Data;
 using Huherko.FakeSmtp.Server.Acl;
 using Huherko.FakeSmtp.Server.Identity;
 using Microsoft.AspNetCore.Authorization;
@@ -18,10 +20,12 @@ namespace Huherko.FakeSmtp.Controllers
     public class AdminAccessExpressionsController : ControllerBase
     {
         private readonly IMessageAccessService access;
+        private readonly FakeSmtpDbContext dbContext;
 
-        public AdminAccessExpressionsController(IMessageAccessService access)
+        public AdminAccessExpressionsController(IMessageAccessService access, FakeSmtpDbContext dbContext)
         {
             this.access = access;
+            this.dbContext = dbContext;
         }
 
         public class ExpressionRequest
@@ -43,7 +47,7 @@ namespace Huherko.FakeSmtp.Controllers
 
         /// <summary>Sprawdza wyrażenie i opcjonalnie wskazuje, które z przykładowych wiadomości by dopasowało.</summary>
         [HttpPost("test")]
-        public ActionResult<ExpressionResponse> Test([FromBody] ExpressionRequest request)
+        public async Task<ActionResult<ExpressionResponse>> Test([FromBody] ExpressionRequest request)
         {
             Response.Headers.CacheControl = "no-store";
             AccessExpressionResult parsed = AccessExpression.Parse(request?.Expression);
@@ -58,7 +62,14 @@ namespace Huherko.FakeSmtp.Controllers
                 return BadRequest(new { errors = new[] { $"At most {AccessExpressionTester.MaxSamples} sample messages are allowed." } });
             }
 
-            var predicate = access.GetScopePredicate(AccessPrincipal.User(Guid.NewGuid(), new[] { parsed.Root }));
+            var problems = await AclObjectReferenceCheck.FindProblemsAsync(dbContext, parsed.Root, HttpContext.RequestAborted);
+            if (problems.Count > 0)
+            {
+                return new ExpressionResponse { Valid = false, Errors = problems.Select(p => new AccessExpressionError(1, p)).ToList() };
+            }
+
+            var expanded = await AclObjectExpander.ExpandAsync(dbContext, new[] { parsed.Root }, HttpContext.RequestAborted);
+            var predicate = access.GetScopePredicate(AccessPrincipal.User(Guid.NewGuid(), expanded));
             var matches = new List<bool>();
             foreach (var sample in samples)
             {
