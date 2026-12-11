@@ -20,7 +20,7 @@
                     <el-radio v-for="f in availableFormats" :key="f" :value="f" border>{{ f.toUpperCase() }}</el-radio>
                 </el-radio-group>
                 <div class="export-hint">
-                    EML and MSG: one file per message in a ZIP (folders kept as directories). CSV and XLSX: one row per message with the columns you choose.
+                    EML and MSG: one file per message in a ZIP (folders kept as directories). CSV and XLSX: one row per message with the columns you choose. PDF: readable documents, one combined file or one per message.
                 </div>
                 <el-form-item v-if="templates.length" label="Start from a template" class="export-template">
                     <el-select v-model="templateId" clearable placeholder="No template" @change="applyTemplate">
@@ -86,7 +86,37 @@
                     <template v-if="format === 'xlsx'">
                         <el-form-item><el-checkbox v-model="sheetPerFolder">Separate sheet for each folder</el-checkbox></el-form-item>
                     </template>
-                    <div v-if="!isTabular" class="export-hint">No options for this format.</div>
+                    <template v-if="format === 'pdf'">
+                        <el-form-item label="Result">
+                            <el-radio-group v-model="pdfMode">
+                                <el-radio value="combined">One PDF with all messages</el-radio>
+                                <el-radio value="zip">One PDF per message (ZIP)</el-radio>
+                            </el-radio-group>
+                        </el-form-item>
+                        <el-form-item label="Page orientation">
+                            <el-radio-group v-model="orientation"><el-radio value="portrait">Portrait</el-radio><el-radio value="landscape">Landscape</el-radio></el-radio-group>
+                        </el-form-item>
+                        <el-form-item label="Header of each message">
+                            <el-checkbox v-model="pdfHeaders">From, To, Cc, Bcc, date</el-checkbox>
+                            <el-checkbox v-model="pdfMessageId">Message-ID</el-checkbox>
+                            <el-checkbox v-model="pdfFolder">Folder</el-checkbox>
+                            <el-checkbox v-model="pdfExportDate">Export date</el-checkbox>
+                        </el-form-item>
+                        <el-form-item label="Document">
+                            <el-checkbox v-model="pdfPageNumbers">Page numbers</el-checkbox>
+                            <el-checkbox v-model="pdfTitlePage" :disabled="pdfMode === 'zip'">Title page</el-checkbox>
+                            <el-checkbox v-model="pdfToc" :disabled="pdfMode === 'zip'">Table of contents</el-checkbox>
+                        </el-form-item>
+                        <el-form-item label="Attachments">
+                            <el-radio-group v-model="pdfAttachments">
+                                <el-radio value="list">List names and sizes</el-radio>
+                                <el-radio value="embed">Embed the files in the PDF</el-radio>
+                                <el-radio value="none">Leave out</el-radio>
+                            </el-radio-group>
+                        </el-form-item>
+                        <div class="export-hint">HTML messages are shown as plain text; scripts, images and links are never included.</div>
+                    </template>
+                    <div v-if="!isTabular && format !== 'pdf'" class="export-hint">No options for this format.</div>
                     <el-form-item label="Save these settings as a template (optional)" class="export-template">
                         <el-input v-model="templateName" placeholder="Template name" style="max-width: 18rem" />
                         <el-checkbox v-if="isAdministrator" v-model="templateGlobal" class="export-inline">Global</el-checkbox>
@@ -101,6 +131,7 @@
                     <el-descriptions-item label="Format">{{ format.toUpperCase() }}</el-descriptions-item>
                     <el-descriptions-item label="Scope">{{ scopeLabel }}</el-descriptions-item>
                     <el-descriptions-item label="Dates">{{ dateRange ? `${fmt(dateRange[0])} to ${fmt(dateRange[1])}` : "any" }}</el-descriptions-item>
+                    <el-descriptions-item v-if="format === 'pdf'" label="PDF">{{ pdfMode === "zip" ? "one PDF per message (ZIP)" : "one combined PDF" }}, {{ orientation }}, attachments: {{ pdfAttachments }}</el-descriptions-item>
                     <el-descriptions-item v-if="isTabular" label="Columns">{{ chosen.length }}: {{ chosenLabels }}</el-descriptions-item>
                     <el-descriptions-item label="Messages">{{ mode === "selected" ? selectedIds.length : "counted when the export starts" }}</el-descriptions-item>
                     <el-descriptions-item label="Size">known when the export finishes</el-descriptions-item>
@@ -170,6 +201,16 @@
                 bom: true,
                 header: true,
                 sheetPerFolder: false,
+                pdfMode: "combined",
+                orientation: "portrait",
+                pdfHeaders: true,
+                pdfMessageId: false,
+                pdfFolder: true,
+                pdfExportDate: true,
+                pdfPageNumbers: true,
+                pdfTitlePage: false,
+                pdfToc: false,
+                pdfAttachments: "list",
                 job: null as ExportJob | null,
                 timer: 0 as any,
             };
@@ -246,6 +287,13 @@
                 if (this.format === "xlsx") { o.sheetPerFolder = String(this.sheetPerFolder); }
                 return o;
             },
+            pdfOptions(): Record<string, string> {
+                return {
+                    pdfMode: this.pdfMode, orientation: this.orientation, headers: String(this.pdfHeaders), messageId: String(this.pdfMessageId), folder: String(this.pdfFolder),
+                    exportDate: String(this.pdfExportDate), pageNumbers: String(this.pdfPageNumbers), titlePage: String(this.pdfTitlePage && this.pdfMode === "combined"),
+                    toc: String(this.pdfToc && this.pdfMode === "combined"), attachments: this.pdfAttachments,
+                };
+            },
             applyTemplate(id: string | null) {
                 const t = this.templates.find(x => x.id === id);
                 if (!t) { return; }
@@ -256,13 +304,16 @@
                 this.bom = o.bom ? o.bom === "true" : this.bom;
                 this.header = o.header ? o.header === "true" : this.header;
                 this.sheetPerFolder = o.sheetPerFolder === "true";
+                this.pdfMode = o.pdfMode ?? this.pdfMode;
+                this.orientation = o.orientation ?? this.orientation;
+                this.pdfAttachments = o.attachments ?? this.pdfAttachments;
             },
             buildRequest(): ExportRequest {
                 const request: ExportRequest = {
                     format: this.format,
                     mode: this.mode === "folders-sub" ? "folders" : (this.mode as ExportRequest["mode"]),
                     columns: this.isTabular ? this.chosen : undefined,
-                    options: this.isTabular ? this.options() : undefined,
+                    options: this.isTabular ? this.options() : (this.format === "pdf" ? this.pdfOptions() : undefined),
                     dateFrom: this.dateRange ? new Date(this.dateRange[0]).toISOString() : null,
                     dateTo: this.dateRange ? new Date(new Date(this.dateRange[1]).getTime() + 86399999).toISOString() : null,
                     targetUserId: this.targetUserId || null,

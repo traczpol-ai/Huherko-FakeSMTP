@@ -255,4 +255,9 @@
   <ItemGroup>
     <None Include="..\LICENSE.md" Link="LICENSE.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Server\Export\Fonts\DejaVuSans.ttf" LogicalName="Huherko.FakeSmtp.Fonts.DejaVuSans.ttf" />
+    <EmbeddedResource Include="Server\Export\Fonts\DejaVuSans-Bold.ttf" LogicalName="Huherko.FakeSmtp.Fonts.DejaVuSans-Bold.ttf" />
+  </ItemGroup>
+
 </Project>

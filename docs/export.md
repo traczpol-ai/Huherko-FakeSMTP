@@ -10,7 +10,18 @@ Signed-in users can export messages from the message list: **Export** button in 
 | MSG | ZIP, one `.msg` per message | Verified by reading back, not in Outlook. |
 | CSV | One file, a row per message | UTF-8, optional BOM, comma or semicolon, optional header, formula protection. |
 | XLSX | One workbook | Optional sheet per folder, sheets split at the row limit. |
-| PDF, PST | Not implemented yet | Rejected by the API. |
+| PDF | One combined PDF, or a ZIP with one PDF per message | See "PDF details" below. |
+| PST | Not implemented yet | Rejected by the API. |
+
+## PDF details
+
+Options (`options` of the request, case-insensitive): `pdfMode` (`combined` or `zip`), `orientation` (`portrait` or `landscape`), `headers` (From, To, Cc, Bcc, date; default true), `messageId`, `folder`, `exportDate`, `pageNumbers` (default true), `titlePage` and `toc` (combined mode only; the table of contents links to the messages and every message is also a bookmark), `attachments` (`list`, `embed` or `none`).
+
+- The PDF is written by the server itself (no third-party PDF library). Text uses an embedded subset of the DejaVu Sans font (Bitstream Vera licence, see `Server/Export/Fonts`), so Polish and other Latin, Greek and Cyrillic text is shown and can be searched and copied. Characters the font does not have (emoji, CJK) appear as `?`.
+- Only visible text is used. HTML bodies are reduced to plain text: scripts, styles, images, links and forms are dropped, nothing is fetched from the network and the PDF contains no scripts, links to the outside, or forms. Formatting and inline images are not reproduced.
+- Attachments are listed with their sizes; with `embed` each attachment (up to 10 MB each and 50 MB per PDF) is stored inside the PDF and can be opened from the reader's attachments pane.
+- A combined PDF is limited to 2000 messages and a message text is cut at 300,000 characters; use one PDF per message for larger exports.
+- Verified by structure checks and an independent text extraction in the automated tests, and by opening a sample produced by the same font code in poppler (`pdftotext`, `pdftoppm`). Not verified in Adobe Reader or a browser's PDF viewer.
 
 ## Scope
 
@@ -18,7 +29,7 @@ Selected messages, a folder (optionally with subfolders), search results, or eve
 
 ## Permissions
 
-`EXPORT_EML`, `EXPORT_MSG`, `EXPORT_CSV`, `EXPORT_XLSX` (and the reserved `EXPORT_PDF`, `EXPORT_PST`) are set per user and per group under **Export access** (administrator tab). Existing accounts keep EML and MSG. Exporting another user's mailbox needs `EXPORT_OTHER_USERS`, even for administrators.
+`EXPORT_EML`, `EXPORT_MSG`, `EXPORT_CSV`, `EXPORT_XLSX`, `EXPORT_PDF` (and the reserved `EXPORT_PST`) are set per user and per group under **Export access** (administrator tab). Existing accounts keep EML and MSG. Exporting another user's mailbox needs `EXPORT_OTHER_USERS`, even for administrators.
 
 ## Templates
 

@@ -78,12 +78,12 @@ namespace Huherko.FakeSmtp.Server.Export
 
         private static string Address(MailboxAddress mailbox) => mailbox.Address;
 
-        private static IEnumerable<MimePart> Attachments(MimeMessage mime) =>
+        internal static IEnumerable<MimePart> Attachments(MimeMessage mime) =>
             mime == null ? Enumerable.Empty<MimePart>() : mime.Attachments.OfType<MimePart>();
 
-        private static string AttachmentName(MimePart part) => part.FileName ?? part.ContentType?.Name ?? string.Empty;
+        internal static string AttachmentName(MimePart part) => part.FileName ?? part.ContentType?.Name ?? string.Empty;
 
-        private static long DecodedSize(MimePart part)
+        internal static long DecodedSize(MimePart part)
         {
             if (part.Content == null)
             {

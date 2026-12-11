@@ -181,6 +181,7 @@ namespace Huherko.FakeSmtp.Server.Export
                 items = items.OrderBy(i => i.Folder, StringComparer.OrdinalIgnoreCase).ThenBy(i => i.Received).ThenBy(i => i.Id).ToList();
             }
 
+            bool pdfZip = false;
             using (FileStream output = store.CreatePart(job.Id))
             {
                 if (format == ExportFormats.Csv || format == ExportFormats.Xlsx)
@@ -190,6 +191,10 @@ namespace Huherko.FakeSmtp.Server.Export
                 else if (format == ExportFormats.Eml || format == ExportFormats.Msg)
                 {
                     await WriteArchiveAsync(job, format, items, principal, output, problems, ct);
+                }
+                else if (format == ExportFormats.Pdf)
+                {
+                    pdfZip = await WritePdfAsync(job, request, items, principal, output, problems, ct);
                 }
                 else
                 {
@@ -201,8 +206,8 @@ namespace Huherko.FakeSmtp.Server.Export
             var info = new FileInfo(store.PathOf(ExportFileStore.StoredName(job.Id)));
             job.StoredFile = ExportFileStore.StoredName(job.Id);
             job.FileSize = info.Length;
-            job.ContentType = ExportFormatNames.ContentType(format);
-            job.FileName = "export-" + UtcNow.ToString("yyyyMMdd-HHmmss") + "." + ExportFormatNames.Extension(format);
+            job.ContentType = pdfZip ? "application/zip" : ExportFormatNames.ContentType(format);
+            job.FileName = "export-" + UtcNow.ToString("yyyyMMdd-HHmmss") + "." + (pdfZip ? "zip" : ExportFormatNames.Extension(format));
             job.Status = ExportJobStatus.Completed;
             job.FinishedAt = UtcNow;
             job.ExpiresAt = UtcNow.AddHours(Math.Max(1, options.CurrentValue.ExportRetentionHours));
@@ -464,6 +469,109 @@ namespace Huherko.FakeSmtp.Server.Export
             }
 
             job.ProcessedCount = processed;
+        }
+
+        public const int MaxCombinedPdfMessages = 2000;
+
+        /// <summary>Writes the PDF export; returns true when the result is a ZIP of one PDF per message.</summary>
+        private async Task<bool> WritePdfAsync(ExportJob job, ExportJobRequest request, List<Item> items, AccessPrincipal principal, Stream output,
+            List<string> problems, CancellationToken ct)
+        {
+            PdfExportOptions pdf = PdfExportOptions.From(request.Options);
+            DateTime exportedAt = UtcNow;
+            int processed = 0;
+            if (pdf.Combined)
+            {
+                if (items.Count > MaxCombinedPdfMessages)
+                {
+                    throw new ExportAbortException("A single combined PDF is limited to " + MaxCombinedPdfMessages + " messages (this export has " + items.Count
+                        + "). Choose one PDF per message (ZIP) or narrow the scope.");
+                }
+
+                var document = new Pdf.PdfDocument(ToDocumentOptions(pdf, exportedAt, items.Count, true));
+                foreach (Item[] chunk in Chunks(items.ToArray(), BatchSize))
+                {
+                    await ThrowIfCancelledAsync(job, ct);
+                    List<ExportMessageData> batch = await LoadBatchAsync(chunk.Select(c => c.Id).ToArray(), chunk.Select(c => c.Folder).ToArray(), principal, problems, ct, job);
+                    foreach (ExportMessageData data in batch)
+                    {
+                        try
+                        {
+                            PdfMessageRenderer.Render(document, data, principal, pdf, exportedAt);
+                            processed++;
+                        }
+                        catch (Exception e) when (e is InvalidOperationException || e is IOException || e is FormatException || e is ArgumentException)
+                        {
+                            job.ErrorCount++;
+                            AddProblem(problems, "Message " + data.Message.Id + " could not be converted (" + e.GetType().Name + ").");
+                        }
+                    }
+
+                    await ReportAsync(job, processed + job.ErrorCount, ct);
+                }
+
+                if (document.SectionCount == 0)
+                {
+                    document.Paragraph("No messages in this export.");
+                }
+
+                document.Save(output);
+                job.ProcessedCount = processed;
+                return false;
+            }
+
+            var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            using var zip = new ZipArchive(output, ZipArchiveMode.Create, leaveOpen: true);
+            foreach (Item[] chunk in Chunks(items.ToArray(), 25))
+            {
+                await ThrowIfCancelledAsync(job, ct);
+                List<ExportMessageData> batch = await LoadBatchAsync(chunk.Select(c => c.Id).ToArray(), chunk.Select(c => c.Folder).ToArray(), principal, problems, ct, job);
+                foreach (ExportMessageData data in batch)
+                {
+                    try
+                    {
+                        var document = new Pdf.PdfDocument(ToDocumentOptions(pdf, exportedAt, 1, false));
+                        PdfMessageRenderer.Render(document, data, principal, pdf, exportedAt);
+                        string directory = string.IsNullOrEmpty(data.Folder) ? string.Empty : data.Folder.Replace(';', '_') + "/";
+                        string fileName = PdfMessageRenderer.EntryName(data.Message.Subject, data.Message.ReceivedDate);
+                        string entryName = directory + fileName;
+                        for (int n = 2; !names.Add(entryName); n++)
+                        {
+                            entryName = directory + Path.GetFileNameWithoutExtension(fileName) + " (" + n + ").pdf";
+                        }
+
+                        ZipArchiveEntry entry = zip.CreateEntry(entryName, CompressionLevel.NoCompression);
+                        using Stream s = entry.Open();
+                        document.Save(s);
+                        processed++;
+                    }
+                    catch (Exception e) when (e is InvalidOperationException || e is IOException || e is FormatException || e is ArgumentException)
+                    {
+                        job.ErrorCount++;
+                        AddProblem(problems, "Message " + data.Message.Id + " could not be converted (" + e.GetType().Name + ").");
+                    }
+                }
+
+                await ReportAsync(job, processed + job.ErrorCount, ct);
+            }
+
+            job.ProcessedCount = processed;
+            return true;
+        }
+
+        private static Pdf.PdfDocumentOptions ToDocumentOptions(PdfExportOptions pdf, DateTime exportedAt, int count, bool combined)
+        {
+            Pdf.PdfDocumentOptions document = pdf.ToDocument("Exported messages", exportedAt, combined);
+            if (document.TitlePage)
+            {
+                document.TitleLines.Add(count.ToString(System.Globalization.CultureInfo.InvariantCulture) + " message(s)");
+                if (pdf.ExportDate)
+                {
+                    document.TitleLines.Add("Exported " + exportedAt.ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture) + " UTC");
+                }
+            }
+
+            return document;
         }
 
         private async Task WriteArchiveAsync(ExportJob job, ExportFormats format, List<Item> items, AccessPrincipal principal, Stream output,
