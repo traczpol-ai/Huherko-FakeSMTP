@@ -45,14 +45,7 @@ namespace Huherko.FakeSmtp.Data
         /// </summary>
         private Expression<Func<Message, bool>> UnreadFor(Guid? userId)
         {
-            if (userId == null)
-            {
-                return m => m.IsUnread;
-            }
-
-            Guid uid = userId.Value;
-            return m => !(dbContext.UserMessageStates.Where(s => s.UserId == uid && s.MessageId == m.Id)
-                .Select(s => s.IsRead).FirstOrDefault() ?? !m.IsUnread);
+            return UserReadState.Unread(dbContext, userId);
         }
 
         private void SetReadFor(Guid userId, IEnumerable<Guid> messageIds, bool isRead)

@@ -301,7 +301,7 @@ namespace Huherko.FakeSmtp.Tests.Acl
             client.Inbox.PermanentFlags.Should().Be(MessageFlags.Seen);
             client.Inbox.AddFlags(new UniqueId(uid), MessageFlags.Seen, true);
 
-            World.Find(ids["for-alice"]).IsUnread.Should().BeFalse();
+            World.IsUnreadFor(ids["for-alice"], alice).Should().BeFalse();
             World.Find(ids["for-bob"]).IsUnread.Should().BeTrue();
 
             using var raw = harness.Raw();

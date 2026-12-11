@@ -516,10 +516,9 @@ namespace Huherko.FakeSmtp.Server
             {
                 try
                 {
-                    var condition = new ImapSearchTranslator().Translate(e.Criteria);
-
                     using (var command = OpenCommandScope())
                     {
+                        var condition = new ImapSearchTranslator(UserReadState.Unread(command.DbContext, command.View.Principal.UserId)).Translate(e.Criteria);
                         var folderName = ImapFolderNames.Normalize(this.session.SelectedFolderName ?? MailboxFolder.INBOX);
                         // Zakres ACL (User) albo mailbox/folder sesji jest pierwszym warunkiem, kryteria SEARCH dopiero po nim.
                         foreach (long uid in command.View.GetMessages(command.DbContext, folderName).Where(condition)
@@ -648,14 +647,17 @@ namespace Huherko.FakeSmtp.Server
                 using (var command = OpenCommandScope())
                 {
                     e.UidNext = ImapUidAllocator.GetNextUid(command.DbContext);
+                    var unreadFor = UserReadState.Unread(command.DbContext, command.View.Principal.UserId);
+                    var unreadIds = command.View.GetMessages(command.DbContext, ImapFolderNames.Normalize(e.Folder))
+                        .Where(unreadFor).Select(m => m.Id).ToList().ToHashSet();
                     var messages = command.View.GetMessages(command.DbContext, ImapFolderNames.Normalize(e.Folder))
                         .OrderBy(m => m.ImapUid)
-                        .Select(m => new { m.Id, m.ImapUid, m.IsUnread, Size = m.Data.Length, m.ReceivedDate })
+                        .Select(m => new { m.Id, m.ImapUid, Size = m.Data.Length, m.ReceivedDate })
                         .ToList();
                     foreach (var message in messages)
                     {
                         List<string> flags = new List<string>();
-                        if (!message.IsUnread)
+                        if (!unreadIds.Contains(message.Id))
                         {
                             flags.Add("Seen");
                         }

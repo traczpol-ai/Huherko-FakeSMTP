@@ -13,6 +13,13 @@ namespace Huherko.FakeSmtp.Server.Imap
 {
     public class ImapSearchTranslator
     {
+        private readonly Expression<Func<DbModel.Message, bool>> unread;
+
+        /// <param name="unread">Wyrażenie „nieprzeczytana” (stan użytkownika, ADR-058); domyślnie stan globalny.</param>
+        public ImapSearchTranslator(Expression<Func<DbModel.Message, bool>> unread = null)
+        {
+            this.unread = unread ?? (m => m.IsUnread);
+        }
 
         public Expression<Func<DbModel.Message, bool>> Translate(IMAP_Search_Key criteria)
         {
@@ -143,12 +150,12 @@ namespace Huherko.FakeSmtp.Server.Imap
 
         private Expression<Func<Message, bool>> HandleSeen(IMAP_Search_Key_Seen seen)
         {
-            return m => !m.IsUnread;
+            return Expression.Lambda<Func<Message, bool>>(Expression.Not(unread.Body), unread.Parameters);
         }
 
         private Expression<Func<Message, bool>> HandleUnseen(IMAP_Search_Key_Unseen unseen)
         {
-            return m => m.IsUnread;
+            return unread;
         }
 
         private Expression<Func<Message, bool>> HandleGroup(IMAP_Search_Key_Group group)
