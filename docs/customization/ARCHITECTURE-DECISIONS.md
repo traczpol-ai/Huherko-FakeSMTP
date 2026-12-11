@@ -666,3 +666,17 @@ A note on numbering: ADR-036 was taken in parallel by stage 12b (a Windows servi
 - POP3 shows the user's Inbox. `DELE` (when the server option `Pop3DeleteEnabled` is on) marks the message and QUIT removes it from the user's Inbox into Deleted Items; no other user is affected and no delete-from-server permission is needed. The Administrator's POP3 `DELE` still deletes physically and still needs the permission.
 
 **Not changed.** IMAP `MOVE` and keywords other than `\Seen`, `\Flagged` and `\Deleted` are not implemented. Administrator IMAP and POP3 sessions and anonymous access keep the mailbox model. Notifications of individual changes are not pushed to other sessions of the same user.
+
+## ADR-060: Per-user mail rules and message context menu
+
+**Context.** With per-user folders and state (ADR-058) each user needs automation of their own view, and the web list needs the usual mail-client actions on right click.
+
+**Decision.**
+- Table `UserMailRules` (user, name, priority, enabled, stop-processing, match all/any, conditions and actions as JSON). Rules are private to their owner: every API call is scoped to the caller and another user's rule id behaves as not found.
+- Conditions: Sender, Sender domain, Recipient, Subject, Body with Contains, Equals, Starts with, Ends with (case-insensitive). Recipient matches the visible header recipients only, never the hidden envelope (BCC) recipients. Actions: move to folder, copy to folder, mark read, mark important, assign category, delete from my mailbox.
+- Rules run when a message is accepted over SMTP, only for users who can see the message under their ACL, ordered by priority. A failing rule set of one user never blocks delivery or other users' rules. They change only the owner's folders, read state, flag, categories or individual delete, through the same services as manual actions, so a rule can never reach beyond the user's scope or change what other users see.
+- Server-side checks: folder actions need an existing folder of the user; "mark read" needs the mark-read permission (checked when saving and again when running); delete never removes a message twice, so a rule cannot silently drop a message that is already in Deleted Items; Move combined with Delete is rejected. A rule whose folder was deleted skips that action and shows a warning.
+- API `api/mail/rules`: list, create, update, delete, `test` (dry run on the latest 2000 messages in the caller's scope, changes nothing), `{id}/run` (applies to existing messages), `from-message/{id}` (values for the context menu). Audited: `mail_rule.created|updated|deleted|run`.
+- Web UI: Rules dialog (create, edit, enable, reorder, test, run, delete) and a right-click menu on the message list: Open, mark read/unread, Move to, Copy to, Archive, Delete, Restore (in Deleted Items), Download EML, Create rule from message, Details. Multi-select (checkboxes) applies the menu to all selected messages.
+
+**Not done.** Rules are not applied to messages imported over IMAP APPEND or the web import yet, and `Download MSG` is added with the EML/MSG stage. Category colours and rule conditions on attachments or headers other than the ones listed are not available.

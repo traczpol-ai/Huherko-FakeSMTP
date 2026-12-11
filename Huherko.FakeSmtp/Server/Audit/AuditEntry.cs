@@ -41,6 +41,7 @@ namespace Huherko.FakeSmtp.Server.Audit
         public const string TlsCertificate = "TlsCertificate";
         public const string RelayRules = "RelayRules";
         public const string UserGroup = "UserGroup";
+        public const string MailRule = "MailRule";
         public const string AclObjectGroup = "AclObjectGroup";
     }
 
@@ -107,6 +108,12 @@ namespace Huherko.FakeSmtp.Server.Audit
 
         public const string MessageDeleted = "message.deleted";
         public const string MessageTrashed = "message.trashed";
+
+        /// <summary>ADR-060: reguły poczty użytkownika (zapis, zmiana, usunięcie, uruchomienie na istniejących wiadomościach).</summary>
+        public const string MailRuleCreated = "mail_rule.created";
+        public const string MailRuleUpdated = "mail_rule.updated";
+        public const string MailRuleDeleted = "mail_rule.deleted";
+        public const string MailRuleRun = "mail_rule.run";
         public const string MailboxMessagesDeleted = "message.deleted_all";
         public const string FolderDeleted = "message.folder_deleted";
         public const string MessageRelayed = "message.relayed";

@@ -1,11 +1,48 @@
 ﻿<template>
-    <div class="messagelist">
+    <div class="messagelist" @click="closeContextMenu" @keydown.esc="closeContextMenu">
 
         <el-dialog v-model="composeDialogVisible" title="Send" destroy-on-close append-to-body align-center width="80%">
             <messagecompose @closed="() => composeDialogVisible=false" />
         </el-dialog>
 
         <mailfolders v-if="foldersDialogVisible" @closed="foldersDialogVisible = false" @changed="onFoldersChanged" />
+        <mailrules v-if="rulesDialogVisible" :draft="ruleDraft" @closed="closeRules" />
+
+        <el-dialog v-model="detailsVisible" title="Message details" width="560px" append-to-body align-center destroy-on-close>
+            <el-descriptions v-if="detailsMessage" :column="1" border size="small">
+                <el-descriptions-item label="From">{{ detailsMessage.from }}</el-descriptions-item>
+                <el-descriptions-item label="To">{{ detailsMessage.to.join(', ') }}</el-descriptions-item>
+                <el-descriptions-item label="Subject">{{ detailsMessage.subject }}</el-descriptions-item>
+                <el-descriptions-item label="Received">{{ formatDate(0, 0, detailsMessage.receivedDate) }}</el-descriptions-item>
+                <el-descriptions-item label="Attachments">{{ detailsMessage.attachmentCount }}</el-descriptions-item>
+                <el-descriptions-item label="State">{{ detailsMessage.isUnread ? 'Unread' : 'Read' }}{{ detailsMessage.isRelayed ? ', relayed' : '' }}</el-descriptions-item>
+                <el-descriptions-item label="Folder">{{ selectedFolder }}</el-descriptions-item>
+                <el-descriptions-item label="Message id">{{ detailsMessage.id }}</el-descriptions-item>
+            </el-descriptions>
+        </el-dialog>
+
+        <div v-if="ctxVisible" class="ctxmenu" :style="{ left: ctxX + 'px', top: ctxY + 'px' }" @click.stop @contextmenu.prevent>
+            <div class="ctxitem" @click="ctxOpen">Open</div>
+            <div class="ctxitem" :class="{ disabled: !canMarkMessagesRead }" @click="canMarkMessagesRead && ctxMarkRead(true)">Mark as read</div>
+            <div class="ctxitem" :class="{ disabled: !canMarkMessagesRead }" @click="canMarkMessagesRead && ctxMarkRead(false)">Mark as unread</div>
+            <template v-if="userFolders.length > 0">
+                <div class="ctxsep"></div>
+                <div class="ctxitem hassub" @mouseenter="ctxSub = 'move'">Move to &#9656;</div>
+                <div class="ctxitem hassub" @mouseenter="ctxSub = 'copy'">Copy to &#9656;</div>
+                <div class="ctxitem" @mouseenter="ctxSub = ''" @click="ctxArchive">Archive</div>
+                <div class="ctxitem" @mouseenter="ctxSub = ''" @click="ctxTrash">Delete</div>
+                <div v-if="isDeletedFolder" class="ctxitem" @mouseenter="ctxSub = ''" @click="ctxRestore">Restore</div>
+            </template>
+            <div class="ctxsep"></div>
+            <div class="ctxitem" :class="{ disabled: ctxTargets.length !== 1 }" @mouseenter="ctxSub = ''" @click="ctxTargets.length === 1 && ctxDownload()">Download EML</div>
+            <div v-if="userFolders.length > 0" class="ctxitem" :class="{ disabled: ctxTargets.length !== 1 }" @mouseenter="ctxSub = ''" @click="ctxTargets.length === 1 && ctxCreateRule()">Create rule from message...</div>
+            <div class="ctxitem" :class="{ disabled: ctxTargets.length !== 1 }" @mouseenter="ctxSub = ''" @click="ctxTargets.length === 1 && ctxDetails()">Details</div>
+            <div v-if="ctxSub" class="ctxsubmenu" :style="{ left: ctxSubLeft + 'px' }">
+                <div v-for="f in userFolders" :key="ctxSub + f.id" class="ctxitem" @click="ctxMove(f, ctxSub === 'copy')">
+                    <span :style="{ paddingLeft: f.depth * 12 + 'px' }">{{ f.name }}</span>
+                </div>
+            </div>
+        </div>
 
         <div class="toolbar">
 
@@ -45,6 +82,7 @@
                 </el-dropdown>
 
                 <el-button icon="FolderAdd" class="managefoldersbutton" title="Create, rename and delete your folders" @click="foldersDialogVisible = true">Folders</el-button>
+                <el-button v-if="userFolders.length > 0" icon="SetUp" class="mailrulesbutton" title="Your mail rules (they only change your own view)" @click="openRules(null)">Rules</el-button>
 
                 <el-button v-if="canDeleteMessages" icon="DeleteFilled"
                            class="deletebutton"
@@ -194,6 +232,7 @@
                   :empty-text="emptyText"
                   highlight-current-row
                   @current-change="handleCurrentChange"
+                  @row-contextmenu="onRowContextMenu"
                   @selection-change="handleSelectionChange"
                   @sort-change="sort"
                   :default-sort="{ prop: 'receivedDate', order: 'descending' }"
@@ -289,11 +328,14 @@
     import MailboxCounts from "@/ApiClient/MailboxCounts";
     import MailFolders from "@/components/mailfolders.vue";
     import MailFoldersController, { UserFolder } from "@/ApiClient/MailFoldersController";
+    import MailRules from "@/components/mailrules.vue";
+    import MailRulesController, { MailRuleDraft } from "@/ApiClient/MailRulesController";
 
     @Component({
         components: {
             Messagelistpager,
             mailfolders: MailFolders,
+            mailrules: MailRules,
             messagecompose: MessageCompose
         },
     })
@@ -357,8 +399,8 @@
         }
 
         /** ADR-058: indywidualne usunięcie: najpierw do Elementów usuniętych, potem z widoku użytkownika. */
-        async trashSelected() {
-            const targets = this.currentTargets();
+        async trashSelected(explicit?: MessageSummary[]) {
+            const targets = explicit ?? this.currentTargets();
             if (targets.length === 0) {
                 return;
             }
@@ -392,8 +434,8 @@
             }
         }
 
-        async moveOrCopySelected(folder: UserFolder, copy: boolean) {
-            const targets = this.currentTargets();
+        async moveOrCopySelected(folder: UserFolder, copy: boolean, explicit?: MessageSummary[]) {
+            const targets = explicit ?? this.currentTargets();
             if (targets.length === 0) {
                 return;
             }
@@ -410,6 +452,122 @@
             } catch (e: any) {
                 ElNotification.error({ title: copy ? "Copy Failed" : "Move Failed", message: e.response?.data?.title ?? e.message });
             }
+        }
+
+        // ADR-060: menu kontekstowe wiadomości i reguły poczty.
+        ctxVisible = false;
+        ctxX = 0;
+        ctxY = 0;
+        ctxSub: "" | "move" | "copy" = "";
+        ctxTargets: MessageSummary[] = [];
+        rulesDialogVisible = false;
+        ruleDraft: MailRuleDraft | null = null;
+        detailsVisible = false;
+        detailsMessage: MessageSummary | null = null;
+
+        get ctxSubLeft(): number {
+            return 190;
+        }
+
+        onRowContextMenu(row: MessageSummary, _column: unknown, event: MouseEvent) {
+            event.preventDefault();
+            // Prawy klik na zaznaczonym wierszu działa na całe zaznaczenie, na innym tylko na ten wiersz.
+            this.ctxTargets = this.checkedMessages.some(m => m.id === row.id) ? [...this.checkedMessages] : [row];
+            this.ctxSub = "";
+            this.ctxX = Math.min(event.clientX, window.innerWidth - 400);
+            this.ctxY = Math.min(event.clientY, window.innerHeight - 340);
+            this.ctxVisible = true;
+        }
+
+        closeContextMenu() {
+            this.ctxVisible = false;
+            this.ctxSub = "";
+        }
+
+        ctxOpen() {
+            const row = this.ctxTargets[0];
+            this.closeContextMenu();
+            if (row) {
+                (this.$refs.table as TableInstance).setCurrentRow(row);
+            }
+        }
+
+        async ctxMarkRead(read: boolean) {
+            const targets = this.ctxTargets;
+            this.closeContextMenu();
+            try {
+                await new MessagesController().bulkMarkRead(targets.map(m => m.id), read);
+                await this.refresh(false);
+                await this.refreshCounts();
+            } catch (e: any) {
+                ElNotification.error({ title: "Mark Messages Failed", message: e.response?.data?.detail ?? e.message });
+            }
+        }
+
+        async ctxMove(folder: UserFolder, copy: boolean) {
+            const targets = this.ctxTargets;
+            this.closeContextMenu();
+            await this.moveOrCopySelected(folder, copy, targets);
+        }
+
+        async ctxArchive() {
+            const archive = this.userFolders.find(f => f.kind === "Archive");
+            if (archive) {
+                await this.ctxMove(archive, false);
+            }
+        }
+
+        async ctxRestore() {
+            const inbox = this.userFolders.find(f => f.kind === "Inbox");
+            if (inbox) {
+                await this.ctxMove(inbox, false);
+            }
+        }
+
+        async ctxTrash() {
+            const targets = this.ctxTargets;
+            this.closeContextMenu();
+            await this.trashSelected(targets);
+        }
+
+        ctxDownload() {
+            const target = this.ctxTargets[0];
+            this.closeContextMenu();
+            if (target) {
+                const link = document.createElement("a");
+                link.href = new MessagesController().downloadMessage_url(target.id);
+                link.download = "";
+                document.body.appendChild(link);
+                link.click();
+                link.remove();
+            }
+        }
+
+        async ctxCreateRule() {
+            const target = this.ctxTargets[0];
+            this.closeContextMenu();
+            try {
+                this.ruleDraft = await new MailRulesController().fromMessage(target.id);
+                this.rulesDialogVisible = true;
+            } catch (e: any) {
+                ElNotification.error({ title: "Create rule", message: e.response?.data?.title ?? e.message });
+            }
+        }
+
+        ctxDetails() {
+            this.detailsMessage = this.ctxTargets[0] ?? null;
+            this.closeContextMenu();
+            this.detailsVisible = this.detailsMessage != null;
+        }
+
+        openRules(draft: MailRuleDraft | null) {
+            this.ruleDraft = draft;
+            this.rulesDialogVisible = true;
+        }
+
+        closeRules() {
+            this.rulesDialogVisible = false;
+            this.ruleDraft = null;
         }
 
         /** Wiadomości zaznaczone checkboxami (tylko bieżąca strona listy). */

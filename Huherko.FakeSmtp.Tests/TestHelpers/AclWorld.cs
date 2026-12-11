@@ -258,6 +258,20 @@ namespace Huherko.FakeSmtp.Tests.TestHelpers
             return !(own ?? !context.Messages.AsNoTracking().Single(m => m.Id == messageId).IsUnread);
         }
 
+        /// <summary>ADR-060: usługa reguł poczty z własnym DbContextem (jak żądanie HTTP).</summary>
+        public Huherko.FakeSmtp.Server.MailRules.UserMailRuleService MailRulesFor()
+        {
+            var context = NewContext();
+            var access = new MessageAccessService(context);
+            return new Huherko.FakeSmtp.Server.MailRules.UserMailRuleService(context, access, new Huherko.FakeSmtp.Server.Mail.UserFolderService(context, access));
+        }
+
+        public UserMessageState StateOf(Guid userId, Guid messageId)
+        {
+            using var context = new FakeSmtpDbContext(db.ContextOptions);
+            return context.UserMessageStates.AsNoTracking().SingleOrDefault(s => s.UserId == userId && s.MessageId == messageId);
+        }
+
         public bool IsRemovedFor(Guid userId, Guid messageId)
         {
             using var context = new FakeSmtpDbContext(db.ContextOptions);

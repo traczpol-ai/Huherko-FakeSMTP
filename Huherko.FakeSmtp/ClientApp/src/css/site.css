@@ -237,3 +237,12 @@ pre.source code {
 .el-form-item--small {
     margin-bottom: 6px !important;
 }
+
+/* ADR-060: menu kontekstowe wiadomości */
+.ctxmenu { position: fixed; z-index: 3000; min-width: 190px; background: var(--el-bg-color-overlay, #fff); border: 1px solid var(--el-border-color-light, #ddd); border-radius: 4px; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18); padding: 4px 0; font-size: 13px; }
+.ctxmenu .ctxitem { padding: 6px 14px; cursor: pointer; white-space: nowrap; }
+.ctxmenu .ctxitem:hover { background: var(--el-fill-color-light, #f2f2f2); }
+.ctxmenu .ctxitem.disabled { color: var(--el-text-color-disabled, #aaa); cursor: default; }
+.ctxmenu .ctxitem.disabled:hover { background: transparent; }
+.ctxmenu .ctxsep { height: 1px; margin: 4px 0; background: var(--el-border-color-lighter, #eee); }
+.ctxmenu .ctxsubmenu { position: absolute; top: 0; min-width: 180px; max-height: 320px; overflow-y: auto; background: var(--el-bg-color-overlay, #fff); border: 1px solid var(--el-border-color-light, #ddd); border-radius: 4px; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18); padding: 4px 0; }

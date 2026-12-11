@@ -29,6 +29,20 @@ namespace Huherko.FakeSmtp.Data
                     .OnDelete(DeleteBehavior.Cascade);
             });
 
+            modelBuilder.Entity<UserMailRule>(b =>
+            {
+                b.Property(r => r.Name).HasMaxLength(100).IsRequired();
+                b.Property(r => r.ConditionsJson).IsRequired();
+                b.Property(r => r.ActionsJson).IsRequired();
+                b.HasIndex(r => new { r.UserId, r.Priority });
+
+                b.HasOne(r => r.User)
+                    .WithMany()
+                    .HasForeignKey(r => r.UserId)
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
             modelBuilder.Entity<UserMessageState>(b =>
             {
                 b.HasKey(s => new { s.UserId, s.MessageId });

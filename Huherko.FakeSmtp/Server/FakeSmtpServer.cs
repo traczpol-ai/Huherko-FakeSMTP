@@ -815,7 +815,18 @@ namespace Huherko.FakeSmtp.Server
             }
             
             dbContext.SaveChanges();
-            
+
+            // ADR-060: reguły poczty użytkowników (tylko ich widok); błąd reguł nie blokuje przyjęcia wiadomości.
+            try
+            {
+                var mailRules = scope.ServiceProvider.GetService<Server.MailRules.IUserMailRuleService>();
+                mailRules?.ApplyToNewMessageAsync(message.Id).GetAwaiter().GetResult();
+            }
+            catch (Exception ex)
+            {
+                log.Warning(ex, "Applying user mail rules failed for message {MessageId}", message.Id);
+            }
+
             // Etap 6 (ADR-023): zdarzenie tylko do użytkowników, którzy widzą nową wiadomość albo wiadomości
             // usuwane przez retencję (odbiorcy liczeni przed usunięciem).
             var trimmedIds = GetMessageIdsToTrim(dbContext, message.Mailbox);
