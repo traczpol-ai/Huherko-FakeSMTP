@@ -39,3 +39,4 @@ Project documents (decisions, stage history, gap analysis) are in `docs/customiz
 `ARCHITECTURE-DECISIONS.md` (ADR-001…), `PROJECT-STATE.md`, `GAP-ANALYSIS.md`, `BASELINE.md`, `UPSTREAM-STRATEGY.md`.
 - [REST API: browsing messages](api-messages.md)
 - [Microsoft Entra ID sign-in](entra-id.md)
+- [Multi-user release report](release-report-multiuser.md)
