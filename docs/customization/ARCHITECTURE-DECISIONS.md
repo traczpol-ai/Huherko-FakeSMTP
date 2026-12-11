@@ -634,3 +634,22 @@ A note on numbering: ADR-036 was taken in parallel by stage 12b (a Windows servi
 - The panel warns when a rule can never apply because an earlier enabled rule has the same conditions and scope (duplicate or conflicting action).
 
 **Not done.** Per-policy SMTP credentials are not stored; a rule with its own target server sends without authentication, and authentication remains available only for the server in Settings. Storing secrets would need an encrypted secret store and is left as a separate decision.
+
+## ADR-058: per-user message state, folders and individual delete
+
+**Context.** Until now `Message.IsUnread` was one flag shared by everybody, folders were an attribute of the message inside a mailbox, and deleting a message removed it physically for all users. The access model (ADR-023) already lets several users see the same message, so one user's actions affected the others.
+
+**Decision.** The physical message, the access rights and each user's view of it are separate.
+- `UserMessageStates (UserId, MessageId)`: `IsRead` (nullable), `IsImportant`, `Categories`, `IsRemoved`. No row means the default: the read state comes from `Message.IsUnread`, which is now only the initial state of a message and is no longer written by user actions. Existing data therefore needs no migration and keeps its read state.
+- `UserFolders`: Exchange-like tree per user with system folders Inbox, Drafts, Sent Items, Deleted Items, Junk Email and Archive (created on first use) plus custom folders and subfolders (max depth 8, 500 folders).
+- `UserMessageFolders (UserId, MessageId, FolderId)`: placement of a message in a user's folder. No rows for a user and message means the default folder: Sent Items for messages stored in the legacy `Sent` folder, Inbox otherwise. Move replaces the user's rows, copy adds a row; no physical copy is ever made.
+- All rows cascade when the message, the folder or the user is deleted.
+- Individual delete (`POST api/messages/bulk/trash`): first delete moves the message to Deleted Items, second delete sets `IsRemoved` and removes the user's placements. `IsRemoved` is part of the scope predicate, so the message disappears from that user's list, counts, API, IMAP and POP3 views only. Other users keep the message and their own state.
+- Global delete is unchanged technically (`DELETE api/messages/{id}`, `bulk/delete`, audited) and is now documented and labelled as the `DELETE_MESSAGE_FROM_SERVER` permission. It is the existing `CanDeleteMessages` account and group flag, so existing grants keep working. Individual delete needs no extra permission beyond access to the message.
+- `GET api/messages` and the counts interpret `folderName` as a path in the caller's own tree (`Projekty/Alfa`); the old `INBOX` and `Sent` names still work.
+
+**Consequences and limits.**
+- Legacy shared custom folders (`MailboxFolders` other than INBOX and Sent) are no longer shown in the web UI; their messages appear in each user's Inbox. The data is untouched.
+- IMAP search and `\Seen` use the per-user read state. IMAP folders, flags other than `\Seen`, moves and POP3 `DELE` still use the old model and are moved to the new one in the next stage.
+- Folder counts are computed with one query per folder and mailbox; fine for small installations, to be optimised if needed.
+- Deleting a message that sits in several folders of the same user (after a copy) removes it from all of them for that user.

@@ -5,6 +5,8 @@
             <messagecompose @closed="() => composeDialogVisible=false" />
         </el-dialog>
 
+        <mailfolders v-if="foldersDialogVisible" @closed="foldersDialogVisible = false" @changed="onFoldersChanged" />
+
         <div class="toolbar">
 
 
@@ -22,10 +24,33 @@
             <el-button-group>
                 <!-- ADR-049: przy zaznaczonych wierszach (checkboxy) przyciski działają na całym zaznaczeniu. -->
                 <el-button icon="Delete"
+                           class="trashbutton"
+                           v-on:click="trashSelected"
+                           :disabled="!selectedmessage && checkedMessages.length == 0"
+                           :title="isDeletedFolder ? 'Remove from your mailbox (other users keep the message)' : 'Move to Deleted Items'">Delete{{ checkedMessages.length ? ` (${checkedMessages.length})` : '' }}</el-button>
+
+                <el-dropdown trigger="click" @command="(c: any) => moveOrCopySelected(c.folder, c.copy)">
+                    <el-button icon="FolderOpened" class="movebutton" :disabled="!selectedmessage && checkedMessages.length == 0" title="Move or copy to one of your folders">Move to</el-button>
+                    <template #dropdown>
+                        <el-dropdown-menu>
+                            <el-dropdown-item v-for="f in userFolders" :key="'m' + f.id" :command="{ folder: f, copy: false }">
+                                <span :style="{ paddingLeft: f.depth * 14 + 'px' }">{{ f.name }}</span>
+                            </el-dropdown-item>
+                            <el-dropdown-item divided disabled>Copy to</el-dropdown-item>
+                            <el-dropdown-item v-for="f in userFolders" :key="'c' + f.id" :command="{ folder: f, copy: true }">
+                                <span :style="{ paddingLeft: f.depth * 14 + 'px' }">{{ f.name }}</span>
+                            </el-dropdown-item>
+                        </el-dropdown-menu>
+                    </template>
+                </el-dropdown>
+
+                <el-button icon="FolderAdd" class="managefoldersbutton" title="Create, rename and delete your folders" @click="foldersDialogVisible = true">Folders</el-button>
+
+                <el-button v-if="canDeleteMessages" icon="DeleteFilled"
                            class="deletebutton"
                            v-on:click="deleteSelected"
-                           :disabled="(!selectedmessage && checkedMessages.length == 0) || !canDeleteMessages"
-                           :title="checkedMessages.length ? `Delete ${checkedMessages.length} selected` : 'Delete'">Delete{{ checkedMessages.length ? ` (${checkedMessages.length})` : '' }}</el-button>
+                           :disabled="(!selectedmessage && checkedMessages.length == 0)"
+                           :title="'Permanently delete from the server for all users (DELETE_MESSAGE_FROM_SERVER)'">Delete from server{{ checkedMessages.length ? ` (${checkedMessages.length})` : '' }}</el-button>
 
                 <el-button v-if="isAdministrator" v-on:click="relaySelected"
                            icon="d-arrow-right"
@@ -262,10 +287,13 @@
     import { getCachedAccount } from "@/AccountState";
     import MessageSearchCriteria, { emptySearchCriteria, activeSearchCriteriaCount } from "@/ApiClient/MessageSearchCriteria";
     import MailboxCounts from "@/ApiClient/MailboxCounts";
+    import MailFolders from "@/components/mailfolders.vue";
+    import MailFoldersController, { UserFolder } from "@/ApiClient/MailFoldersController";
 
     @Component({
         components: {
             Messagelistpager,
+            mailfolders: MailFolders,
             messagecompose: MessageCompose
         },
     })
@@ -309,7 +337,79 @@
 
         /** ADR-049: zaznaczanie wielu ma sens tylko, gdy użytkownik może usuwać albo (administrator) przekazywać. */
         get canSelectMultiple(): boolean {
-            return this.canDeleteMessages || this.isAdministrator;
+            return true;
+        }
+
+        foldersDialogVisible = false;
+        userFolders: UserFolder[] = [];
+
+        get isDeletedFolder(): boolean {
+            return this.selectedFolder === "Deleted Items";
+        }
+
+        async onFoldersChanged() {
+            await this.loadFolders();
+            await this.refreshCounts();
+        }
+
+        private currentTargets(): MessageSummary[] {
+            return this.checkedMessages.length > 0 ? this.checkedMessages : (this.selectedmessage ? [this.selectedmessage] : []);
+        }
+
+        /** ADR-058: indywidualne usunięcie: najpierw do Elementów usuniętych, potem z widoku użytkownika. */
+        async trashSelected() {
+            const targets = this.currentTargets();
+            if (targets.length === 0) {
+                return;
+            }
+
+            if (this.isDeletedFolder) {
+                try {
+                    await ElMessageBox.confirm(`Remove ${targets.length} message(s) from your mailbox? Other users who have access keep them.`, "Remove from mailbox",
+                        { confirmButtonText: "Remove", cancelButtonText: "Cancel", type: "warning" });
+                } catch {
+                    return;
+                }
+            }
+
+            this.loading = true;
+            try {
+                const result = await new MailFoldersController().trash(targets.map(m => m.id));
+                if (this.selectedmessage && result.updated.includes(this.selectedmessage.id)) {
+                    (this.$refs.table as TableInstance).setCurrentRow(undefined);
+                    this.handleCurrentChange(null);
+                }
+                if (result.notFound.length > 0) {
+                    ElNotification.warning({ title: "Delete", message: `${result.notFound.length} message(s) no longer exist or are not available to you.` });
+                }
+                this.clearChecked();
+                await this.refresh(false);
+                await this.refreshCounts();
+            } catch (e: any) {
+                ElNotification.error({ title: "Delete Failed", message: e.response?.data?.title ?? e.message });
+            } finally {
+                this.loading = false;
+            }
+        }
+
+        async moveOrCopySelected(folder: UserFolder, copy: boolean) {
+            const targets = this.currentTargets();
+            if (targets.length === 0) {
+                return;
+            }
+
+            try {
+                const controller = new MailFoldersController();
+                const result = copy ? await controller.copy(targets.map(m => m.id), folder.id) : await controller.move(targets.map(m => m.id), folder.id);
+                if (result.notFound.length > 0) {
+                    ElNotification.warning({ title: copy ? "Copy" : "Move", message: `${result.notFound.length} message(s) no longer exist or are not available to you.` });
+                }
+                this.clearChecked();
+                await this.refresh(false);
+                await this.refreshCounts();
+            } catch (e: any) {
+                ElNotification.error({ title: copy ? "Copy Failed" : "Move Failed", message: e.response?.data?.title ?? e.message });
+            }
         }
 
         /** Wiadomości zaznaczone checkboxami (tylko bieżąca strona listy). */
@@ -829,6 +929,11 @@
             if (this.selectedMailbox) {
                 try {
                     this.availableFolders = await new MessagesController().getFolders(this.selectedMailbox);
+                    try {
+                        this.userFolders = await new MailFoldersController().list();
+                    } catch {
+                        this.userFolders = [];
+                    }
                     if (this.availableFolders.length > 0 && !this.availableFolders.includes(this.selectedFolder)) {
                         this.selectedFolder = this.availableFolders.includes("INBOX")
                             ? "INBOX"

@@ -116,3 +116,10 @@ The **Access rules** button of a user group (Users tab, **User groups**) edits r
 
 API: `GET/PUT api/admin/user-groups/{id}/access-rules` and `.../access-rules/expression`.
 
+
+## Per-user read state, folders and delete (ADR-058)
+
+- Read state, important flag and the folder a message is in are individual. Marking a message read, moving it or deleting it changes only your own view; other users with access keep their own state and location.
+- Every user has Inbox, Drafts, Sent Items, Deleted Items, Junk Email and Archive plus any folders and subfolders they create (Folders button in the message list). Move and copy never duplicate the message.
+- Delete removes the message from your mailbox: the first time it goes to Deleted Items, the second time (from Deleted Items) it disappears from your view. It stays for everybody else.
+- Delete from server permanently removes the message for all users. It needs the `DELETE_MESSAGE_FROM_SERVER` permission (the account or group option "Can delete messages"), asks for confirmation and is written to the audit log.
