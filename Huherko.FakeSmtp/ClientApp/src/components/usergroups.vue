@@ -27,13 +27,16 @@
                     <el-tag :type="scope.row.isEnabled ? 'success' : 'info'" size="small">{{ scope.row.isEnabled ? "Enabled" : "Disabled" }}</el-tag>
                 </template>
             </el-table-column>
-            <el-table-column label="" width="150">
+            <el-table-column label="" width="260">
                 <template #default="scope">
                     <el-button size="small" class="ug-edit" @click="openEditor(scope.row)">Edit</el-button>
+                    <el-button size="small" class="ug-rules" @click="openRules(scope.row)">Access rules</el-button>
                     <el-button size="small" type="danger" class="ug-delete" @click="remove(scope.row)">Delete</el-button>
                 </template>
             </el-table-column>
         </el-table>
+
+        <access-expression v-model="rulesVisible" :group="rulesGroup" @saved="refresh" />
 
         <el-dialog v-model="editorVisible" :title="editing ? `Edit group ${editing.name}` : 'New group'" width="520px" append-to-body destroy-on-close>
             <el-alert v-for="(e, i) in dialogErrors" :key="i" type="error" show-icon :closable="false" class="ug-error" :title="e" />
@@ -72,6 +75,7 @@
     import AdminUserGroupsController, { UserGroup } from "@/ApiClient/AdminUserGroupsController";
     import { AdminUser } from "@/ApiClient/AdminUsersController";
     import { getErrorMessages } from "@/ApiClient/AccountController";
+    import AccessExpression from "@/components/accessexpression.vue";
 
     function emptyForm() {
         return {
@@ -88,6 +92,7 @@
     /** Administrator dialog: user groups with permissions and members (ADR-053). */
     export default defineComponent({
         name: "UserGroups",
+        components: { AccessExpression },
         props: {
             modelValue: { type: Boolean, default: false },
             users: { type: Array as PropType<AdminUser[]>, default: () => [] },
@@ -100,6 +105,8 @@
                 busy: false,
                 errors: [] as string[],
                 dialogErrors: [] as string[],
+                rulesVisible: false,
+                rulesGroup: null as UserGroup | null,
                 editorVisible: false,
                 editing: null as UserGroup | null,
                 form: emptyForm(),
@@ -119,6 +126,10 @@
                 } finally {
                     this.loading = false;
                 }
+            },
+            openRules(group: UserGroup) {
+                this.rulesGroup = group;
+                this.rulesVisible = true;
             },
             openEditor(group: UserGroup | null) {
                 this.editing = group;

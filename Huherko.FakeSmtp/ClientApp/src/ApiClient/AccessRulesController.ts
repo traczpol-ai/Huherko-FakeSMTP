@@ -84,6 +84,14 @@ export default class AccessRulesController {
         return (await axios.put(`${this.url(userId)}/expression`, { expression, expectedVersion })).data as AccessRules;
     }
 
+    public async getGroupExpression(groupId: number): Promise<{ expression: string; version: string }> {
+        return (await axios.get(`api/admin/user-groups/${groupId}/access-rules/expression`)).data;
+    }
+
+    public async replaceGroupFromExpression(groupId: number, expression: string, expectedVersion?: string): Promise<AccessRules> {
+        return (await axios.put(`api/admin/user-groups/${groupId}/access-rules/expression`, { expression, expectedVersion })).data as AccessRules;
+    }
+
     public async preview(userId: string, proposed?: AccessRulesInput): Promise<AccessPreview> {
         const response = proposed
             ? await axios.post(`${this.url(userId)}/preview`, proposed)

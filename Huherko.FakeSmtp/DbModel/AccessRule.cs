@@ -13,9 +13,15 @@ namespace Huherko.FakeSmtp.DbModel
     {
         public long Id { get; set; }
 
-        public Guid UserId { get; set; }
+        /// <summary>Właściciel reguł: użytkownik albo (ADR-056) grupa użytkowników; dokładnie jedno z pól jest ustawione.</summary>
+        public Guid? UserId { get; set; }
 
         public AppUser User { get; set; }
+
+        /// <summary>ADR-056: reguły grupy dotyczą wszystkich członków włączonej grupy (łączone przez OR z regułami własnymi).</summary>
+        public long? UserGroupId { get; set; }
+
+        public UserGroup UserGroup { get; set; }
 
         public AccessRuleGroupOperator Operator { get; set; } = AccessRuleGroupOperator.Or;
 

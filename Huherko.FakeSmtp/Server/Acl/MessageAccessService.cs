@@ -85,8 +85,11 @@ namespace Huherko.FakeSmtp.Server.Acl
                 return AccessPrincipal.None;
             }
 
+            // ADR-056: reguły własne oraz reguły włączonych grup użytkowników, do których należy (łączone przez OR).
+            var memberGroupIds = await dbContext.UserGroupMembers.AsNoTracking()
+                .Where(m => m.UserId == userId && m.Group.IsEnabled).Select(m => (long?)m.GroupId).ToListAsync(cancellationToken);
             var groups = await dbContext.AccessRuleGroups.AsNoTracking()
-                .Where(g => g.UserId == userId && g.IsEnabled)
+                .Where(g => (g.UserId == userId || memberGroupIds.Contains(g.UserGroupId)) && g.IsEnabled)
                 .Select(g => new
                 {
                     g.Id,

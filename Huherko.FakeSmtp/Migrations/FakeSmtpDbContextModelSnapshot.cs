@@ -67,16 +67,24 @@ namespace Huherko.FakeSmtp.Migrations
                     b.Property<long?>("ParentGroupId")
                         .HasColumnType("INTEGER");
 
-                    b.Property<Guid>("UserId")
+                    b.Property<long?>("UserGroupId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<Guid?>("UserId")
                         .HasColumnType("TEXT");
 
                     b.HasKey("Id");
 
                     b.HasIndex("ParentGroupId");
 
+                    b.HasIndex("UserGroupId");
+
                     b.HasIndex("UserId");
 
-                    b.ToTable("AccessRuleGroups");
+                    b.ToTable("AccessRuleGroups", t =>
+                        {
+                            t.HasCheckConstraint("CK_AccessRuleGroups_Owner", "(\"UserId\" IS NOT NULL) <> (\"UserGroupId\" IS NOT NULL)");
+                        });
                 });
 
             modelBuilder.Entity("Huherko.FakeSmtp.DbModel.AclObjectEntry", b =>
@@ -957,12 +965,18 @@ namespace Huherko.FakeSmtp.Migrations
                     b.HasOne("Huherko.FakeSmtp.DbModel.AppUser", "User")
                         .WithMany()
                         .HasForeignKey("UserId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.HasOne("Huherko.FakeSmtp.DbModel.UserGroup", "UserGroup")
+                        .WithMany()
+                        .HasForeignKey("UserGroupId")
+                        .OnDelete(DeleteBehavior.Cascade);
 
                     b.Navigation("ParentGroup");
 
                     b.Navigation("User");
+
+                    b.Navigation("UserGroup");
                 });
 
             modelBuilder.Entity("Huherko.FakeSmtp.DbModel.ApiToken", b =>

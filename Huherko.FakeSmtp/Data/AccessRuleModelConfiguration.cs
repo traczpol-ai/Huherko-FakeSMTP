@@ -21,7 +21,16 @@ namespace Huherko.FakeSmtp.Data
                     .WithMany()
                     .HasForeignKey(g => g.UserId)
                     .OnDelete(DeleteBehavior.Cascade)
-                    .IsRequired();
+                    .IsRequired(false);
+
+                b.HasIndex(g => g.UserGroupId);
+                b.HasOne(g => g.UserGroup)
+                    .WithMany()
+                    .HasForeignKey(g => g.UserGroupId)
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired(false);
+
+                b.ToTable(t => t.HasCheckConstraint("CK_AccessRuleGroups_Owner", "(\"UserId\" IS NOT NULL) <> (\"UserGroupId\" IS NOT NULL)"));
 
                 b.HasOne(g => g.ParentGroup)
                     .WithMany(g => g.ChildGroups)

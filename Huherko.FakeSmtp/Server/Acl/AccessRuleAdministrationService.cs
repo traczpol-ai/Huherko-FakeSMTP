@@ -32,6 +32,12 @@ namespace Huherko.FakeSmtp.Server.Acl
         /// liczy dla zapisanych reguł, w przeciwnym razie dla podanych (bez zapisu).
         /// </summary>
         Task<AccessRulesResult> PreviewAsync(Guid userId, AccessRulesInput proposed, CancellationToken cancellationToken = default);
+
+        /// <summary>ADR-056: reguły grupy użytkowników; <c>null</c> = grupa nie istnieje.</summary>
+        Task<AccessRulesView> GetForGroupAsync(long groupId, CancellationToken cancellationToken = default);
+
+        /// <summary>ADR-056: zastępuje wszystkie reguły grupy użytkowników (te same zasady walidacji, wersji i audytu co dla użytkownika).</summary>
+        Task<AccessRulesResult> ReplaceForGroupAsync(Guid actorId, long groupId, AccessRulesInput input, CancellationToken cancellationToken = default);
     }
 
     public enum AccessRulesOutcome
@@ -255,7 +261,7 @@ namespace Huherko.FakeSmtp.Server.Acl
                 DateTime now = DateTime.UtcNow;
                 foreach (ParsedGroup root in parsed.Groups)
                 {
-                    dbContext.AccessRuleGroups.Add(ToEntity(root, userId, null, now));
+                    dbContext.AccessRuleGroups.Add(ToEntity(root, userId, null, null, now));
                 }
 
                 await dbContext.SaveChangesAsync(cancellationToken);
@@ -283,6 +289,106 @@ namespace Huherko.FakeSmtp.Server.Acl
                 WriteLock.Release();
             }
         }
+
+        public async Task<AccessRulesView> GetForGroupAsync(long groupId, CancellationToken cancellationToken = default)
+        {
+            var group = await LoadUserGroupAsync(groupId, cancellationToken);
+            if (group == null)
+            {
+                return null;
+            }
+
+            return ToView(group, await LoadGroupRulesAsync(groupId, cancellationToken));
+        }
+
+        public async Task<AccessRulesResult> ReplaceForGroupAsync(Guid actorId, long groupId, AccessRulesInput input,
+            CancellationToken cancellationToken = default)
+        {
+            var parsed = Parse(input);
+            if (parsed.Errors.Count > 0)
+            {
+                return Invalid(parsed.Errors);
+            }
+
+            var referenceErrors = await ValidateReferencesAsync(parsed.Groups, cancellationToken);
+            if (referenceErrors.Count > 0)
+            {
+                return Invalid(referenceErrors);
+            }
+
+            await WriteLock.WaitAsync(cancellationToken);
+            try
+            {
+                var group = await LoadUserGroupAsync(groupId, cancellationToken);
+                if (group == null)
+                {
+                    return new AccessRulesResult { Outcome = AccessRulesOutcome.NotFound };
+                }
+
+                await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+                List<AccessRuleGroup> existing = await dbContext.AccessRuleGroups
+                    .Where(g => g.UserGroupId == groupId).Include(g => g.Rules).ToListAsync(cancellationToken);
+
+                string currentVersion = ComputeVersion(existing);
+                if (!string.IsNullOrEmpty(input.ExpectedVersion) && !string.Equals(input.ExpectedVersion, currentVersion, StringComparison.Ordinal))
+                {
+                    return new AccessRulesResult
+                    {
+                        Outcome = AccessRulesOutcome.Conflict,
+                        Errors = new Dictionary<string, string[]>
+                        {
+                            ["expectedVersion"] = new[] { "The rules have changed since they were read. Reload them and save again." },
+                        },
+                        Rules = ToView(group, existing),
+                    };
+                }
+
+                List<string> before = DescribeRules(existing);
+                dbContext.AccessRules.RemoveRange(existing.SelectMany(g => g.Rules));
+                dbContext.AccessRuleGroups.RemoveRange(existing);
+                await dbContext.SaveChangesAsync(cancellationToken);
+
+                DateTime now = DateTime.UtcNow;
+                foreach (ParsedGroup root in parsed.Groups)
+                {
+                    dbContext.AccessRuleGroups.Add(ToEntity(root, null, groupId, null, now));
+                }
+
+                await dbContext.SaveChangesAsync(cancellationToken);
+                await transaction.CommitAsync(cancellationToken);
+
+                List<AccessRuleGroup> saved = await LoadGroupRulesAsync(groupId, cancellationToken);
+                logger.LogInformation(
+                    "Administrator {ActorId} replaced access rules of user group {GroupId}: {GroupCount} groups, {RuleCount} rules",
+                    actorId, groupId, parsed.GroupCount, parsed.RuleCount);
+
+                List<string> after = DescribeRules(saved);
+                await audit.RecordAsync(new AuditEntry(AuditActions.AccessRulesReplaced)
+                    .Actor(actorId == Guid.Empty ? null : actorId, null)
+                    .Target(AuditTargets.UserGroup, groupId, group.UserName)
+                    .With("previousVersion", currentVersion)
+                    .With("version", ComputeVersion(saved))
+                    .With("groupCount", saved.Count)
+                    .With("ruleCount", saved.Sum(g => g.Rules.Count))
+                    .With("added", after.Except(before, StringComparer.Ordinal).ToList())
+                    .With("removed", before.Except(after, StringComparer.Ordinal).ToList()));
+                return new AccessRulesResult { Outcome = AccessRulesOutcome.Succeeded, Rules = ToView(group, saved) };
+            }
+            finally
+            {
+                WriteLock.Release();
+            }
+        }
+
+        /// <summary>Grupa użytkowników jako <see cref="UserInfo"/> (Id puste, rola „Group”), żeby użyć wspólnego widoku.</summary>
+        private Task<UserInfo> LoadUserGroupAsync(long groupId, CancellationToken cancellationToken) =>
+            dbContext.UserGroups.AsNoTracking().Where(g => g.Id == groupId)
+                .Select(g => new UserInfo(Guid.Empty, g.Name, Role.UserId, "Group", g.IsEnabled))
+                .SingleOrDefaultAsync(cancellationToken);
+
+        private Task<List<AccessRuleGroup>> LoadGroupRulesAsync(long groupId, CancellationToken cancellationToken) =>
+            dbContext.AccessRuleGroups.AsNoTracking().Where(g => g.UserGroupId == groupId).Include(g => g.Rules)
+                .OrderBy(g => g.Id).ToListAsync(cancellationToken);
 
         public async Task<AccessRulesResult> PreviewAsync(Guid userId, AccessRulesInput proposed, CancellationToken cancellationToken = default)
         {
@@ -662,11 +768,12 @@ namespace Huherko.FakeSmtp.Server.Acl
             return name != null && Enum.TryParse(name, out type);
         }
 
-        private static AccessRuleGroup ToEntity(ParsedGroup group, Guid userId, AccessRuleGroup parent, DateTime now)
+        private static AccessRuleGroup ToEntity(ParsedGroup group, Guid? userId, long? userGroupId, AccessRuleGroup parent, DateTime now)
         {
             var entity = new AccessRuleGroup
             {
                 UserId = userId,
+                UserGroupId = userGroupId,
                 Operator = group.Operator,
                 IsEnabled = group.IsEnabled,
                 ParentGroup = parent,
@@ -679,7 +786,7 @@ namespace Huherko.FakeSmtp.Server.Acl
 
             foreach (ParsedGroup child in group.Groups)
             {
-                entity.ChildGroups.Add(ToEntity(child, userId, entity, now));
+                entity.ChildGroups.Add(ToEntity(child, userId, userGroupId, entity, now));
             }
 
             return entity;

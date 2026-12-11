@@ -110,3 +110,9 @@ The **Object groups** button in the Users tab manages named lists of e-mail addr
 
 API: `api/admin/acl-objects` (list, get, create, update, delete; administrator, browser session).
 
+## Rules for user groups (ADR-056)
+
+The **Access rules** button of a user group (Users tab, **User groups**) edits rules that apply to every member of the group, written as a text expression (same syntax as above, including `$object` groups). A member sees a message when it matches their own rules **or** the rules of any enabled group they belong to. A disabled group, a user who is no longer a member, or a group without rules grants nothing. Rules only grant access; there is no explicit "deny" rule.
+
+API: `GET/PUT api/admin/user-groups/{id}/access-rules` and `.../access-rules/expression`.
+

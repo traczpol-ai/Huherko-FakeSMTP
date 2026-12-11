@@ -160,10 +160,30 @@ namespace Huherko.FakeSmtp.Server.Identity
                 .OrderBy(u => u.NormalizedUserName).ToListAsync(cancellationToken);
             DateTime now = UtcNow;
             Dictionary<Guid, int> ruleCounts = await dbContext.AccessRules.AsNoTracking()
-                .Where(r => r.IsEnabled && r.Group.IsEnabled)
-                .GroupBy(r => r.Group.UserId)
+                .Where(r => r.IsEnabled && r.Group.IsEnabled && r.Group.UserId != null)
+                .GroupBy(r => r.Group.UserId.Value)
                 .Select(g => new { UserId = g.Key, Count = g.Count() })
                 .ToDictionaryAsync(x => x.UserId, x => x.Count, cancellationToken);
+
+            // ADR-056: reguły włączonych grup użytkowników liczą się każdemu członkowi.
+            var groupRuleCounts = await dbContext.AccessRules.AsNoTracking()
+                .Where(r => r.IsEnabled && r.Group.IsEnabled && r.Group.UserGroupId != null && r.Group.UserGroup.IsEnabled)
+                .GroupBy(r => r.Group.UserGroupId.Value)
+                .Select(g => new { GroupId = g.Key, Count = g.Count() })
+                .ToDictionaryAsync(x => x.GroupId, x => x.Count, cancellationToken);
+            if (groupRuleCounts.Count > 0)
+            {
+                var memberships = await dbContext.UserGroupMembers.AsNoTracking()
+                    .Select(m => new { m.UserId, m.GroupId }).ToListAsync(cancellationToken);
+                foreach (var m in memberships)
+                {
+                    if (groupRuleCounts.TryGetValue(m.GroupId, out int count))
+                    {
+                        ruleCounts[m.UserId] = ruleCounts.GetValueOrDefault(m.UserId) + count;
+                    }
+                }
+            }
+
             return users.Select(u => ToView(u, now, ruleCounts.GetValueOrDefault(u.Id))).ToList();
         }
 
@@ -177,7 +197,9 @@ namespace Huherko.FakeSmtp.Server.Identity
             }
 
             int ruleCount = await dbContext.AccessRules.AsNoTracking()
-                .CountAsync(r => r.IsEnabled && r.Group.IsEnabled && r.Group.UserId == id, cancellationToken);
+                .CountAsync(r => r.IsEnabled && r.Group.IsEnabled && (r.Group.UserId == id
+                    || (r.Group.UserGroupId != null && r.Group.UserGroup.IsEnabled
+                        && dbContext.UserGroupMembers.Any(m => m.UserId == id && m.GroupId == r.Group.UserGroupId))), cancellationToken);
             return ToView(user, UtcNow, ruleCount);
         }
 

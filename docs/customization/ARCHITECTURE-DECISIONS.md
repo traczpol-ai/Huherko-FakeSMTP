@@ -610,3 +610,14 @@ A note on numbering: ADR-036 was taken in parallel by stage 12b (a Windows servi
 - Admin API `api/admin/acl-objects` (list, get, create, update, delete; administrator, browser session) and an "Object groups" dialog in the Users tab.
 **Not in this ADR:** rules owned by a user group (ACL rules for groups), which still need `AccessRuleGroup.UserId` to become optional.
 **Tests:** `Acl/AclObjectGroupTests`.
+
+## ADR-056: access rules owned by user groups
+
+**Status:** accepted 2026-12-11 (stage 4: ACL rules for groups).
+**Decision:**
+- `AccessRuleGroup` gets an optional `UserGroupId`; `UserId` becomes optional too, and a check constraint requires exactly one of them. Rule trees (AND/OR, nested groups, `$object` references, expressions) are identical for users and groups, so there is one engine and one editor. Migration `AddGroupAccessRules` changes the column (SQLite rebuilds the table); existing rows keep their ids and the cascade on user delete still works (`GroupAccessRulesMigrationTests`, including the Down direction, which drops only group-owned rules).
+- Effective scope of a user (`MessageAccessService.GetPrincipalAsync`) = own rule groups OR the rule groups of every **enabled** user group the user belongs to. A disabled group, no membership, or no rules gives nothing (deny by default); removing a member or deleting the group takes the scope away at the next request, and connected clients are notified. Administrators still see everything.
+- The administrators' user list counts group rules for members (`AccessRuleCount`).
+- API: `GET/PUT api/admin/user-groups/{id}/access-rules` and `.../access-rules/expression` (same validation, version check and audit `acl.rules.replaced` with the group as target). The "Access rules" button in the user groups dialog opens the expression editor for the group.
+- Explicit deny is still not part of the model (rules only grant access); it is listed as a limitation rather than simulated.
+**Tests:** `Acl/GroupAccessRulesTests` (scope for members only, union with own rules, disabled group, expressions and object groups, version conflict, cascade, owner constraint, migration data retention).

@@ -1,5 +1,5 @@
 <template>
-    <el-dialog :model-value="modelValue" @update:model-value="$emit('update:modelValue', $event)" :title="`Rule expression: ${user?.userName ?? ''}`"
+    <el-dialog :model-value="modelValue" @update:model-value="$emit('update:modelValue', $event)" :title="`Rule expression: ${targetName}`"
                width="760px" append-to-body destroy-on-close id="acl-expression-dialog" @open="load">
         <div v-loading="loading">
             <el-alert v-for="(e, i) in errors" :key="'e' + i" type="error" show-icon :closable="false" class="ae-alert" :title="e" />
@@ -7,7 +7,7 @@
                 Combine rules with <b>AND</b>, <b>OR</b> and parentheses (AND binds stronger than OR). Types:
                 {{ types.join(", ") }}. Example:
                 <code>(RECIPIENT_EMAIL = "alice@example.com" OR SENDER_DOMAIN = example.com) AND SOURCE_IP_SUBNET = 10.0.0.0/8</code>.
-                Applying the expression replaces all rules of this user.
+                Applying the expression replaces all rules of this {{ group ? "group (they apply to every member, together with the member's own rules)" : "user" }}.
             </p>
             <el-input id="ae-text" v-model="text" type="textarea" :rows="5" spellcheck="false" placeholder="RECIPIENT_EMAIL = alice@example.com" @input="result = null" />
 
@@ -41,6 +41,7 @@
     import { ElNotification } from "element-plus";
     import AccessRulesController, { AccessExpressionTestResult, accessRuleTypes, testAccessExpression } from "@/ApiClient/AccessRulesController";
     import { AdminUser } from "@/ApiClient/AdminUsersController";
+    import { UserGroup } from "@/ApiClient/AdminUserGroupsController";
     import { getErrorMessages } from "@/ApiClient/AccountController";
 
     /** Text editor of access rules (AND/OR/parentheses) with a test on sample data (ADR-054). */
@@ -49,6 +50,8 @@
         props: {
             modelValue: { type: Boolean, required: true },
             user: { type: Object as PropType<AdminUser | null>, default: null },
+            /** ADR-056: edit the rules of a user group instead of a user. */
+            group: { type: Object as PropType<UserGroup | null>, default: null },
         },
         emits: ["update:modelValue", "saved"],
         data() {
@@ -66,14 +69,20 @@
                 types: accessRuleTypes.map(t => t.type),
             };
         },
+        computed: {
+            targetName(): string {
+                return this.group ? `group ${this.group.name}` : (this.user?.userName ?? "");
+            },
+        },
         methods: {
             async load() {
-                if (!this.user) return;
+                if (!this.user && !this.group) return;
                 this.loading = true;
                 this.errors = [];
                 this.result = null;
                 try {
-                    const loaded = await new AccessRulesController().getExpression(this.user.id);
+                    const api = new AccessRulesController();
+                    const loaded = this.group ? await api.getGroupExpression(this.group.id) : await api.getExpression(this.user!.id);
                     this.text = loaded.expression;
                     this.version = loaded.version;
                 } catch (e: any) {
@@ -102,11 +111,16 @@
                 }
             },
             async apply() {
-                if (!this.user) return;
+                if (!this.user && !this.group) return;
                 this.saving = true;
                 this.errors = [];
                 try {
-                    await new AccessRulesController().replaceFromExpression(this.user.id, this.text, this.version);
+                    const api = new AccessRulesController();
+                    if (this.group) {
+                        await api.replaceGroupFromExpression(this.group.id, this.text, this.version);
+                    } else {
+                        await api.replaceFromExpression(this.user!.id, this.text, this.version);
+                    }
                     ElNotification.success({ title: "Saved", message: "Access rules replaced from the expression." });
                     this.$emit("saved");
                     this.$emit("update:modelValue", false);
