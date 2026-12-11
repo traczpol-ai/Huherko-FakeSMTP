@@ -37,8 +37,22 @@ namespace Huherko.FakeSmtp.Server.Pop3.CommandHandlers
 					var folderService = command.Scope.ServiceProvider.GetService<Huherko.FakeSmtp.Server.Mail.IUserFolderService>()
 						?? new Huherko.FakeSmtp.Server.Mail.UserFolderService(command.DbContext,
 							command.Scope.ServiceProvider.GetService<Huherko.FakeSmtp.Server.Acl.IMessageAccessService>() ?? new Huherko.FakeSmtp.Server.Acl.MessageAccessService(command.DbContext));
+					var infos = new System.Collections.Generic.Dictionary<Guid, Huherko.FakeSmtp.Server.Audit.MessageAuditInfo>();
+					foreach (var trashId in ids)
+					{
+						infos[trashId] = await Huherko.FakeSmtp.Server.Audit.MessageAudit.DescribeAsync(command.Messages, trashId);
+					}
+
 					var result = await folderService.TrashAsync(view.Principal, ids);
 					deleted = result.Updated.Count;
+					foreach (var trashId in result.Updated)
+					{
+						await command.Audit.RecordAsync(new Huherko.FakeSmtp.Server.Audit.AuditEntry(Huherko.FakeSmtp.Server.Audit.AuditActions.MessageTrashed)
+							.Target(Huherko.FakeSmtp.Server.Audit.AuditTargets.Message, trashId, infos.GetValueOrDefault(trashId)?.Subject)
+							.With("mailbox", infos.GetValueOrDefault(trashId)?.Mailbox)
+							.Actor(context.Identity.UserId, context.Identity.UserName)
+							.Source(Huherko.FakeSmtp.Server.Audit.AuditChannels.Pop3, context.RemoteAddress));
+					}
 				}
 				else if (view.Kind != MailViewKind.None && context.Options.Pop3DeleteEnabled && view.CanDelete)
 				{

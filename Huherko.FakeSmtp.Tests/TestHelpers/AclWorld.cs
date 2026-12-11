@@ -258,6 +258,12 @@ namespace Huherko.FakeSmtp.Tests.TestHelpers
             return !(own ?? !context.Messages.AsNoTracking().Single(m => m.Id == messageId).IsUnread);
         }
 
+        public bool IsRemovedFor(Guid userId, Guid messageId)
+        {
+            using var context = new FakeSmtpDbContext(db.ContextOptions);
+            return context.UserMessageStates.AsNoTracking().Any(s => s.UserId == userId && s.MessageId == messageId && s.IsRemoved);
+        }
+
         public DbModel.Message Find(Guid id)
         {
             using var context = new FakeSmtpDbContext(db.ContextOptions);

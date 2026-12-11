@@ -416,8 +416,10 @@ namespace Huherko.FakeSmtp.Tests.Acl
             var mine = client.GetFolder("Mine/Renamed");
             mine.Open(FolderAccess.ReadOnly);
             AllSubjects(mine).Should().Equal("for-alice");
-            AllSubjects(client.Inbox).Should().Contain("for-alice", "kopia dodaje drugie umieszczenie, nie przenosi");
             mine.Close();
+            client.Inbox.Open(FolderAccess.ReadOnly);
+            AllSubjects(client.Inbox).Should().Contain("for-alice", "kopia dodaje drugie umieszczenie, nie przenosi");
+            client.Inbox.Close();
 
             using (var raw = harness.Raw())
             {

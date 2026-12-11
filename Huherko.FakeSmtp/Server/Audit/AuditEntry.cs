@@ -106,6 +106,7 @@ namespace Huherko.FakeSmtp.Server.Audit
         public const string RelayRulesReplaced = "settings.relay.rules_replaced";
 
         public const string MessageDeleted = "message.deleted";
+        public const string MessageTrashed = "message.trashed";
         public const string MailboxMessagesDeleted = "message.deleted_all";
         public const string FolderDeleted = "message.folder_deleted";
         public const string MessageRelayed = "message.relayed";

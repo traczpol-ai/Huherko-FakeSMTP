@@ -420,7 +420,7 @@ namespace Huherko.FakeSmtp.Tests.Audit
             }
 
             var events = pop3.World.AuditEvents();
-            events.Select(e => e.Action).Should().Equal(AuditActions.LoginFailed, AuditActions.LoginSucceeded, AuditActions.MessageDeleted);
+            events.Select(e => e.Action).Should().Equal(AuditActions.LoginFailed, AuditActions.LoginSucceeded, AuditActions.MessageTrashed);
             events.Should().OnlyContain(e => e.Channel == AuditChannels.Pop3 && e.SourceIp == "127.0.0.1");
             events[2].TargetId.Should().Be(id.ToString());
             events[2].ActorName.Should().Be("alice");

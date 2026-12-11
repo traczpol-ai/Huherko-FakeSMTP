@@ -460,19 +460,20 @@ namespace Huherko.FakeSmtp.Tests.Acl
         }
 
         [Fact]
-        public async Task DeletePermissionRevokedBeforeQuit_NothingIsDeleted()
+        public async Task DeletePermissionRevokedBeforeQuit_StillOnlyRemovesFromOwnView()
         {
             var id = await World.AddMessage("for-alice", new[] { "alice@example.com" });
 
             using (var session = LoginRaw("alice", Pop3AclTests.AlicePassword))
             {
                 session.Command("DELE 1").Should().StartWith("+OK");
-                // Zmiana uprawnień przez administratora (bez zmiany SecurityStamp, jak zmiana samej flagi w bazie).
+                // ADR-059: DELE użytkownika to indywidualne usunięcie, więc nie zależy od uprawnienia serwerowego.
                 World.UpdateUser(alice.Id, u => u.CanDeleteMessages = false);
-                session.Command("QUIT").Should().StartWith("-ERR some deleted messages not removed");
+                session.Command("QUIT").Should().StartWith("+OK");
             }
 
-            World.Find(id).Should().NotBeNull();
+            World.Find(id).Should().NotBeNull("wiadomość zostaje na serwerze");
+            World.IsRemovedFor(alice.Id, id).Should().BeTrue();
         }
 
         [Fact]
