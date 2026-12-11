@@ -202,7 +202,7 @@ namespace Huherko.FakeSmtp.Server.Export
 
             if (request.Options != null)
             {
-                string[] allowed = { "delimiter", "bom", "header", "sheetPerFolder", "pdfMode", "orientation", "messageId", "folder", "exportDate", "pageNumbers", "titlePage", "toc", "attachments" };
+                string[] allowed = { "delimiter", "bom", "header", "sheetPerFolder", "headers", "pdfMode", "orientation", "messageId", "folder", "exportDate", "pageNumbers", "titlePage", "toc", "attachments" };
                 foreach (var option in request.Options)
                 {
                     if (!allowed.Contains(option.Key, StringComparer.OrdinalIgnoreCase))
