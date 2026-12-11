@@ -1,6 +1,7 @@
 namespace Huherko.FakeSmtp.Server.Pop3.CommandHandlers
 {
 	using System;
+	using System.Collections.Generic;
 	using System.Linq;
 	using System.Threading;
 	using System.Threading.Tasks;
@@ -37,7 +38,7 @@ namespace Huherko.FakeSmtp.Server.Pop3.CommandHandlers
 					var folderService = command.Scope.ServiceProvider.GetService<Huherko.FakeSmtp.Server.Mail.IUserFolderService>()
 						?? new Huherko.FakeSmtp.Server.Mail.UserFolderService(command.DbContext,
 							command.Scope.ServiceProvider.GetService<Huherko.FakeSmtp.Server.Acl.IMessageAccessService>() ?? new Huherko.FakeSmtp.Server.Acl.MessageAccessService(command.DbContext));
-					var infos = new System.Collections.Generic.Dictionary<Guid, Huherko.FakeSmtp.Server.Audit.MessageAuditInfo>();
+					var infos = new Dictionary<Guid, Huherko.FakeSmtp.Server.Audit.MessageAuditInfo>();
 					foreach (var trashId in ids)
 					{
 						infos[trashId] = await Huherko.FakeSmtp.Server.Audit.MessageAudit.DescribeAsync(command.Messages, trashId);
