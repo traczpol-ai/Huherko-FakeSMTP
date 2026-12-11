@@ -103,3 +103,10 @@ The access rules dialog has an **Expression editor**. Rules are written as `TYPE
 `NOT` is not supported (rules only grant access). Values are validated exactly like form rules; an error shows its position and nothing is saved. **Validate and test** checks the expression on a sample message (envelope sender, From header, recipients, client IP, listener port) with the same matching code as the real message filter and shows the normalized expression. **Apply expression** replaces all rules of the user.
 
 API: `GET/PUT api/admin/users/{id}/access-rules/expression`, `POST api/admin/access-expressions/test` (administrator, browser session).
+
+## Object groups (ADR-055)
+
+The **Object groups** button in the Users tab manages named lists of e-mail addresses, domains, or IP addresses and CIDR ranges (one kind per group; duplicates are rejected). A rule refers to a list with `$name`, for example `RECIPIENT_EMAIL = $staff`, `SENDER_DOMAIN = $partners` or `SOURCE_IP = $office`. Kinds must match the rule type (SMTP_LISTENER cannot use groups). A change of a list applies to all rules that use it at the next request. A group that is used by rules cannot be deleted or renamed. A missing or empty group matches nothing.
+
+API: `api/admin/acl-objects` (list, get, create, update, delete; administrator, browser session).
+

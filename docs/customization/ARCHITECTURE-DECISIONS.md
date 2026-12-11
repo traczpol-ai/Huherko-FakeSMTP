@@ -598,3 +598,15 @@ A note on numbering: ADR-036 was taken in parallel by stage 12b (a Windows servi
 - Test: `POST api/admin/access-expressions/test` evaluates the expression on up to 100 sample messages (envelope sender, From header, recipients, client IP, listener port) with `IMessageAccessService.GetScopePredicate`, the predicate used for SQL queries; the only substitutions are the SQL-only `BytesBetween` function and by-value `byte[]` equality, which SQLite does natively. Nothing is stored. `AccessExpressionIntegrationTests` checks that the scope seen through the real API equals the sample test.
 - The panel adds an "Expression editor" dialog to the user's access rules.
 **Not in this ADR:** shared object groups (IP, CIDR, e-mail, domain lists) and rules owned by a user group.
+
+## ADR-055: object groups for access rules
+
+**Status:** accepted 2026-12-11 (stage 4: ACL object groups of IP/CIDR, e-mail and domains; one type per group; duplicate detection).
+**Decision:**
+- Tables `AclObjectGroups` (unique case-insensitive name, description, `Kind` = Ip, Email or Domain, fixed after creation) and `AclObjectEntries` (normalized value, unique per group). Entries use the same normalization as rule values; an invalid or duplicate entry (also after normalization, e.g. `Example.com` and `example.COM`) rejects the whole request and names the entry. An Ip group may mix single addresses and CIDR ranges. Limits: 500 groups, 5000 entries per group.
+- A rule refers to a group with the value `$name` (quote it when the name has spaces). The rule type must match the kind: RECIPIENT_EMAIL, ENVELOPE_SENDER and HEADER_FROM use Email groups, SENDER_DOMAIN uses Domain groups, SOURCE_IP and SOURCE_IP_SUBNET use Ip groups (each entry is matched as an address or as a subnet by its shape); SMTP_LISTENER cannot use groups. Saving checks that the group exists and has the right kind (HTTP 400 otherwise).
+- Expansion happens when the principal is built (`AclObjectExpander`): the reference becomes an OR group with one rule per entry, so the SQL filter, the rule test and the preview all use the existing matching code. Changes of a group therefore apply at the next request. A missing group, a wrong kind or an empty group matches nothing (deny by default); an unexpanded `$name` never matches.
+- A group that rules refer to cannot be deleted or renamed (HTTP 409 with the number of rules), so references never break silently. Every change is audited (`acl_object.created/updated/deleted`).
+- Admin API `api/admin/acl-objects` (list, get, create, update, delete; administrator, browser session) and an "Object groups" dialog in the Users tab.
+**Not in this ADR:** rules owned by a user group (ACL rules for groups), which still need `AccessRuleGroup.UserId` to become optional.
+**Tests:** `Acl/AclObjectGroupTests`.
