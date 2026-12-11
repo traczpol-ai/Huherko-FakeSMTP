@@ -71,6 +71,9 @@ namespace Huherko.FakeSmtp.Server.Mail
         Task<(MailFolderOutcome Outcome, MailBulkResult Result)> MoveAsync(AccessPrincipal principal, IReadOnlyCollection<Guid> messageIds, Guid folderId, bool copy,
             CancellationToken cancellationToken = default);
 
+        /// <summary>Ustawia (albo zdejmuje) flagę „ważna” tylko w widoku użytkownika.</summary>
+        Task<MailBulkResult> SetImportantAsync(AccessPrincipal principal, IReadOnlyCollection<Guid> messageIds, bool important, CancellationToken cancellationToken = default);
+
         /// <summary>Indywidualne usunięcie: pierwsze przenosi do Elementów usuniętych, drugie usuwa z widoku użytkownika.</summary>
         Task<MailBulkResult> TrashAsync(AccessPrincipal principal, IReadOnlyCollection<Guid> messageIds, CancellationToken cancellationToken = default);
     }
@@ -82,17 +85,9 @@ namespace Huherko.FakeSmtp.Server.Mail
         public const int MaxFoldersPerUser = 500;
         public const int MaxBulk = 1000;
 
-        private static readonly SemaphoreSlim WriteLock = new(1, 1);
+        private static SemaphoreSlim WriteLock => UserFolderResolver.WriteLock;
 
-        private static readonly (UserFolderKind Kind, string Name)[] SystemFolders =
-        {
-            (UserFolderKind.Inbox, "Inbox"),
-            (UserFolderKind.Drafts, "Drafts"),
-            (UserFolderKind.Sent, "Sent Items"),
-            (UserFolderKind.Deleted, "Deleted Items"),
-            (UserFolderKind.Junk, "Junk Email"),
-            (UserFolderKind.Archive, "Archive"),
-        };
+        private static (UserFolderKind Kind, string Name)[] SystemFolders => UserFolderResolver.SystemFolders;
 
         private readonly FakeSmtpDbContext dbContext;
         private readonly IMessageAccessService accessService;
@@ -170,29 +165,7 @@ namespace Huherko.FakeSmtp.Server.Mail
                 return folders.First(f => f.Kind == UserFolderKind.Inbox);
             }
 
-            string trimmed = pathOrAlias.Trim();
-            if (string.Equals(trimmed, "INBOX", StringComparison.OrdinalIgnoreCase))
-            {
-                return folders.First(f => f.Kind == UserFolderKind.Inbox);
-            }
-
-            if (string.Equals(trimmed, "Sent", StringComparison.OrdinalIgnoreCase))
-            {
-                return folders.First(f => f.Kind == UserFolderKind.Sent);
-            }
-
-            UserFolder current = null;
-            foreach (string part in trimmed.Split('/', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-            {
-                string normalized = UserFolder.NormalizeName(part);
-                current = folders.FirstOrDefault(f => f.ParentId == current?.Id && f.NormalizedName == normalized);
-                if (current == null)
-                {
-                    return null;
-                }
-            }
-
-            return current;
+            return UserFolderResolver.Resolve(folders, pathOrAlias);
         }
 
         private static string ValidateName(string name, out string normalized)
@@ -536,6 +509,46 @@ namespace Huherko.FakeSmtp.Server.Mail
                 await dbContext.SaveChangesAsync(cancellationToken);
                 var found = ids.ToHashSet();
                 result.NotFound.AddRange(messageIds.Distinct().Where(id => !found.Contains(id)));
+                return result;
+            }
+            finally
+            {
+                WriteLock.Release();
+            }
+        }
+
+        public async Task<MailBulkResult> SetImportantAsync(AccessPrincipal principal, IReadOnlyCollection<Guid> messageIds, bool important, CancellationToken cancellationToken = default)
+        {
+            var result = new MailBulkResult();
+            if (principal?.UserId == null || messageIds == null || messageIds.Count > MaxBulk)
+            {
+                return result;
+            }
+
+            Guid userId = principal.UserId.Value;
+            await WriteLock.WaitAsync(cancellationToken);
+            try
+            {
+                var distinct = messageIds.Distinct().ToList();
+                var visible = await accessService.ApplyScope(dbContext.Messages, principal).Where(m => distinct.Contains(m.Id)).Select(m => m.Id).ToListAsync(cancellationToken);
+                var states = await dbContext.UserMessageStates.Where(s => s.UserId == userId && visible.Contains(s.MessageId)).ToDictionaryAsync(s => s.MessageId, cancellationToken);
+                foreach (Guid id in visible)
+                {
+                    if (states.TryGetValue(id, out UserMessageState state))
+                    {
+                        state.IsImportant = important;
+                        state.UpdatedAt = DateTime.UtcNow;
+                    }
+                    else if (important)
+                    {
+                        dbContext.UserMessageStates.Add(new UserMessageState { UserId = userId, MessageId = id, IsImportant = true });
+                    }
+
+                    result.Updated.Add(id);
+                }
+
+                await dbContext.SaveChangesAsync(cancellationToken);
+                result.NotFound.AddRange(distinct.Where(id => !visible.Contains(id)));
                 return result;
             }
             finally

@@ -4,6 +4,7 @@ namespace Huherko.FakeSmtp.Server.Pop3.CommandHandlers
 	using System.Linq;
 	using System.Threading;
 	using System.Threading.Tasks;
+	using Microsoft.Extensions.DependencyInjection;
 	using Microsoft.Extensions.Logging;
 	using Huherko.FakeSmtp.Server.MailAccess;
 	using Huherko.FakeSmtp.Server.Pop3;
@@ -29,7 +30,17 @@ namespace Huherko.FakeSmtp.Server.Pop3.CommandHandlers
 			using (var command = await Pop3Command.OpenAsync(context, context.Identity, cancellationToken))
 			{
 				var view = command.View;
-				if (view.Kind != MailViewKind.None && context.Options.Pop3DeleteEnabled && view.CanDelete)
+				if (view.UsesUserFolders && context.Options.Pop3DeleteEnabled)
+				{
+					// ADR-059: indywidualne usunięcie z widoku użytkownika; wiadomość zostaje dla pozostałych uprawnionych.
+					var ids = context.Maildrop.Where(e => context.MarkedForDeletion.Contains(e.Number)).Select(e => e.Id).ToList();
+					var folderService = command.Scope.ServiceProvider.GetService<Huherko.FakeSmtp.Server.Mail.IUserFolderService>()
+						?? new Huherko.FakeSmtp.Server.Mail.UserFolderService(command.DbContext,
+							command.Scope.ServiceProvider.GetService<Huherko.FakeSmtp.Server.Acl.IMessageAccessService>() ?? new Huherko.FakeSmtp.Server.Acl.MessageAccessService(command.DbContext));
+					var result = await folderService.TrashAsync(view.Principal, ids);
+					deleted = result.Updated.Count;
+				}
+				else if (view.Kind != MailViewKind.None && context.Options.Pop3DeleteEnabled && view.CanDelete)
 				{
 					foreach (var entry in context.Maildrop.Where(e => context.MarkedForDeletion.Contains(e.Number)))
 					{

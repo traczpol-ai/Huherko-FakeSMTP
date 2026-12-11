@@ -123,3 +123,7 @@ API: `GET/PUT api/admin/user-groups/{id}/access-rules` and `.../access-rules/exp
 - Every user has Inbox, Drafts, Sent Items, Deleted Items, Junk Email and Archive plus any folders and subfolders they create (Folders button in the message list). Move and copy never duplicate the message.
 - Delete removes the message from your mailbox: the first time it goes to Deleted Items, the second time (from Deleted Items) it disappears from your view. It stays for everybody else.
 - Delete from server permanently removes the message for all users. It needs the `DELETE_MESSAGE_FROM_SERVER` permission (the account or group option "Can delete messages"), asks for confirmation and is written to the audit log.
+
+### IMAP and POP3 (ADR-059)
+
+For user accounts IMAP lists the same folders as the web UI (INBOX, Drafts, Sent Items, Deleted Items, Junk Email, Archive and your own folders, with special-use attributes). `\Seen` and `\Flagged` are personal. `\Deleted` followed by EXPUNGE moves the message to Deleted Items and, from there, removes it from your view only. CREATE, RENAME, DELETE and COPY work on your own folders. POP3 `DELE` (if enabled by the server option) removes the message from your own Inbox only. Administrator sessions keep the mailbox view and physical deletes.

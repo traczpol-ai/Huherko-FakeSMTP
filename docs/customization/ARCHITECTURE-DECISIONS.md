@@ -653,3 +653,16 @@ A note on numbering: ADR-036 was taken in parallel by stage 12b (a Windows servi
 - IMAP search and `\Seen` use the per-user read state. IMAP folders, flags other than `\Seen`, moves and POP3 `DELE` still use the old model and are moved to the new one in the next stage.
 - Folder counts are computed with one query per folder and mailbox; fine for small installations, to be optimised if needed.
 - Deleting a message that sits in several folders of the same user (after a copy) removes it from all of them for that user.
+
+## ADR-059: IMAP and POP3 on the per-user model
+
+**Context.** ADR-058 gave every user their own folders, read state, flags and individual delete in the web UI. IMAP and POP3 still showed one virtual INBOX and treated `\Deleted` and `DELE` as physical deletes (with the account's delete permission).
+
+**Decision.** For accounts with the User role (the Administrator keeps the original mailbox view, because that view is the mailbox itself):
+- IMAP shows the user's own folder tree (`INBOX`, `Drafts`, `Sent Items`, `Deleted Items`, `Junk Email`, `Archive` and custom folders with `/` as separator) with RFC 6154 special-use attributes. SELECT, STATUS, FETCH and SEARCH use the same scope predicate and folder predicate as the web UI.
+- `\Seen` is the user's own read state (still needs the mark-read permission) and `\Flagged` is the user's own important flag. `SEARCH SEEN/UNSEEN` follow the same state.
+- `\Deleted` is the individual delete: the first one moves the message to Deleted Items, the second one (from Deleted Items) removes it from the user's view. The physical message and other users' views are untouched, so no delete permission is needed. The server-wide physical delete stays a web and API operation (`DELETE_MESSAGE_FROM_SERVER`).
+- CREATE, RENAME and DELETE work on the user's own folders (parents are created, system folders are protected, a folder with subfolders or the selected folder cannot be deleted; messages of a deleted folder go to Deleted Items). COPY adds a second placement without a physical copy. APPEND is still allowed only for administrators.
+- POP3 shows the user's Inbox. `DELE` (when the server option `Pop3DeleteEnabled` is on) marks the message and QUIT removes it from the user's Inbox into Deleted Items; no other user is affected and no delete-from-server permission is needed. The Administrator's POP3 `DELE` still deletes physically and still needs the permission.
+
+**Not changed.** IMAP `MOVE` and keywords other than `\Seen`, `\Flagged` and `\Deleted` are not implemented. Administrator IMAP and POP3 sessions and anonymous access keep the mailbox model. Notifications of individual changes are not pushed to other sessions of the same user.

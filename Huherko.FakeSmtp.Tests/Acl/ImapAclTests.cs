@@ -181,16 +181,27 @@ namespace Huherko.FakeSmtp.Tests.Acl
         }
 
         [Fact]
-        public async Task List_ForUser_ShowsOnlyVirtualInbox_AndOtherFoldersDoNotExist()
+        public async Task List_ForUser_ShowsOwnFolders_AndMailboxFoldersDoNotExist()
         {
             await SeedMessages();
 
             using var client = harness.Login("alice", AlicePassword);
             var folders = client.GetFolders(new FolderNamespace('/', "")).Select(f => f.FullName).ToArray();
-            folders.Should().Equal("INBOX");
+            folders.Should().BeEquivalentTo(new[] { "INBOX", "Drafts", "Sent Items", "Deleted Items", "Junk Email", "Archive" });
 
-            Action select = () => client.GetFolder("Archive").Open(FolderAccess.ReadOnly);
+            Action select = () => client.GetFolder("Projects").Open(FolderAccess.ReadOnly);
             select.Should().Throw<Exception>("folder mailboxa nie istnieje w widoku User");
+        }
+
+        [Fact]
+        public async Task List_ForUser_MarksSystemFoldersWithSpecialUseAttributes()
+        {
+            await SeedMessages();
+
+            using var raw = harness.Raw();
+            raw.Command($"a1 LOGIN alice {AlicePassword}").Should().StartWith("a1 OK");
+            string list = string.Join("\n", raw.Send("a2 LIST \"\" \"*\""));
+            list.Should().Contain("\\Sent").And.Contain("\\Trash").And.Contain("\\Junk").And.Contain("\\Drafts").And.Contain("\\Archive");
         }
 
         [Fact]
@@ -260,7 +271,7 @@ namespace Huherko.FakeSmtp.Tests.Acl
         // ---------------- uprawnienia: STORE \Seen, \Deleted, EXPUNGE ----------------
 
         [Fact]
-        public async Task UserWithoutPermissions_CannotMarkReadOrDelete_AndFolderIsReadOnly()
+        public async Task UserWithoutMarkReadPermission_CannotMarkRead_ButCanFlagInOwnView()
         {
             var ids = await SeedMessages();
             SetPermissions(alice, markRead: false, delete: false);
@@ -268,25 +279,23 @@ namespace Huherko.FakeSmtp.Tests.Acl
 
             using (var client = harness.Login("alice", AlicePassword))
             {
-                client.Inbox.Open(FolderAccess.ReadWrite).Should().Be(FolderAccess.ReadOnly);
-                client.Inbox.PermanentFlags.Should().Be(MessageFlags.None);
+                client.Inbox.Open(FolderAccess.ReadWrite).Should().Be(FolderAccess.ReadWrite);
+                client.Inbox.PermanentFlags.Should().NotHaveFlag(MessageFlags.Seen);
+                client.Inbox.PermanentFlags.Should().HaveFlag(MessageFlags.Deleted).And.HaveFlag(MessageFlags.Flagged);
             }
 
-            // Klient (MailKit) sam nie wyśle STORE do folderu tylko do odczytu, więc serwer sprawdzamy surową sesją.
             using var raw = harness.Raw();
             raw.Command($"a1 LOGIN alice {AlicePassword}").Should().StartWith("a1 OK");
-            raw.Command("a2 SELECT INBOX").Should().StartWith("a2 OK [READ-ONLY]");
+            raw.Command("a2 SELECT INBOX").Should().StartWith("a2 OK [READ-WRITE]");
             raw.Command($"a3 UID STORE {uid} +FLAGS (\\Seen)").Should().StartWith("a3 NO [NOPERM]");
-            raw.Command($"a4 UID STORE {uid} +FLAGS.SILENT (\\Deleted)").Should().StartWith("a4 NO [NOPERM]");
-            raw.Command($"a5 UID STORE {uid} FLAGS (\\Seen \\Deleted)").Should().StartWith("a5 NO [NOPERM]");
-            raw.Command("a6 EXPUNGE").Should().StartWith("a6 OK");
+            raw.Command($"a4 UID STORE {uid} +FLAGS.SILENT (\\Flagged)").Should().StartWith("a4 OK");
 
             // Niejawne \Seen przy FETCH BODY[] (bez PEEK) też nie zmienia stanu.
             string.Join("\n", raw.Send($"a7 UID FETCH {uid} (BODY[])")).Should().Contain("for-alice").And.Contain("a7 OK");
 
-            var stored = World.Find(ids["for-alice"]);
-            stored.Should().NotBeNull();
-            stored.IsUnread.Should().BeTrue();
+            World.IsUnreadFor(ids["for-alice"], alice).Should().BeTrue();
+            using var context = World.NewContext();
+            context.UserMessageStates.Single(s => s.UserId == alice.Id && s.MessageId == ids["for-alice"]).IsImportant.Should().BeTrue();
         }
 
         [Fact]
@@ -298,7 +307,7 @@ namespace Huherko.FakeSmtp.Tests.Acl
 
             using var client = harness.Login("alice", AlicePassword);
             client.Inbox.Open(FolderAccess.ReadWrite).Should().Be(FolderAccess.ReadWrite);
-            client.Inbox.PermanentFlags.Should().Be(MessageFlags.Seen);
+            client.Inbox.PermanentFlags.Should().HaveFlag(MessageFlags.Seen);
             client.Inbox.AddFlags(new UniqueId(uid), MessageFlags.Seen, true);
 
             World.IsUnreadFor(ids["for-alice"], alice).Should().BeFalse();
@@ -307,31 +316,39 @@ namespace Huherko.FakeSmtp.Tests.Acl
             using var raw = harness.Raw();
             raw.Command($"a1 LOGIN alice {AlicePassword}").Should().StartWith("a1 OK");
             raw.Command("a2 SELECT INBOX").Should().StartWith("a2 OK [READ-WRITE]");
-            raw.Command($"a3 UID STORE {uid} +FLAGS (\\Deleted)").Should().StartWith("a3 NO [NOPERM]");
-            World.Find(ids["for-alice"]).Should().NotBeNull();
+            raw.Command($"a3 UID STORE {uid} +FLAGS (\\Deleted)").Should().StartWith("a3 OK");
+            World.Find(ids["for-alice"]).Should().NotBeNull("\\Deleted dotyczy tylko widoku użytkownika, nie fizycznego obiektu");
         }
 
         [Fact]
-        public async Task UserWithDeletePermission_DeletesOwnMessage_AndUsersWhoSawItAreNotified()
+        public async Task DeletedFlag_OverImap_RemovesMessageOnlyFromTheUsersView()
         {
             var ids = await SeedMessages();
-            SetPermissions(alice, markRead: false, delete: true);
-            harness.Connected.Add("c-alice", alice.Id);
-            harness.Connected.Add("c-bob", bob.Id);
-            harness.Connected.Add("c-admin", admin.Id);
+            SetPermissions(alice, markRead: false, delete: false);
             uint uid = (uint)World.Find(ids["for-both"]).ImapUid;
 
-            using var client = harness.Login("alice", AlicePassword);
-            client.Inbox.Open(FolderAccess.ReadWrite);
-            client.Inbox.AddFlags(new UniqueId(uid), MessageFlags.Deleted, true);
-            client.Inbox.Expunge();
+            using (var client = harness.Login("alice", AlicePassword))
+            {
+                client.Inbox.Open(FolderAccess.ReadWrite);
+                client.Inbox.AddFlags(new UniqueId(uid), MessageFlags.Deleted, true);
+                client.Inbox.Expunge();
+                client.Inbox.Count.Should().Be(2);
+                AllSubjects(client.Inbox).Should().Equal("alice-other-mailbox", "for-alice");
 
-            World.Find(ids["for-both"]).Should().BeNull();
-            client.Inbox.Count.Should().Be(2);
-            AllSubjects(client.Inbox).Should().Equal("alice-other-mailbox", "for-alice");
+                var trash = client.GetFolder("Deleted Items");
+                trash.Open(FolderAccess.ReadWrite);
+                AllSubjects(trash).Should().Equal("for-both");
 
-            // Odbiorcy liczeni przed usunięciem: bob widział wiadomość, więc dostaje zdarzenie (ID, nie mailbox).
-            harness.Recipients("messageschanged").Should().BeEquivalentTo(new[] { alice.Id, bob.Id, admin.Id }.Select(i => i.ToString()));
+                // Drugie usunięcie (z Elementów usuniętych) zabiera wiadomość z widoku alice.
+                trash.AddFlags(new UniqueId(uid), MessageFlags.Deleted, true);
+                trash.Expunge();
+                trash.Count.Should().Be(0);
+            }
+
+            World.Find(ids["for-both"]).Should().NotBeNull("fizyczna wiadomość zostaje");
+            using var bobClient = harness.Login("bob", BobPassword);
+            bobClient.Inbox.Open(FolderAccess.ReadOnly);
+            AllSubjects(bobClient.Inbox).Should().Equal("for-bob", "for-both");
         }
 
         [Fact]
@@ -369,7 +386,7 @@ namespace Huherko.FakeSmtp.Tests.Acl
         // ---------------- operacje modyfikujące: tylko administrator ----------------
 
         [Fact]
-        public async Task User_CannotAppendCopyOrManageFolders()
+        public async Task User_ManagesOwnFolders_AndCopies_ButCannotAppend()
         {
             var ids = await SeedMessages();
             uint uid = (uint)World.Find(ids["for-alice"]).ImapUid;
@@ -381,25 +398,37 @@ namespace Huherko.FakeSmtp.Tests.Acl
             Action append = () => client.Inbox.Append(new MimeMessage(new[] { MailboxAddress.Parse("x@example.com") },
                 new[] { MailboxAddress.Parse("alice@example.com") }, "appended", new TextPart("plain") { Text = "x" }));
             append.Should().Throw<ImapCommandException>();
-            Action create = () => root.Create("Mine", true);
-            create.Should().Throw<ImapCommandException>();
-            Action delete = () => client.GetFolder("Sent").Delete();
-            delete.Should().Throw<Exception>();
+
             using (var raw = harness.Raw())
             {
                 raw.Command($"a1 LOGIN alice {AlicePassword}").Should().StartWith("a1 OK");
-                raw.Command("a2 RENAME Archive Renamed").Should().StartWith("a2 NO [NOPERM]");
-                raw.Command("a3 DELETE Archive").Should().StartWith("a3 NO [NOPERM]");
-                raw.Command("a4 CREATE Mine").Should().StartWith("a4 NO [NOPERM]");
+                raw.Command("a2 CREATE Mine/Sub").Should().StartWith("a2 OK");
+                raw.Command("a3 RENAME Mine/Sub Mine/Renamed").Should().StartWith("a3 OK");
+                raw.Command("a4 DELETE Archive").Should().StartWith("a4 NO");
+                raw.Command("a5 CREATE Mine").Should().StartWith("a5 NO");
+                raw.Command("a6 CREATE Inbox").Should().StartWith("a6 NO");
             }
 
+            client.GetFolders(new FolderNamespace('/', "")).Select(f => f.FullName).Should().Contain("Mine/Renamed");
+
             client.Inbox.Open(FolderAccess.ReadWrite);
-            Action copy = () => client.Inbox.CopyTo(new UniqueId(uid), client.Inbox);
-            copy.Should().Throw<ImapCommandException>();
+            client.Inbox.CopyTo(new UniqueId(uid), client.GetFolder("Mine/Renamed"));
+            var mine = client.GetFolder("Mine/Renamed");
+            mine.Open(FolderAccess.ReadOnly);
+            AllSubjects(mine).Should().Equal("for-alice");
+            AllSubjects(client.Inbox).Should().Contain("for-alice", "kopia dodaje drugie umieszczenie, nie przenosi");
+            mine.Close();
+
+            using (var raw = harness.Raw())
+            {
+                raw.Command($"a1 LOGIN alice {AlicePassword}").Should().StartWith("a1 OK");
+                raw.Command("a2 DELETE Mine").Should().StartWith("a2 NO");
+                raw.Command("a3 DELETE Mine/Renamed").Should().StartWith("a3 OK");
+            }
 
             using var context = World.NewContext();
-            context.Messages.Count().Should().Be(before);
-            context.MailboxFolders.Any(f => f.Name == "Mine").Should().BeFalse();
+            context.Messages.Count().Should().Be(before, "COPY i foldery nie tworzą fizycznych wiadomości");
+            context.MailboxFolders.Any(f => f.Name == "Mine").Should().BeFalse("foldery użytkownika nie są folderami mailboxa");
         }
 
         [Fact]

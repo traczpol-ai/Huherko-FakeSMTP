@@ -19,6 +19,7 @@ using Huherko.FakeSmtp.DbModel;
 using Huherko.FakeSmtp.Hubs;
 using Huherko.FakeSmtp.Server.Acl;
 using Huherko.FakeSmtp.Server.Identity;
+using Huherko.FakeSmtp.Server.Mail;
 
 namespace Huherko.FakeSmtp.Server
 {
@@ -100,6 +101,52 @@ namespace Huherko.FakeSmtp.Server
 
             private const string ModifyDenied = "Permission denied: only administrators can change folders or add messages over IMAP";
 
+            private static IUserFolderService UserFoldersOf(CommandScope command) =>
+                command.Scope.ServiceProvider.GetService<IUserFolderService>() ?? new UserFolderService(command.DbContext, command.Access);
+
+            private static IMAP_r_ServerStatus No(string tag, string text) => new IMAP_r_ServerStatus(tag, "NO", text);
+
+            /// <summary>ADR-059: CREATE w drzewie folderów użytkownika (z folderami nadrzędnymi, RFC 3501 6.3.3). <c>null</c> = sukces.</summary>
+            private static IMAP_r_ServerStatus CreateUserFolder(CommandScope command, string path, string tag)
+            {
+                Guid userId = command.View.Principal.UserId.Value;
+                var folders = UserFolderResolver.LoadEnsured(command.DbContext, userId);
+                if (UserFolderResolver.Resolve(folders, path) != null)
+                {
+                    return No(tag, $"Folder '{path}' already exists");
+                }
+
+                return EnsureUserPath(command, userId, folders, path, tag, out _);
+            }
+
+            private static IMAP_r_ServerStatus EnsureUserPath(CommandScope command, Guid userId, List<DbModel.UserFolder> folders, string path, string tag, out Guid? lastId)
+            {
+                var service = UserFoldersOf(command);
+                Guid? parent = null;
+                foreach (string part in path.Split('/', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                {
+                    var existing = folders.FirstOrDefault(f => f.ParentId == parent && f.NormalizedName == DbModel.UserFolder.NormalizeName(part));
+                    if (existing != null)
+                    {
+                        parent = existing.Id;
+                        continue;
+                    }
+
+                    var created = service.CreateAsync(userId, parent, part).GetAwaiter().GetResult();
+                    if (!created.Succeeded)
+                    {
+                        lastId = null;
+                        return No(tag, created.Errors[0]);
+                    }
+
+                    parent = created.Folder.Id;
+                    folders.Add(new DbModel.UserFolder { Id = created.Folder.Id, UserId = userId, ParentId = created.Folder.ParentId, Name = created.Folder.Name, NormalizedName = DbModel.UserFolder.NormalizeName(created.Folder.Name) });
+                }
+
+                lastId = parent;
+                return null;
+            }
+
 
             private void Session_Create(object sender, IMAP_e_Folder e)
             {
@@ -112,6 +159,17 @@ namespace Huherko.FakeSmtp.Server
 
                 using (var command = OpenCommandScope())
                 {
+                    if (command.View.UsesUserFolders)
+                    {
+                        var failure = CreateUserFolder(command, folderName, e.Response.CommandTag);
+                        if (failure != null)
+                        {
+                            e.Response = failure;
+                        }
+
+                        return;
+                    }
+
                     if (!command.View.CanModifyMailbox)
                     {
                         e.Response = NoPermission(e.Response.CommandTag, ModifyDenied);
@@ -157,6 +215,88 @@ namespace Huherko.FakeSmtp.Server
                 }
             }
 
+            /// <summary>ADR-059: DELETE własnego folderu użytkownika; wiadomości z folderu trafiają do Elementów usuniętych. <c>null</c> = sukces.</summary>
+            private IMAP_r_ServerStatus DeleteUserFolder(CommandScope command, string folderName, string tag)
+            {
+                Guid userId = command.View.Principal.UserId.Value;
+                var folders = UserFolderResolver.LoadEnsured(command.DbContext, userId);
+                var folder = UserFolderResolver.Resolve(folders, folderName);
+                if (folder == null)
+                {
+                    return No(tag, $"Folder '{folderName}' does not exist");
+                }
+
+                if (folder.Kind != DbModel.UserFolderKind.Custom)
+                {
+                    return No(tag, $"Folder '{folderName}' cannot be deleted");
+                }
+
+                string selected = ImapFolderNames.Normalize(this.session.SelectedFolderName);
+                if (!string.IsNullOrEmpty(selected) && UserFolderResolver.Resolve(folders, selected)?.Id == folder.Id)
+                {
+                    return No(tag, $"Folder '{folderName}' is currently selected");
+                }
+
+                if (folders.Any(f => f.ParentId == folder.Id))
+                {
+                    return No(tag, $"Folder '{folderName}' has inferior hierarchical names");
+                }
+
+                var result = UserFoldersOf(command).DeleteAsync(userId, folder.Id).GetAwaiter().GetResult();
+                return result.Succeeded ? null : No(tag, result.Errors[0]);
+            }
+
+            /// <summary>ADR-059: RENAME własnego folderu użytkownika (także przeniesienie pod inny folder). <c>null</c> = sukces.</summary>
+            private IMAP_r_ServerStatus RenameUserFolder(CommandScope command, string currentName, string newName, string tag)
+            {
+                Guid userId = command.View.Principal.UserId.Value;
+                var folders = UserFolderResolver.LoadEnsured(command.DbContext, userId);
+                var folder = UserFolderResolver.Resolve(folders, currentName);
+                if (folder == null)
+                {
+                    return No(tag, $"Folder '{currentName}' does not exist");
+                }
+
+                if (folder.Kind != DbModel.UserFolderKind.Custom)
+                {
+                    return No(tag, $"Folder '{currentName}' cannot be renamed");
+                }
+
+                if (UserFolderResolver.Resolve(folders, newName) != null)
+                {
+                    return No(tag, $"Folder '{newName}' already exists");
+                }
+
+                string selected = ImapFolderNames.Normalize(this.session.SelectedFolderName);
+                var selectedFolder = string.IsNullOrEmpty(selected) ? null : UserFolderResolver.Resolve(folders, selected);
+                for (var f = selectedFolder; f != null; f = f.ParentId == null ? null : folders.FirstOrDefault(x => x.Id == f.ParentId))
+                {
+                    if (f.Id == folder.Id)
+                    {
+                        return No(tag, $"Folder '{currentName}' or one of its descendants is currently selected");
+                    }
+                }
+
+                string[] parts = newName.Split('/', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+                if (parts.Length == 0)
+                {
+                    return No(tag, "Invalid new folder name");
+                }
+
+                Guid? parentId = null;
+                if (parts.Length > 1)
+                {
+                    var failure = EnsureUserPath(command, userId, folders, string.Join("/", parts.Take(parts.Length - 1)), tag, out parentId);
+                    if (failure != null)
+                    {
+                        return failure;
+                    }
+                }
+
+                var result = UserFoldersOf(command).UpdateAsync(userId, folder.Id, parts[^1], parentId, parentSpecified: true).GetAwaiter().GetResult();
+                return result.Succeeded ? null : No(tag, result.Errors[0]);
+            }
+
             private void Session_Delete(object sender, IMAP_e_Folder e)
             {
                 var folderName = ImapFolderNames.Normalize(e.Folder);
@@ -168,6 +308,12 @@ namespace Huherko.FakeSmtp.Server
 
                 using (var command = OpenCommandScope())
                 {
+                    if (command.View.UsesUserFolders)
+                    {
+                        e.Response = DeleteUserFolder(command, folderName, e.Response.CommandTag) ?? e.Response;
+                        return;
+                    }
+
                     if (!command.View.CanModifyMailbox)
                     {
                         e.Response = NoPermission(e.Response.CommandTag, ModifyDenied);
@@ -243,6 +389,12 @@ namespace Huherko.FakeSmtp.Server
 
                 using (var command = OpenCommandScope())
                 {
+                    if (command.View.UsesUserFolders)
+                    {
+                        e.Response = RenameUserFolder(command, currentName, newName, e.CmdTag) ?? new IMAP_r_ServerStatus(e.CmdTag, "OK", "RENAME completed");
+                        return;
+                    }
+
                     if (!command.View.CanModifyMailbox)
                     {
                         e.Response = NoPermission(e.CmdTag, ModifyDenied);
@@ -317,6 +469,25 @@ namespace Huherko.FakeSmtp.Server
 
                 using (var command = OpenCommandScope())
                 {
+                    if (command.View.UsesUserFolders)
+                    {
+                        // ADR-059: COPY dodaje drugie umieszczenie wiadomości w folderze użytkownika (bez fizycznej kopii).
+                        var userFolders = UserFolderResolver.LoadEnsured(command.DbContext, command.View.Principal.UserId.Value);
+                        var target = UserFolderResolver.Resolve(userFolders, targetFolderName);
+                        if (target == null)
+                        {
+                            e.Response = new IMAP_r_ServerStatus(e.Response.CommandTag, "NO", new IMAP_t_orc_Unknown("TRYCREATE"), $"Folder '{targetFolderName}' does not exist");
+                            return;
+                        }
+
+                        var ids = e.MessagesInfo.Select(m => new Guid(m.ID)).ToList();
+                        var visible = command.View.GetMessages(command.DbContext, ImapFolderNames.Normalize(e.SourceFolder))
+                            .Where(m => ids.Contains(m.Id)).Select(m => m.Id).ToList();
+                        UserFoldersOf(command).MoveAsync(command.View.Principal, visible, target.Id, copy: true).GetAwaiter().GetResult();
+                        log.Information("Copied {count} message(s) to folder {targetFolder} in the user's view", visible.Count, targetFolderName);
+                        return;
+                    }
+
                     if (!command.View.CanModifyMailbox)
                     {
                         e.Response = NoPermission(e.Response.CommandTag, ModifyDenied);
@@ -559,12 +730,22 @@ namespace Huherko.FakeSmtp.Server
                 e.Flags.Clear();
                 e.Flags.Add("\\Deleted");
                 e.Flags.Add("\\Seen");
+                if (view.UsesUserFolders)
+                {
+                    e.Flags.Add("\\Flagged");
+                }
 
                 // PERMANENTFLAGS tylko to, co sesja może zmienić (uprawnienia nadane przez administratora).
+                // ADR-059: User zawsze może usuwać indywidualnie (\Deleted = Elementy usunięte / usunięcie z jego widoku) i oznaczać \Flagged.
                 e.PermanentFlags.Clear();
-                if (view.CanDelete)
+                if (view.CanDelete || view.UsesUserFolders)
                 {
                     e.PermanentFlags.Add("\\Deleted");
+                }
+
+                if (view.UsesUserFolders)
+                {
+                    e.PermanentFlags.Add("\\Flagged");
                 }
 
                 if (view.CanMarkRead)
@@ -579,20 +760,46 @@ namespace Huherko.FakeSmtp.Server
                 e.FolderUID = view.GetUidValidity(folderName);
             }
 
+            private bool VisibleInSelectedFolder(CommandScope command, Guid id) =>
+                command.View.GetMessages(command.DbContext, ImapFolderNames.Normalize(this.session.SelectedFolderName ?? MailboxFolder.INBOX)).Any(m => m.Id == id);
+
             private void Session_Store(object sender, IMAP_e_Store e)
             {
+                bool flagged = e.Flags.Contains("Flagged", StringComparer.OrdinalIgnoreCase);
+                if (e.FlagsSetType == IMAP_Flags_SetType.Remove)
+                {
+                    // Zdejmowanie flag nie jest zapisywane (jak w upstream), poza \Flagged w widoku użytkownika (ADR-059).
+                    if (!flagged)
+                    {
+                        return;
+                    }
+
+                    using (var removal = OpenCommandScope())
+                    {
+                        Guid removeId = new Guid(e.MessageInfo.ID);
+                        if (removal.View.UsesUserFolders && VisibleInSelectedFolder(removal, removeId))
+                        {
+                            UserFoldersOf(removal).SetImportantAsync(removal.View.Principal, new[] { removeId }, false).GetAwaiter().GetResult();
+                        }
+                    }
+
+                    return;
+                }
+
                 if (e.FlagsSetType != IMAP_Flags_SetType.Add && e.FlagsSetType != IMAP_Flags_SetType.Replace)
                 {
-                    // Zdejmowanie flag nie jest zapisywane (jak w upstream).
                     return;
                 }
 
                 bool markRead = e.Flags.Contains("Seen", StringComparer.OrdinalIgnoreCase);
                 bool delete = e.Flags.Contains("Deleted", StringComparer.OrdinalIgnoreCase);
-                if (!markRead && !delete)
+                bool replace = e.FlagsSetType == IMAP_Flags_SetType.Replace;
+                if (!markRead && !delete && !flagged && !replace)
                 {
                     return;
                 }
+
+                bool IsUserFolderView(CommandScope c) => c.View.UsesUserFolders;
 
                 using (var command = OpenCommandScope())
                 {
@@ -600,7 +807,7 @@ namespace Huherko.FakeSmtp.Server
 
                     // Uprawnienia od administratora (decyzja właściciela nr 1) egzekwowane także w IMAP.
                     // FETCH BODY[] bez PEEK też trafia tutaj (niejawne \Seen); odmowa jest wtedy cicha.
-                    if ((markRead && !view.CanMarkRead) || (delete && !view.CanDelete))
+                    if ((markRead && !view.CanMarkRead) || (delete && !view.CanDelete && !IsUserFolderView(command)))
                     {
                         e.Response = NoPermission(e.Response.CommandTag,
                             delete && !view.CanDelete ? "Permission denied: deleting messages is not allowed for this account"
@@ -621,6 +828,23 @@ namespace Huherko.FakeSmtp.Server
                     if (markRead)
                     {
                         command.Repository.MarkMessageReadInScope(id, view.Principal).Wait();
+                    }
+
+                    if (IsUserFolderView(command))
+                    {
+                        var folderService = UserFoldersOf(command);
+                        if (flagged || replace)
+                        {
+                            folderService.SetImportantAsync(view.Principal, new[] { id }, flagged).GetAwaiter().GetResult();
+                        }
+
+                        if (delete)
+                        {
+                            // ADR-059: \Deleted w widoku użytkownika = indywidualne usunięcie (do Elementów usuniętych, a z nich z jego widoku).
+                            folderService.TrashAsync(view.Principal, new[] { id }).GetAwaiter().GetResult();
+                        }
+
+                        return;
                     }
 
                     if (delete)
@@ -654,12 +878,23 @@ namespace Huherko.FakeSmtp.Server
                         .OrderBy(m => m.ImapUid)
                         .Select(m => new { m.Id, m.ImapUid, Size = m.Data.Length, m.ReceivedDate })
                         .ToList();
+                    HashSet<Guid> flaggedIds = new HashSet<Guid>();
+                    if (command.View.UsesUserFolders)
+                    {
+                        Guid uid = command.View.Principal.UserId.Value;
+                        flaggedIds = command.DbContext.UserMessageStates.Where(st => st.UserId == uid && st.IsImportant).Select(st => st.MessageId).ToList().ToHashSet();
+                    }
                     foreach (var message in messages)
                     {
                         List<string> flags = new List<string>();
                         if (!unreadIds.Contains(message.Id))
                         {
                             flags.Add("Seen");
+                        }
+
+                        if (flaggedIds.Contains(message.Id))
+                        {
+                            flags.Add("Flagged");
                         }
 
                         e.MessagesInfo.Add(new IMAP_MessageInfo(message.Id.ToString(), message.ImapUid, flags.ToArray(), message.Size, message.ReceivedDate));
@@ -693,9 +928,20 @@ namespace Huherko.FakeSmtp.Server
                         .SelectMany(ImapFolderNames.GetAncestors)
                         .ToHashSet(StringComparer.Ordinal);
 
+                    // ADR-059: atrybuty special-use (\Sent, \Trash, ...) dla folderów systemowych użytkownika.
+                    var specialUse = new Dictionary<string, string[]>(StringComparer.Ordinal);
+                    if (command.View.UsesUserFolders)
+                    {
+                        foreach (var (path, folder) in UserFolderResolver.Paths(UserFolderResolver.LoadEnsured(command.DbContext, command.View.Principal.UserId.Value)))
+                        {
+                            specialUse[UserFolderResolver.ImapName(folder, path)] = UserFolderResolver.SpecialUse(folder.Kind);
+                        }
+                    }
+
                     return folderNames
                         .Where(f => ImapFolderNames.IsMatch(f, referenceName, pattern))
-                        .Select(f => (f, new[] { foldersWithChildren.Contains(f) ? "\\HasChildren" : "\\HasNoChildren" }))
+                        .Select(f => (f, new[] { foldersWithChildren.Contains(f) ? "\\HasChildren" : "\\HasNoChildren" }
+                            .Concat(specialUse.TryGetValue(f, out var attributes) ? attributes : Array.Empty<string>()).ToArray()))
                         .ToList();
                 }
             }

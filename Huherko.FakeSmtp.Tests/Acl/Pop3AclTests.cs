@@ -350,22 +350,33 @@ namespace Huherko.FakeSmtp.Tests.Acl
         }
 
         [Fact]
-        public async Task UserWithoutDeletePermission_GetsPermissionDenied()
+        public async Task UserWithoutServerDeletePermission_DeletesOnlyFromOwnView()
         {
-            var id = await World.AddMessage("for-alice", new[] { "alice@example.com" });
+            var id = await World.AddMessage("for-both", new[] { "alice@example.com", "bob@example.com" });
             World.UpdateUser(alice.Id, u => u.CanDeleteMessages = false);
 
             using (var session = LoginRaw("alice", Pop3AclTests.AlicePassword))
             {
-                session.Command("DELE 1").Should().Be("-ERR Permission denied: deleting messages is not allowed for this account");
+                session.Command("DELE 1").Should().StartWith("+OK");
                 session.Command("QUIT").Should().StartWith("+OK");
             }
 
-            World.Find(id).Should().NotBeNull();
+            World.Find(id).Should().NotBeNull("DELE nie usuwa fizycznej wiadomości ani nie zabiera jej innym użytkownikom");
+            using (var session = LoginRaw("alice", Pop3AclTests.AlicePassword))
+            {
+                session.Command("STAT").Should().StartWith("+OK 0 ");
+                session.Command("QUIT").Should().StartWith("+OK");
+            }
+
+            using (var session = LoginRaw("bob", Pop3AclTests.BobPassword))
+            {
+                session.Command("STAT").Should().StartWith("+OK 1 ");
+                session.Command("QUIT").Should().StartWith("+OK");
+            }
         }
 
         [Fact]
-        public async Task UserWithDeletePermission_DeletesOwnMessageOnQuit_AndUsersWhoSawItAreNotified()
+        public async Task UserDele_RemovesFromOwnMaildropOnQuit_AndKeepsMessageForOthers()
         {
             var forBoth = await World.AddMessage("for-both", new[] { "alice@example.com", "bob@example.com" });
             var forBob = await World.AddMessage("for-bob", new[] { "bob@example.com" });
@@ -386,26 +397,33 @@ namespace Huherko.FakeSmtp.Tests.Acl
                 client.Disconnect(true);
             }
 
-            World.Find(forBoth).Should().BeNull();
+            World.Find(forBoth).Should().NotBeNull("DELE dotyczy indywidualnego widoku użytkownika");
             World.Find(forBob).Should().NotBeNull();
             World.Find(forAlice).Should().NotBeNull();
-            harness.Recipients("messageschanged").Should().BeEquivalentTo(new[] { alice.Id, bob.Id, admin.Id }.Select(i => i.ToString()));
+            using (var again = harness.Login("alice", Pop3AclTests.AlicePassword))
+            {
+                again.Count.Should().Be(1);
+                again.GetMessage(0).Subject.Should().Be("for-alice");
+            }
+
+            using (var bobClient = harness.Login("bob", Pop3AclTests.BobPassword))
+            {
+                bobClient.Count.Should().Be(2);
+            }
         }
 
         [Fact]
-        public async Task DeletingMessageOnlyAliceSees_DoesNotNotifyBob()
+        public async Task AdministratorDele_StillDeletesPhysically()
         {
-            await World.AddMessage("for-alice", new[] { "alice@example.com" });
-            harness.Connected.Add("c-alice", alice.Id);
-            harness.Connected.Add("c-bob", bob.Id);
+            var id = await World.AddMessage("for-admin-box", new[] { "x@example.com" });
 
-            using (var session = LoginRaw("alice", Pop3AclTests.AlicePassword))
+            using (var session = LoginRaw("admin", Pop3AclTests.AdminPassword))
             {
                 session.Command("DELE 1").Should().StartWith("+OK");
                 session.Command("QUIT").Should().StartWith("+OK");
             }
 
-            harness.Recipients("messageschanged").Should().Equal(alice.Id.ToString());
+            World.Find(id).Should().BeNull();
         }
 
         [Fact]

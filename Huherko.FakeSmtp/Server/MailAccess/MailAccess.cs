@@ -9,6 +9,7 @@ using Huherko.FakeSmtp.Data;
 using Huherko.FakeSmtp.DbModel;
 using Huherko.FakeSmtp.Server.Acl;
 using Huherko.FakeSmtp.Server.Identity;
+using Huherko.FakeSmtp.Server.Mail;
 using Huherko.FakeSmtp.Server.Settings;
 using Serilog;
 
@@ -104,7 +105,14 @@ namespace Huherko.FakeSmtp.Server.MailAccess
         /// <summary>APPEND, COPY/MOVE oraz CREATE/DELETE/RENAME folderów: tylko Administrator (ADR-009).</summary>
         public bool CanModifyMailbox => Kind == MailViewKind.Administrator;
 
-        public bool IsReadOnly => !CanMarkRead && !CanDelete;
+        /// <summary>
+        /// ADR-059: sesja <c>User</c> zawsze może przenosić, kopiować i indywidualnie usuwać wiadomości w swoim widoku, więc nigdy nie jest
+        /// tylko do odczytu. Pozostałe widoki: bez uprawnień do oznaczania i usuwania są tylko do odczytu.
+        /// </summary>
+        public bool IsReadOnly => Kind != MailViewKind.User && !CanMarkRead && !CanDelete;
+
+        /// <summary>Foldery własne użytkownika (ADR-058): LIST/SELECT/CREATE/DELETE/RENAME/COPY działają na jego drzewie.</summary>
+        public bool UsesUserFolders => Kind == MailViewKind.User && Principal.UserId != null;
 
         /// <summary>Nazwy folderów widocznych w LIST/LSUB.</summary>
         public IReadOnlyList<string> GetFolderNames(FakeSmtpDbContext dbContext)
@@ -112,7 +120,8 @@ namespace Huherko.FakeSmtp.Server.MailAccess
             switch (Kind)
             {
                 case MailViewKind.User:
-                    return UserFolders;
+                    return UserFolderResolver.Paths(UserFolderResolver.LoadEnsured(dbContext, Principal.UserId.Value))
+                        .Select(p => UserFolderResolver.ImapName(p.Folder, p.Path)).ToList();
                 case MailViewKind.Administrator:
                 case MailViewKind.Anonymous:
                     string mailboxName = MailboxName;
@@ -130,7 +139,7 @@ namespace Huherko.FakeSmtp.Server.MailAccess
             switch (Kind)
             {
                 case MailViewKind.User:
-                    return folderName == MailboxFolder.INBOX;
+                    return UserFolderResolver.Resolve(UserFolderResolver.LoadEnsured(dbContext, Principal.UserId.Value), folderName) != null;
                 case MailViewKind.Administrator:
                 case MailViewKind.Anonymous:
                     string mailboxName = MailboxName;
@@ -150,10 +159,11 @@ namespace Huherko.FakeSmtp.Server.MailAccess
             switch (Kind)
             {
                 case MailViewKind.User:
-                    // Wirtualny INBOX: zakres ACL ze wszystkich mailboxów i folderów; inne foldery nie istnieją.
-                    return folderName == MailboxFolder.INBOX
-                        ? accessService.ApplyScope(messages, Principal)
-                        : messages.Where(m => false);
+                    // ADR-059: folder z drzewa użytkownika; zakres ACL ze wszystkich mailboxów, a nieistniejący folder = puste zapytanie.
+                    UserFolder folder = UserFolderResolver.Resolve(UserFolderResolver.LoadEnsured(dbContext, Principal.UserId.Value), folderName);
+                    return folder == null
+                        ? messages.Where(m => false)
+                        : accessService.ApplyScope(messages, Principal).Where(MessagesRepository.InUserFolder(Principal.UserId.Value, folder));
                 case MailViewKind.Administrator:
                 case MailViewKind.Anonymous:
                     string mailboxName = MailboxName;
