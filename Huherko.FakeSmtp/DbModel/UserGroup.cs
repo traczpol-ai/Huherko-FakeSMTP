@@ -27,6 +27,9 @@ namespace Huherko.FakeSmtp.DbModel
 
         public bool CanViewAllRecipients { get; set; }
 
+        /// <summary>ADR-064: formaty eksportu nadawane członkom grupy (flagi <c>ExportFormats</c>); wyłączona grupa nie nadaje niczego.</summary>
+        public int ExportFormats { get; set; }
+
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
         public DateTime? UpdatedAt { get; set; }

@@ -281,7 +281,9 @@ namespace Huherko.FakeSmtp.Tests.TestHelpers
             var context = NewContext();
             HttpContext http = HttpContextFor(user);
             var access = new MessageAccessService(context);
-            return new MessageTransferController(ImportService(http), access, new Huherko.FakeSmtp.Server.Transfer.MessageExportService(context, access), AuditLogFor(http))
+            return new MessageTransferController(ImportService(http), access, new Huherko.FakeSmtp.Server.Transfer.MessageExportService(context, access), AuditLogFor(http),
+                new Huherko.FakeSmtp.Server.Export.ExportJobService(context, new Huherko.FakeSmtp.Server.Export.ExportQueue(),
+                    new Huherko.FakeSmtp.Server.Export.ExportFileStore(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "fakesmtp-test-exports")), AuditLogFor(http)))
             {
                 ControllerContext = new ControllerContext { HttpContext = http },
                 ProblemDetailsFactory = new Huherko.FakeSmtp.Tests.Relay.ExternalRelayApiTests.TestProblemDetailsFactory(),

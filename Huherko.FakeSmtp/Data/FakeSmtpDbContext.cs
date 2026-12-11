@@ -63,6 +63,7 @@ namespace Huherko.FakeSmtp.Data
             UserGroupModelConfiguration.Apply(modelBuilder); // ADR-053
             UserMailStateModelConfiguration.Apply(modelBuilder); // ADR-058
             EntraModelConfiguration.Apply(modelBuilder); // ADR-063
+            ExportModelConfiguration.Apply(modelBuilder); // ADR-064
             AclObjectModelConfiguration.Apply(modelBuilder); // ADR-055
 
             base.OnModelCreating(modelBuilder);
@@ -98,6 +99,8 @@ namespace Huherko.FakeSmtp.Data
         public DbSet<UserMessageState> UserMessageStates { get; set; }
         public DbSet<UserMailRule> UserMailRules { get; set; }
         public DbSet<EntraSettings> EntraSettings { get; set; }
+        public DbSet<ExportJob> ExportJobs { get; set; }
+        public DbSet<ExportTemplate> ExportTemplates { get; set; }
         public DbSet<UserExternalIdentity> UserExternalIdentities { get; set; }
         public DbSet<MessageAccessGrant> MessageAccessGrants { get; set; }
         public DbSet<UserMessageFolder> UserMessageFolders { get; set; }

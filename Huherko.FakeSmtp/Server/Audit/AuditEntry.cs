@@ -42,6 +42,8 @@ namespace Huherko.FakeSmtp.Server.Audit
         public const string RelayRules = "RelayRules";
         public const string UserGroup = "UserGroup";
         public const string MailRule = "MailRule";
+        public const string ExportJob = "ExportJob";
+        public const string ExportTemplate = "ExportTemplate";
         public const string AclObjectGroup = "AclObjectGroup";
     }
 
@@ -130,6 +132,18 @@ namespace Huherko.FakeSmtp.Server.Audit
         public const string MessagesPurgedByRetention = "message.retention_purged";
         /// <summary>Zajętość przekroczyła limit miejsca (zapisywane przy przejściu w stan przekroczenia).</summary>
         public const string StorageLimitExceeded = "message.storage_limit_exceeded";
+
+        /// <summary>ADR-064: eksport wiadomości (utworzenie zadania, wynik, pobranie, usunięcie pliku, uprawnienia i szablony). Bez treści wiadomości.</summary>
+        public const string ExportCreated = "export.created";
+        public const string ExportCompleted = "export.completed";
+        public const string ExportFailed = "export.failed";
+        public const string ExportCancelled = "export.cancelled";
+        public const string ExportDownloaded = "export.downloaded";
+        public const string ExportDeleted = "export.deleted";
+        public const string ExportDenied = "export.denied";
+        public const string ExportPermissionsChanged = "export.permissions_changed";
+        public const string ExportTemplateSaved = "export.template_saved";
+        public const string ExportTemplateDeleted = "export.template_deleted";
 
         public const string AuditPurgedByRetention = "audit.retention_purged";
         public const string AuditExported = "audit.exported";

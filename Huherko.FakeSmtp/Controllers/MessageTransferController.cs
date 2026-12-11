@@ -31,9 +31,12 @@ namespace Huherko.FakeSmtp.Controllers
         private readonly IMessageAccessService accessService;
         private readonly IMessageExportService exportService;
         private readonly IAuditLog audit;
+        private readonly Huherko.FakeSmtp.Server.Export.IExportJobService exportPermissions;
 
-        public MessageTransferController(IMessageImportService importService, IMessageAccessService accessService, IMessageExportService exportService, IAuditLog audit = null)
+        public MessageTransferController(IMessageImportService importService, IMessageAccessService accessService, IMessageExportService exportService, IAuditLog audit = null,
+            Huherko.FakeSmtp.Server.Export.IExportJobService exportPermissions = null)
         {
+            this.exportPermissions = exportPermissions;
             this.importService = importService;
             this.accessService = accessService;
             this.exportService = exportService;
@@ -138,6 +141,18 @@ namespace Huherko.FakeSmtp.Controllers
             if (principal.UserId == null)
             {
                 return Forbid();
+            }
+
+            // ADR-064: EXPORT_EML i EXPORT_MSG (domyślnie nadane wszystkim istniejącym kontom, więc dotychczasowe pobieranie działa).
+            if (exportPermissions != null)
+            {
+                var needed = format == "msg" ? Huherko.FakeSmtp.Server.Export.ExportFormats.Msg : Huherko.FakeSmtp.Server.Export.ExportFormats.Eml;
+                var granted = await exportPermissions.GetPermissionsAsync(principal.UserId.Value, HttpContext.RequestAborted);
+                if (!Huherko.FakeSmtp.Server.Export.ExportPermissions.Allows(granted, needed))
+                {
+                    await audit.RecordAsync(new AuditEntry(AuditActions.ExportDenied, AuditOutcome.Denied).With("format", format).With("reason", "format"), HttpContext.RequestAborted);
+                    return StatusCode(StatusCodes.Status403Forbidden, new ProblemDetails { Title = "You do not have the EXPORT_" + format.ToUpperInvariant() + " permission.", Status = 403 });
+                }
             }
 
             ExportResult result = await exportService.PrepareAsync(principal, ids, format, HttpContext.RequestAborted);

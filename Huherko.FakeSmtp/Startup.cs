@@ -311,6 +311,18 @@ namespace Huherko.FakeSmtp
             services.AddScoped<IWebSessionService, WebSessionService>(); // O8 (ADR-038)
             services.AddSingleton<Huherko.FakeSmtp.Server.Entra.IEntraOidcClient, Huherko.FakeSmtp.Server.Entra.EntraOidcClient>(); // ADR-063
             services.AddScoped<Huherko.FakeSmtp.Server.Entra.IEntraSignInService, Huherko.FakeSmtp.Server.Entra.EntraSignInService>();
+            // ADR-064: eksport wiadomości jako zadania w tle.
+            services.AddSingleton<Huherko.FakeSmtp.Server.Export.ExportQueue>();
+            services.AddSingleton(sp =>
+            {
+                using var scope = sp.CreateScope();
+                string settingsFile = scope.ServiceProvider.GetRequiredService<IHostingEnvironmentHelper>().GetEditableSettingsFilePath();
+                string dataDir = string.IsNullOrEmpty(settingsFile) ? System.IO.Path.GetTempPath() : System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(settingsFile));
+                return new Huherko.FakeSmtp.Server.Export.ExportFileStore(System.IO.Path.Combine(dataDir, "exports"));
+            });
+            services.AddScoped<Huherko.FakeSmtp.Server.Export.IExportJobService, Huherko.FakeSmtp.Server.Export.ExportJobService>();
+            services.AddScoped<Huherko.FakeSmtp.Server.Export.ExportRunner>();
+            services.AddHostedService<Huherko.FakeSmtp.Server.Export.ExportBackgroundService>();
             services.AddScoped<IApiTokenService, ApiTokenService>(); // O2 (ADR-042)
             // Etap 14 (ADR-033): audit log w bazie (append-only), zapis z własnym DbContext.
             services.AddHttpContextAccessor();

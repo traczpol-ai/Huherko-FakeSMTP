@@ -138,6 +138,15 @@ namespace Huherko.FakeSmtp.Server.Settings
 
         /// <summary>Etap 14 (ADR-034): odstęp między przebiegami zadania retencji w minutach (tylko konfiguracja).</summary>
         public int RetentionCheckIntervalMinutes { get; set; } = 60;
+
+        /// <summary>ADR-064: po ilu godzinach gotowy plik eksportu jest usuwany z serwera.</summary>
+        public int ExportRetentionHours { get; set; } = 24;
+
+        /// <summary>ADR-064: największa liczba wiadomości w jednym eksporcie.</summary>
+        public int ExportMaxMessages { get; set; } = 100000;
+
+        /// <summary>ADR-064: ile zadań eksportu działa jednocześnie.</summary>
+        public int ExportMaxConcurrentJobs { get; set; } = 2;
         
         public bool ValidateBareLineFeed { get; set; } = false;
 

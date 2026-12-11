@@ -60,6 +60,12 @@ namespace Huherko.FakeSmtp.DbModel
         public bool CanViewAllRecipients { get; set; }
 
         /// <summary>
+        /// ADR-064: formaty eksportu (flagi <c>ExportFormats</c>) nadane na koncie. Domyślnie EML i MSG, jak przed wprowadzeniem
+        /// uprawnień eksportu, więc dotychczasowe pobieranie nadal działa.
+        /// </summary>
+        public int ExportFormats { get; set; } = 3;
+
+        /// <summary>
         /// ADR-053: uprawnienia z grup użytkownika (nie jest zapisywane w bazie; wczytywane razem z kontem przez
         /// <see cref="Huherko.FakeSmtp.Server.Identity.UserGroupPermissions"/>).
         /// </summary>
