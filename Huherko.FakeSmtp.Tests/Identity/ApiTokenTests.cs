@@ -58,7 +58,7 @@ namespace Huherko.FakeSmtp.Tests.Identity
 
             var events = world.AuditEvents();
             events.Should().ContainSingle(e => e.Action == AuditActions.ApiTokenCreated);
-            string.Join("|", events.Select(e => e.DetailsJson + e.TargetName)).Should().NotContain(created.Secret.Split('_')[2]);
+            string.Join("|", events.Select(e => e.DetailsJson + e.TargetName)).Should().NotContain(created.Secret.Substring("fakesmtp_".Length + 9));
         }
 
         [Theory]
