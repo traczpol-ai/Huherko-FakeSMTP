@@ -309,6 +309,8 @@ namespace Huherko.FakeSmtp
             services.AddScoped<Huherko.FakeSmtp.Server.Acl.IAccessRuleAdministrationService, Huherko.FakeSmtp.Server.Acl.AccessRuleAdministrationService>();
             services.AddScoped<AppCookieEvents>();
             services.AddScoped<IWebSessionService, WebSessionService>(); // O8 (ADR-038)
+            services.AddSingleton<Huherko.FakeSmtp.Server.Entra.IEntraOidcClient, Huherko.FakeSmtp.Server.Entra.EntraOidcClient>(); // ADR-063
+            services.AddScoped<Huherko.FakeSmtp.Server.Entra.IEntraSignInService, Huherko.FakeSmtp.Server.Entra.EntraSignInService>();
             services.AddScoped<IApiTokenService, ApiTokenService>(); // O2 (ADR-042)
             // Etap 14 (ADR-033): audit log w bazie (append-only), zapis z własnym DbContext.
             services.AddHttpContextAccessor();

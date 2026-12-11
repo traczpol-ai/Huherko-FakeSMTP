@@ -30,10 +30,13 @@ namespace Huherko.FakeSmtp.Controllers
         private readonly IAntiforgery antiforgery;
         private readonly Huherko.FakeSmtp.Server.Audit.IAuditLog audit;
         private readonly IWebSessionService sessions;
+        private readonly Huherko.FakeSmtp.Server.Entra.IEntraSignInService entra;
 
         public AccountController(IAccountService accountService, IAdminBootstrapService bootstrapService, IAntiforgery antiforgery,
-            Huherko.FakeSmtp.Server.Audit.IAuditLog audit = null, IWebSessionService sessions = null)
+            Huherko.FakeSmtp.Server.Audit.IAuditLog audit = null, IWebSessionService sessions = null,
+            Huherko.FakeSmtp.Server.Entra.IEntraSignInService entra = null)
         {
+            this.entra = entra;
             this.sessions = sessions ?? throw new ArgumentNullException(nameof(sessions), "O8: sesje Web po stronie serwera są wymagane.");
             this.audit = audit ?? Huherko.FakeSmtp.Server.Audit.NullAuditLog.Instance;
             this.accountService = accountService;
@@ -109,6 +112,17 @@ namespace Huherko.FakeSmtp.Controllers
             {
                 IssueAntiforgeryToken(User);
                 return Unauthorized(new ErrorResponse { Errors = new[] { GenericLoginError } });
+            }
+
+            // ADR-063: po wyłączeniu logowania hasłem dla użytkowników odmawiamy (administrator zawsze może wejść lokalnie).
+            if (entra != null && !await entra.IsLocalLoginAllowedAsync(result.User, HttpContext.RequestAborted))
+            {
+                await audit.RecordAsync(new Huherko.FakeSmtp.Server.Audit.AuditEntry(Huherko.FakeSmtp.Server.Audit.AuditActions.LoginFailed,
+                        Huherko.FakeSmtp.Server.Audit.AuditOutcome.Denied) { ActorUnknown = true }
+                    .Target(Huherko.FakeSmtp.Server.Audit.AuditTargets.User, result.User.Id, result.User.UserName)
+                    .With("reason", "local_login_disabled"));
+                IssueAntiforgeryToken(User);
+                return Unauthorized(new ErrorResponse { Errors = new[] { "Password sign-in is disabled. Use Microsoft sign-in." } });
             }
 
             // O8 (ADR-038): każde logowanie = nowa sesja serwera; cookie niesie tylko jej identyfikator.

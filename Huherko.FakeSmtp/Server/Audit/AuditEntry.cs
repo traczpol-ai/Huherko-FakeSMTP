@@ -53,6 +53,12 @@ namespace Huherko.FakeSmtp.Server.Audit
     {
         public const string LoginSucceeded = "auth.login.succeeded";
         public const string LoginFailed = "auth.login.failed";
+
+        /// <summary>ADR-063: logowanie przez Microsoft Entra ID odrzucone (brak powiązania, zły dzierżawca, konto wyłączone, błąd tokenu).</summary>
+        public const string EntraLoginDenied = "auth.entra.login_denied";
+        public const string EntraSettingsUpdated = "auth.entra.settings_updated";
+        public const string EntraLinkSet = "auth.entra.link_set";
+        public const string EntraLinkRemoved = "auth.entra.link_removed";
         /// <summary>Próba logowania w czasie blokady konta (hasło nie było sprawdzane).</summary>
         public const string LoginRejectedLockedOut = "auth.login.locked";
         /// <summary>Konto zablokowane po przekroczeniu limitu nieudanych prób.</summary>
