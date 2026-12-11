@@ -473,7 +473,7 @@ namespace Huherko.FakeSmtp.Tests.Acl
             }
 
             World.Find(id).Should().NotBeNull("wiadomość zostaje na serwerze");
-            World.IsRemovedFor(alice.Id, id).Should().BeTrue();
+            (await World.FoldersOf(id, alice)).Should().Equal(new[] { "Deleted Items" }, "usunięcie trafia do Elementów usuniętych użytkownika");
         }
 
         [Fact]
