@@ -309,7 +309,7 @@ namespace Huherko.FakeSmtp.Server.Relay
                 await ValidateGroupReferencesAsync(source, "rules", errors, cancellationToken);
             }
 
-            RelayGroupResolver groups = errors.Count == 0 ? RelayRuleProvider.LoadGroups(dbContext, source) : RelayGroupResolver.Empty;
+            RelayGroupResolver groups = errors.Count == 0 ? EfRelayRuleProvider.LoadGroups(dbContext, source) : RelayGroupResolver.Empty;
             var enabled = source.Select((r, i) => (Snapshot: RelayRuleSnapshot.From(r, groups), Index: i, r.IsEnabled))
                 .Where(x => x.IsEnabled).ToList();
             List<RelayRuleSnapshot> rules = enabled.Select(x => x.Snapshot).ToList();

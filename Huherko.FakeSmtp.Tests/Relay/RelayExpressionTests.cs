@@ -141,7 +141,7 @@ namespace Huherko.FakeSmtp.Tests.Relay
                 Rules = new List<RelayRuleInput> { Rule("to partners", "BLOCK", "RECIPIENT_DOMAIN IN partners") },
             });
             var rules = db.RelayRules.ToList();
-            var snapshot = RelayRuleSnapshot.From(rules.Single(), RelayRuleProvider.LoadGroups(db, rules));
+            var snapshot = RelayRuleSnapshot.From(rules.Single(), EfRelayRuleProvider.LoadGroups(db, rules));
             RelayRuleEngine.Matches(snapshot, RelayMessageFacts.ForComposedMessage("x@corp.test"), RelayRuleEngine.NormalizeRecipient("u@a.test")).Should().BeTrue();
             RelayRuleEngine.Matches(snapshot, RelayMessageFacts.ForComposedMessage("x@corp.test"), RelayRuleEngine.NormalizeRecipient("u@z.test")).Should().BeFalse();
         }
