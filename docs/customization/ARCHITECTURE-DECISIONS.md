@@ -621,3 +621,16 @@ A note on numbering: ADR-036 was taken in parallel by stage 12b (a Windows servi
 - API: `GET/PUT api/admin/user-groups/{id}/access-rules` and `.../access-rules/expression` (same validation, version check and audit `acl.rules.replaced` with the group as target). The "Access rules" button in the user groups dialog opens the expression editor for the group.
 - Explicit deny is still not part of the model (rules only grant access); it is listed as a limitation rather than simulated.
 **Tests:** `Acl/GroupAccessRulesTests` (scope for members only, union with own rules, disabled group, expressions and object groups, version conflict, cascade, owner constraint, migration data retention).
+
+## ADR-057: expression conditions for relay policies
+
+**Context.** Relay rules (ADR-048) combined conditions with a fixed shape: OR within one condition type, AND across types. Administrators could not express "sender domain A and (source IP X or recipient in the partner list)" and had to repeat values that already existed as object groups (ADR-055).
+
+**Decision.**
+- A relay rule stores its conditions either as the legacy condition rows or as a canonical text expression (`RelayRules.ConditionExpression`, migration `AddRelayConditionExpression`). The two are mutually exclusive on input; legacy rows keep working unchanged and are shown in the panel as the equivalent expression.
+- The parser is the shared `ExpressionCore` that also serves ACL expressions (ADR-054). Fields are the existing condition types. Syntax: `FIELD = value`, `FIELD IN group`, `AND`, `OR`, parentheses. `NOT` is rejected, as for ACL.
+- `$group` references (also written `FIELD IN group`) point to object groups of the matching kind: email groups for `*_EMAIL`, domain groups for `*_DOMAIN`, IP groups for `SOURCE_IP`/`RELAY_IP`. Host-name fields do not accept groups. References are checked on save (missing group or wrong kind is a validation error) and expanded to OR of entries when the rule snapshot is built, so group changes apply to the next message.
+- Evaluation is in memory over the parsed tree; an empty group matches nothing. First matching enabled rule still wins per recipient and no match still means nothing is sent.
+- The panel warns when a rule can never apply because an earlier enabled rule has the same conditions and scope (duplicate or conflicting action).
+
+**Not done.** Per-policy SMTP credentials are not stored; a rule with its own target server sends without authentication, and authentication remains available only for the server in Settings. Storing secrets would need an encrypted secret store and is left as a separate decision.

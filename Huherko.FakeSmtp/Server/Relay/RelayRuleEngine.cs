@@ -34,6 +34,12 @@ namespace Huherko.FakeSmtp.Server.Relay
         /// <summary>Serwer docelowy reguły; <c>null</c> = serwer z ustawień relay.</summary>
         public RelayTargetServer Target { get; init; }
 
+        /// <summary>
+        /// ADR-057: warunki jako drzewo AND/OR z już rozwiniętymi grupami obiektów. Gdy ustawione, decyduje zamiast
+        /// <see cref="Conditions"/>; <c>null</c> = ocena po <see cref="Conditions"/> (testy i kod sprzed ADR-057).
+        /// </summary>
+        public ExprNode Expression { get; init; }
+
         /// <summary>Wartości warunków pogrupowane po typie: OR w grupie, AND między grupami.</summary>
         public IReadOnlyDictionary<RelayRuleConditionType, IReadOnlyList<string>> Conditions { get; init; }
             = new Dictionary<RelayRuleConditionType, IReadOnlyList<string>>();
@@ -42,8 +48,9 @@ namespace Huherko.FakeSmtp.Server.Relay
             ? Scope is RelayRuleScope.AUTOMATIC or RelayRuleScope.BOTH
             : Scope is RelayRuleScope.MANUAL or RelayRuleScope.BOTH;
 
-        public static RelayRuleSnapshot From(RelayRule rule) => new RelayRuleSnapshot
+        public static RelayRuleSnapshot From(RelayRule rule, RelayGroupResolver groups = null) => new RelayRuleSnapshot
         {
+            Expression = RelayExpression.Expand(EffectiveExpression(rule), groups ?? RelayGroupResolver.Empty),
             Id = rule.Id,
             Name = rule.Name,
             Action = rule.Action,
@@ -57,6 +64,18 @@ namespace Huherko.FakeSmtp.Server.Relay
                 .GroupBy(c => c.Type)
                 .ToDictionary(g => g.Key, g => (IReadOnlyList<string>)g.Select(c => c.Value).ToList()),
         };
+
+        /// <summary>Drzewo warunków reguły: zapisane wyrażenie albo (dawny model) równoważne drzewo z warunków. Nieczytelny zapis = pusta grupa (nic nie pasuje).</summary>
+        internal static ExprNode EffectiveExpression(RelayRule rule)
+        {
+            if (string.IsNullOrWhiteSpace(rule.ConditionExpression))
+            {
+                return RelayExpression.FromConditions(rule.Conditions);
+            }
+
+            var (root, errors) = RelayExpression.Parse(rule.ConditionExpression);
+            return errors.Count == 0 ? root : new ExprNode { IsAnd = false, Items = new List<ExprNode>() };
+        }
 
         internal static IReadOnlyList<string> SplitAddresses(string value) =>
             string.IsNullOrWhiteSpace(value)
@@ -131,6 +150,11 @@ namespace Huherko.FakeSmtp.Server.Relay
         /// <summary>Wszystkie warunki reguły (AND między typami, OR w obrębie typu). Reguła bez warunków nie pasuje do niczego.</summary>
         public static bool Matches(RelayRuleSnapshot rule, RelayMessageFacts facts, NormalizedAddress recipient)
         {
+            if (rule.Expression != null)
+            {
+                return RelayExpression.Evaluate(rule.Expression, (type, value) => ConditionMatches(type, value, facts, recipient));
+            }
+
             if (rule.Conditions.Count == 0)
             {
                 return false;

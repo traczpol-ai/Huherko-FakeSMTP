@@ -85,18 +85,14 @@
                     </div>
 
                     <div class="relay-conditions">
-                        <div v-for="(condition, ci) in rule.conditions" :key="ci" class="relay-condition">
-                            <el-select v-model="condition.type" :id="`relay-rule-${index}-type-${ci}`" style="width: 300px" @change="touch">
-                                <el-option v-for="t in conditionTypes" :key="t.value" :label="t.label" :value="t.value" />
-                            </el-select>
-                            <div class="relay-field relay-value">
-                                <el-input v-model="condition.value" :id="`relay-rule-${index}-value-${ci}`" :placeholder="placeholder(condition.type)" @input="touch" />
-                                <div class="relay-error" v-for="m in fieldErrors(`rules[${index}].conditions[${ci}].value`).concat(fieldErrors(`rules[${index}].conditions[${ci}].type`))" :key="m">{{ m }}</div>
-                            </div>
-                            <el-button size="small" icon="Close" title="Remove condition" @click="removeCondition(rule, ci)" />
+                        <el-input v-model="rule.expression" type="textarea" :rows="2" :id="`relay-rule-expression-${index}`" @input="touch"
+                                  placeholder="e.g. SENDER_DOMAIN = example.com AND (SOURCE_IP = 10.0.0.5 OR RECIPIENT_DOMAIN IN partners)" />
+                        <div class="relay-hint">
+                            Fields: {{ fieldList }}. Operators AND, OR and parentheses; <code>FIELD IN group</code> (or <code>FIELD = $group</code>) uses an object group
+                            (email, domain or IP) from Access rules &gt; Object groups.
                         </div>
-                        <div class="relay-error" v-for="m in fieldErrors(`rules[${index}].conditions`)" :key="m">{{ m }}</div>
-                        <el-button size="small" icon="Plus" :id="`relay-rule-add-condition-${index}`" @click="addCondition(rule)">Add condition</el-button>
+                        <div class="relay-error" v-for="m in fieldErrors(`rules[${index}].expression`).concat(fieldErrors(`rules[${index}].conditions`))" :key="m">{{ m }}</div>
+                        <div class="relay-warning" v-for="m in rule.warnings" :key="m">{{ m }}</div>
                     </div>
                 </el-card>
 
@@ -218,6 +214,9 @@
             };
         },
         computed: {
+            fieldList(): string {
+                return conditionTypes.map(t => t.value).join(", ");
+            },
             stateType(): string {
                 if (!this.view?.relayEnabled) return "info";
                 if (!this.view.externalDeliveryAllowed && !this.view.rules.some(r => r.isEnabled && r.targetHost)) return "warning";
@@ -244,7 +243,9 @@
             toEditable(rule: RelayRule): EditableRule {
                 return {
                     ...rule,
-                    conditions: rule.conditions.map(c => ({ ...c })),
+                    conditions: [],
+                    expression: rule.expression ?? "",
+                    warnings: rule.warnings ?? [],
                     redirectTo: [...(rule.redirectTo ?? [])],
                     targetHost: rule.targetHost ?? "",
                     targetPort: rule.targetPort ?? 25,
@@ -263,7 +264,8 @@
                     targetHost: r.targetHost,
                     targetPort: r.targetPort ?? 25,
                     targetTlsMode: r.targetTlsMode ?? "Auto",
-                    conditions: r.conditions,
+                    conditions: [],
+                    expression: r.expression,
                 }));
             },
             async reload() {
@@ -304,7 +306,8 @@
                     targetHost: "",
                     targetPort: 25,
                     targetTlsMode: "Auto",
-                    conditions: [{ type: "RECIPIENT_DOMAIN", value: "" }],
+                    conditions: [],
+                    expression: "RECIPIENT_DOMAIN = ",
                 }));
                 this.touch();
             },
@@ -317,14 +320,6 @@
                 const [rule] = this.rules.splice(index, 1);
                 this.rules.splice(index + delta, 0, rule);
                 this.errors = {};
-                this.touch();
-            },
-            addCondition(rule: EditableRule) {
-                rule.conditions.push({ type: "SENDER_DOMAIN", value: "" });
-                this.touch();
-            },
-            removeCondition(rule: EditableRule, index: number) {
-                rule.conditions.splice(index, 1);
                 this.touch();
             },
             placeholder(type: RelayRuleConditionType): string {
@@ -483,6 +478,18 @@
 
     .relay-target-host {
         flex: 1 1 360px;
+    }
+
+    .relay-hint {
+        color: var(--el-text-color-secondary);
+        font-size: 12px;
+        margin-top: 4px;
+    }
+
+    .relay-warning {
+        color: var(--el-color-warning);
+        font-size: 12px;
+        margin-top: 4px;
     }
 
     .relay-conditions {

@@ -79,6 +79,12 @@ namespace Huherko.FakeSmtp.Server.Relay
         public string TargetTlsMode { get; set; }
 
         public List<RelayRuleConditionInput> Conditions { get; set; }
+
+        /// <summary>
+        /// ADR-057: warunki jako wyrażenie z AND, OR i nawiasami (np. <c>SENDER_DOMAIN = a.com AND (SOURCE_IP = 10.0.0.1 OR RECIPIENT_DOMAIN IN partners)</c>).
+        /// Wykluczone z <see cref="Conditions"/>: podaje się jedno albo drugie.
+        /// </summary>
+        public string Expression { get; set; }
     }
 
     public sealed class RelayRuleConditionInput
@@ -118,6 +124,12 @@ namespace Huherko.FakeSmtp.Server.Relay
         public int? TargetPort { get; init; }
         public string TargetTlsMode { get; init; }
         public IReadOnlyList<RelayRuleConditionView> Conditions { get; init; }
+
+        /// <summary>Kanoniczne wyrażenie warunków (dla reguł zapisanych w dawnym modelu - równoważne).</summary>
+        public string Expression { get; init; }
+
+        /// <summary>Ostrzeżenia, np. reguła zasłonięta przez wcześniejszą o tych samych warunkach.</summary>
+        public IReadOnlyList<string> Warnings { get; init; }
     }
 
     public sealed class RelayRuleConditionView
@@ -217,6 +229,11 @@ namespace Huherko.FakeSmtp.Server.Relay
         {
             var errors = new Dictionary<string, string[]>();
             List<RelayRule> parsed = Parse(input?.Rules, "rules", errors);
+            if (errors.Count == 0)
+            {
+                await ValidateGroupReferencesAsync(parsed, "rules", errors, cancellationToken);
+            }
+
             if (errors.Count > 0)
             {
                 return new RelayRulesResult { Outcome = RelayRulesOutcome.Invalid, Errors = errors };
@@ -287,7 +304,13 @@ namespace Huherko.FakeSmtp.Server.Relay
             List<RelayRule> source = input.Rules != null
                 ? Parse(input.Rules, "rules", errors)
                 : await LoadAsync(cancellationToken);
-            var enabled = source.Select((r, i) => (Snapshot: RelayRuleSnapshot.From(r), Index: i, r.IsEnabled))
+            if (input.Rules != null && errors.Count == 0)
+            {
+                await ValidateGroupReferencesAsync(source, "rules", errors, cancellationToken);
+            }
+
+            RelayGroupResolver groups = errors.Count == 0 ? RelayRuleProvider.LoadGroups(dbContext, source) : RelayGroupResolver.Empty;
+            var enabled = source.Select((r, i) => (Snapshot: RelayRuleSnapshot.From(r, groups), Index: i, r.IsEnabled))
                 .Where(x => x.IsEnabled).ToList();
             List<RelayRuleSnapshot> rules = enabled.Select(x => x.Snapshot).ToList();
             var indexByRule = enabled.ToDictionary(x => x.Snapshot, x => x.Index);
@@ -366,6 +389,28 @@ namespace Huherko.FakeSmtp.Server.Relay
                     Decisions = decisions,
                 },
             };
+        }
+
+        /// <summary>ADR-057: odwołania <c>$grupa</c> w wyrażeniach muszą wskazywać istniejące grupy właściwego rodzaju.</summary>
+        private async Task ValidateGroupReferencesAsync(List<RelayRule> rules, string prefix, Dictionary<string, string[]> errors, CancellationToken cancellationToken)
+        {
+            var withRefs = rules.Select((r, i) => (Rule: r, Index: i))
+                .Where(x => x.Rule.ConditionExpression != null && x.Rule.ConditionExpression.Contains('$')).ToList();
+            if (withRefs.Count == 0)
+            {
+                return;
+            }
+
+            var kinds = await dbContext.AclObjectGroups.AsNoTracking()
+                .ToDictionaryAsync(g => g.NormalizedName, g => g.Kind, StringComparer.Ordinal, cancellationToken);
+            foreach (var (rule, index) in withRefs)
+            {
+                var problems = RelayExpression.FindProblems(RelayExpression.Parse(rule.ConditionExpression).Root, kinds);
+                if (problems.Count > 0)
+                {
+                    errors[$"{prefix}[{index}].expression"] = problems.ToArray();
+                }
+            }
         }
 
         private static RelayMessageFacts BuildFacts(RelayRuleTestInput input, Dictionary<string, string[]> errors)
@@ -544,8 +589,28 @@ namespace Huherko.FakeSmtp.Server.Relay
                 }
 
                 var conditions = new List<RelayRuleCondition>();
+                string conditionExpression = null;
                 var conditionInputs = input.Conditions ?? new List<RelayRuleConditionInput>();
-                if (conditionInputs.Count == 0)
+                if (!string.IsNullOrWhiteSpace(input.Expression))
+                {
+                    if (conditionInputs.Count > 0)
+                    {
+                        errors[path + ".expression"] = new[] { "Podaj wyrażenie albo listę warunków, nie oba naraz." };
+                    }
+                    else
+                    {
+                        var (root, exprErrors) = RelayExpression.Parse(input.Expression);
+                        if (exprErrors.Count > 0)
+                        {
+                            errors[path + ".expression"] = exprErrors.Select(e => $"{e.Message} (pozycja {e.Position})").ToArray();
+                        }
+                        else
+                        {
+                            conditionExpression = ExpressionCore.Format(root);
+                        }
+                    }
+                }
+                else if (conditionInputs.Count == 0)
                 {
                     errors[path + ".conditions"] = new[] { "Reguła musi mieć co najmniej jeden warunek (reguła bez warunków nie pasowałaby do niczego)." };
                 }
@@ -590,6 +655,7 @@ namespace Huherko.FakeSmtp.Server.Relay
                     TargetTlsMode = targetHost != null ? targetTls : null,
                     CreatedAt = now,
                     Conditions = conditions,
+                    ConditionExpression = conditionExpression,
                 });
             }
 
@@ -604,6 +670,7 @@ namespace Huherko.FakeSmtp.Server.Relay
         private RelayRulesView ToView(List<RelayRule> rules)
         {
             RelayOptions options = relayOptions?.CurrentValue ?? new RelayOptions();
+            var warnings = ComputeWarnings(rules);
             return new RelayRulesView
             {
                 Version = ComputeVersion(rules),
@@ -628,8 +695,40 @@ namespace Huherko.FakeSmtp.Server.Relay
                         Type = c.Type.ToString(),
                         Value = c.Value,
                     }).ToList(),
+                    Expression = ExpressionText(r),
+                    Warnings = warnings.TryGetValue(r.Id, out var w) ? w : Array.Empty<string>(),
                 }).ToList(),
             };
+        }
+
+        /// <summary>Kanoniczny tekst warunków reguły (zapisane wyrażenie albo równoważne dawnym warunkom).</summary>
+        internal static string ExpressionText(RelayRule r) =>
+            !string.IsNullOrWhiteSpace(r.ConditionExpression) ? r.ConditionExpression
+            : RelayExpression.FromConditions(r.Conditions.OrderBy(c => c.Id)) is { } node ? ExpressionCore.Format(node) : string.Empty;
+
+        /// <summary>
+        /// Ostrzeżenia o zasłanianiu: włączona reguła o tych samych warunkach i zakresie co wcześniejsza włączona
+        /// nigdy nie zadziała (wygrywa pierwsza pasująca); inna akcja = sprzeczność.
+        /// </summary>
+        internal static Dictionary<long, IReadOnlyList<string>> ComputeWarnings(IEnumerable<RelayRule> rules)
+        {
+            var result = new Dictionary<long, IReadOnlyList<string>>();
+            var seen = new Dictionary<(string Expr, RelayRuleScope Scope), RelayRule>();
+            foreach (RelayRule r in rules.Where(r => r.IsEnabled).OrderBy(r => r.SortOrder).ThenBy(r => r.Id))
+            {
+                var key = (ExpressionText(r), r.Scope);
+                if (seen.TryGetValue(key, out RelayRule earlier))
+                {
+                    string kind = earlier.Action == r.Action ? "duplicates" : "conflicts with";
+                    result[r.Id] = new[] { $"This rule never applies: it {kind} the earlier rule '{earlier.Name}' (same conditions and scope; the first matching rule wins)." };
+                }
+                else
+                {
+                    seen[key] = r;
+                }
+            }
+
+            return result;
         }
 
         /// <summary>Opis reguł do audytu (bez sekretów: adresy, domeny, IP i nazwy serwerów).</summary>
@@ -638,8 +737,8 @@ namespace Huherko.FakeSmtp.Server.Relay
                     $"#{r.SortOrder + 1} {r.Name}: {r.Action}/{r.Scope}"
                     + (r.Action == RelayRuleAction.REDIRECT ? $" -> {r.RedirectTo}" : string.Empty)
                     + (r.TargetHost != null ? $" via {r.TargetHost}:{r.TargetPort} ({r.TargetTlsMode})" : string.Empty)
-                    + " if " + string.Join(" AND ", r.Conditions.OrderBy(c => c.Type).ThenBy(c => c.Value, StringComparer.Ordinal)
-                        .Select(c => $"{c.Type}={c.Value}"))
+                    + " if " + (r.ConditionExpression ?? string.Join(" AND ", r.Conditions.OrderBy(c => c.Type).ThenBy(c => c.Value, StringComparer.Ordinal)
+                        .Select(c => $"{c.Type}={c.Value}")))
                     + (r.IsEnabled ? string.Empty : " [disabled]"))
                 .ToList();
 
@@ -652,7 +751,8 @@ namespace Huherko.FakeSmtp.Server.Relay
                 text.Append(r.Id.ToString(CultureInfo.InvariantCulture)).Append('|').Append(r.SortOrder).Append('|')
                     .Append(r.IsEnabled ? '1' : '0').Append('|').Append(r.Action).Append('|').Append(r.Scope).Append('|')
                     .Append(r.Name).Append('|').Append(r.RedirectTo).Append('|').Append(r.TargetHost).Append('|')
-                    .Append(r.TargetPort?.ToString(CultureInfo.InvariantCulture)).Append('|').Append(r.TargetTlsMode).Append('\n');
+                    .Append(r.TargetPort?.ToString(CultureInfo.InvariantCulture)).Append('|').Append(r.TargetTlsMode)
+                    .Append('|').Append(r.ConditionExpression).Append('\n');
                 foreach (RelayRuleCondition c in r.Conditions.OrderBy(c => c.Id))
                 {
                     text.Append(' ').Append(c.Type).Append('=').Append(c.Value).Append('\n');

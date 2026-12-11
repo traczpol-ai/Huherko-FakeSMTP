@@ -25,6 +25,9 @@ export interface RelayRule {
     targetPort: number | null;
     targetTlsMode: string | null;
     conditions: RelayRuleCondition[];
+    /** ADR-057: warunki jako wyrażenie AND/OR/nawiasy; przy zapisie zastępuje listę conditions. */
+    expression?: string;
+    warnings?: string[];
 }
 
 export interface RelayRulesView {

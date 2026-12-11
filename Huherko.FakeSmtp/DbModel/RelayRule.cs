@@ -44,6 +44,13 @@ namespace Huherko.FakeSmtp.DbModel
         /// <summary>Tryb TLS połączenia z serwerem docelowym (nazwa <c>MailKit.Security.SecureSocketOptions</c>).</summary>
         public string TargetTlsMode { get; set; }
 
+        /// <summary>
+        /// ADR-057: warunki jako wyrażenie z AND, OR i nawiasami w postaci kanonicznej (<c>POLE = "wartość"</c>, odwołania
+        /// <c>$grupa</c>). <c>null</c> = reguła z dawnego modelu: wtedy decydują <see cref="Conditions"/> (OR w obrębie typu,
+        /// AND między typami), które są wyświetlane jako równoważne wyrażenie.
+        /// </summary>
+        public string ConditionExpression { get; set; }
+
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
         public List<RelayRuleCondition> Conditions { get; set; } = new List<RelayRuleCondition>();

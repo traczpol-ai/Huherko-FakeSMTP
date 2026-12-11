@@ -84,6 +84,20 @@ headers and the mode, and the panel shows for each recipient the matching rule, 
 the screen, unsaved ones too. Nothing is sent. API: `POST api/admin/relay-rules/test` (also with the `messageId`
 of a message from the database).
 
+## Condition expressions (ADR-057)
+
+Instead of a list of conditions a rule can use an expression with `AND`, `OR` and parentheses, for example:
+
+```
+SENDER_DOMAIN = corp.example AND (SOURCE_IP = 10.0.0.0/8 OR RECIPIENT_DOMAIN IN partners)
+```
+
+- Fields are the condition types above. `FIELD IN name` (or `FIELD = $name`) refers to an object group from Access rules > Object groups: email groups for `SENDER_EMAIL`/`RECIPIENT_EMAIL`, domain groups for `SENDER_DOMAIN`/`RECIPIENT_DOMAIN`, IP groups for `SOURCE_IP`/`RELAY_IP`.
+- `NOT` is not supported. Rules written with the older condition list are shown as the equivalent expression and keep their behavior.
+- Saving fails if a group does not exist or has the wrong kind. Changing a group applies to the next message.
+- A rule that can never apply because an earlier enabled rule has the same conditions and scope is marked with a warning.
+- Rules with their own target server send without authentication; SMTP credentials exist only for the server in Settings.
+
 ## API
 
 Only from an administrator's browser session (like access rules; an API token is not enough):
