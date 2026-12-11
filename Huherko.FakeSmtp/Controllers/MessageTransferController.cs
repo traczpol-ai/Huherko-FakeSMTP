@@ -7,10 +7,7 @@ using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
-using MimeKit;
 using NSwag.Annotations;
-using Huherko.FakeSmtp.Data;
 using Huherko.FakeSmtp.Server.Acl;
 using Huherko.FakeSmtp.Server.Audit;
 using Huherko.FakeSmtp.Server.Transfer;
@@ -29,18 +26,17 @@ namespace Huherko.FakeSmtp.Controllers
         public const int MaxImportFiles = 100;
         public const long MaxImportRequestBytes = 200L * 1024 * 1024;
         public const int MaxExportMessages = 200;
-        public const long MaxExportBytes = 100L * 1024 * 1024;
 
         private readonly IMessageImportService importService;
         private readonly IMessageAccessService accessService;
-        private readonly FakeSmtpDbContext dbContext;
+        private readonly IMessageExportService exportService;
         private readonly IAuditLog audit;
 
-        public MessageTransferController(IMessageImportService importService, IMessageAccessService accessService, FakeSmtpDbContext dbContext, IAuditLog audit = null)
+        public MessageTransferController(IMessageImportService importService, IMessageAccessService accessService, IMessageExportService exportService, IAuditLog audit = null)
         {
             this.importService = importService;
             this.accessService = accessService;
-            this.dbContext = dbContext;
+            this.exportService = exportService;
             this.audit = audit ?? NullAuditLog.Instance;
         }
 
@@ -144,55 +140,20 @@ namespace Huherko.FakeSmtp.Controllers
                 return Forbid();
             }
 
-            var sizes = await accessService.ApplyScope(dbContext.Messages.AsNoTracking(), principal)
-                .Where(m => ids.Contains(m.Id)).Select(m => new { m.Id, Length = m.Data == null ? 0 : m.Data.Length }).ToListAsync(HttpContext.RequestAborted);
-            if (sizes.Count == 0)
+            ExportResult result = await exportService.PrepareAsync(principal, ids, format, HttpContext.RequestAborted);
+            switch (result.Outcome)
             {
-                return NotFound(new ProblemDetails { Title = "Message not found", Status = 404 });
+                case ExportOutcome.NotFound:
+                    return NotFound(new ProblemDetails { Title = "Message not found", Status = 404 });
+                case ExportOutcome.TooLarge:
+                    return StatusCode(StatusCodes.Status413PayloadTooLarge, new ProblemDetails { Title = "The selected messages are too large to export at once. Select fewer messages.", Status = 413 });
+                case ExportOutcome.ConversionFailed:
+                    return Problem(title: "A message could not be converted to .msg.", statusCode: StatusCodes.Status500InternalServerError);
             }
 
-            if (sizes.Sum(s => (long)s.Length) > MaxExportBytes)
-            {
-                return StatusCode(StatusCodes.Status413PayloadTooLarge, new ProblemDetails { Title = "The selected messages are too large to export at once. Select fewer messages.", Status = 413 });
-            }
-
-            var rows = await accessService.ApplyScope(dbContext.Messages.AsNoTracking(), principal)
-                .Where(m => ids.Contains(m.Id)).Select(m => new { m.Id, m.Subject, m.Data }).ToListAsync(HttpContext.RequestAborted);
-
-            var files = new List<(string Name, byte[] Content)>();
-            var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            foreach (var row in rows.Where(r => r.Data != null))
-            {
-                byte[] content;
-                if (format == "msg")
-                {
-                    try
-                    {
-                        using var stream = new MemoryStream(row.Data, writable: false);
-                        content = MsgConverter.FromMime(await MimeMessage.LoadAsync(stream, HttpContext.RequestAborted));
-                    }
-                    catch (Exception ex) when (ex is not OperationCanceledException)
-                    {
-                        return Problem(title: "A message could not be converted to .msg.", detail: ex.GetType().Name, statusCode: StatusCodes.Status500InternalServerError);
-                    }
-                }
-                else
-                {
-                    content = row.Data;
-                }
-
-                string stem = MsgConverter.SafeFileName(row.Subject);
-                string name = $"{stem}.{format}";
-                for (int i = 2; !used.Add(name); i++)
-                {
-                    name = $"{stem} ({i}).{format}";
-                }
-
-                files.Add((name, content));
-            }
-
+            var files = result.Files.Select(f => (f.Name, f.Content)).ToList();
             await audit.RecordAsync(new AuditEntry(AuditActions.MessageExported)
-                .Target(AuditTargets.Message, rows.Count == 1 ? (object)rows[0].Id : null, rows.Count == 1 ? rows[0].Subject : null)
+                .Target(AuditTargets.Message, result.Files.Count == 1 ? (object)result.Files[0].Id : null, result.Files.Count == 1 ? result.Files[0].Subject : null)
                 .With("format", format)
                 .With("count", files.Count)
                 .With("requested", ids.Length), HttpContext.RequestAborted);

@@ -303,6 +303,7 @@ namespace Huherko.FakeSmtp
             services.AddScoped<Server.Mail.IUserFolderService, Server.Mail.UserFolderService>(); // ADR-058
             services.AddScoped<Server.MailRules.IUserMailRuleService, Server.MailRules.UserMailRuleService>(); // ADR-060
             services.AddScoped<Server.Transfer.IMessageImportService, Server.Transfer.MessageImportService>(); // ADR-061
+            services.AddScoped<Server.Transfer.IMessageExportService, Server.Transfer.MessageExportService>();
             services.AddScoped<Huherko.FakeSmtp.Server.Acl.IAclObjectAdministrationService, Huherko.FakeSmtp.Server.Acl.AclObjectAdministrationService>(); // ADR-055
             services.AddScoped<Huherko.FakeSmtp.Server.Acl.IMessageAccessService, Huherko.FakeSmtp.Server.Acl.MessageAccessService>();
             services.AddScoped<Huherko.FakeSmtp.Server.Acl.IAccessRuleAdministrationService, Huherko.FakeSmtp.Server.Acl.AccessRuleAdministrationService>();
