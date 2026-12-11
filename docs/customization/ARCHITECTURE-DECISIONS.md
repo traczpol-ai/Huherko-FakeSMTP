@@ -693,3 +693,7 @@ A note on numbering: ADR-036 was taken in parallel by stage 12b (a Windows servi
 - Export: `POST api/messages/export` (`eml` or `msg`, up to 200 messages and 100 MB): one message is a file, several are a ZIP with unique names; `GET api/messages/{id}/msg` for one message. Only messages in the caller's scope are exported, others behave as not found. Audited as `message.imported` and `message.exported` (counts and format, never content). Web UI: Import dialog (users, groups, folder), context menu and message view buttons for EML and MSG.
 
 **Limits.** `.msg` output was verified by reading it back with MsgReader, not in Microsoft Outlook (not available here). MSG import has no password or rights management handling (encrypted or signed messages are read as the library exposes them). Any signed-in user can import and sees the list of enabled user and group names to pick from; a dedicated import permission is not in this stage. The planned `EXPORT_*` permissions of the export task will gate bulk export further.
+
+## ADR-062: REST API for browsing messages
+
+Status: accepted. The list/get/search/part/EML/folder endpoints already existed and are scope-checked (ADR-024). Stage 10 adds `GET api/messages/{id}/attachments` (a flat, typed attachment list with download URLs), an `unread` search filter evaluated per user (ADR-058), and `docs/api-messages.md`. API tokens share the owner's scope; no separate permission model was added. Not verified: generated OpenAPI output for the new endpoint (NSwag generates it automatically; checked only by the CI smoke job).

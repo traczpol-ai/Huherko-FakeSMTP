@@ -920,6 +920,33 @@ namespace Huherko.FakeSmtp.Controllers
         }
 
         /// <summary>
+        /// Lists the attachments of a message (flat list with name, type, size and download URL). The message must be in the
+        /// caller's scope; otherwise the answer is 404 like for a message that does not exist.
+        /// </summary>
+        /// <param name="id">Message ID</param>
+        [HttpGet("{id}/attachments")]
+        [SwaggerResponse(System.Net.HttpStatusCode.OK, typeof(MessageAttachment[]), Description = "")]
+        [SwaggerResponse(System.Net.HttpStatusCode.NotFound, typeof(void), Description = "If the message does not exist or is not available to you")]
+        public async Task<MessageAttachment[]> GetAttachments(Guid id)
+        {
+            ApiModel.Message message = await GetMessage(id);
+            return message.Parts.Flatten(p => p.ChildParts)
+                .Where(p => p.IsAttachment)
+                .Select(p => new MessageAttachment
+                {
+                    PartId = p.Id,
+                    FileName = PunyCodeReplacer.DecodePunycode(!string.IsNullOrEmpty(p.MimeEntity?.ContentDisposition?.FileName)
+                        ? p.MimeEntity.ContentDisposition.FileName
+                        : p.MimeEntity?.ContentType?.Name),
+                    ContentType = p.MimeEntity?.ContentType?.MimeType,
+                    ContentId = p.ContentId,
+                    IsInline = p.MimeEntity?.ContentDisposition?.Disposition == "inline",
+                    Size = p.Size,
+                    Url = $"api/messages/{id}/part/{p.Id}/content?download=true",
+                }).ToArray();
+        }
+
+        /// <summary>
         /// Returns the source text of MIME part contents for the specified message and part.
         /// </summary>
         /// <param name="id">Message ID</param>

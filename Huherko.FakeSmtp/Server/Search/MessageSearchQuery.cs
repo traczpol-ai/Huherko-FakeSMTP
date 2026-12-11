@@ -53,6 +53,12 @@ namespace Huherko.FakeSmtp.Server.Search
         /// <summary><c>true</c> = tylko z załącznikami, <c>false</c> = tylko bez załączników.</summary>
         public bool? HasAttachments { get; set; }
 
+        /// <summary>
+        /// <c>true</c> = tylko nieprzeczytane, <c>false</c> = tylko przeczytane, według indywidualnego stanu zalogowanego
+        /// użytkownika (ADR-058); bez użytkownika (np. widok mailboxa) według stanu początkowego wiadomości.
+        /// </summary>
+        public bool? Unread { get; set; }
+
         /// <summary>Podciąg nadawcy z koperty SMTP (MAIL FROM).</summary>
         public string MailFrom { get; set; }
 
@@ -63,7 +69,7 @@ namespace Huherko.FakeSmtp.Server.Search
         public bool IsEmpty =>
             IsBlank(From) && IsBlank(To) && IsBlank(Subject) && IsBlank(MessageId) && IsBlank(Cc)
             && ReceivedFrom == null && ReceivedTo == null && IsBlank(SourceIp) && IsBlank(Listener)
-            && HasAttachments == null && IsBlank(MailFrom) && IsBlank(RcptTo);
+            && HasAttachments == null && Unread == null && IsBlank(MailFrom) && IsBlank(RcptTo);
 
         private static bool IsBlank(string value) => string.IsNullOrWhiteSpace(value);
 
@@ -195,6 +201,21 @@ namespace Huherko.FakeSmtp.Server.Search
             else if (HasAttachments == false)
             {
                 parts.Add(m => m.AttachmentCount == 0);
+            }
+
+            if (Unread != null)
+            {
+                bool wantUnread = Unread.Value;
+                Guid? uid = principal?.UserId;
+                if (uid == null)
+                {
+                    parts.Add(m => m.IsUnread == wantUnread);
+                }
+                else
+                {
+                    Guid user = uid.Value;
+                    parts.Add(m => !(m.UserStates.Where(st => st.UserId == user).Select(st => st.IsRead).FirstOrDefault() ?? !m.IsUnread) == wantUnread);
+                }
             }
 
             string mailFrom = Term("mailFrom", MailFrom);

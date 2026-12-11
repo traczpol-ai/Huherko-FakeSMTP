@@ -37,3 +37,4 @@ version and do not endorse it.
 
 Project documents (decisions, stage history, gap analysis) are in `docs/customization/`:
 `ARCHITECTURE-DECISIONS.md` (ADR-001…), `PROJECT-STATE.md`, `GAP-ANALYSIS.md`, `BASELINE.md`, `UPSTREAM-STRATEGY.md`.
+- [REST API: browsing messages](api-messages.md)
