@@ -40,6 +40,7 @@ namespace Huherko.FakeSmtp.Server.Audit
         public const string ApiToken = "ApiToken";
         public const string TlsCertificate = "TlsCertificate";
         public const string RelayRules = "RelayRules";
+        public const string UserGroup = "UserGroup";
     }
 
     /// <summary>
@@ -67,6 +68,12 @@ namespace Huherko.FakeSmtp.Server.Audit
         /// <summary>O7 (ADR-039): odzyskanie dostępu administratora z wiersza poleceń.</summary>
         public const string UserAdminRecovered = "user.admin_recovered";
         public const string UserDeleted = "user.deleted";
+
+        // ADR-053: grupy użytkowników.
+        public const string UserGroupCreated = "user_group.created";
+        public const string UserGroupUpdated = "user_group.updated";
+        public const string UserGroupDeleted = "user_group.deleted";
+        public const string UserGroupMembersReplaced = "user_group.members_replaced";
 
         /// <summary>O2 (ADR-042): tokeny API.</summary>
         public const string ApiTokenCreated = "api_token.created";

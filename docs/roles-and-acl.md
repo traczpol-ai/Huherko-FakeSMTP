@@ -29,6 +29,10 @@ removes the message for the others who can see it too.
   active administrator.
 - Unlocking an account after 5 failed sign-ins: the "Unlock" button or waiting 15 minutes.
 
+## User groups (`api/admin/user-groups`, ADR-053)
+
+An administrator can create groups, put users in them and give the group the same three permissions as an account (mark as read, delete, view all recipients). A user's effective permission is the account flag **or** the flag of any enabled group they belong to; a disabled group grants nothing, and removing a user from a group (or deleting the group) takes the permission away immediately for new requests. Group changes are audited as `user_group.*`.
+
 ## Access rules ("Access rules" button, `api/admin/users/{id}/access-rules`)
 
 A user without rules sees nothing. Rules do not apply to the Administrator. The editor in the UI is one group of rules

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations.Schema;
 
 namespace Huherko.FakeSmtp.DbModel
 {
@@ -58,6 +59,20 @@ namespace Huherko.FakeSmtp.DbModel
         /// </summary>
         public bool CanViewAllRecipients { get; set; }
 
+        /// <summary>
+        /// ADR-053: uprawnienia z grup użytkownika (nie jest zapisywane w bazie; wczytywane razem z kontem przez
+        /// <see cref="Huherko.FakeSmtp.Server.Identity.UserGroupPermissions"/>).
+        /// </summary>
+        [NotMapped]
+        public GroupGrants GroupGrants { get; set; }
+
+        /// <summary>Uprawnienie efektywne: konto albo dowolna włączona grupa.</summary>
+        public bool EffectiveCanMarkMessagesRead => CanMarkMessagesRead || GroupGrants.CanMarkMessagesRead;
+
+        public bool EffectiveCanDeleteMessages => CanDeleteMessages || GroupGrants.CanDeleteMessages;
+
+        public bool EffectiveCanViewAllRecipients => CanViewAllRecipients || GroupGrants.CanViewAllRecipients;
+
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
         public DateTime? UpdatedAt { get; set; }
@@ -82,4 +97,7 @@ namespace Huherko.FakeSmtp.DbModel
             return Guid.NewGuid().ToString("N");
         }
     }
+
+    /// <summary>Uprawnienia nadane użytkownikowi przez jego (włączone) grupy.</summary>
+    public readonly record struct GroupGrants(bool CanMarkMessagesRead, bool CanDeleteMessages, bool CanViewAllRecipients);
 }

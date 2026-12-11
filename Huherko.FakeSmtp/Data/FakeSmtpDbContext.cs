@@ -60,6 +60,7 @@ namespace Huherko.FakeSmtp.Data
             ListenerModelConfiguration.Apply(modelBuilder);
             AuditModelConfiguration.Apply(modelBuilder);
             RelayRuleModelConfiguration.Apply(modelBuilder); // ADR-048
+            UserGroupModelConfiguration.Apply(modelBuilder); // ADR-053
 
             base.OnModelCreating(modelBuilder);
         }
@@ -84,6 +85,8 @@ namespace Huherko.FakeSmtp.Data
         public DbSet<AuditEvent> AuditEvents { get; set; }
         public DbSet<WebSession> WebSessions { get; set; }
         public DbSet<RelayRule> RelayRules { get; set; }
+        public DbSet<UserGroup> UserGroups { get; set; }
+        public DbSet<UserGroupMember> UserGroupMembers { get; set; }
         public DbSet<RelayRuleCondition> RelayRuleConditions { get; set; }
     }
 }

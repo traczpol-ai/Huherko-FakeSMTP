@@ -267,7 +267,9 @@ namespace Huherko.FakeSmtp.Server.MailAccess
                 return new MailView(MailViewKind.Administrator, principal, GetLegacyMailboxName(user.UserName, options), true, true, accessService);
             }
 
-            return new MailView(MailViewKind.User, principal, null, user.CanMarkMessagesRead, user.CanDeleteMessages, accessService);
+            GroupGrants grants = await UserGroupPermissions.LoadAsync(dbContext, userId, cancellationToken);
+            return new MailView(MailViewKind.User, principal, null, user.CanMarkMessagesRead || grants.CanMarkMessagesRead,
+                user.CanDeleteMessages || grants.CanDeleteMessages, accessService);
         }
     }
 

@@ -299,6 +299,7 @@ namespace Huherko.FakeSmtp
             services.AddScoped<IAccountService, AccountService>();
             // Etap 4: zarządzanie użytkownikami przez administratora (ADR-020).
             services.AddScoped<IUserAdministrationService, UserAdministrationService>();
+            services.AddScoped<IUserGroupAdministrationService, UserGroupAdministrationService>(); // ADR-053
             services.AddScoped<Huherko.FakeSmtp.Server.Acl.IMessageAccessService, Huherko.FakeSmtp.Server.Acl.MessageAccessService>();
             services.AddScoped<Huherko.FakeSmtp.Server.Acl.IAccessRuleAdministrationService, Huherko.FakeSmtp.Server.Acl.AccessRuleAdministrationService>();
             services.AddScoped<AppCookieEvents>();

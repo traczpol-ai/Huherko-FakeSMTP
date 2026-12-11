@@ -575,3 +575,15 @@ A note on numbering: ADR-036 was taken in parallel by stage 12b (a Windows servi
 - The private key lookup of the installer (error FAKESMTP-25023, "private key file not found") now also looks in `Crypto\RSA\MachineKeys` and then searches the whole `Crypto` folder by key name, whatever the key object type.
 **Consequences:** the default panel address stays HTTP on loopback for existing installations. A certificate for a host name does not match `127.0.0.1`, so a browser shows a name warning on the automatic loopback address; use the real host name in `WEB_URLS` for a clean result. **Tests:** `Tls/WebHttpsRedirectTests`, `Tls/ManagedTlsCertificateServiceTests` (`ApplyWebHttps_*`), Pester `Get-FakeSmtpWebHttpsSetting`, `Test-FakeSmtpCertificateHostName`, MSI `InstallerConfigTests` (`WebHttps_*`). **Not verified here (no Windows):** the key lookup fix and the full MSI wizard run; CI `msi-test` is the check.
 
+
+## ADR-053: user groups and effective permissions
+
+**Status:** accepted 2026-12-11 (owner's requirement: one common permission mechanism for users and groups; stage 3 of the access-control prompt).
+**Context:** the three permissions (mark as read, delete, view all recipients) were flags on each account only.
+**Decision:**
+- New tables `UserGroups` (name unique case-insensitively, description, `IsEnabled`, the same three flags) and `UserGroupMembers` (a user can belong to many groups; cascade on delete of either side). Migration `AddUserGroups` is additive: existing data and permissions are untouched.
+- Effective permission = account flag OR the flag of any **enabled** group the user belongs to (`UserGroupPermissions`, `AppUser.Effective*`). A disabled group grants nothing. Deny-by-default: no group means no extra permission. The Administrator role still has everything. There are no explicit deny entries yet; a permission is removed by clearing it everywhere it is granted (explicit deny is planned with the ACL object groups, stage 4).
+- The same effective values are used by the web session, API tokens, IMAP/POP3 and the message scope (`CanViewAllRecipients`), so every channel is checked server-side by one rule.
+- Admin API `api/admin/user-groups` (list, get, create, update incl. replacing members, delete), interactive administrator session only (like accounts and ACL rules), antiforgery on writes. Every change is audited (`user_group.created/updated/deleted/members_replaced`).
+- Not yet in this ADR: ACL rules owned by a group (stage 3b).
+**Tests:** `Identity/UserGroupTests`.

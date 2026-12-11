@@ -770,6 +770,70 @@ namespace Huherko.FakeSmtp.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Huherko.FakeSmtp.DbModel.UserGroup", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("CanDeleteMessages")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("CanMarkMessagesRead")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("CanViewAllRecipients")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("IsEnabled")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("NormalizedName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("NormalizedName")
+                        .IsUnique();
+
+                    b.ToTable("UserGroups");
+                });
+
+            modelBuilder.Entity("Huherko.FakeSmtp.DbModel.UserGroupMember", b =>
+                {
+                    b.Property<long>("GroupId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("AddedAt")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("GroupId", "UserId");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("UserGroupMembers");
+                });
+
             modelBuilder.Entity("Huherko.FakeSmtp.DbModel.WebSession", b =>
                 {
                     b.Property<Guid>("Id")
@@ -916,6 +980,25 @@ namespace Huherko.FakeSmtp.Migrations
                     b.Navigation("Rule");
                 });
 
+            modelBuilder.Entity("Huherko.FakeSmtp.DbModel.UserGroupMember", b =>
+                {
+                    b.HasOne("Huherko.FakeSmtp.DbModel.UserGroup", "Group")
+                        .WithMany("Members")
+                        .HasForeignKey("GroupId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Huherko.FakeSmtp.DbModel.AppUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Group");
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("Huherko.FakeSmtp.DbModel.WebSession", b =>
                 {
                     b.HasOne("Huherko.FakeSmtp.DbModel.AppUser", "User")
@@ -959,6 +1042,11 @@ namespace Huherko.FakeSmtp.Migrations
             modelBuilder.Entity("Huherko.FakeSmtp.DbModel.RelayRule", b =>
                 {
                     b.Navigation("Conditions");
+                });
+
+            modelBuilder.Entity("Huherko.FakeSmtp.DbModel.UserGroup", b =>
+                {
+                    b.Navigation("Members");
                 });
 
             modelBuilder.Entity("Huherko.FakeSmtp.DbModel.Role", b =>

@@ -121,12 +121,12 @@ namespace Huherko.FakeSmtp.Server.Identity
                 claims.Add(new Claim(MustChangePasswordClaim, "true"));
             }
 
-            if (user.CanMarkMessagesRead)
+            if (user.EffectiveCanMarkMessagesRead)
             {
                 claims.Add(new Claim(PermissionClaim, PermissionMarkMessagesRead));
             }
 
-            if (user.CanDeleteMessages)
+            if (user.EffectiveCanDeleteMessages)
             {
                 claims.Add(new Claim(PermissionClaim, PermissionDeleteMessages));
             }

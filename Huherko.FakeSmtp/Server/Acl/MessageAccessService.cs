@@ -110,7 +110,9 @@ namespace Huherko.FakeSmtp.Server.Acl
 
             // Grupa podrzędna wyłączonej grupy nie jest grupą główną: wybieramy tylko te bez rodzica.
             var roots = byParent[null].Select(g => Build(g.Id, new HashSet<long> { g.Id })).ToArray();
-            return AccessPrincipal.User(user.Id, roots).WithAllRecipientsVisible(user.CanViewAllRecipients);
+            bool groupViewAll = await dbContext.UserGroupMembers.AsNoTracking()
+                .AnyAsync(m => m.UserId == userId && m.Group.IsEnabled && m.Group.CanViewAllRecipients, cancellationToken);
+            return AccessPrincipal.User(user.Id, roots).WithAllRecipientsVisible(user.CanViewAllRecipients || groupViewAll);
         }
 
         public Task<AccessPrincipal> GetPrincipalAsync(ClaimsPrincipal user, CancellationToken cancellationToken = default)

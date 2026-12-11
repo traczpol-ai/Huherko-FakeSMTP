@@ -198,6 +198,7 @@ namespace Huherko.FakeSmtp.Server.Identity
             user.LockoutEnd = null;
             user.LastLoginAt = now;
             await dbContext.SaveChangesAsync(cancellationToken);
+            user.GroupGrants = await UserGroupPermissions.LoadAsync(dbContext, user.Id, cancellationToken);
 
             logger.LogInformation("{Channel} login succeeded for account {UserId}", channel, user.Id);
             if (auditChannel != null && user.MustChangePassword)
@@ -269,14 +270,16 @@ namespace Huherko.FakeSmtp.Server.Identity
                 return null;
             }
 
-            return user;
+            return await UserGroupPermissions.ApplyAsync(dbContext, user, cancellationToken);
         }
 
         public async Task<AppUser> FindUserForSessionAsync(Guid userId, CancellationToken cancellationToken = default)
         {
             AppUser user = await dbContext.AppUsers.AsNoTracking().Include(u => u.Role)
                 .SingleOrDefaultAsync(u => u.Id == userId, cancellationToken);
-            return user == null || !user.IsEnabled || string.IsNullOrEmpty(user.PasswordHash) ? null : user;
+            return user == null || !user.IsEnabled || string.IsNullOrEmpty(user.PasswordHash)
+                ? null
+                : await UserGroupPermissions.ApplyAsync(dbContext, user, cancellationToken);
         }
 
         public async Task<ChangePasswordResult> ChangePasswordAsync(Guid userId, string currentPassword,

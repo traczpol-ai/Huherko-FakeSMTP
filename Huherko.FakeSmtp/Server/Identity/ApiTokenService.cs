@@ -254,6 +254,8 @@ namespace Huherko.FakeSmtp.Server.Identity
                 return failed;
             }
 
+            user.GroupGrants = await UserGroupPermissions.LoadAsync(dbContext, user.Id, cancellationToken);
+
             if (row.LastUsedAt == null || now - row.LastUsedAt.Value >= TouchInterval)
             {
                 await dbContext.ApiTokens.Where(t => t.Id == row.Id)
