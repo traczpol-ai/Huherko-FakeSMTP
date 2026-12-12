@@ -25,7 +25,11 @@
 
             <el-alert v-if="$route.query.entra" type="error" :closable="false" show-icon class="login-alert"
                       title="Microsoft sign-in was not completed. Ask an administrator to link your account." />
-            <el-button v-if="!isChangePassword && entra.enabled" id="login-entra" class="login-entra" @click="signInWithMicrosoft">Sign in with Microsoft</el-button>
+            <template v-if="!isChangePassword && entra.enabled">
+                <el-button v-for="t in entra.tenants" :key="t.id" :id="'login-entra-' + t.id" class="login-entra" @click="signInWithMicrosoft(t.id)">
+                    {{ entra.tenants.length > 1 ? "Sign in with Microsoft: " + t.name : "Sign in with Microsoft" }}
+                </el-button>
+            </template>
 
             <el-form v-if="!isChangePassword" label-position="top" @submit.prevent="submitLogin">
                 <el-form-item label="User name" for="login-username">
@@ -67,7 +71,7 @@
 <script lang="ts">
     import { defineComponent } from "vue";
     import AccountController, { getErrorMessages } from "@/ApiClient/AccountController";
-    import EntraController from "@/ApiClient/EntraController";
+    import EntraController, { EntraStatus } from "@/ApiClient/EntraController";
     import { getAccount, setAccount } from "@/AccountState";
     import AboutDialog from "@/components/aboutdialog.vue";
     import BrandLogo from "@/components/brandlogo.vue";
@@ -89,7 +93,7 @@
                 busy: false,
                 errors: [] as string[],
                 setupRequired: false,
-                entra: { enabled: false, localLoginEnabled: true },
+                entra: { enabled: false, localLoginEnabled: true, tenants: [] } as EntraStatus,
                 forced: false,
             };
         },
@@ -163,8 +167,8 @@
                     this.busy = false;
                 }
             },
-            signInWithMicrosoft() {
-                window.location.href = "api/account/entra/login";
+            signInWithMicrosoft(tenantId: string) {
+                window.location.href = "api/account/entra/login?tenant=" + encodeURIComponent(tenantId);
             },
             goBack() {
                 this.$router.replace(this.redirectTarget);

@@ -50,6 +50,9 @@ namespace Huherko.FakeSmtp.Controllers
 
             /// <summary>UPN/e-mail Entra; gdy pusty, używany jest login.</summary>
             public string EntraUpn { get; set; }
+
+            /// <summary>Tenant ID (GUID) skonfigurowanego dzierżawcy Entra ID; pusty = jedyny skonfigurowany (ADR-072).</summary>
+            public string EntraTenantId { get; set; }
         }
 
         public class UpdateUserRequest
@@ -101,6 +104,7 @@ namespace Huherko.FakeSmtp.Controllers
                 CanViewAllRecipients = request.CanViewAllRecipients,
                 AuthMethod = request.AuthMethod,
                 EntraUpn = request.EntraUpn,
+                EntraTenantId = request.EntraTenantId,
             }, HttpContext.RequestAborted);
 
             return result.Succeeded

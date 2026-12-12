@@ -71,6 +71,9 @@ namespace Huherko.FakeSmtp.Server.Identity
         /// <summary>UPN/e-mail oczekujący na pierwsze logowanie lub dopasowany do konta Entra; null dla kont lokalnych.</summary>
         public string EntraUpn { get; init; }
 
+        /// <summary>Tenant ID (GUID) dzierżawcy konta Entra (ADR-072); null dla kont lokalnych.</summary>
+        public string EntraTenantId { get; init; }
+
         /// <summary>Czy powiązanie Entra ma już stały object-id (po pierwszym logowaniu).</summary>
         public bool EntraLinked { get; init; }
 
@@ -97,6 +100,9 @@ namespace Huherko.FakeSmtp.Server.Identity
 
         /// <summary>Dla "Entra": UPN/e-mail z Entra ID; gdy pusty, używany jest login (musi wtedy być adresem e-mail).</summary>
         public string EntraUpn { get; init; }
+
+        /// <summary>Dla "Entra": Tenant ID (GUID) skonfigurowanego dzierżawcy; pusty = jedyny skonfigurowany (ADR-072).</summary>
+        public string EntraTenantId { get; init; }
     }
 
     /// <summary>Zmiana pól użytkownika; null = bez zmian.</summary>
@@ -258,13 +264,34 @@ namespace Huherko.FakeSmtp.Server.Identity
             {
                 // ADR-067: konto Entra nie ma hasła; zapisujemy oczekujące powiązanie, dopasowywane po UPN/e-mailu przy pierwszym logowaniu.
                 entraUpn = NormalizeEntraUpn(string.IsNullOrWhiteSpace(command.EntraUpn) ? userName : command.EntraUpn, errors);
-                entraTenant = (await dbContext.EntraSettings.AsNoTracking()
-                    .SingleOrDefaultAsync(s => s.Id == EntraSettings.SingletonId, cancellationToken))?.TenantId;
-                if (string.IsNullOrEmpty(entraTenant))
+                // ADR-072: konto wskazuje dzierżawcę; bez wskazania działa tylko, gdy skonfigurowano dokładnie jednego.
+                List<string> tenants = await dbContext.EntraTenants.AsNoTracking().OrderBy(t => t.CreatedAt).Select(t => t.TenantId).ToListAsync(cancellationToken);
+                string wanted = command.EntraTenantId?.Trim();
+                if (tenants.Count == 0)
                 {
-                    errors.Add("Set the Tenant ID in the Entra ID settings before creating Entra accounts.");
+                    errors.Add("Add an Entra ID tenant in the Entra ID settings before creating Entra accounts.");
                 }
-                else if (entraUpn != null && await dbContext.UserExternalIdentities.AnyAsync(
+                else if (string.IsNullOrEmpty(wanted))
+                {
+                    if (tenants.Count == 1)
+                    {
+                        entraTenant = tenants[0];
+                    }
+                    else
+                    {
+                        errors.Add("Choose the Entra ID tenant of this account.");
+                    }
+                }
+                else
+                {
+                    entraTenant = tenants.FirstOrDefault(t => string.Equals(t, wanted, StringComparison.OrdinalIgnoreCase));
+                    if (entraTenant == null)
+                    {
+                        errors.Add("The selected Entra ID tenant is not configured.");
+                    }
+                }
+
+                if (!string.IsNullOrEmpty(entraTenant) && entraUpn != null && await dbContext.UserExternalIdentities.AnyAsync(
                     i => i.TenantId == entraTenant && i.ExpectedUpn == entraUpn, cancellationToken))
                 {
                     errors.Add("This Entra e-mail/UPN is already linked to another account.");
@@ -686,6 +713,7 @@ namespace Huherko.FakeSmtp.Server.Identity
         {
             AuthMethod = link != null && string.IsNullOrEmpty(user.PasswordHash) ? AuthMethods.Entra : AuthMethods.Local,
             EntraUpn = link?.ExpectedUpn,
+            EntraTenantId = link?.TenantId,
             EntraLinked = link?.ObjectId != null,
             Id = user.Id,
             UserName = user.UserName,

@@ -22,7 +22,7 @@
             <el-table-column label="Sign-in" min-width="150">
                 <template #default="scope">
                     <el-tag v-if="scope.row.authMethod === 'Entra'" type="primary" size="small" class="useradmin-auth-entra"
-                            :title="scope.row.entraLinked ? 'Linked to an Entra ID object' : 'Waiting for first Entra sign-in with ' + scope.row.entraUpn">Entra ID{{ scope.row.entraLinked ? '' : ' (pending)' }}</el-tag>
+                            :title="(scope.row.entraLinked ? 'Linked to an Entra ID object' : 'Waiting for first Entra sign-in with ' + scope.row.entraUpn) + ' (tenant ' + scope.row.entraTenantId + ')'">Entra ID{{ scope.row.entraLinked ? '' : ' (pending)' }}</el-tag>
                     <el-tag v-else type="info" size="small" class="useradmin-auth-local">Local password</el-tag>
                 </template>
             </el-table-column>
@@ -77,6 +77,11 @@
                             <el-radio value="Entra">Microsoft Entra ID</el-radio>
                         </el-radio-group>
                     </el-form-item>
+                    <el-form-item v-if="form.authMethod === 'Entra'" label="Entra ID tenant" for="ua-entratenant">
+                        <el-select id="ua-entratenant" v-model="form.entraTenantId" placeholder="Choose the tenant of this account">
+                            <el-option v-for="t in entraTenants" :key="t.tenantId" :label="t.name + (t.isEnabled ? '' : ' (disabled)')" :value="t.tenantId" />
+                        </el-select>
+                    </el-form-item>
                     <el-form-item v-if="form.authMethod === 'Entra'" label="Entra e-mail / UPN (optional, defaults to the login)" for="ua-entraupn">
                         <el-input id="ua-entraupn" v-model="form.entraUpn" autocomplete="off" placeholder="user@contoso.example" />
                     </el-form-item>
@@ -102,7 +107,7 @@
                     </el-form-item>
                 </template>
                 <template v-if="mode === 'create' && form.authMethod === 'Entra'">
-                    <p class="useradmin-hint" id="ua-entra-hint">No password is set. The account is linked to Entra ID automatically by e-mail/UPN the first time the person signs in with Microsoft; the Entra ID tenant must be configured first.</p>
+                    <p class="useradmin-hint" id="ua-entra-hint">No password is set. The account is linked to Entra ID automatically by e-mail/UPN the first time the person signs in with Microsoft; the account is matched only inside the tenant chosen above, which must be configured first.</p>
                 </template>
                 <template v-else-if="mode !== 'edit'">
                     <el-form-item :label="mode === 'create' ? 'Temporary password' : 'New temporary password'" for="ua-password">
@@ -126,6 +131,7 @@
     import { defineComponent } from "vue";
     import { ElMessageBox, ElNotification } from "element-plus";
     import AdminUsersController, { AdminUser } from "@/ApiClient/AdminUsersController";
+    import EntraController, { EntraTenant } from "@/ApiClient/EntraController";
     import { getErrorMessages } from "@/ApiClient/AccountController";
     import { getCachedAccount } from "@/AccountState";
     import UserAccessRules from "@/components/useraccessrules.vue";
@@ -147,6 +153,7 @@
             confirmPassword: "",
             authMethod: "Local" as "Local" | "Entra",
             entraUpn: "",
+            entraTenantId: "",
         };
     }
 
@@ -169,6 +176,7 @@
                 rulesUser: null as AdminUser | null,
                 tokensVisible: false,
                 tokensUser: null as AdminUser | null,
+                entraTenants: [] as EntraTenant[],
             };
         },
         computed: {
@@ -221,7 +229,17 @@
                 }
                 this.dialogVisible = true;
             },
-            openCreate() { this.open("create", null); },
+            async openCreate() {
+                this.open("create", null);
+                try {
+                    this.entraTenants = await new EntraController().tenants();
+                    if (this.entraTenants.length === 1) {
+                        this.form.entraTenantId = this.entraTenants[0].tenantId;
+                    }
+                } catch {
+                    this.entraTenants = [];
+                }
+            },
             openEdit(user: AdminUser) { this.open("edit", user); },
             openReset(user: AdminUser) { this.open("reset", user); },
             openTokens(user: AdminUser) {
@@ -248,6 +266,7 @@
                             canViewAllRecipients: this.form.canViewAllRecipients,
                             authMethod: this.form.authMethod,
                             entraUpn: this.form.authMethod === "Entra" ? (this.form.entraUpn || null) : null,
+                            entraTenantId: this.form.authMethod === "Entra" ? (this.form.entraTenantId || null) : null,
                         });
                     } else if (this.mode === "edit" && this.editing) {
                         await this.api().update(this.editing.id, {

@@ -60,6 +60,48 @@ namespace Huherko.FakeSmtp.Tests.Acl
         }
 
         [Fact]
+        public async Task SingleTenantEntraConfiguration_IsCopiedToTheTenantList_AndLinksKeepWorking()
+        {
+            await MigrateTo("20261211220000_AddExportJobs");
+            await using (var context = new FakeSmtpDbContext(db.ContextOptions))
+            {
+                await context.Database.ExecuteSqlRawAsync(
+                    "INSERT INTO EntraSettings (Id, IsEnabled, TenantId, ClientId, Scopes, RedirectUri, LocalLoginEnabled, UpdatedAt) " +
+                    "VALUES (1, 1, '11111111-1111-1111-1111-111111111111', '22222222-2222-2222-2222-222222222222', 'openid profile', 'https://mail.example/api/account/entra/callback', 0, '2026-12-01 10:00:00')");
+            }
+
+            await MigrateTo(null);
+
+            await using var after = new FakeSmtpDbContext(db.ContextOptions);
+            var tenant = await after.EntraTenants.SingleAsync();
+            tenant.Name.Should().Be("Default");
+            tenant.TenantId.Should().Be("11111111-1111-1111-1111-111111111111");
+            tenant.ClientId.Should().Be("22222222-2222-2222-2222-222222222222");
+            tenant.Scopes.Should().Be("openid profile");
+            tenant.RedirectUri.Should().Be("https://mail.example/api/account/entra/callback");
+            tenant.IsEnabled.Should().BeTrue();
+            tenant.Id.Should().NotBe(Guid.Empty);
+            (await after.EntraSettings.SingleAsync()).LocalLoginEnabled.Should().BeFalse("wspólna flaga zostaje w ustawieniach");
+        }
+
+        [Fact]
+        public async Task EmptyEntraSettings_ProduceNoTenant()
+        {
+            await MigrateTo("20261211220000_AddExportJobs");
+            await using (var context = new FakeSmtpDbContext(db.ContextOptions))
+            {
+                await context.Database.ExecuteSqlRawAsync(
+                    "INSERT INTO EntraSettings (Id, IsEnabled, TenantId, ClientId, Scopes, RedirectUri, LocalLoginEnabled, UpdatedAt) " +
+                    "VALUES (1, 0, NULL, NULL, 'openid profile email', NULL, 1, '2026-12-01 10:00:00')");
+            }
+
+            await MigrateTo(null);
+
+            await using var after = new FakeSmtpDbContext(db.ContextOptions);
+            (await after.EntraTenants.CountAsync()).Should().Be(0);
+        }
+
+        [Fact]
         public async Task LatestMigrations_CanBeRolledBack_WithoutLosingMessages_AndAppliedAgain()
         {
             await MigrateTo(BeforeMultiUserStages);
@@ -72,7 +114,7 @@ namespace Huherko.FakeSmtp.Tests.Acl
             {
                 (await context.Database.SqlQueryRaw<int>("SELECT COUNT(*) AS Value FROM Messages WHERE Id = {0}", id.ToString().ToUpperInvariant()).SingleAsync())
                     .Should().Be(1);
-                (await context.Database.SqlQueryRaw<int>("SELECT COUNT(*) AS Value FROM sqlite_master WHERE name IN ('EntraSettings','UserExternalIdentities','UserMailRules','MessageAccessGrants')").SingleAsync())
+                (await context.Database.SqlQueryRaw<int>("SELECT COUNT(*) AS Value FROM sqlite_master WHERE name IN ('EntraSettings','EntraTenants','UserExternalIdentities','UserMailRules','MessageAccessGrants')").SingleAsync())
                     .Should().Be(0, "wycofanie usuwa wyłącznie tabele nowych etapów");
             }
 

@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
@@ -19,7 +20,7 @@ using Huherko.FakeSmtp.Server.Identity;
 namespace Huherko.FakeSmtp.Controllers
 {
     /// <summary>
-    /// Logowanie przez Microsoft Entra ID (ADR-063): przepływ OIDC „authorization code” z PKCE. Entra ID tylko uwierzytelnia;
+    /// Logowanie przez Microsoft Entra ID (ADR-063, ADR-072: wielu dzierżawców): przepływ OIDC „authorization code” z PKCE. Entra ID tylko uwierzytelnia;
     /// konto musi być wcześniej powiązane przez administratora, uprawnienia pochodzą z lokalnego konta.
     /// Stan przepływu (state, nonce, weryfikator PKCE) jest w krótko żyjącym, podpisanym cookie HttpOnly.
     /// </summary>
@@ -54,6 +55,9 @@ namespace Huherko.FakeSmtp.Controllers
             public bool Enabled { get; set; }
 
             public bool LocalLoginEnabled { get; set; }
+
+            /// <summary>Włączeni dzierżawcy: po jednym przycisku na stronie logowania (ADR-072).</summary>
+            public System.Collections.Generic.List<EntraTenantChoice> Tenants { get; set; } = new();
         }
 
         private sealed class FlowState
@@ -66,6 +70,9 @@ namespace Huherko.FakeSmtp.Controllers
 
             public string RedirectUri { get; set; }
 
+            /// <summary>Id konfiguracji dzierżawcy, z którym rozpoczęto logowanie.</summary>
+            public Guid TenantRowId { get; set; }
+
             public long ExpiresAt { get; set; }
         }
 
@@ -76,18 +83,26 @@ namespace Huherko.FakeSmtp.Controllers
         {
             Response.Headers.CacheControl = "no-store";
             DbModel.EntraSettings s = await entra.GetSettingsAsync(HttpContext.RequestAborted);
-            return new EntraStatus { Enabled = s.IsEnabled, LocalLoginEnabled = s.LocalLoginEnabled || !s.IsEnabled };
+            var tenants = (await entra.ListTenantsAsync(HttpContext.RequestAborted)).Where(t => t.IsEnabled)
+                .Select(t => new EntraTenantChoice { Id = t.Id, Name = t.Name }).ToList();
+            return new EntraStatus { Enabled = tenants.Count > 0, LocalLoginEnabled = s.LocalLoginEnabled || tenants.Count == 0, Tenants = tenants };
         }
 
-        /// <summary>Rozpoczyna logowanie: przekierowanie do Microsoft.</summary>
+        /// <summary>Rozpoczyna logowanie: przekierowanie do Microsoft. <c>tenant</c> to Id dzierżawcy z <c>status</c>; bez niego działa tylko przy jednym włączonym.</summary>
         [HttpGet("login")]
-        public async Task<IActionResult> Login()
+        public async Task<IActionResult> Login([FromQuery] Guid? tenant = null)
         {
             Response.Headers.CacheControl = "no-store";
-            DbModel.EntraSettings settings = await entra.GetSettingsAsync(HttpContext.RequestAborted);
-            if (!settings.IsEnabled)
+            var enabled = (await entra.ListTenantsAsync(HttpContext.RequestAborted)).Where(t => t.IsEnabled).ToList();
+            DbModel.EntraTenant settings = tenant.HasValue ? enabled.FirstOrDefault(t => t.Id == tenant.Value) : (enabled.Count == 1 ? enabled[0] : null);
+            if (settings == null)
             {
-                return NotFound();
+                if (tenant.HasValue || enabled.Count == 0)
+                {
+                    return NotFound();
+                }
+
+                return Redirect(LoginPage("choose"));
             }
 
             string verifier = RandomToken(48);
@@ -97,6 +112,7 @@ namespace Huherko.FakeSmtp.Controllers
                 Nonce = RandomToken(24),
                 Verifier = verifier,
                 RedirectUri = ResolveRedirectUri(settings),
+                TenantRowId = settings.Id,
                 ExpiresAt = DateTimeOffset.UtcNow.Add(FlowLifetime).ToUnixTimeSeconds(),
             };
             string challenge = Base64Url(SHA256.HashData(Encoding.ASCII.GetBytes(verifier)));
@@ -144,8 +160,8 @@ namespace Huherko.FakeSmtp.Controllers
                 return Redirect(LoginPage("denied"));
             }
 
-            DbModel.EntraSettings settings = await entra.GetSettingsAsync(HttpContext.RequestAborted);
-            if (!settings.IsEnabled)
+            DbModel.EntraTenant settings = await entra.GetTenantAsync(flow.TenantRowId, HttpContext.RequestAborted);
+            if (settings == null || !settings.IsEnabled)
             {
                 return Redirect(LoginPage("denied"));
             }
@@ -208,7 +224,7 @@ namespace Huherko.FakeSmtp.Controllers
             }
         }
 
-        private string ResolveRedirectUri(DbModel.EntraSettings settings) =>
+        private string ResolveRedirectUri(DbModel.EntraTenant settings) =>
             !string.IsNullOrWhiteSpace(settings.RedirectUri)
                 ? settings.RedirectUri
                 : $"{Request.Scheme}://{Request.Host}{Request.PathBase}/api/account/entra/callback";

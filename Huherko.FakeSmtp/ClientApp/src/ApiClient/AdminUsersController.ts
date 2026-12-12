@@ -21,6 +21,8 @@ export interface AdminUser {
     authMethod: "Local" | "Entra";
     /** UPN/e-mail Entra (konta Entra); null dla kont lokalnych. */
     entraUpn: string | null;
+    /** Tenant ID (GUID) dzierżawcy konta Entra (ADR-072); null dla kont lokalnych. */
+    entraTenantId: string | null;
     /** Czy konto Entra ma już stały object-id (po pierwszym logowaniu). */
     entraLinked: boolean;
 }
@@ -38,6 +40,8 @@ export interface CreateUserRequest {
     authMethod?: "Local" | "Entra";
     /** E-mail/UPN Entra; gdy pusty, używany jest login. */
     entraUpn?: string | null;
+    /** Tenant ID (GUID) skonfigurowanego dzierżawcy; pusty = jedyny skonfigurowany (ADR-072). */
+    entraTenantId?: string | null;
 }
 
 export interface UpdateUserRequest {

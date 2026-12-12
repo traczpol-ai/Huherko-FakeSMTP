@@ -4,14 +4,15 @@ using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using NSwag.Annotations;
+using Huherko.FakeSmtp.DbModel;
 using Huherko.FakeSmtp.Server.Entra;
 using Huherko.FakeSmtp.Server.Identity;
 
 namespace Huherko.FakeSmtp.Controllers
 {
     /// <summary>
-    /// ADR-063: ustawienia Entra ID i powiązania kont. Wyłącznie administrator w sesji przeglądarki (jak reguły relay).
-    /// Sekret klienta nie jest ustawiany ani zwracany przez API; pochodzi z konfiguracji serwera.
+    /// ADR-063, ADR-072: ustawienia Entra ID, dzierżawcy (wielu) i powiązania kont. Wyłącznie administrator w sesji przeglądarki (jak reguły relay).
+    /// Sekrety klientów nie są ustawiane ani zwracane przez API; pochodzą z konfiguracji serwera.
     /// </summary>
     [Route("api/admin/entra")]
     [ApiController]
@@ -46,13 +47,56 @@ namespace Huherko.FakeSmtp.Controllers
             return result.Succeeded ? Ok(result.Value) : BadRequest(new { errors = result.Errors });
         }
 
-        /// <summary>Sprawdza, czy dokument OpenID Connect dzierżawcy da się pobrać (nic nie zmienia).</summary>
-        [HttpPost("test")]
-        [SwaggerResponse(System.Net.HttpStatusCode.OK, typeof(EntraTestResult), Description = "")]
-        public async Task<EntraTestResult> Test()
+        [HttpGet("tenants")]
+        [SwaggerResponse(System.Net.HttpStatusCode.OK, typeof(IReadOnlyList<EntraTenantView>), Description = "")]
+        public Task<IReadOnlyList<EntraTenantView>> ListTenants() => entra.ListTenantViewsAsync(HttpContext.RequestAborted);
+
+        [HttpPost("tenants")]
+        [SwaggerResponse(System.Net.HttpStatusCode.OK, typeof(EntraTenantView), Description = "")]
+        public async Task<IActionResult> CreateTenant([FromBody] EntraTenantInput input)
         {
-            string error = await oidc.CheckDiscoveryAsync(await entra.GetSettingsAsync(HttpContext.RequestAborted), HttpContext.RequestAborted);
-            return new EntraTestResult { Succeeded = error == null, Message = error ?? "The OpenID Connect discovery document was retrieved." };
+            var result = await entra.CreateTenantAsync(input, HttpContext.RequestAborted);
+            return result.Succeeded ? Ok(result.Value) : BadRequest(new { errors = result.Errors });
+        }
+
+        [HttpPut("tenants/{id}")]
+        [SwaggerResponse(System.Net.HttpStatusCode.OK, typeof(EntraTenantView), Description = "")]
+        public async Task<IActionResult> UpdateTenant(Guid id, [FromBody] EntraTenantInput input)
+        {
+            var result = await entra.UpdateTenantAsync(id, input, HttpContext.RequestAborted);
+            if (result.NotFound)
+            {
+                return NotFound();
+            }
+
+            return result.Succeeded ? Ok(result.Value) : BadRequest(new { errors = result.Errors });
+        }
+
+        [HttpDelete("tenants/{id}")]
+        public async Task<IActionResult> DeleteTenant(Guid id)
+        {
+            var result = await entra.DeleteTenantAsync(id, HttpContext.RequestAborted);
+            if (result.NotFound)
+            {
+                return NotFound();
+            }
+
+            return result.Succeeded ? NoContent() : BadRequest(new { errors = result.Errors });
+        }
+
+        /// <summary>Sprawdza, czy dokument OpenID Connect dzierżawcy da się pobrać (nic nie zmienia).</summary>
+        [HttpPost("tenants/{id}/test")]
+        [SwaggerResponse(System.Net.HttpStatusCode.OK, typeof(EntraTestResult), Description = "")]
+        public async Task<IActionResult> Test(Guid id)
+        {
+            EntraTenant tenant = await entra.GetTenantAsync(id, HttpContext.RequestAborted);
+            if (tenant == null)
+            {
+                return NotFound();
+            }
+
+            string error = await oidc.CheckDiscoveryAsync(tenant, HttpContext.RequestAborted);
+            return Ok(new EntraTestResult { Succeeded = error == null, Message = error ?? "The OpenID Connect discovery document was retrieved." });
         }
 
         [HttpGet("links")]

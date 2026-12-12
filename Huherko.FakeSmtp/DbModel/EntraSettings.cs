@@ -3,8 +3,11 @@ using System;
 namespace Huherko.FakeSmtp.DbModel
 {
     /// <summary>
-    /// Ustawienia logowania Microsoft Entra ID (ADR-063). Jeden wiersz (<see cref="SingletonId"/>). Sekret klienta nie jest
-    /// przechowywany w bazie: pochodzi z konfiguracji (<c>Entra:ClientSecret</c>).
+    /// Globalne ustawienia logowania Microsoft Entra ID (ADR-063, ADR-072). Jeden wiersz (<see cref="SingletonId"/>).
+    /// Od ADR-072 dzierżawcy są w tabeli <see cref="EntraTenant"/>; z tego wiersza używana jest tylko flaga
+    /// <see cref="LocalLoginEnabled"/>. Pola <see cref="IsEnabled"/>, <see cref="TenantId"/>, <see cref="ClientId"/>,
+    /// <see cref="Scopes"/> i <see cref="RedirectUri"/> są dawnym (jednodzierżawcowym) układem: migracja kopiuje je do
+    /// <see cref="EntraTenant"/>, a kod ich już nie czyta.
     /// </summary>
     public class EntraSettings
     {

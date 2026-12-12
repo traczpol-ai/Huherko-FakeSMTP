@@ -17,6 +17,17 @@ namespace Huherko.FakeSmtp.Data
                 b.Property(s => s.RedirectUri).HasMaxLength(500);
             });
 
+            modelBuilder.Entity<EntraTenant>(b =>
+            {
+                b.Property(t => t.Name).HasMaxLength(100).IsRequired();
+                b.Property(t => t.TenantId).HasMaxLength(64).IsRequired();
+                b.Property(t => t.ClientId).HasMaxLength(64).IsRequired();
+                b.Property(t => t.Scopes).HasMaxLength(200).IsRequired();
+                b.Property(t => t.RedirectUri).HasMaxLength(500);
+                b.Ignore(t => t.UsesLegacySecret);
+                b.HasIndex(t => t.TenantId).IsUnique();
+            });
+
             modelBuilder.Entity<UserExternalIdentity>(b =>
             {
                 b.Property(i => i.TenantId).HasMaxLength(64).IsRequired();

@@ -99,6 +99,7 @@ namespace Huherko.FakeSmtp.Data
         public DbSet<UserMessageState> UserMessageStates { get; set; }
         public DbSet<UserMailRule> UserMailRules { get; set; }
         public DbSet<EntraSettings> EntraSettings { get; set; }
+        public DbSet<EntraTenant> EntraTenants { get; set; }
         public DbSet<ExportJob> ExportJobs { get; set; }
         public DbSet<ExportTemplate> ExportTemplates { get; set; }
         public DbSet<UserExternalIdentity> UserExternalIdentities { get; set; }

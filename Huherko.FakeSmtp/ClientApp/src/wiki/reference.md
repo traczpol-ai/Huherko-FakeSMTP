@@ -12,8 +12,8 @@ Access column: **user** = any signed-in user (session or token), **perm** = need
 | `POST /api/account/login` | anonymous | body `{ "userName", "password" }`; 200 with the same data as `me`, 401 with a generic error (wrong login, wrong password, locked), 401 when password sign-in is disabled for users |
 | `POST /api/account/logout` | anonymous | ends the server-side session |
 | `POST /api/account/change-password` | signed in, session only | body `{ "currentPassword", "newPassword", "confirmPassword" }`; also allowed while a password change is forced |
-| `GET /api/account/entra/status` | anonymous | whether Microsoft sign-in is enabled and the sign-in policy |
-| `GET /api/account/entra/login` | anonymous | starts the Entra sign-in (redirects to Microsoft) |
+| `GET /api/account/entra/status` | anonymous | `{ "enabled", "localLoginEnabled", "tenants": [ { "id", "name" } ] }`: the enabled tenants (one sign-in button each) and the sign-in policy |
+| `GET /api/account/entra/login?tenant={id}` | anonymous | starts the Entra sign-in for the tenant `id` from `status` (redirects to Microsoft); without `tenant` only while exactly one tenant is enabled |
 | `GET /api/account/entra/callback` | anonymous | the redirect target registered in Azure (`code`, `state`, `error` query parameters); not called by hand |
 | `GET /setup`, `POST /setup` | anonymous, only while no administrator exists | the bootstrap page (form fields login, password, confirmation, token) |
 
@@ -211,7 +211,7 @@ All of these are **admin, session only**.
 | Request | Purpose |
 | --- | --- |
 | `GET /api/admin/users`, `GET /api/admin/users/{id}` | accounts |
-| `POST /api/admin/users` | body `{ "userName", "displayName", "role": "User" or "Administrator", "authMethod": "Local" or "Entra", "password", "confirmPassword", "entraUpn", "canMarkMessagesRead", "canDeleteMessages", "canViewAllRecipients" }`; for `Entra` no password is given and `entraUpn` defaults to the login; 201 |
+| `POST /api/admin/users` | body `{ "userName", "displayName", "role": "User" or "Administrator", "authMethod": "Local" or "Entra", "password", "confirmPassword", "entraUpn", "entraTenantId", "canMarkMessagesRead", "canDeleteMessages", "canViewAllRecipients" }`; for `Entra` no password is given, `entraUpn` defaults to the login and `entraTenantId` (a configured Tenant ID) may be left out while one tenant exists; 201 |
 | `PUT /api/admin/users/{id}` | partial update: `userName`, `displayName`, `role`, `isEnabled`, `mustChangePassword` and the three permissions |
 | `POST /api/admin/users/{id}/reset-password` | `{ "newPassword", "confirmPassword" }` (user must change it at next sign in) |
 | `POST /api/admin/users/{id}/unlock` | clears a lock-out |
@@ -258,10 +258,13 @@ Example, make a user see mail sent to them:
 | `POST /api/admin/tls-certificate` | admin | multipart `file`, `password`; saves and applies (200, 400, 409, 413, 500) |
 | `DELETE /api/admin/tls-certificate` | admin | removes the uploaded certificate |
 | `PUT /api/admin/tls-certificate/web` | admin | `{ "enabled", "redirect", "httpsUrl" }` (all optional): HTTPS of the panel and the redirect |
-| `GET /api/admin/entra/settings`, `PUT ...` | admin, session only | `{ "isEnabled", "tenantId", "clientId", "scopes", "redirectUri", "localLoginEnabled" }` |
-| `POST /api/admin/entra/test` | admin, session only | tests discovery of the tenant's metadata |
+| `GET /api/admin/entra/settings`, `PUT ...` | admin, session only | shared settings: `{ "localLoginEnabled" }` (password sign-in for users) |
+| `GET /api/admin/entra/tenants` | admin, session only | the configured Entra ID tenants (with `clientSecretConfigured` and `linkedAccounts`) |
+| `POST /api/admin/entra/tenants`, `PUT .../tenants/{id}` | admin, session only | `{ "name", "tenantId", "clientId", "scopes", "redirectUri", "isEnabled" }` |
+| `DELETE /api/admin/entra/tenants/{id}` | admin, session only | deletes a tenant (refused while accounts are linked to it) |
+| `POST /api/admin/entra/tenants/{id}/test` | admin, session only | tests discovery of the tenant's metadata |
 | `GET /api/admin/entra/links` | admin, session only | links of accounts |
-| `PUT /api/admin/entra/links/{userId}` | admin, session only | `{ "expectedUpn", "objectId" }` (one of them at least) |
+| `PUT /api/admin/entra/links/{userId}` | admin, session only | `{ "tenantId", "expectedUpn", "objectId" }` (`tenantId` may be left out while one tenant exists; UPN or object ID at least) |
 | `DELETE /api/admin/entra/links/{userId}` | admin, session only | unlink |
 
 Certificate renewal from a script (administrator token; PowerShell 7):

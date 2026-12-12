@@ -1,25 +1,52 @@
 import axios from "axios";
 
-export interface EntraStatus {
-    enabled: boolean;
-    localLoginEnabled: boolean;
+export interface EntraTenantChoice {
+    id: string;
+    name: string;
 }
 
+export interface EntraStatus {
+    /** True when at least one tenant is enabled. */
+    enabled: boolean;
+    localLoginEnabled: boolean;
+    /** Enabled tenants: the login page shows one button per tenant (ADR-072). */
+    tenants: EntraTenantChoice[];
+}
+
+/** Settings shared by all tenants. */
 export interface EntraSettings {
     isEnabled: boolean;
-    tenantId: string | null;
-    clientId: string | null;
+    localLoginEnabled: boolean;
+    tenantCount: number;
+    callbackPath: string;
+}
+
+export interface EntraTenant {
+    id: string;
+    name: string;
+    tenantId: string;
+    clientId: string;
     scopes: string;
     redirectUri: string | null;
-    localLoginEnabled: boolean;
+    isEnabled: boolean;
     clientSecretConfigured: boolean;
-    callbackPath: string;
+    linkedAccounts: number;
+}
+
+export interface EntraTenantInput {
+    name: string;
+    tenantId: string;
+    clientId: string;
+    scopes: string;
+    redirectUri: string | null;
+    isEnabled: boolean;
 }
 
 export interface EntraLink {
     userId: string;
     userName: string;
     tenantId: string;
+    tenantName: string | null;
     objectId: string | null;
     expectedUpn: string | null;
     isPending: boolean;
@@ -28,7 +55,7 @@ export interface EntraLink {
     lastLoginAt: string | null;
 }
 
-/** Client of /api/account/entra (public status) and /api/admin/entra (administrators only), ADR-063. */
+/** Client of /api/account/entra (public status) and /api/admin/entra (administrators only), ADR-063 and ADR-072 (many tenants). */
 export default class EntraController {
     public async status(): Promise<EntraStatus> {
         return (await axios.get(`api/account/entra/status`)).data as EntraStatus;
@@ -38,20 +65,36 @@ export default class EntraController {
         return (await axios.get(`api/admin/entra/settings`)).data as EntraSettings;
     }
 
-    public async putSettings(s: Partial<EntraSettings>): Promise<EntraSettings> {
-        return (await axios.put(`api/admin/entra/settings`, s)).data as EntraSettings;
+    public async putSettings(localLoginEnabled: boolean): Promise<EntraSettings> {
+        return (await axios.put(`api/admin/entra/settings`, { localLoginEnabled })).data as EntraSettings;
     }
 
-    public async test(): Promise<{ succeeded: boolean; message: string }> {
-        return (await axios.post(`api/admin/entra/test`)).data;
+    public async tenants(): Promise<EntraTenant[]> {
+        return (await axios.get(`api/admin/entra/tenants`)).data as EntraTenant[];
+    }
+
+    public async createTenant(t: EntraTenantInput): Promise<EntraTenant> {
+        return (await axios.post(`api/admin/entra/tenants`, t)).data as EntraTenant;
+    }
+
+    public async updateTenant(id: string, t: EntraTenantInput): Promise<EntraTenant> {
+        return (await axios.put(`api/admin/entra/tenants/${id}`, t)).data as EntraTenant;
+    }
+
+    public async deleteTenant(id: string): Promise<void> {
+        await axios.delete(`api/admin/entra/tenants/${id}`);
+    }
+
+    public async test(id: string): Promise<{ succeeded: boolean; message: string }> {
+        return (await axios.post(`api/admin/entra/tenants/${id}/test`)).data;
     }
 
     public async links(): Promise<EntraLink[]> {
         return (await axios.get(`api/admin/entra/links`)).data as EntraLink[];
     }
 
-    public async putLink(userId: string, expectedUpn: string | null, objectId: string | null): Promise<EntraLink> {
-        return (await axios.put(`api/admin/entra/links/${userId}`, { expectedUpn, objectId })).data as EntraLink;
+    public async putLink(userId: string, tenantId: string | null, expectedUpn: string | null, objectId: string | null): Promise<EntraLink> {
+        return (await axios.put(`api/admin/entra/links/${userId}`, { tenantId, expectedUpn, objectId })).data as EntraLink;
     }
 
     public async deleteLink(userId: string): Promise<void> {

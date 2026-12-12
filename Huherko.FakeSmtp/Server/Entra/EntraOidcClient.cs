@@ -18,8 +18,10 @@ using Huherko.FakeSmtp.DbModel;
 namespace Huherko.FakeSmtp.Server.Entra
 {
     /// <summary>
-    /// Przepływ OpenID Connect „authorization code” z PKCE dla jednego dzierżawcy Entra ID (ADR-063).
-    /// Sekret klienta (opcjonalny) pochodzi z konfiguracji <c>Entra:ClientSecret</c> i nie jest nigdzie zapisywany ani logowany.
+    /// Przepływ OpenID Connect „authorization code” z PKCE dla wskazanego dzierżawcy Entra ID (ADR-063, ADR-072).
+    /// Sekret klienta (opcjonalny) pochodzi z konfiguracji: sekcja <c>Entra:Tenants:N</c> z <c>TenantId</c> równym
+    /// Tenant ID dzierżawcy i <c>ClientSecret</c> (zmienne <c>Entra__Tenants__N__TenantId</c>, <c>Entra__Tenants__N__ClientSecret</c>).
+    /// Dawny <c>Entra:ClientSecret</c> dotyczy najstarszego dzierżawcy. Sekret nie jest nigdzie zapisywany ani logowany.
     /// </summary>
     public sealed class EntraOidcClient : IEntraOidcClient
     {
@@ -35,7 +37,27 @@ namespace Huherko.FakeSmtp.Server.Entra
             this.logger = logger ?? Microsoft.Extensions.Logging.Abstractions.NullLogger<EntraOidcClient>.Instance;
         }
 
-        public bool IsClientSecretConfigured => !string.IsNullOrEmpty(configuration?["Entra:ClientSecret"]);
+        public bool IsClientSecretConfigured(EntraTenant tenant) => !string.IsNullOrEmpty(SecretFor(tenant));
+
+        /// <summary>Sekret dzierżawcy: wpis Entra:Tenants:N dopasowany po TenantId, a dla najstarszego dzierżawcy także dawny Entra:ClientSecret.</summary>
+        private string SecretFor(EntraTenant tenant)
+        {
+            if (configuration == null || tenant == null)
+            {
+                return null;
+            }
+
+            foreach (IConfigurationSection section in configuration.GetSection("Entra:Tenants").GetChildren())
+            {
+                if (string.Equals(section["TenantId"]?.Trim(), tenant.TenantId, StringComparison.OrdinalIgnoreCase)
+                    && !string.IsNullOrEmpty(section["ClientSecret"]))
+                {
+                    return section["ClientSecret"];
+                }
+            }
+
+            return tenant.UsesLegacySecret ? configuration["Entra:ClientSecret"] : null;
+        }
 
         private ConfigurationManager<OpenIdConnectConfiguration> ManagerFor(string tenantId) =>
             managers.GetOrAdd(tenantId, t => new ConfigurationManager<OpenIdConnectConfiguration>(
@@ -43,7 +65,7 @@ namespace Huherko.FakeSmtp.Server.Entra
                 new OpenIdConnectConfigurationRetriever(),
                 new HttpDocumentRetriever(Http) { RequireHttps = true }));
 
-        public async Task<string> BuildAuthorizationUrlAsync(EntraSettings settings, string redirectUri, string state, string nonce,
+        public async Task<string> BuildAuthorizationUrlAsync(EntraTenant settings, string redirectUri, string state, string nonce,
             string codeChallenge, CancellationToken cancellationToken)
         {
             OpenIdConnectConfiguration config = await ManagerFor(settings.TenantId).GetConfigurationAsync(cancellationToken);
@@ -64,7 +86,7 @@ namespace Huherko.FakeSmtp.Server.Entra
                 + string.Join("&", query.Select(kv => Uri.EscapeDataString(kv.Key) + "=" + Uri.EscapeDataString(kv.Value)));
         }
 
-        public async Task<EntraIdentityClaims> RedeemCodeAsync(EntraSettings settings, string redirectUri, string code, string codeVerifier,
+        public async Task<EntraIdentityClaims> RedeemCodeAsync(EntraTenant settings, string redirectUri, string code, string codeVerifier,
             string expectedNonce, CancellationToken cancellationToken)
         {
             try
@@ -79,7 +101,7 @@ namespace Huherko.FakeSmtp.Server.Entra
                     ["code_verifier"] = codeVerifier,
                     ["scope"] = settings.Scopes,
                 };
-                string secret = configuration?["Entra:ClientSecret"];
+                string secret = SecretFor(settings);
                 if (!string.IsNullOrEmpty(secret))
                 {
                     form["client_secret"] = secret;
@@ -144,7 +166,7 @@ namespace Huherko.FakeSmtp.Server.Entra
             }
         }
 
-        public async Task<string> CheckDiscoveryAsync(EntraSettings settings, CancellationToken cancellationToken)
+        public async Task<string> CheckDiscoveryAsync(EntraTenant settings, CancellationToken cancellationToken)
         {
             if (string.IsNullOrEmpty(settings?.TenantId))
             {
