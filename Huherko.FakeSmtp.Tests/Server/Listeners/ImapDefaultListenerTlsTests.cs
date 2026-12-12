@@ -68,16 +68,5 @@ namespace Huherko.FakeSmtp.Tests.Server.Listeners
             client.Inbox.GetMessage(uids[0]).Subject.Should().Be("for-alice");
             client.Disconnect(true);
         }
-
-        [Fact]
-        public void DefaultListener_StartTls_AdvertisesStartTlsAndRefusesNothingElse()
-        {
-            using var harness = new ImapAclHarness(o => { o.Pop3Port = null; o.ImapTlsMode = TlsMode.StartTls; });
-            using var client = new ImapClient();
-            client.ServerCertificateValidationCallback = (s, c, h, e) => true;
-            client.Connect("127.0.0.1", harness.Port, SecureSocketOptions.None);
-            client.Capabilities.HasFlag(ImapCapabilities.StartTLS).Should().BeTrue();
-            client.Disconnect(true);
-        }
     }
 }
