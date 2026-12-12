@@ -58,6 +58,13 @@ jobs:
           dotnet test Huherko.FakeSmtp.Tests/Huherko.FakeSmtp.Tests.csproj -c Release -p:SkipClientApp=true
           --filter "FullyQualifiedName!~E2E&FullyQualifiedName!~MemoryLeak"
           --logger "console;verbosity=minimal" --logger "trx;LogFileName=unit.trx" --results-directory out/test-results
+        env:
+          PST_SAMPLE_DIR: ${{ github.workspace }}/out/pst-samples
+      - name: Odczyt plikow PST czytnikiem libpff (niezalezna weryfikacja eksportu PST)
+        run: |
+          python3 -m venv out/pstvenv
+          out/pstvenv/bin/pip install --quiet libpff-python
+          out/pstvenv/bin/python tools/verify-pst.py out/pst-samples
       - uses: actions/upload-artifact@v7
         if: always()
         with:

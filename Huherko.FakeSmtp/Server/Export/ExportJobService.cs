@@ -202,7 +202,7 @@ namespace Huherko.FakeSmtp.Server.Export
 
             if (request.Options != null)
             {
-                string[] allowed = { "delimiter", "bom", "header", "sheetPerFolder", "headers", "pdfMode", "orientation", "messageId", "folder", "exportDate", "pageNumbers", "titlePage", "toc", "attachments" };
+                string[] allowed = { "delimiter", "bom", "header", "sheetPerFolder", "headers", "pdfMode", "orientation", "messageId", "folder", "exportDate", "pageNumbers", "titlePage", "toc", "attachments", "pstMaxSizeMb" };
                 foreach (var option in request.Options)
                 {
                     if (!allowed.Contains(option.Key, StringComparer.OrdinalIgnoreCase))
@@ -214,6 +214,11 @@ namespace Huherko.FakeSmtp.Server.Export
                 if (request.Options.TryGetValue("delimiter", out string d) && d != "comma" && d != "semicolon")
                 {
                     return "Option delimiter must be comma or semicolon.";
+                }
+
+                if (request.Options.TryGetValue("pstMaxSizeMb", out string pstSize) && (!int.TryParse(pstSize, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int pstMb) || pstMb < 50 || pstMb > 40000))
+                {
+                    return "Option pstMaxSizeMb must be a number between 50 and 40000.";
                 }
 
                 foreach (var choice in new (string Key, string[] Values)[] { ("pdfMode", new[] { "combined", "zip" }), ("orientation", new[] { "portrait", "landscape" }), ("attachments", new[] { "list", "embed", "none" }) })

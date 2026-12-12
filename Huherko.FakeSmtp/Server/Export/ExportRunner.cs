@@ -181,7 +181,7 @@ namespace Huherko.FakeSmtp.Server.Export
                 items = items.OrderBy(i => i.Folder, StringComparer.OrdinalIgnoreCase).ThenBy(i => i.Received).ThenBy(i => i.Id).ToList();
             }
 
-            bool pdfZip = false;
+            bool zipResult = false;
             using (FileStream output = store.CreatePart(job.Id))
             {
                 if (format == ExportFormats.Csv || format == ExportFormats.Xlsx)
@@ -192,9 +192,13 @@ namespace Huherko.FakeSmtp.Server.Export
                 {
                     await WriteArchiveAsync(job, format, items, principal, output, problems, ct);
                 }
+                else if (format == ExportFormats.Pst)
+                {
+                    zipResult = await WritePstAsync(job, request, items, principal, output, problems, ct);
+                }
                 else if (format == ExportFormats.Pdf)
                 {
-                    pdfZip = await WritePdfAsync(job, request, items, principal, output, problems, ct);
+                    zipResult = await WritePdfAsync(job, request, items, principal, output, problems, ct);
                 }
                 else
                 {
@@ -206,8 +210,8 @@ namespace Huherko.FakeSmtp.Server.Export
             var info = new FileInfo(store.PathOf(ExportFileStore.StoredName(job.Id)));
             job.StoredFile = ExportFileStore.StoredName(job.Id);
             job.FileSize = info.Length;
-            job.ContentType = pdfZip ? "application/zip" : ExportFormatNames.ContentType(format);
-            job.FileName = "export-" + UtcNow.ToString("yyyyMMdd-HHmmss") + "." + (pdfZip ? "zip" : ExportFormatNames.Extension(format));
+            job.ContentType = zipResult ? "application/zip" : ExportFormatNames.ContentType(format);
+            job.FileName = "export-" + UtcNow.ToString("yyyyMMdd-HHmmss") + "." + (zipResult ? "zip" : ExportFormatNames.Extension(format));
             job.Status = ExportJobStatus.Completed;
             job.FinishedAt = UtcNow;
             job.ExpiresAt = UtcNow.AddHours(Math.Max(1, options.CurrentValue.ExportRetentionHours));
@@ -472,6 +476,89 @@ namespace Huherko.FakeSmtp.Server.Export
         }
 
         public const int MaxCombinedPdfMessages = 2000;
+
+        /// <summary>Writes the PST export; returns true when it had to be split into several files delivered as a ZIP.</summary>
+        private async Task<bool> WritePstAsync(ExportJob job, ExportJobRequest request, List<Item> items, AccessPrincipal principal, Stream output,
+            List<string> problems, CancellationToken ct)
+        {
+            long maxBytes = 2000L * 1024 * 1024;
+            if (request.Options != null && request.Options.TryGetValue("pstMaxSizeMb", out string configured)
+                && long.TryParse(configured, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out long mb))
+            {
+                maxBytes = Math.Max(50, Math.Min(40000, mb)) * 1024 * 1024;
+            }
+
+            string[] folderPaths = items.Select(i => i.Folder).Where(f => !string.IsNullOrEmpty(f)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+            int parts = 0;
+            Pst.PstBuilder builder = null;
+            Pst.PstBuilder Open()
+            {
+                parts++;
+                return new Pst.PstBuilder(store.CreateTemp(job.Id, parts), "Exported messages", folderPaths);
+            }
+
+            try
+            {
+                builder = Open();
+                int processed = 0;
+                foreach (Item[] chunk in Chunks(items.ToArray(), 25))
+                {
+                    await ThrowIfCancelledAsync(job, ct);
+                    List<ExportMessageData> batch = await LoadBatchAsync(chunk.Select(c => c.Id).ToArray(), chunk.Select(c => c.Folder).ToArray(), principal, problems, ct, job);
+                    foreach (ExportMessageData data in batch)
+                    {
+                        try
+                        {
+                            if (builder.Position > maxBytes && builder.MessageCount > 0)
+                            {
+                                builder.Finish();
+                                builder = Open();
+                            }
+
+                            builder.AddMessage(data.Folder, PstMessageMapper.Map(data, principal, text => AddProblem(problems, text)));
+                            processed++;
+                        }
+                        catch (Exception e) when (e is InvalidOperationException || e is IOException || e is FormatException || e is ArgumentException || e is OverflowException)
+                        {
+                            job.ErrorCount++;
+                            AddProblem(problems, "Message " + data.Message.Id + " could not be converted (" + e.GetType().Name + ").");
+                        }
+                    }
+
+                    await ReportAsync(job, processed + job.ErrorCount, ct);
+                }
+
+                builder.Finish();
+                builder = null;
+                job.ProcessedCount = processed;
+                if (parts == 1)
+                {
+                    using FileStream source = new FileStream(store.TempPath(job.Id, 1), FileMode.Open, FileAccess.Read, FileShare.Read, 64 * 1024, useAsync: true);
+                    await source.CopyToAsync(output, ct);
+                    return false;
+                }
+
+                AddProblem(problems, "The export was split into " + parts + " PST files (each about " + maxBytes / 1024 / 1024 + " MB at most).");
+                using var zip = new ZipArchive(output, ZipArchiveMode.Create, leaveOpen: true);
+                for (int part = 1; part <= parts; part++)
+                {
+                    ZipArchiveEntry entry = zip.CreateEntry("export-part" + part + ".pst", CompressionLevel.Fastest);
+                    using Stream target = entry.Open();
+                    using FileStream source = new FileStream(store.TempPath(job.Id, part), FileMode.Open, FileAccess.Read, FileShare.Read, 64 * 1024, useAsync: true);
+                    await source.CopyToAsync(target, ct);
+                }
+
+                return true;
+            }
+            finally
+            {
+                builder?.Dispose();
+                for (int part = 1; part <= parts; part++)
+                {
+                    store.DeleteTemp(job.Id, part);
+                }
+            }
+        }
 
         /// <summary>Writes the PDF export; returns true when the result is a ZIP of one PDF per message.</summary>
         private async Task<bool> WritePdfAsync(ExportJob job, ExportJobRequest request, List<Item> items, AccessPrincipal principal, Stream output,
