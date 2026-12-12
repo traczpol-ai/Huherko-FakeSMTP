@@ -58,7 +58,7 @@ jobs:
           node-version: '26'
       - name: Testy wiki i API Browser (node:test, bez zaleznosci)
         working-directory: Huherko.FakeSmtp/ClientApp
-        run: node --test tests/
+        run: node --test tests/*.test.ts
       - name: dotnet test (bez E2E)
         run: >
           dotnet test Huherko.FakeSmtp.Tests/Huherko.FakeSmtp.Tests.csproj -c Release -p:SkipClientApp=true

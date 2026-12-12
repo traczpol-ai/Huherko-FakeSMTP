@@ -10,4 +10,4 @@ The user guide, administrator guide (shown to administrators) and API overview a
 
 ## Tests and limits
 
-`cd Huherko.FakeSmtp/ClientApp && node --test tests/` checks the Markdown renderer's escaping and allow-lists, the URL builder, sensitive-path detection and the screenshot references; CI runs it in the `unit-tests` job. Not tested: the pages against a live backend in a browser. Screenshots use sample data.
+`cd Huherko.FakeSmtp/ClientApp && node --test tests/*.test.ts` checks the Markdown renderer's escaping and allow-lists, the URL builder, sensitive-path detection and the screenshot references; CI runs it in the `unit-tests` job. Not tested: the pages against a live backend in a browser. Screenshots use sample data.
