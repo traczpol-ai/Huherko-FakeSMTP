@@ -740,3 +740,11 @@ Status: accepted.
 **Decision.** The zip package and the MSI are published `--self-contained true` (single file, compressed). The .NET and ASP.NET Core runtime checks were removed from the MSI prerequisites, the wizard and `install-service.ps1` (`Get-FakeSmtpDotnetRuntime` is gone; exit code 10 no longer covers a missing runtime). Error code `FAKESMTP-25001` is no longer produced. The CI jobs `smoke` and `msi-test` rename `C:\Program Files\dotnet` before installing, so they prove the program runs on a machine without .NET.
 
 **Consequences.** The package is larger, and .NET security fixes need a new release. A framework-dependent variant was not kept: it would bring the same failure back for anyone who picked it.
+
+## ADR-067: Fixed login of the first administrator in the installer
+
+Status: accepted.
+
+**Decision.** The Windows installers create the first administrator with the fixed login `admin` (the former wizard default). In the MSI wizard the login is shown as read-only text. The silent `ADMIN_USER` property is ignored and the MSI log says so; the administrator is created when `ADMIN_PASSWORD` is given (error `FAKESMTP-25012` is no longer produced). `install-service.ps1` ignores `-AdminUser` with a warning, rejects an `-AdminCredential` whose login is not `admin`, and no longer asks for a login. The program itself (`--bootstrap-admin --admin-user`, the `/setup` page) is unchanged.
+
+**Consequences.** Scripts that passed another login now get `admin`. Other administrators are created in the panel.

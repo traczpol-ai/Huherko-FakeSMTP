@@ -40,7 +40,7 @@ update: `-EnableImap` (port 143), `-EnablePop3` (port 110) or `-ImapPort` / `-Po
 
 | # | Step | Expected result |
 |---|---|---|
-| 2.1 | `.\install-service.ps1 -AdminUser admin` (password twice) | `==>` steps without error, a summary at the end |
+| 2.1 | `.\install-service.ps1` (the login is fixed: `admin`; password twice) | `==>` steps without error, a summary at the end |
 | 2.2 | `Get-Service HuherkoFakeSMTP \| Format-List *` | `Running`, `StartType Automatic` |
 | 2.3 | `sc.exe qc HuherkoFakeSMTP` | `SERVICE_START_NAME : NT SERVICE\HuherkoFakeSMTP`, the path in quotes |
 | 2.4 | `sc.exe qfailure HuherkoFakeSMTP` | restart after failure |

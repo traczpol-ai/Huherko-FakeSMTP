@@ -49,7 +49,14 @@ namespace Huherko.FakeSmtp.MsiActions
         public IReadOnlyList<string> FirewallRemoteAddresses { get; private set; } = Array.Empty<string>();
         public IReadOnlyList<string> FirewallProfiles { get; private set; } = Array.Empty<string>();
         public bool SkipFirewall { get; private set; }
+        /// <summary>Stały login pierwszego administratora (nie da się go zmienić w kreatorze ani we właściwościach).</summary>
+        public const string FixedAdminUser = "admin";
+
+        /// <summary>Login administratora albo pusty tekst, gdy administrator nie jest tworzony (brak ADMIN_PASSWORD).</summary>
         public string AdminUser { get; private set; }
+
+        /// <summary>Wartość ADMIN_USER podana przez użytkownika; ignorowana, tylko do logu.</summary>
+        public string IgnoredAdminUser { get; private set; } = string.Empty;
         public string AdminPassword { get; private set; }
         public bool StartService { get; private set; } = true;
         public bool SkipPortCheck { get; private set; }
@@ -143,36 +150,23 @@ namespace Huherko.FakeSmtp.MsiActions
             c.SkipPortCheck = ParseTriState(Get("SKIP_PORT_CHECK"), "SKIP_PORT_CHECK", errors) == true;
             c.PwshPath = Get("PWSH_PATH");
 
-            c.AdminUser = Get("ADMIN_USER");
+            // Login pierwszego administratora jest stały (ADR-067): ADMIN_USER z wiersza poleceń jest ignorowany, a administrator
+            // powstaje tylko wtedy, gdy podano ADMIN_PASSWORD.
+            c.IgnoredAdminUser = Get("ADMIN_USER");
             // Hasła nie przycinamy: spacje na brzegach odrzuci polityka haseł z czytelnym komunikatem.
             c.AdminPassword = getProperty("ADMIN_PASSWORD") ?? string.Empty;
+            c.AdminUser = c.AdminPassword.Length > 0 ? FixedAdminUser : string.Empty;
             if (c.AdminUser.Length > 0)
             {
-                foreach (string e in AdminLoginPolicy.Validate(c.AdminUser))
+                foreach (string e in new PasswordPolicy().Validate(c.AdminPassword, c.AdminUser))
                 {
-                    errors.Add(new InstallerError(InstallerErrors.InvalidAdminAccount, "ADMIN_USER: " + e));
+                    errors.Add(new InstallerError(InstallerErrors.InvalidAdminAccount, "ADMIN_PASSWORD: " + e));
                 }
 
-                if (c.AdminPassword.Length == 0)
+                if (c.AdminPassword.IndexOf('\n') >= 0 || c.AdminPassword.IndexOf('\r') >= 0)
                 {
-                    errors.Add(new InstallerError(InstallerErrors.MissingAdminPassword, "Podaj hasło we właściwości ADMIN_PASSWORD (właściwość ukryta: nie trafia do logu MSI)."));
+                    errors.Add(new InstallerError(InstallerErrors.InvalidAdminAccount, "ADMIN_PASSWORD nie może zawierać znaku nowej linii."));
                 }
-                else
-                {
-                    foreach (string e in new PasswordPolicy().Validate(c.AdminPassword, c.AdminUser))
-                    {
-                        errors.Add(new InstallerError(InstallerErrors.InvalidAdminAccount, "ADMIN_PASSWORD: " + e));
-                    }
-
-                    if (c.AdminPassword.IndexOf('\n') >= 0 || c.AdminPassword.IndexOf('\r') >= 0)
-                    {
-                        errors.Add(new InstallerError(InstallerErrors.InvalidAdminAccount, "ADMIN_PASSWORD nie może zawierać znaku nowej linii."));
-                    }
-                }
-            }
-            else if (c.AdminPassword.Length > 0)
-            {
-                errors.Add(new InstallerError(InstallerErrors.InvalidAdminAccount, "Podano ADMIN_PASSWORD bez ADMIN_USER."));
             }
 
             // Certyfikat TLS z pliku PFX (opcjonalnie). Zawartość pliku sprawdza PfxCertificateCheck (akcja MSI), tu tylko składnia.
@@ -264,7 +258,7 @@ namespace Huherko.FakeSmtp.MsiActions
             if (SkipFirewall) sb.Append(" -SkipFirewall");
             if (FirewallRemoteAddresses.Count > 0) sb.Append(" -FirewallRemoteAddress ").Append(string.Join(",", FirewallRemoteAddresses.Select(Quote)));
             if (FirewallProfiles.Count > 0) sb.Append(" -FirewallProfile ").Append(string.Join(",", FirewallProfiles.Select(Quote)));
-            if (AdminUser.Length > 0) sb.Append(" -AdminUser ").Append(Quote(AdminUser)).Append(" -AdminPasswordFromStdin");
+            if (AdminUser.Length > 0) sb.Append(" -AdminPasswordFromStdin");
             else sb.Append(" -SkipBootstrap");
             if (TlsPfxFile.Length > 0) sb.Append(" -TlsCertificatePath ").Append(Quote(TlsPfxFile)).Append(" -TlsCertificatePasswordFromStdin");
             if (TlsMode.Length > 0) sb.Append(" -TlsMode ").Append(Quote(TlsMode));
@@ -281,7 +275,7 @@ namespace Huherko.FakeSmtp.MsiActions
         }
 
         /// <summary>
-        /// Sekrety dla stdin install-service.ps1, każdy w osobnej linii: najpierw hasło administratora (gdy jest ADMIN_USER),
+        /// Sekrety dla stdin install-service.ps1, każdy w osobnej linii: najpierw hasło administratora (gdy jest ADMIN_PASSWORD),
         /// potem hasło pliku PFX (gdy jest TLS_PFX_FILE; puste = plik bez hasła). null = skrypt nic nie czyta ze stdin.
         /// </summary>
         public string BuildStandardInput()
@@ -333,7 +327,7 @@ namespace Huherko.FakeSmtp.MsiActions
             return $"INSTALLDIR={InstallDir}; DATADIR={S(DataDir)}; SERVICE_ACCOUNT={S(ServiceAccount)}; SMTP_PORT={P(SmtpPort)}; " +
                    $"IMAP={T(EnableImap)} port {P(ImapPort)}; POP3={T(EnablePop3)} port {P(Pop3Port)}; LISTEN_ADDRESS={S(ListenAddress)}; " +
                    $"WEB_URLS={S(WebUrls)}; FIREWALL={(SkipFirewall ? "pominięta" : string.Join(",", FirewallRemoteAddresses.DefaultIfEmpty("(bez zmian)")))}; " +
-                   $"PROFILES={string.Join(",", FirewallProfiles.DefaultIfEmpty("(bez zmian)"))}; ADMIN_USER={S(AdminUser)}; ADMIN_PASSWORD={(AdminPassword.Length > 0 ? "(podane, ukryte)" : "(brak)")}; " +
+                   $"PROFILES={string.Join(",", FirewallProfiles.DefaultIfEmpty("(bez zmian)"))}; ADMIN_USER={(IgnoredAdminUser.Length > 0 ? "zignorowany (login administratora jest stały: " + FixedAdminUser + ")" : FixedAdminUser)}; ADMIN_PASSWORD={(AdminPassword.Length > 0 ? "(podane, ukryte)" : "(brak)")}; " +
                    $"TLS_PFX_FILE={S(TlsPfxFile)}; TLS_PFX_PASSWORD={(TlsPfxPassword.Length > 0 ? "(podane, ukryte)" : "(brak)")}; TLS_MODE={S(TlsMode)}; WEB_HTTPS={T(WebHttps)}; WEB_HTTPS_REDIRECT={T(WebHttpsRedirect)}; " +
                    $"START_SERVICE={(StartService ? 1 : 0)}; pierwsza instalacja={(firstInstall ? "tak" : "nie")}";
         }

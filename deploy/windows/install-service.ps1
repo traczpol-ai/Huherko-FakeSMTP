@@ -39,15 +39,16 @@
     DOMENA\nazwa z -ServiceCredential (konto musi mieć prawo "Log on as a service"). LocalSystem jest odrzucane.
 
 .PARAMETER AdminUser
-    Login pierwszego administratora. Gdy brak, a bootstrap jest otwarty, skrypt zapyta.
+    Przestarzały i ignorowany: login pierwszego administratora jest stały ('admin') i nie można go zmienić. Parametr
+    zostaje tylko po to, by starsze wywołania nie kończyły się błędem; skrypt wypisuje wtedy ostrzeżenie.
 
 .PARAMETER AdminCredential
-    Do instalacji nienadzorowanej: login i hasło pierwszego administratora jako PSCredential (np. z Get-Credential
+    Do instalacji nienadzorowanej: hasło pierwszego administratora jako PSCredential (login musi być 'admin') (np. z Get-Credential
     albo z sejfu sekretów). Nigdy nie podawaj hasła jawnym tekstem w wierszu poleceń.
 
 .PARAMETER AdminPasswordFromStdin
     Do wywołań z innego programu (instalator MSI): hasło pierwszego administratora jest czytane jako jedna linia ze
-    standardowego wejścia (stdin) skryptu. Wymaga -AdminUser. Hasło nie pojawia się w argumentach ani w logach.
+    standardowego wejścia (stdin) skryptu. Login jest stały ('admin'). Hasło nie pojawia się w argumentach ani w logach.
 
 .PARAMETER TlsCertificatePath
     Pełna ścieżka do pliku PFX (PKCS#12) z certyfikatem TLS i kluczem prywatnym. Skrypt sprawdza plik przed jakąkolwiek
@@ -96,7 +97,7 @@
     Any, Internet i 0.0.0.0/0 są odrzucane.
 
 .EXAMPLE
-    .\install-service.ps1 -AdminUser admin
+    .\install-service.ps1
     Instalacja z domyślnymi ustawieniami; hasło administratora zostanie odczytane bez echa.
 
 .EXAMPLE
@@ -180,14 +181,18 @@ try {
         $parsed = $null
         if (-not [System.Net.IPAddress]::TryParse($BindAddress, [ref] $parsed)) { throw "-BindAddress musi być adresem IP ('$BindAddress')." }
     }
-    if ($null -ne $AdminCredential -and $AdminUser -and $AdminUser -ne $AdminCredential.UserName) {
-        throw '-AdminUser i login w -AdminCredential się różnią.'
+    # Login pierwszego administratora jest stały (ADR-067).
+    $script:FixedAdminLogin = 'admin'
+    if ($PSBoundParameters.ContainsKey('AdminUser')) {
+        Write-Warning "-AdminUser jest ignorowany: login pierwszego administratora jest stały ('$script:FixedAdminLogin')."
+    }
+    if ($null -ne $AdminCredential -and $AdminCredential.UserName -ne $script:FixedAdminLogin) {
+        throw "Login w -AdminCredential musi być '$script:FixedAdminLogin' (login pierwszego administratora jest stały)."
     }
 
     if ($AdminPasswordFromStdin) {
         if ($null -ne $AdminCredential) { throw 'Podaj -AdminCredential albo -AdminPasswordFromStdin, nie oba.' }
-        if ([string]::IsNullOrWhiteSpace($AdminUser)) { throw '-AdminPasswordFromStdin wymaga -AdminUser.' }
-        $AdminCredential = Read-FakeSmtpPasswordFromStdin -UserName $AdminUser
+        $AdminCredential = Read-FakeSmtpPasswordFromStdin -UserName $script:FixedAdminLogin
     }
 
     # Certyfikat TLS z pliku PFX: sprawdzenie przed jakąkolwiek zmianą. Hasło tylko w pamięci (SecureString).
@@ -319,9 +324,8 @@ if ($info.relayEnabled) { Write-Warning 'Zewnętrzny relay jest włączony (Rela
 # --- 5. Pierwszy administrator --------------------------------------------------------------------------
 if ($info.bootstrapOpen -and -not $SkipBootstrap) {
     Write-Step 'Tworzenie pierwszego administratora (hasło przez stdin procesu, bez zapisu na dysk)'
-    $login = $AdminUser
-    if ($null -ne $AdminCredential) { $login = $AdminCredential.UserName }
-    while ([string]::IsNullOrWhiteSpace($login)) { $login = Read-Host 'Administrator Login' }
+    $login = $script:FixedAdminLogin
+    Write-Host "Login administratora: $login (stały)"
 
     $attempt = 0
     $done = $false

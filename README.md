@@ -33,7 +33,7 @@ Install as a Windows service (PowerShell 7+ as administrator, from the unpacked 
 
 ```powershell
 Expand-Archive .\huherko-fakesmtp-win-x64-*.zip -DestinationPath .\HuherkoFakeSMTP; cd .\HuherkoFakeSMTP
-.\deploy\install-service.ps1 -AdminUser admin
+.\deploy\install-service.ps1
 ```
 
 Run from source (.NET SDK 11, Node.js):

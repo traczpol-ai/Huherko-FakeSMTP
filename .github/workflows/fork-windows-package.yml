@@ -277,7 +277,7 @@ jobs:
           [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
           $pw = ([Convert]::ToBase64String($bytes) -replace '[+/=]', 'x') + 'Aa1-'
           Write-Host "::add-mask::$pw"
-          $cred = New-Object System.Management.Automation.PSCredential('ciadmin', (ConvertTo-SecureString $pw -AsPlainText -Force))
+          $cred = New-Object System.Management.Automation.PSCredential('admin', (ConvertTo-SecureString $pw -AsPlainText -Force))
 
           .\install-service.ps1 -AdminCredential $cred -SmtpPort 2525 -FirewallRemoteAddress '10.0.0.0/8'
           if ($LASTEXITCODE -ne 0) { throw "install-service/verify: $LASTEXITCODE" }
@@ -321,7 +321,7 @@ jobs:
           }
           Start-Sleep -Seconds 2
           Write-Phase 'IMAP: wiadomosc widoczna'
-          $n = Get-ImapExists 'ciadmin' $pw
+          $n = Get-ImapExists 'admin' $pw
           if ($n -lt 1) { throw "Administrator nie widzi wiadomosci przez IMAP ($n)" }
 
           # Restart bez Restart-Service: ono co 2 s wypisuje "WARNING: Waiting for service ... to stop".
@@ -332,7 +332,7 @@ jobs:
           Start-Sleep -Seconds 5
           & "$env:ProgramFiles\HuherkoFakeSMTP\deploy\verify-installation.ps1"
           if ($LASTEXITCODE -ne 0) { throw "verify po restarcie: $LASTEXITCODE" }
-          if ((Get-ImapExists 'ciadmin' $pw) -lt 1) { throw 'Wiadomosc nie przetrwala restartu' }
+          if ((Get-ImapExists 'admin' $pw) -lt 1) { throw 'Wiadomosc nie przetrwala restartu' }
 
           # ADR-047: certyfikat TLS wgrany przez administratora w Web UI (API), uzywany przez usluge na koncie wirtualnym.
           Write-Phase 'Certyfikat TLS z panelu (API)'
@@ -340,7 +340,7 @@ jobs:
           $null = Invoke-WebRequest "${web}api/account/me" -SessionVariable ws -SkipHttpErrorCheck
           function Get-Xsrf { ($ws.Cookies.GetCookies([Uri] $web) | Where-Object Name -eq 'XSRF-TOKEN').Value }
           $null = Invoke-WebRequest "${web}api/account/login" -Method Post -WebSession $ws -ContentType 'application/json' `
-            -Body (@{ userName = 'ciadmin'; password = $pw } | ConvertTo-Json) -Headers @{ 'X-XSRF-TOKEN' = (Get-Xsrf) }
+            -Body (@{ userName = 'admin'; password = $pw } | ConvertTo-Json) -Headers @{ 'X-XSRF-TOKEN' = (Get-Xsrf) }
           $hdr = @{ 'X-XSRF-TOKEN' = (Get-Xsrf) }
           # STARTTLS dla SMTP przez API ustawien (domyslnie TLS wylaczony).
           $server = Invoke-RestMethod "${web}api/server" -WebSession $ws
@@ -640,9 +640,9 @@ jobs:
 
           Server requirements (the installer does not install them, it only checks): Windows 10 1809 / Server 2019 or newer, x64, ASP.NET Core Runtime 11 (x64) with .NET Runtime 11, PowerShell 7.4+.
 
-          Instalator MSI (\`HuherkoFakeSMTP-*-x64.msi\`): a step-by-step wizard or a silent installation, for example \`msiexec /i HuherkoFakeSMTP-<wersja>-x64.msi /qn ADMIN_USER=admin ADMIN_PASSWORD=... FIREWALL_REMOTE_ADDRESSES=10.0.0.0/8\` (Intune, GPO, SCCM). Properties and error codes: docs/msi-installer.md.
+          Instalator MSI (\`HuherkoFakeSMTP-*-x64.msi\`): a step-by-step wizard or a silent installation, for example \`msiexec /i HuherkoFakeSMTP-<wersja>-x64.msi /qn ADMIN_PASSWORD=... FIREWALL_REMOTE_ADDRESSES=10.0.0.0/8\` (Intune, GPO, SCCM). Properties and error codes: docs/msi-installer.md.
 
-          Zip package: extract it and run, in PowerShell 7 as administrator, \`.\install-service.ps1 -AdminUser admin\`. IMAP and POP3 are off by default (\`-EnableImap\`, \`-EnablePop3\`).
+          Zip package: extract it and run, in PowerShell 7 as administrator, \`.\install-service.ps1\`. IMAP and POP3 are off by default (\`-EnableImap\`, \`-EnablePop3\`).
 
           Documentation: docs/msi-installer.md, docs/installation.md, docs/windows-deployment.md, manual test: docs/windows-manual-test.md.
 

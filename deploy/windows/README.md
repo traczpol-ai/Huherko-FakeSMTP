@@ -33,7 +33,7 @@ Unblock files downloaded from the internet: `Get-ChildItem -Recurse | Unblock-Fi
 In `pwsh` started as administrator:
 
 ```powershell
-.\install-service.ps1 -AdminUser admin
+.\install-service.ps1
 ```
 
 The script asks for `Administrator Password` and `Confirm Password` (without echo). The password reaches
@@ -64,7 +64,7 @@ $cred = Get-Credential admin          # or a PSCredential from SecretManagement
 ```
 
 From automation tools (the MSI installer does this) the password can be given as one line on standard input:
-`-AdminUser admin -AdminPasswordFromStdin`.
+`-AdminPasswordFromStdin`.
 
 `install-service.ps1` exit codes: `0` success, `10` invalid parameters or ASP.NET Core Runtime 11 missing (before
 any change), `11` the administrator was not created, `12` post-install verification found an error, others = unexpected
@@ -73,7 +73,7 @@ error. The cause is in the `BŁĄD (<code>): ...` (the script's messages are cur
 Update: run `install-service.ps1` from the new package. Parameters not given (`-DataDir`, `-ServiceAccount`,
 `-FirewallRemoteAddress`, `-FirewallProfile`, `-SkipFirewall`) are taken from the previous installation (`deployment.json`),
 so running it again neither moves data nor resets the firewall. The service is stopped,
-the program replaced, data and accounts stay. Without `-AdminUser`, nothing is asked when bootstrap is closed.
+the program replaced, data and accounts stay. The administrator login is fixed (`admin`); `-AdminUser` is ignored with a warning. Nothing is asked when bootstrap is closed.
 
 By default the web panel listens only on `http://127.0.0.1:5000` (stage 10b). Panel remotely: `-WebUrls "https://*:5443"`
 with a Kestrel certificate or a reverse proxy with TLS; for a remote `http://` the installer warns that passwords travel in clear text.

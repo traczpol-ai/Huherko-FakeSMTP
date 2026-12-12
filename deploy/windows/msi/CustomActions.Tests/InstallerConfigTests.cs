@@ -66,7 +66,8 @@ namespace Huherko.FakeSmtp.MsiActions.Tests
             Assert.Contains("-WebUrls 'https://*:5443;http://127.0.0.1:5000'", cmd);
             Assert.Contains("-FirewallRemoteAddress '10.0.0.0/8','LocalSubnet','192.168.1.10-192.168.1.20'", cmd);
             Assert.Contains("-FirewallProfile 'Domain','Private'", cmd);
-            Assert.Contains("-AdminUser 'admin' -AdminPasswordFromStdin", cmd);
+            Assert.Contains("-AdminPasswordFromStdin", cmd);
+            Assert.DoesNotContain("-AdminUser", cmd);
             Assert.Contains("-NoStart", cmd);
             Assert.DoesNotContain(Password, cmd);
             Assert.DoesNotContain(Password, c.Describe(true));
@@ -123,24 +124,40 @@ namespace Huherko.FakeSmtp.MsiActions.Tests
         }
 
         [Fact]
-        public void AdminUserWithoutPassword_IsError25012()
+        public void AdminLogin_IsFixed_AdminUserPropertyIsIgnored()
         {
-            Parse(new() { ["ADMIN_USER"] = "admin" }, out var errors);
-            Assert.Equal(InstallerErrors.MissingAdminPassword, Assert.Single(errors).Code);
+            var c = Parse(new() { ["ADMIN_USER"] = "ktos-inny", ["ADMIN_PASSWORD"] = Password }, out var errors);
+            Assert.Empty(errors);
+            Assert.Equal("admin", c.AdminUser);
+            Assert.Equal("ktos-inny", c.IgnoredAdminUser);
+            string cmd = c.BuildInstallCommand();
+            Assert.DoesNotContain("ktos-inny", cmd);
+            Assert.DoesNotContain("-AdminUser", cmd);
+            Assert.Contains("-AdminPasswordFromStdin", cmd);
+            Assert.Contains("zignorowany", c.Describe(true));
         }
 
         [Fact]
-        public void PasswordWithoutUser_IsRejected()
+        public void AdminUserWithoutPassword_CreatesNoAdmin_AndIsNotAnError()
         {
-            Parse(new() { ["ADMIN_PASSWORD"] = Password }, out var errors);
-            Assert.Equal(InstallerErrors.InvalidAdminAccount, Assert.Single(errors).Code);
+            var c = Parse(new() { ["ADMIN_USER"] = "admin" }, out var errors);
+            Assert.Empty(errors);
+            Assert.Equal(string.Empty, c.AdminUser);
+            Assert.Contains("-SkipBootstrap", c.BuildInstallCommand());
+        }
+
+        [Fact]
+        public void PasswordAlone_CreatesAdminNamedAdmin()
+        {
+            var c = Parse(new() { ["ADMIN_PASSWORD"] = Password }, out var errors);
+            Assert.Empty(errors);
+            Assert.Equal("admin", c.AdminUser);
         }
 
         [Theory]
         [InlineData("admin", "krotkie")]
         [InlineData("admin", "admin-ma-dlugie-haslo")]
         [InlineData("admin", "password1234")]
-        [InlineData("zły login", "Mocne-Haslo-2026!")]
         public void AdminPolicy_SameRulesAsApplication(string user, string password)
         {
             Parse(new() { ["ADMIN_USER"] = user, ["ADMIN_PASSWORD"] = password }, out var errors);

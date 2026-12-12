@@ -48,7 +48,7 @@ good (also if the administrator is deleted later). Three ways:
 Password policy: 12–256 characters, no leading or trailing spaces, no trivial passwords, simple sequences or
 repetitions, and no login inside the password.
 
-The Windows installer (`install-service.ps1 -AdminUser admin`) performs step 1 itself.
+The Windows installer (`install-service.ps1`; the login is fixed: `admin`) performs step 1 itself.
 
 ## Recovering administrator access
 

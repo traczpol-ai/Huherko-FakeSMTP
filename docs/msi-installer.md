@@ -54,7 +54,7 @@ app so that they install first.
    **Browse...** button opens the system file picker for `*.pfx`/`*.p12`), the file password (masked field) and the TLS mode for
    SMTP: STARTTLS (recommended) or TLS from the first byte. Next checks the file right away (password, private key,
    validity dates, server authentication purpose). Details: [TLS certificate from a PFX file](#tls-certificate-from-a-pfx-file).
-8. **Administrator**: login and password (masked fields, confirmation). The password is checked with the same rules as
+8. **Administrator**: the login is fixed and shown as read-only text (`admin`); you give the password (masked field, confirmation). The password is checked with the same rules as
    in the program: at least 12 characters, no login in the password, no simple sequences or trivial passwords. You can
    untick "Create the administrator now" and create one later at `/setup` from this computer.
 9. **Summary** of all settings, then **Ready to install**, **progress** (the install script steps)
@@ -70,7 +70,7 @@ settings, accounts and messages stay.
 
 ```cmd
 msiexec /i HuherkoFakeSMTP-1.0.0-x64.msi /qn /norestart /l*v "%TEMP%\HuherkoFakeSMTP-install.log" ^
-  ADMIN_USER=admin ADMIN_PASSWORD="<password>" SMTP_PORT=25 FIREWALL_REMOTE_ADDRESSES=10.0.0.0/8
+  ADMIN_PASSWORD="<password>" SMTP_PORT=25 FIREWALL_REMOTE_ADDRESSES=10.0.0.0/8
 ```
 
 Rule: **an empty (not given) property = no change**. On first installation this means the default value, on
@@ -94,8 +94,8 @@ before any change to the system; a wrong value ends the installation with code `
 | `FIREWALL_REMOTE_ADDRESSES` | `LocalSubnet`, `Intranet`, IP, CIDR, range `a-b`; comma-separated list | `LocalSubnet` | where connections may come from; `Any`, `Internet`, `0.0.0.0/0` are rejected |
 | `FIREWALL_PROFILES` | `Domain`, `Private`, `Public`, comma-separated | `Domain,Private` | firewall rule profiles |
 | `SKIP_FIREWALL` | `1` | firewall managed | do not create firewall rules (for example a firewall centrally managed by GPO) |
-| `ADMIN_USER` | login (letters, digits, `. _ - @`, up to 64 characters) | none | the first administrator; needs `ADMIN_PASSWORD`; skipped when an administrator already exists |
-| `ADMIN_PASSWORD` | a password that meets the policy | none | **hidden property**: replaced by asterisks in the MSI log, it reaches the program only through standard input and is not written to disk |
+| `ADMIN_USER` | not used | `admin` (fixed) | the login of the first administrator is fixed and cannot be changed; a value given here is ignored and the MSI log says so |
+| `ADMIN_PASSWORD` | a password that meets the policy | none | the password of the first administrator `admin` (skipped when an administrator already exists); **hidden property**: replaced by asterisks in the MSI log, it reaches the program only through standard input and is not written to disk |
 | `TLS_PFX_FILE` | full path to a `.pfx` / `.p12` file on this computer | none (no TLS) | TLS certificate with a private key; imported into the computer store `LocalMachine\My`, see [TLS certificate from a PFX file](#tls-certificate-from-a-pfx-file); on upgrade empty = certificate unchanged |
 | `TLS_PFX_PASSWORD` | PFX file password | empty (file without a password) | **hidden property** like `ADMIN_PASSWORD`: asterisks in the MSI log, to the script only through standard input, stored nowhere; without `TLS_PFX_FILE` it is an error |
 | `TLS_MODE` | `StartTls`, `ImplicitTls`, `None` | `StartTls` (when `TLS_PFX_FILE` is given) | TLS mode for SMTP; `None` turns TLS off for SMTP and POP3 (the certificate stays in the store); `StartTls`/`ImplicitTls` without a file need a certificate from a previous installation |
@@ -106,7 +106,7 @@ before any change to the system; a wrong value ends the installation with code `
 | `PWSH_PATH` | path to `pwsh.exe` | searched for | PowerShell 7 in a non-standard place |
 | `REMOVE_DATA` | `1` | data stays | **on uninstall only**: also removes the data directory (irreversibly) |
 
-Without `ADMIN_USER` the installation creates the service without an administrator; you create one on the `/setup` page opened from this
+Without `ADMIN_PASSWORD` the installation creates the service without an administrator; you create one on the `/setup` page opened from this
 computer (or remotely with a one-time token from a file in the data directory). After installation you can also use
 `Huherko.FakeSmtp.exe --bootstrap-admin --admin-user <login>` (password from standard input).
 
@@ -215,8 +215,8 @@ The same mechanism in the script (zip package): `install-service.ps1 -TlsCertifi
 | `FAKESMTP-25005` | port taken by another program | free the port or give another (`SMTP_PORT=2525`), or `SKIP_PORT_CHECK=1` |
 | `FAKESMTP-25006` | a `HuherkoFakeSMTP` service from another directory exists | uninstall it with `deploy\uninstall-service.ps1` (without `-RemoveData`, data stays) or install into the same `INSTALLDIR` |
 | `FAKESMTP-25010` | wrong property value (name and reason in the description) | fix the command |
-| `FAKESMTP-25011` | administrator login or password does not meet the policy | fix `ADMIN_USER` / `ADMIN_PASSWORD` |
-| `FAKESMTP-25012` | `ADMIN_USER` without `ADMIN_PASSWORD` | give a password or remove `ADMIN_USER` |
+| `FAKESMTP-25011` | administrator password does not meet the policy | fix `ADMIN_PASSWORD` |
+| `FAKESMTP-25012` | no longer produced since 1.0.6 (without `ADMIN_PASSWORD` no administrator is created) |  |
 | `FAKESMTP-25013` | the PFX file cannot be used: no file, wrong password, no private key, expired or not yet valid certificate, no "Server Authentication" purpose | fix `TLS_PFX_FILE` / `TLS_PFX_PASSWORD` or export the certificate with its private key |
 | `FAKESMTP-25020` | `install-service.ps1` rejected the parameters (code 10) | description in the log (the `BŁĄD (10)` line; the installer's own messages are currently in Polish) |
 | `FAKESMTP-25021` | the administrator was not created (code 11) | description in the log |
@@ -258,7 +258,7 @@ and add an app of type **Windows app (Win32)**:
 
 | Field | Value |
 |---|---|
-| Install command | `msiexec /i "HuherkoFakeSMTP-1.0.0-x64.msi" /qn /norestart /l*v "%ProgramData%\Microsoft\IntuneManagementExtension\Logs\HuherkoFakeSMTP-install.log" ADMIN_USER=admin ADMIN_PASSWORD="<temporary password>" FIREWALL_REMOTE_ADDRESSES=10.0.0.0/8` |
+| Install command | `msiexec /i "HuherkoFakeSMTP-1.0.0-x64.msi" /qn /norestart /l*v "%ProgramData%\Microsoft\IntuneManagementExtension\Logs\HuherkoFakeSMTP-install.log" ADMIN_PASSWORD="<temporary password>" FIREWALL_REMOTE_ADDRESSES=10.0.0.0/8` |
 | Uninstall command | `msiexec /x {PRODUCT-CODE} /qn /norestart` (Intune fills in the product code automatically for an MSI) |
 | Install behavior | **System** |
 | Device restart behavior | Determine behavior based on return codes |
@@ -278,7 +278,7 @@ update command.
 ### Line-of-business (LOB) app
 
 Type **Windows app (Line-of-business app)**, an `.msi` file, "App install context: Device", "Command-line arguments":
-`/qn ADMIN_USER=admin ADMIN_PASSWORD="<temporary password>" FIREWALL_REMOTE_ADDRESSES=10.0.0.0/8`. Intune detects
+`/qn ADMIN_PASSWORD="<temporary password>" FIREWALL_REMOTE_ADDRESSES=10.0.0.0/8`. Intune detects
 the product by the MSI code itself. LOB apps do not support dependencies, so PowerShell 7 must be
 installed earlier (otherwise the installation ends with `1603` and `FAKESMTP-25002`). For dependencies and
 logs a Win32 app is recommended.
@@ -293,14 +293,14 @@ Installation) does not accept command-line properties. Use an MST transform with
 msiexec /i "\\server\share\HuherkoFakeSMTP-1.0.0-x64.msi" /qn /norestart /l*v "%WINDIR%\Temp\HuherkoFakeSMTP.log" FIREWALL_REMOTE_ADDRESSES=Intranet
 ```
 
-Do not put the administrator password in an MST or in a script on a network share; install without `ADMIN_USER` and
+Do not put the administrator password in an MST or in a script on a network share; install without `ADMIN_PASSWORD` and
 create the administrator at `/setup` from the server or with `--bootstrap-admin`.
 
 ## Configuration Manager (SCCM / MECM)
 
 An application with the deployment type **Windows Installer (*.msi file)**:
 
-- Installation program: `msiexec /i "HuherkoFakeSMTP-1.0.0-x64.msi" /qn /norestart /l*v "%WINDIR%\CCM\Logs\HuherkoFakeSMTP-install.log" ADMIN_USER=admin ADMIN_PASSWORD="<temporary password>"`
+- Installation program: `msiexec /i "HuherkoFakeSMTP-1.0.0-x64.msi" /qn /norestart /l*v "%WINDIR%\CCM\Logs\HuherkoFakeSMTP-install.log" ADMIN_PASSWORD="<temporary password>"`
 - Uninstall program: `msiexec /x {PRODUCT-CODE} /qn /norestart`
 - Detection method: the MSI product code (filled in automatically) or the registry `HKLM\SOFTWARE\HuherkoFakeSMTP\Version`
 - Installation behavior: Install for system; Logon requirement: Whether or not a user is logged on

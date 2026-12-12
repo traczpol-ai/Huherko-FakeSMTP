@@ -187,14 +187,11 @@ function Assert-NoSecretInFile([string[]] $Paths, [string] $Secret) {
 
 # =====================================================================================================
 Write-Step '1. Błędne parametry: instalacja odrzucona przed jakąkolwiek zmianą'
-$r = Invoke-Msi 'bad-admin' @('/i', "`"$MsiPath`"", 'ADMIN_USER=admin')
-Assert-True ($r.ExitCode -eq 1603) "ADMIN_USER bez hasła: oczekiwano 1603, jest $($r.ExitCode)"
-Assert-True ($r.Log -match 'FAKESMTP-25012') 'w logu brak FAKESMTP-25012'
 $r = Invoke-Msi 'bad-port' @('/i', "`"$MsiPath`"", 'SMTP_PORT=70000', 'FIREWALL_REMOTE_ADDRESSES=Any')
 Assert-True ($r.ExitCode -eq 1603) "Złe porty: oczekiwano 1603, jest $($r.ExitCode)"
 Assert-True ($r.Log -match 'FAKESMTP-25010: .*SMTP_PORT') 'w logu brak FAKESMTP-25010 dla SMTP_PORT'
 Assert-True ($r.Log -match 'FIREWALL_REMOTE_ADDRESSES') 'w logu brak błędu FIREWALL_REMOTE_ADDRESSES'
-$r = Invoke-Msi 'weak-password' @('/i', "`"$MsiPath`"", 'ADMIN_USER=admin', 'ADMIN_PASSWORD=admin12345678')
+$r = Invoke-Msi 'weak-password' @('/i', "`"$MsiPath`"", 'ADMIN_PASSWORD=admin12345678')
 Assert-True ($r.ExitCode -eq 1603 -and $r.Log -match 'FAKESMTP-25011') 'słabe hasło: oczekiwano 1603 i FAKESMTP-25011'
 $r = Invoke-Msi 'bad-pfx-password' @('/i', "`"$MsiPath`"", "TLS_PFX_FILE=`"$pfxPath`"", 'TLS_PFX_PASSWORD="Zle-Haslo-PFX-1"')
 Assert-True ($r.ExitCode -eq 1603 -and $r.Log -match 'FAKESMTP-25013') 'złe hasło PFX: oczekiwano 1603 i FAKESMTP-25013'
@@ -217,6 +214,8 @@ Write-Step '2. Cicha instalacja z parametrami (Intune: msiexec /i ... /qn)'
 $r = Invoke-Msi 'install' @('/i', "`"$MsiPath`"", 'SMTP_PORT=2525', 'ENABLE_IMAP=1', 'FIREWALL_REMOTE_ADDRESSES=10.0.0.0/8,192.168.10.0/24',
     'ADMIN_USER=ciadmin', "ADMIN_PASSWORD=`"$password`"", "TLS_PFX_FILE=`"$pfxPath`"", "TLS_PFX_PASSWORD=`"$pfxPassword`"")
 Assert-True ($r.ExitCode -eq 0) "instalacja: kod $($r.ExitCode), log $($r.LogPath)"
+# Login administratora jest stały: ADMIN_USER=ciadmin jest ignorowany (konto nazywa się 'admin', patrz sprawdzenie IMAP niżej).
+Assert-True ($r.Log -match 'ADMIN_USER=zignorowany') 'w logu brak informacji, że ADMIN_USER został zignorowany'
 $svc = Get-CimInstance Win32_Service -Filter "Name='$service'"
 Assert-True ($svc.State -eq 'Running') "usługa nie działa ($($svc.State))"
 Assert-True ($svc.StartName -eq "NT SERVICE\$service") "konto usługi: $($svc.StartName)"
@@ -236,7 +235,7 @@ $smtp.Timeout = 30000
 $smtp.Send('ci@example.test', 'someone@example.test', 'msi smoke', 'hello from MSI test')
 $smtp.Dispose()
 Start-Sleep -Seconds 2
-Assert-True ((Get-ImapMessageCount 'ciadmin' $password) -ge 1) 'administrator nie widzi wiadomości przez IMAP'
+Assert-True ((Get-ImapMessageCount 'admin' $password) -ge 1) 'administrator nie widzi wiadomości przez IMAP'
 & (Join-Path $installDir 'deploy\verify-installation.ps1')
 
 # ADR-052: pierwsza instalacja z certyfikatem włącza https panelu na tym certyfikacie i przekierowanie http -> https.
@@ -281,7 +280,7 @@ $rules = @(Get-NetFirewallRule -Group $service)
 # SMTP i IMAP z instalacji oraz POP3: po usunięciu klucza Pop3Port działa domyślny port 110, więc zapora dostaje trzecią regułę.
 Assert-True ($rules.Count -eq 3) "reguły zapory po aktualizacji: $($rules.Count) (oczekiwano SMTP, IMAP i POP3)"
 Assert-True ((@(($rules[0] | Get-NetFirewallAddressFilter).RemoteAddress) -join ',') -like '10.0.0.0/*') 'aktualizacja zresetowała zakres zapory'
-Assert-True ((Get-ImapMessageCount 'ciadmin' $password) -ge 1) 'po aktualizacji: brak wiadomości albo konta'
+Assert-True ((Get-ImapMessageCount 'admin' $password) -ge 1) 'po aktualizacji: brak wiadomości albo konta'
 # Win32_Product nie: uruchamia sprawdzanie spójności wszystkich MSI. Wpisy "Programy i funkcje" z rejestru.
 $products = @(Get-ChildItem 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall' | Get-ItemProperty | Where-Object DisplayName -eq 'Huherko FakeSMTP')
 Assert-True ($products.Count -eq 1) "po aktualizacji wpisy w Programy i funkcje: $($products.Count)"
@@ -309,7 +308,7 @@ Write-Step '5. Ponowna instalacja bez administratora (dane z poprzedniej instala
 $r = Invoke-Msi 'reinstall' @('/i', "`"$UpgradeMsiPath`"", 'SMTP_PORT=2525', 'ENABLE_IMAP=1', 'FIREWALL_REMOTE_ADDRESSES=10.0.0.0/8')
 Assert-True ($r.ExitCode -eq 0) "ponowna instalacja: kod $($r.ExitCode)"
 Wait-Port 143
-Assert-True ((Get-ImapMessageCount 'ciadmin' $password) -ge 1) 'po ponownej instalacji: brak konta albo wiadomości z zachowanych danych'
+Assert-True ((Get-ImapMessageCount 'admin' $password) -ge 1) 'po ponownej instalacji: brak konta albo wiadomości z zachowanych danych'
 Assert-True ((Get-StartTlsThumbprint 2525) -eq $pfxThumbprint) 'po ponownej instalacji: STARTTLS bez zachowanego certyfikatu'
 Assert-NoPasswordInFile @($installDir, $dataDir, $LogDir)
 

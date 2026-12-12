@@ -93,7 +93,6 @@
     <Property Id="FIREWALL_REMOTE_ADDRESSES" Secure="yes" />
     <Property Id="FIREWALL_PROFILES" Secure="yes" />
     <Property Id="SKIP_FIREWALL" Secure="yes" />
-    <Property Id="ADMIN_USER" Secure="yes" />
     <!-- Hidden: wartość jest zastępowana gwiazdkami w logu MSI; hasło trafia do skryptu tylko przez stdin. -->
     <Property Id="ADMIN_PASSWORD" Secure="yes" Hidden="yes" />
     <Property Id="ADMIN_PASSWORD_CONFIRM" Hidden="yes" />

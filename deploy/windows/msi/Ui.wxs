@@ -19,7 +19,6 @@
     <SetProperty Id="IMAP_PORT" Value="143" Before="CostFinalize" Sequence="ui" Condition="NOT IMAP_PORT AND NOT Installed AND NOT WIX_UPGRADE_DETECTED" />
     <SetProperty Id="POP3_PORT" Value="110" Before="CostFinalize" Sequence="ui" Condition="NOT POP3_PORT AND NOT Installed AND NOT WIX_UPGRADE_DETECTED" />
     <SetProperty Id="FIREWALL_REMOTE_ADDRESSES" Value="LocalSubnet" Before="CostFinalize" Sequence="ui" Condition="NOT FIREWALL_REMOTE_ADDRESSES AND NOT SKIP_FIREWALL AND NOT Installed AND NOT WIX_UPGRADE_DETECTED" />
-    <SetProperty Id="ADMIN_USER" Value="admin" Before="CostFinalize" Sequence="ui" Condition="NOT ADMIN_USER AND NOT Installed AND NOT WIX_UPGRADE_DETECTED" />
     <SetProperty Id="IMAP_CHECK" Value="1" Before="CostFinalize" Sequence="ui" Condition="ENABLE_IMAP=&quot;1&quot;" />
     <SetProperty Id="POP3_CHECK" Value="1" Before="CostFinalize" Sequence="ui" Condition="ENABLE_POP3=&quot;1&quot;" />
     <SetProperty Id="TLS_CHECK" Value="1" Before="CostFinalize" Sequence="ui" Condition="TLS_PFX_FILE" />
@@ -271,14 +270,14 @@
         <Control Id="CreateAdmin" Type="CheckBox" X="20" Y="52" Width="330" Height="14" Property="CREATE_ADMIN" CheckBoxValue="1" Text="Utwórz administratora teraz (zalecane)" />
 
         <Control Id="UserLabel" Type="Text" X="20" Y="74" Width="120" Height="12" NoPrefix="yes" Text="Login:" />
-        <Control Id="User" Type="Edit" X="140" Y="72" Width="150" Height="16" Property="ADMIN_USER" Text="{64}" DisableCondition="NOT CREATE_ADMIN" EnableCondition="CREATE_ADMIN" />
+        <Control Id="User" Type="Text" X="140" Y="74" Width="150" Height="12" NoPrefix="yes" Text="admin (stały, nie można zmienić)" />
         <Control Id="PassLabel" Type="Text" X="20" Y="96" Width="120" Height="12" NoPrefix="yes" Text="Hasło:" />
         <Control Id="Pass" Type="Edit" Password="yes" X="140" Y="94" Width="150" Height="16" Property="ADMIN_PASSWORD" Text="{256}" DisableCondition="NOT CREATE_ADMIN" EnableCondition="CREATE_ADMIN" />
         <Control Id="ConfirmLabel" Type="Text" X="20" Y="118" Width="120" Height="12" NoPrefix="yes" Text="Powtórz hasło:" />
         <Control Id="Confirm" Type="Edit" Password="yes" X="140" Y="116" Width="150" Height="16" Property="ADMIN_PASSWORD_CONFIRM" Text="{256}" DisableCondition="NOT CREATE_ADMIN" EnableCondition="CREATE_ADMIN" />
 
         <Control Id="Policy" Type="Text" X="20" Y="142" Width="330" Height="40" NoPrefix="yes"
-                 Text="Hasło: co najmniej 12 znaków, bez spacji na początku i końcu, nie może zawierać loginu, być prostą sekwencją (np. 123456...) ani hasłem z listy trywialnych. Login: litery, cyfry i znaki . _ - @." />
+                 Text="Hasło: co najmniej 12 znaków, bez spacji na początku i końcu, nie może zawierać loginu, być prostą sekwencją (np. 123456...) ani hasłem z listy trywialnych." />
         <Control Id="Note" Type="Text" X="20" Y="186" Width="330" Height="40" NoPrefix="yes"
                  Text="Hasło nie jest zapisywane w logu instalatora ani na dysku; trafia do programu tylko przez standardowe wejście. Bez administratora utworzysz go później na stronie /setup otwartej z tego komputera." />
 
@@ -287,7 +286,6 @@
           <Publish Event="NewDialog" Value="TlsDlg" />
         </Control>
         <Control Id="Next" Type="PushButton" X="236" Y="243" Width="56" Height="17" Default="yes" Text="!(loc.WixUINext)">
-          <Publish Property="ADMIN_USER" Value="{}" Order="1" Condition="NOT CREATE_ADMIN" />
           <Publish Property="ADMIN_PASSWORD" Value="{}" Order="2" Condition="NOT CREATE_ADMIN" />
           <Publish Property="ADMIN_PASSWORD_CONFIRM" Value="{}" Order="3" Condition="NOT CREATE_ADMIN" />
           <Publish Property="FAKESMTP_UI_PAGE" Value="admin" Order="4" />
@@ -297,7 +295,7 @@
           <Publish Property="FAKESMTP_SUM_IMAP" Value="wyłączony" Order="8" Condition="NOT IMAP_CHECK" />
           <Publish Property="FAKESMTP_SUM_POP3" Value="włączony, port [POP3_PORT]" Order="9" Condition="POP3_CHECK" />
           <Publish Property="FAKESMTP_SUM_POP3" Value="wyłączony" Order="10" Condition="NOT POP3_CHECK" />
-          <Publish Property="FAKESMTP_SUM_ADMIN" Value="[ADMIN_USER]" Order="11" Condition="CREATE_ADMIN" />
+          <Publish Property="FAKESMTP_SUM_ADMIN" Value="admin" Order="11" Condition="CREATE_ADMIN" />
           <Publish Property="FAKESMTP_SUM_ADMIN" Value="nie tworzę teraz (później: /setup z tego komputera)" Order="12" Condition="NOT CREATE_ADMIN" />
           <Publish Property="FAKESMTP_SUM_WEB" Value="[WEB_URLS]" Order="13" Condition="WEB_URLS" />
           <Publish Property="FAKESMTP_SUM_WEB" Value="http://127.0.0.1:5000 (tylko ten komputer)" Order="14" Condition="NOT WEB_URLS" />

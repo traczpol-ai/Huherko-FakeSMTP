@@ -18,7 +18,7 @@ Here is a summary and the rules.
 Get-FileHash .\huherko-fakesmtp-win-x64-*.zip -Algorithm SHA256     # compare with .sha256
 Expand-Archive .\huherko-fakesmtp-win-x64-*.zip -DestinationPath .\HuherkoFakeSMTP; cd .\HuherkoFakeSMTP
 Get-ChildItem -Recurse | Unblock-File
-.\install-service.ps1 -AdminUser admin                            # asks for the password without echo
+.\install-service.ps1                            # asks for the password without echo
 ```
 
 Result:

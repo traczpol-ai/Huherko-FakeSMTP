@@ -80,9 +80,9 @@ namespace Huherko.FakeSmtp.MsiActions
                     relevant = errors.Where(e => e.Code == InstallerErrors.InvalidAdminAccount || e.Code == InstallerErrors.MissingAdminPassword).ToList();
                     if (session["CREATE_ADMIN"] == "1")
                     {
-                        if (string.IsNullOrWhiteSpace(session["ADMIN_USER"]))
+                        if (string.IsNullOrEmpty(session["ADMIN_PASSWORD"]))
                         {
-                            relevant = relevant.Concat(new[] { new InstallerError(InstallerErrors.InvalidAdminAccount, "Podaj login administratora.") });
+                            relevant = relevant.Concat(new[] { new InstallerError(InstallerErrors.MissingAdminPassword, "Podaj hasło administratora.") });
                         }
 
                         if (session["ADMIN_PASSWORD"] != session["ADMIN_PASSWORD_CONFIRM"])

@@ -162,7 +162,7 @@ namespace Huherko.FakeSmtp.MsiActions.Tests
                 Assert.Equal(InstallerErrors.ScriptAdminNotCreated, InstallerErrors.FromInstallScriptExitCode(result.ExitCode));
                 Assert.Contains("INSTALLDIR=" + dir, lines);
                 Assert.Contains("FW=10.0.0.0/8|LocalSubnet", lines);
-                Assert.Contains("ADMIN=admin SMTP=2525", lines);
+                Assert.Contains("ADMIN= SMTP=2525", lines);
                 Assert.Contains("PWLEN=15 PWOK=True", lines);
                 Assert.Equal(new[] { "Krok testowy" }, steps);
             }
