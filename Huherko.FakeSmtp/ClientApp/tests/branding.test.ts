@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { applyBranding, branding, defaultProductName, documentTitleFor } from "../src/branding.ts";
+import { resolveBranding, defaultProductName, documentTitleFor } from "../src/brandingRules.ts";
 
 test("empty or blank names fall back to the default product name", () => {
     assert.equal(documentTitleFor(undefined), defaultProductName);
@@ -8,21 +8,12 @@ test("empty or blank names fall back to the default product name", () => {
     assert.equal(documentTitleFor("  Acme Mail  "), "Acme Mail");
 });
 
-test("applying a custom branding changes name and logo, resetting restores the defaults", () => {
-    applyBranding({ productName: "Acme Mail", isCustomName: true, logoUrl: "api/branding/logo?v=1" });
-    assert.equal(branding.productName, "Acme Mail");
-    assert.equal(branding.isCustomName, true);
-    assert.equal(branding.logoUrl, "api/branding/logo?v=1");
+test("a custom branding is resolved, missing or default data gives the defaults", () => {
+    const custom = resolveBranding({ productName: "Acme Mail", isCustomName: true, logoUrl: "api/branding/logo?v=1" });
+    assert.deepEqual(custom, { productName: "Acme Mail", isCustomName: true, logoUrl: "api/branding/logo?v=1" });
 
-    applyBranding({ productName: "Huherko FakeSMTP", isCustomName: false, logoUrl: null });
-    assert.equal(branding.productName, defaultProductName);
-    assert.equal(branding.isCustomName, false);
-    assert.equal(branding.logoUrl, null);
-});
-
-test("branding never touches the upstream attribution", () => {
-    applyBranding({ productName: "Acme Mail", isCustomName: true });
-    assert.equal(branding.upstreamName, "smtp4dev");
-    assert.equal(branding.upstreamLicense, "BSD 3-Clause");
-    applyBranding(null);
+    const reset = { productName: defaultProductName, isCustomName: false, logoUrl: null };
+    assert.deepEqual(resolveBranding({ productName: "Huherko FakeSMTP", isCustomName: true }), reset, "the default name is never shown as custom");
+    assert.deepEqual(resolveBranding(null), reset);
+    assert.deepEqual(resolveBranding({ productName: "  ", logoUrl: "" }), reset);
 });

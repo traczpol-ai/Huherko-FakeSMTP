@@ -2,10 +2,12 @@
 // Huherko FakeSMTP jest oparty na smtp4dev (licencja BSD 3-Clause). Nazwy smtp4dev
 // i jego autorów używamy tylko w atrybucji, nie do promowania tej wersji.
 import { reactive } from "vue";
+import { defaultProductName, documentTitleFor, resolveBranding, PublicBranding } from "./brandingRules";
+
+export { defaultProductName, documentTitleFor };
+export type { PublicBranding };
 
 const repositoryUrl = "https://github.com/traczpol-ai/Huherko-FakeSMTP";
-
-export const defaultProductName = "Huherko FakeSMTP";
 
 /**
  * Reaktywne, bo administrator może po instalacji nadać instancji własną nazwę i logo (ADR-069).
@@ -27,26 +29,14 @@ export const branding = reactive({
     upstreamCopyright: "Copyright (c) 2009-2018, smtp4dev project contributors",
 });
 
-export interface PublicBranding {
-    productName?: string | null;
-    isCustomName?: boolean;
-    logoUrl?: string | null;
-}
-
-/** Tytuł karty przeglądarki dla nazwy instancji. */
-export function documentTitleFor(name: string | null | undefined): string {
-    const trimmed = (name ?? "").trim();
-    return trimmed || defaultProductName;
-}
-
 /** Przenosi branding z serwera do stanu aplikacji i tytułu karty. */
 export function applyBranding(value: PublicBranding | null | undefined) {
-    const name = documentTitleFor(value?.productName);
-    branding.productName = name;
-    branding.isCustomName = !!value?.isCustomName && name !== defaultProductName;
-    branding.logoUrl = value?.logoUrl || null;
+    const next = resolveBranding(value);
+    branding.productName = next.productName;
+    branding.isCustomName = next.isCustomName;
+    branding.logoUrl = next.logoUrl;
     if (typeof document !== "undefined") {
-        document.title = name;
+        document.title = next.productName;
     }
 }
 
