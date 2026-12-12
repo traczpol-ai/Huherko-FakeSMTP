@@ -67,7 +67,6 @@ test("sensitive endpoints are recognised so their bodies are never stored", () =
     for (const path of ["/api/Messages", "/api/exports"]) { assert.ok(!isSensitivePath(path), path); }
 });
 
-<<<<<<< HEAD
 import { buildSnippet, snippetLanguages, TOKEN_PLACEHOLDER } from "../src/wiki/apiRules.ts";
 
 test("external-system snippets use the token placeholder, this server's URL and every language", () => {
@@ -93,7 +92,8 @@ test("snippets never include bodies of sensitive endpoints", () => {
         const text = buildSnippet(l.id, { method: "post", url: "https://m.example/api/account/change-password", body: "{\"newPassword\":\"hunter2hunter2\"}" });
         assert.ok(!text.includes("hunter2"), l.id);
     }
-=======
+});
+
 test("markdown duplicate headings get unique ids", () => {
     const { headings } = renderMarkdown("# Users\n## Users\n## Users");
     assert.deepEqual(headings.map(h => h.id), ["users", "users-2", "users-3"]);
@@ -128,5 +128,4 @@ test("wiki search finds sections across pages and ranks heading hits first", () 
     assert.ok(r.length >= 2);
     assert.deepEqual(searchWiki(pages, "x"), [], "too short");
     assert.deepEqual(searchWiki(pages, "zzzzzz"), []);
->>>>>>> 76d1c6e2 (docs(wiki): describe every function in detail, add clients, install and REST reference pages with whole-wiki search)
 });
