@@ -5,7 +5,7 @@
                 <a :href="homeUrl" id="logo-home-link" :title="`${branding.productName}: strona główna tej instancji`">
 
                     <UseDark v-slot="{ isDark }">
-                        <img height="35" :src="isDark ? './logo-dark.svg' : './logo.svg'" class="logo" :alt="branding.productName" />
+                        <brandlogo :height="35" :dark="isDark" />
                     </UseDark>
                 </a>
             </div>
@@ -182,6 +182,15 @@
                     <diagnostics v-if="activeTabId === 'diagnostics'" class="fill" />
                 </el-tab-pane>
 
+                <el-tab-pane v-if="isAdministrator" label="Branding" name="branding" class="vfillpanel" id="branding-tab">
+                    <template #label>
+                        <span id="branding-tab-label">
+                            <el-icon><picture /></el-icon> Branding
+                        </span>
+                    </template>
+                    <brandingsettings v-if="activeTabId === 'branding'" class="fill" />
+                </el-tab-pane>
+
                 <el-tab-pane label="Wiki" name="wiki" class="vfillpanel" id="wiki-tab">
                     <template #label>
                         <span id="wiki-tab-label">
@@ -228,6 +237,8 @@
     import Diagnostics from "@/components/diagnostics.vue";
     import UserGroups from "@/components/usergroups.vue";
     import AclObjects from "@/components/aclobjects.vue";
+    import BrandLogo from "@/components/brandlogo.vue";
+    import BrandingSettings from "@/components/brandingsettings.vue";
     import WikiPage from "@/components/wiki.vue";
     import ApiBrowser from "@/components/apibrowser.vue";
     import VersionInfo from "@/components/versionInfo.vue";
@@ -262,6 +273,8 @@
             diagnostics: Diagnostics,
             usergroups: UserGroups,
             aclobjects: AclObjects,
+            brandlogo: BrandLogo,
+            brandingsettings: BrandingSettings,
             wikipage: WikiPage,
             apibrowser: ApiBrowser,
             hubconnstatus: HubConnectionStatus,
@@ -414,6 +427,9 @@
                     case 'diagnostics':
                         this.$router.push({ path: '/diagnostics' });
                         break;
+                    case 'branding':
+                        this.$router.push({ path: '/branding' });
+                        break;
                     case 'wiki':
                         if (!this.$route.path.startsWith('/wiki/')) {
                             this.$router.push({ path: '/wiki/user' });
@@ -454,6 +470,8 @@
                 this.activeTabId = 'audit';
             } else if (path.startsWith('/diagnostics') && this.isAdministrator) {
                 this.activeTabId = 'diagnostics';
+            } else if (path.startsWith('/branding') && this.isAdministrator) {
+                this.activeTabId = 'branding';
             } else if (path.startsWith('/wiki/')) {
                 this.activeTabId = 'wiki';
             } else if (path.startsWith('/api-browser')) {
@@ -461,7 +479,7 @@
             }
 
             // Etap 4: zakładki administracyjne tylko dla roli Administrator (serwer i tak zwraca 403).
-            if (!this.isAdministrator && ['sessions', 'serverlog', 'users', 'usergroups', 'objectgroups', 'listeners', 'tlscertificate', 'relayrules', 'audit', 'diagnostics'].includes(this.activeTabId)) {
+            if (!this.isAdministrator && ['sessions', 'serverlog', 'users', 'usergroups', 'objectgroups', 'listeners', 'tlscertificate', 'relayrules', 'audit', 'diagnostics', 'branding'].includes(this.activeTabId)) {
                 this.activeTabId = 'messages';
             }
             

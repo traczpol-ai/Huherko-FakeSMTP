@@ -781,3 +781,11 @@ Status: accepted (supersedes the 5443 default of ADR-052).
 **Port conflicts.** The MSI checks that 443 is free on a first installation with HTTPS (error `FAKESMTP-25005`); the message names IIS or another web server and the remedies (stop it, `WEB_HTTPS=0`, or a `WEB_URLS` with another https port). The HTTP panel (5000), IMAPS (993) and the other mail ports do not overlap with 443. The Windows MSI test checks both the HTTPS panel on 443 and the refusal with a busy 443.
 
 **Not changed.** Existing installations keep their saved `Urls`; the default only affects new addresses.
+
+## ADR-071: Instance branding (name and logo)
+
+Status: accepted.
+
+**Decision.** An administrator sets a custom instance name and logo in the Branding tab. Data is kept as files in the data directory (`branding/branding.json`, `branding/logo.*`) next to the editable `appsettings.json`, not in the database (no schema change) and not in the program folder (MSI updates keep it); `BrandingService` is a singleton with a process lock and atomic writes. Read-only instances report `canEdit=false` and refuse changes with 409. The public part (`GET api/branding`, `GET api/branding/logo`) is anonymous because the sign-in page needs it (added to the anonymous allow-list test); changes (`api/admin/branding/*`) use the interactive-administrator policy, so API tokens cannot change the look of the server. Logo type is decided by content (PNG header and size, JPEG signature, SVG after parsing without DTD and cleaning by element and attribute allow-list), limit 512 KB, served with `nosniff` and a restrictive CSP. Audit: `settings.branding.*` with size and SHA-256, never the image. The client keeps branding in a reactive object (`branding.ts`); the upstream attribution, licence and version information (ADR-044) are not part of it.
+
+**Limits.** Raster images are not re-encoded, only checked by header, so a PNG or JPEG with odd trailing data is stored as uploaded (it is only ever used as an image with `nosniff`). The title in `index.html` and the loading splash still show the default name until the page has loaded. Not verified on a live backend; the UI was checked in Chromium against mocked API answers and the C# side runs only in CI.

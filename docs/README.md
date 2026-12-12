@@ -42,4 +42,5 @@ Project documents (decisions, stage history, gap analysis) are in `docs/customiz
 - [Exporting messages](export.md)
 - [Export release report](release-report-export.md)
 - [API browser and wiki](api-browser-wiki.md)
+- [Instance branding (name and logo)](branding.md)
 - [Multi-user release report](release-report-multiuser.md)

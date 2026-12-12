@@ -3,7 +3,7 @@
         <el-card class="login-card" shadow="always">
             <template #header>
                 <div class="login-header">
-                    <img height="35" :src="'./logo.svg'" class="logo" :alt="branding.productName" />
+                    <brandlogo :height="35" />
                     <span v-if="isChangePassword">Change password</span>
                     <span v-else>Sign in</span>
                 </div>
@@ -70,12 +70,13 @@
     import EntraController from "@/ApiClient/EntraController";
     import { getAccount, setAccount } from "@/AccountState";
     import AboutDialog from "@/components/aboutdialog.vue";
+    import BrandLogo from "@/components/brandlogo.vue";
     import branding from "@/branding";
 
     /** Strona logowania i zmiany hasła (etap 3c). */
     export default defineComponent({
         name: "LoginPage",
-        components: { aboutdialog: AboutDialog },
+        components: { aboutdialog: AboutDialog, brandlogo: BrandLogo },
         data() {
             return {
                 branding,

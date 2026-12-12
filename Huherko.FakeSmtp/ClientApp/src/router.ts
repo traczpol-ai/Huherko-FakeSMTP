@@ -19,6 +19,7 @@ export const routes = [
     { path: '/relay-rules', component: Home },
     { path: '/audit', component: Home },
     { path: '/diagnostics', component: Home },
+    { path: '/branding', component: Home },
     { path: '/api-browser', component: Home },
     { path: '/wiki/:page(user|admin|api)', component: Home },
     { path: '/login', component: Login },

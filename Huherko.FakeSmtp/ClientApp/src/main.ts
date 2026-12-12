@@ -6,6 +6,8 @@ import App from '@/components/app/app.vue';
 import useIcons from './icons';
 import ClientSettingsManager from "@/ApiClient/ClientSettingsManager";
 import { router, setGlobalRouter } from './router';
+import BrandingController from '@/ApiClient/BrandingController';
+import { applyBranding } from '@/branding';
 import { getCachedAccount, setAccount } from './AccountState';
 
 // Etap 3c: token antiforgery z cookie XSRF-TOKEN trafia do nagłówka X-XSRF-TOKEN (tylko to samo pochodzenie).
@@ -95,6 +97,9 @@ if (!supportedBrowser) {
     (<HTMLElement>document.getElementById("oldbrowser")).style.display = "block";
 
 } else {
+
+    // ADR-069: własna nazwa i logo instancji; domyślny branding zostaje, gdy odczyt się nie uda.
+    new BrandingController().getPublic().then(applyBranding).catch(() => { /* domyślny branding */ });
 
     const app = createApp(App);
     app.use(Element);

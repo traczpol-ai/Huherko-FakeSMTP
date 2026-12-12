@@ -39,6 +39,7 @@ namespace Huherko.FakeSmtp.Server.Audit
         public const string AuditLog = "AuditLog";
         public const string ApiToken = "ApiToken";
         public const string TlsCertificate = "TlsCertificate";
+        public const string Branding = "Branding";
         public const string RelayRules = "RelayRules";
         public const string UserGroup = "UserGroup";
         public const string MailRule = "MailRule";
@@ -110,6 +111,12 @@ namespace Huherko.FakeSmtp.Server.Audit
 
         /// <summary>ADR-052: administrator zmienił HTTPS panelu WWW albo przekierowanie http na https.</summary>
         public const string WebHttpsChanged = "settings.web_https.changed";
+
+        /// <summary>ADR-069: branding instancji (nazwa, logo, przywrócenie domyślnego).</summary>
+        public const string BrandingNameChanged = "settings.branding.name_changed";
+        public const string BrandingLogoSet = "settings.branding.logo_set";
+        public const string BrandingLogoRemoved = "settings.branding.logo_removed";
+        public const string BrandingReset = "settings.branding.reset";
 
         /// <summary>ADR-048: administrator zapisał listę reguł relay.</summary>
         public const string RelayRulesReplaced = "settings.relay.rules_replaced";

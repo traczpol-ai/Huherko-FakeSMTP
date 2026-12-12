@@ -18,6 +18,12 @@ Which messages a user sees is decided by access rules built from conditions on s
 
 Relaying forwards accepted messages to another server. Nothing leaves the server unless a relay rule matches: there are no default rules. Rules use the same expression engine as access rules, have priorities, and choose an action (forward, redirect or block) and the target server. Decisions are logged.
 
+## Branding
+
+The **Branding** tab gives the instance its own name and logo (PNG, JPEG or SVG up to 512 KB). The name replaces "Huherko FakeSMTP" in the header, the sign-in page, the browser tab and the About window; "Restore default branding" undoes it. The smtp4dev attribution, licence and version always stay visible. Settings live in the data directory, so updates keep them. SVG logos are cleaned of scripts and external references, and the file type is checked by content. Only administrators in a browser session can change it (not API tokens), and changes are audited.
+
+![Branding tab](wiki/branding.png)
+
 ## Listeners and certificates
 
 The Listeners tab configures SMTP, IMAP and POP3 listeners (ports, TLS mode). The TLS certificate tab uploads a certificate, which is also used for the web interface when HTTPS is enabled.
