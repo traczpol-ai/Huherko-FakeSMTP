@@ -186,7 +186,8 @@ function Assert-NoSecretInFile([string[]] $Paths, [string] $Secret) {
 }
 
 # Port 443 (HTTPS panelu) musi być wolny: gdyby runner miał działające IIS, zatrzymujemy je (test własnego sprawdzenia poniżej).
-Get-Service -Name W3SVC -ErrorAction SilentlyContinue | Where-Object Status -eq 'Running' | Stop-Service -Force
+# (sc.exe wraca od razu; Stop-Service jest w tym skrypcie zabroniony przez test strażnika przed zawieszeniem.)
+if (Get-Service -Name W3SVC -ErrorAction SilentlyContinue | Where-Object Status -eq 'Running') { & sc.exe stop W3SVC | Out-Null; Start-Sleep -Seconds 5 }
 
 # =====================================================================================================
 Write-Step '1. Błędne parametry: instalacja odrzucona przed jakąkolwiek zmianą'
