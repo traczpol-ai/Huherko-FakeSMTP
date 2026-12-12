@@ -42,6 +42,10 @@ Example request body:
 }
 ```
 
+## Using requests in external systems
+
+Scripts and other systems must authenticate with an **API token** (header `Authorization: Bearer <token>`), never with a browser session. Create the token under "API tokens" in the user menu and store it like a password. The API browser shows, under every request, ready-to-copy examples for curl, PowerShell, Python, JavaScript and C#. They contain this server's address and the placeholder `fakesmtp_YOUR_API_TOKEN`; replace the placeholder with your token. Bodies of account, password, token, login and Entra requests are left out of the examples.
+
 ## API browser
 
 The API browser (user menu, address `#/api-browser`) reads the OpenAPI document and lists every endpoint. Choose one, fill in the path and query parameters and the JSON body, and press Send. Notes:

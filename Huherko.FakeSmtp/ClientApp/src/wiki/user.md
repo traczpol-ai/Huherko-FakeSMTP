@@ -52,7 +52,7 @@ Files stay on the server for a limited time (24 hours by default) and only you c
 
 ## API tokens
 
-Open "API tokens" in the user menu to create a token for scripts. A token has the same access as your account. Copy it when it is shown; it cannot be displayed again. Delete tokens you no longer use.
+Open "API tokens" in the user menu to create a token for scripts. A token has the same access as your account. Copy it when it is shown; it cannot be displayed again. Delete tokens you no longer use. To call the API from another system, use a token in the `Authorization: Bearer` header (not your browser session); the API browser tab shows copy-ready curl, PowerShell, Python, JavaScript and C# examples for each request.
 
 ## Changing your password
 

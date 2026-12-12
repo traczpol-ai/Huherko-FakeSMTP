@@ -34,6 +34,10 @@ Export access is a tab with one row per user and per group. Permissions are EML,
 
 Settings: `ExportRetentionHours` (default 24), `ExportMaxMessages` (100000 per export) and `ExportMaxConcurrentJobs` (2). Export files live in the `exports` folder of the data directory and are removed automatically.
 
+## API access for automation
+
+Systems that integrate with the server should use API tokens of a dedicated account with only the access it needs (tokens have the same scope as their owner; the API browser's external-system examples use a placeholder, never a real token). Tokens for a user are created in the Users tab (**API tokens**) or by the user. Never hand out the browser session or an administrator's token for routine automation.
+
 ## Audit log
 
 The Audit tab lists sign-ins, changes to users, permissions, rules and certificates, imports, global deletes and exports (user, time, format, scope, count and result; never message content).

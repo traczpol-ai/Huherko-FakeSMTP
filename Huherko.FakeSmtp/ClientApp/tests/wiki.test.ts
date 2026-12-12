@@ -65,3 +65,30 @@ test("sensitive endpoints are recognised so their bodies are never stored", () =
     }
     for (const path of ["/api/Messages", "/api/exports"]) { assert.ok(!isSensitivePath(path), path); }
 });
+
+import { buildSnippet, snippetLanguages, TOKEN_PLACEHOLDER } from "../src/wiki/apiRules.ts";
+
+test("external-system snippets use the token placeholder, this server's URL and every language", () => {
+    for (const l of snippetLanguages) {
+        const text = buildSnippet(l.id, { method: "get", url: "https://mail.example/api/messages?pageSize=5" });
+        assert.ok(text.includes(TOKEN_PLACEHOLDER), l.id);
+        assert.ok(text.includes("https://mail.example/api/messages?pageSize=5"), l.id);
+        assert.ok(!/cookie|xsrf/i.test(text), l.id);
+    }
+});
+
+test("snippets carry JSON bodies of changing requests, quoted for the shell", () => {
+    const curl = buildSnippet("curl", { method: "post", url: "https://m.example/api/x", body: "{\"a\":\"it's\"}" });
+    assert.ok(curl.includes("-X POST"));
+    assert.ok(curl.includes("Content-Type: application/json"));
+    assert.ok(curl.includes("'{\"a\":\"it'\\''s\"}'"));
+    assert.ok(buildSnippet("python", { method: "put", url: "https://m.example/api/x", body: "{}" }).includes("data="));
+    assert.ok(!buildSnippet("javascript", { method: "get", url: "https://m.example/api/x", body: "{}" }).includes("body:"));
+});
+
+test("snippets never include bodies of sensitive endpoints", () => {
+    for (const l of snippetLanguages) {
+        const text = buildSnippet(l.id, { method: "post", url: "https://m.example/api/account/change-password", body: "{\"newPassword\":\"hunter2hunter2\"}" });
+        assert.ok(!text.includes("hunter2"), l.id);
+    }
+});

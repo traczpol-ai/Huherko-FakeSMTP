@@ -44,6 +44,19 @@
                     <el-button :disabled="!saveName" @click="saveRequest">Save request as</el-button>
                     <el-input v-model="saveName" size="small" placeholder="Name" style="width: 12rem; margin-left: 6px" />
                 </el-form>
+                <div v-if="snippetBase" class="apib-external" id="apib-external">
+                    <h4>Use this request in an external system</h4>
+                    <p class="apib-hint">
+                        Scripts, integrations and other systems should call the API with an <strong>API token</strong>, not with your browser session.
+                        Create one under <em>API tokens</em> in the user menu (administrators can also create tokens for a user in the Users tab), keep it secret,
+                        and replace <code>{{ tokenPlaceholder }}</code> below. A token has the same access as its owner.
+                    </p>
+                    <el-radio-group v-model="snippetLang" size="small" id="apib-snippet-lang">
+                        <el-radio-button v-for="l in languages" :key="l.id" :value="l.id">{{ l.label }}</el-radio-button>
+                    </el-radio-group>
+                    <el-button size="small" icon="CopyDocument" id="apib-snippet-copy" @click="copySnippet">Copy</el-button>
+                    <pre class="apib-pre" id="apib-snippet">{{ snippet }}</pre>
+                </div>
             </div>
 
             <div v-if="response" class="apib-response" id="apib-response">
@@ -75,9 +88,10 @@
 </template>
 
 <script lang="ts">
-    import { buildRelativeUrl, isSensitivePath } from "../wiki/apiRules";
+    import { buildRelativeUrl, isSensitivePath, buildSnippet, snippetLanguages, TOKEN_PLACEHOLDER, SnippetLanguage } from "../wiki/apiRules";
     import { defineComponent } from "vue";
     import axios from "axios";
+    import { ElNotification } from "element-plus";
     import { getAccount } from "@/AccountState";
     import helplink from "@/components/helplink.vue";
 
@@ -122,7 +136,7 @@
                 loading: false, loadError: "", operations: [] as Operation[], filter: "", selected: null as Operation | null,
                 pathValues: {} as Record<string, string>, queryValues: {} as Record<string, string>, body: "", confirmed: false,
                 sending: false, sendError: "", response: null as null | { status: number; statusText: string; ms: number; text: string; contentType: string },
-                tab: "history", history: [] as HistoryEntry[], saved: [] as SavedRequest[], saveName: "", userKey: "",
+                tab: "history", history: [] as HistoryEntry[], saved: [] as SavedRequest[], saveName: "", userKey: "", snippetLang: "curl" as SnippetLanguage,
             };
         },
         computed: {
@@ -135,6 +149,17 @@
                     map.get(op.tag)!.push(op);
                 }
                 return [...map.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([tag, operations]) => ({ tag, operations }));
+            },
+            languages() { return snippetLanguages; },
+            tokenPlaceholder(): string { return TOKEN_PLACEHOLDER; },
+            /** Absolute URL of the current request on this server, or null while path parameters are missing. */
+            snippetBase(): string | null {
+                const rel = this.selected ? this.buildUrl(this.selected) : null;
+                return rel ? new URL(rel, document.baseURI).href : null;
+            },
+            snippet(): string {
+                if (!this.selected || !this.snippetBase) { return ""; }
+                return buildSnippet(this.snippetLang, { method: this.selected.method, url: this.snippetBase, body: this.selected.hasBody ? this.body : "" });
             },
             builtUrl(): string {
                 return this.selected ? this.buildUrl(this.selected) ?? "(fill in the path parameters)" : "";
@@ -157,6 +182,14 @@
             await this.load();
         },
         methods: {
+            async copySnippet() {
+                try {
+                    await navigator.clipboard.writeText(this.snippet);
+                    ElNotification.success({ title: "Copied", message: "The token in the text is a placeholder: replace it with your API token." });
+                } catch {
+                    ElNotification.warning({ title: "Copy", message: "Copying is not allowed here; select the text and copy it." });
+                }
+            },
             read(kind: string): any[] {
                 try { return JSON.parse(localStorage.getItem(this.userKey + "." + kind) ?? "[]"); } catch { return []; }
             },
