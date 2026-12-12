@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using NSubstitute;
 using Huherko.FakeSmtp.Controllers;
@@ -473,7 +474,7 @@ namespace Huherko.FakeSmtp.Tests.Acl
         [Fact]
         public void OidcClient_UsesPerTenantSecrets_AndLegacySecretOnlyForTheOldestTenant()
         {
-            var config = new Microsoft.Extensions.Configuration.ConfigurationBuilder().AddInMemoryCollection(new System.Collections.Generic.Dictionary<string, string>
+            var config = new ConfigurationBuilder().AddInMemoryCollection(new System.Collections.Generic.Dictionary<string, string>
             {
                 ["Entra:ClientSecret"] = "legacy-secret",
                 ["Entra:Tenants:0:TenantId"] = Tenant2.ToUpperInvariant(),
