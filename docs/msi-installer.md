@@ -104,7 +104,8 @@ before any change to the system; a wrong value ends the installation with code `
 | `START_SERVICE` | `1` / `0` | `1` | `0` = do not start the service after installation |
 | `SKIP_PORT_CHECK` | `1` | checking | skips the free-port check |
 | `PWSH_PATH` | path to `pwsh.exe` | searched for | PowerShell 7 in a non-standard place |
-| `REMOVE_DATA` | `1` | data stays | **on uninstall only**: also removes the data directory (irreversibly) |
+| `KEEP_DATA` | `1` | everything is removed | **on uninstall only**: keeps the data directory (database, settings, branding, panel certificate) and the TLS certificate the installer imported, so a reinstall picks them up. Ignored on upgrade (data always stays) |
+| `REMOVE_DATA` | `1` | - | deprecated, has no effect: removing data is now the default (ADR-072) |
 
 Without `ADMIN_PASSWORD` the installation creates the service without an administrator; you create one on the `/setup` page opened from this
 computer (or remotely with a one-time token from a file in the data directory). After installation you can also use
@@ -183,8 +184,8 @@ Requirements and limitations:
   the certificate can also be replaced without the installer in the administrator panel ([TLS certificate in the panel](tls-certificate.md));
   a new PFX file from the installer replaces a certificate uploaded in the panel (the last action wins), and an upgrade without
   TLS parameters leaves it;
-- **upgrade and uninstall without `REMOVE_DATA`**: the certificate stays (the preserved settings use it);
-  `REMOVE_DATA=1` removes it together with the data, only if the installer imported it.
+- **upgrade and uninstall with `KEEP_DATA=1`**: the certificate stays (the preserved settings use it);
+  a plain uninstall removes it with its private key together with the data, only if the installer imported it.
 
 The same mechanism in the script (zip package): `install-service.ps1 -TlsCertificatePath C:\Certificates\mail-test.pfx`
 (the password is read without echo; `-TlsCertificatePassword (Read-Host -AsSecureString)` or
@@ -213,7 +214,7 @@ The same mechanism in the script (zip package): `install-service.ps1 -TlsCertifi
 | `FAKESMTP-25003` | Windows older than 10 1809 / Server 2019, or 32-bit | |
 | `FAKESMTP-25004` | installation without administrator rights | run as administrator / in the System context (Intune) |
 | `FAKESMTP-25005` | port taken by another program | free the port or give another (`SMTP_PORT=2525`), or `SKIP_PORT_CHECK=1` |
-| `FAKESMTP-25006` | a `HuherkoFakeSMTP` service from another directory exists | uninstall it with `deploy\uninstall-service.ps1` (without `-RemoveData`, data stays) or install into the same `INSTALLDIR` |
+| `FAKESMTP-25006` | a `HuherkoFakeSMTP` service from another directory exists | uninstall it with `deploy\uninstall-service.ps1` (with `-KeepData` if the data should stay) or install into the same `INSTALLDIR` |
 | `FAKESMTP-25010` | wrong property value (name and reason in the description) | fix the command |
 | `FAKESMTP-25011` | administrator password does not meet the policy | fix `ADMIN_PASSWORD` |
 | `FAKESMTP-25012` | no longer produced since 1.0.6 (without `ADMIN_PASSWORD` no administrator is created) |  |
@@ -235,16 +236,20 @@ run the installation again after fixing the cause.
   installed; the data directory, accounts, messages, settings (also those changed in the panel), service account, data directory
   and firewall scope stay. Properties given on upgrade change the corresponding settings (for example
   `ENABLE_POP3=1`). An older version cannot be installed over a newer one.
-- **Uninstall**: removes the service, the firewall rules of the `HuherkoFakeSMTP` group, the event log source and the program
-  directory. **Data stays** (a reinstall will use it). To remove data: `REMOVE_DATA=1`.
+- **Uninstall** (ADR-072): removes everything the installer created: the service, the firewall rules of the `HuherkoFakeSMTP`
+  group, the event log source, the registry key, the program directory, the data directory (database, accounts, messages,
+  settings, branding, certificate uploaded in the panel) and the TLS certificate imported from the PFX file with its private
+  key. **This is irreversible.** To keep the data and the certificate for a later reinstall: `KEEP_DATA=1`
+  (in the wizard: the *Keep data* check box on the *Data* page of *Remove*). An upgrade never removes data or branding.
+  Entries written to the Windows Application event log stay (Windows does not delete them with the source).
 - **Moving from the zip package**: install the MSI into the same directory (`C:\Program Files\HuherkoFakeSMTP`); the MSI
   takes over the service and data. A service from another directory is error `FAKESMTP-25006`.
 
 ```cmd
-:: uninstall, data stays
-msiexec /x HuherkoFakeSMTP-1.0.0-x64.msi /qn /norestart
 :: uninstall together with the data (irreversible)
-msiexec /x HuherkoFakeSMTP-1.0.0-x64.msi /qn /norestart REMOVE_DATA=1
+msiexec /x HuherkoFakeSMTP-1.0.0-x64.msi /qn /norestart
+:: uninstall, data and certificate stay
+msiexec /x HuherkoFakeSMTP-1.0.0-x64.msi /qn /norestart KEEP_DATA=1
 :: without the MSI file: the product code from "Programs and Features" or the registry
 msiexec /x {PRODUCT-CODE} /qn /norestart
 ```

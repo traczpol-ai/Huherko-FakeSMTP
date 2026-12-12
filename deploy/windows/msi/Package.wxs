@@ -108,6 +108,9 @@
     <Property Id="START_SERVICE" Secure="yes" />
     <Property Id="SKIP_PORT_CHECK" Secure="yes" />
     <Property Id="PWSH_PATH" Secure="yes" />
+    <!-- ADR-072: odinstalowanie usuwa wszystko (dane, branding, certyfikat TLS z instalatora); KEEP_DATA=1 zachowuje dane
+         i certyfikat. Aktualizacja (major upgrade) zawsze zachowuje dane. REMOVE_DATA jest przestarzałe i nic nie zmienia. -->
+    <Property Id="KEEP_DATA" Secure="yes" />
     <Property Id="REMOVE_DATA" Secure="yes" />
 
     <!-- Dane akcji odroczonych (z hasłem) - ukryte w logu. -->
@@ -135,7 +138,7 @@
       <Custom Action="FakeSmtpPrepareInstall" Before="FakeSmtpInstallRollback" Condition="NOT REMOVE~=&quot;ALL&quot;" />
       <Custom Action="FakeSmtpInstallRollback" Before="FakeSmtpInstall" Condition="NOT REMOVE~=&quot;ALL&quot;" />
       <Custom Action="FakeSmtpInstall" Before="InstallFinalize" Condition="NOT REMOVE~=&quot;ALL&quot;" />
-      <!-- Prawdziwe odinstalowanie (nie aktualizacja): usługa, zapora, źródło dziennika; dane tylko z REMOVE_DATA=1. -->
+      <!-- Prawdziwe odinstalowanie (nie aktualizacja): usługa, zapora, źródło dziennika; usuwa też dane, chyba że KEEP_DATA=1. -->
       <Custom Action="FakeSmtpPrepareUninstall" Before="FakeSmtpUninstall" Condition="REMOVE~=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
       <Custom Action="FakeSmtpUninstall" Before="RemoveFiles" Condition="REMOVE~=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
     </InstallExecuteSequence>

@@ -105,8 +105,8 @@ Exit code 1 on any FAIL; `-PassThru` returns objects.
 ## Uninstall
 
 ```powershell
-& "$env:ProgramFiles\HuherkoFakeSMTP\deploy\uninstall-service.ps1"               # data stays
-& "$env:ProgramFiles\HuherkoFakeSMTP\deploy\uninstall-service.ps1" -RemoveData   # also the database and settings (asks for confirmation)
+& "$env:ProgramFiles\HuherkoFakeSMTP\deploy\uninstall-service.ps1"             # removes everything, also the database, settings and imported certificate (asks for confirmation)
+& "$env:ProgramFiles\HuherkoFakeSMTP\deploy\uninstall-service.ps1" -KeepData   # keeps the data directory and the certificate
 ```
 
 ## Troubleshooting the service

@@ -99,7 +99,7 @@ namespace Huherko.FakeSmtp.MsiActions
                     Ok = sameDir,
                     Detail = sameDir
                         ? "usługa istnieje w tym katalogu i zostanie zaktualizowana (dane zostają)"
-                        : $"usługa istnieje, ale uruchamia {exe ?? imagePath}; odinstaluj ją (deploy\\uninstall-service.ps1, bez -RemoveData) albo instaluj do tego samego katalogu (INSTALLDIR)",
+                        : $"usługa istnieje, ale uruchamia {exe ?? imagePath}; odinstaluj ją (deploy\\uninstall-service.ps1, z -KeepData, żeby zachować dane) albo instaluj do tego samego katalogu (INSTALLDIR)",
                     ErrorCode = InstallerErrors.ServiceConflict,
                 });
             }

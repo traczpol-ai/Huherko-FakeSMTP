@@ -1106,6 +1106,42 @@ function Register-FakeSmtpEventSource {
     }
 }
 
+function Test-FakeSmtpSafeDataDirectory {
+    <#
+    .SYNOPSIS
+        Czy katalog można bezpiecznie usunąć jako katalog danych: nie jest głównym katalogiem dysku ani katalogiem systemowym.
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param([Parameter(Mandatory)] [string] $Path)
+    $full = [System.IO.Path]::GetFullPath($Path).TrimEnd('\', '/')
+    if ($full.Length -lt 4 -or $full -eq [System.IO.Path]::GetPathRoot($full).TrimEnd('\', '/')) { return $false }
+    $forbidden = @(
+        [Environment]::GetFolderPath('CommonApplicationData'), [Environment]::GetFolderPath('ProgramFiles'), [Environment]::GetFolderPath('ProgramFilesX86'),
+        [Environment]::GetFolderPath('Windows'), [Environment]::GetFolderPath('UserProfile'), [Environment]::GetFolderPath('System'),
+        [System.IO.Path]::GetTempPath()
+    ) | Where-Object { $_ } | ForEach-Object { $_.TrimEnd('\', '/') }
+    return ($forbidden -notcontains $full)
+}
+
+function Remove-FakeSmtpDirectory {
+    <#
+    .SYNOPSIS
+        Usuwa katalog z zawartością z ponowieniami (krótko po zatrzymaniu usługi antywirus lub indeksator mogą jeszcze trzymać pliki).
+    #>
+    [CmdletBinding(SupportsShouldProcess)]
+    param([Parameter(Mandatory)] [string] $Path, [int] $Attempts = 10)
+    if (-not (Test-Path -LiteralPath $Path)) { return }
+    if (-not $PSCmdlet.ShouldProcess($Path, 'Usunięcie katalogu')) { return }
+    for ($i = 1; $i -le $Attempts; $i++) {
+        try { Remove-Item -LiteralPath $Path -Recurse -Force -Confirm:$false -ErrorAction Stop; return }
+        catch {
+            if ($i -eq $Attempts) { throw "Nie udało się usunąć katalogu ${Path}: $($_.Exception.Message)" }
+            Start-Sleep -Milliseconds (500 * $i)
+        }
+    }
+}
+
 function Unregister-FakeSmtpEventSource {
     <#
     .SYNOPSIS
@@ -1397,7 +1433,7 @@ function Save-FakeSmtpInstallConfig {
 
 $script:ServerAuthenticationOid = '1.3.6.1.5.5.7.3.1'
 # Znacznik certyfikatów zaimportowanych przez instalator (przyjazna nazwa w magazynie). Tylko takie instalator usuwa
-# przy wymianie certyfikatu i przy odinstalowaniu z -RemoveData; certyfikatu, który już był w magazynie, nie rusza.
+# przy wymianie certyfikatu i przy odinstalowaniu (domyślnie; z -KeepData zostaje); certyfikatu, który już był w magazynie, nie rusza.
 $script:ImportedCertificateFriendlyName = 'Huherko FakeSMTP (zaimportowany przez instalator)'
 
 function Read-FakeSmtpSecretFromStdin {
@@ -1878,7 +1914,7 @@ Export-ModuleMember -Function @(
     'Get-FakeSmtpCheckSummary', 'Invoke-FakeSmtpCli', 'Get-FakeSmtpDeploymentInfo', 'ConvertFrom-FakeSmtpSecureString',
     'Invoke-FakeSmtpBootstrapAdmin', 'Test-FakeSmtpSmtpBanner', 'Get-FakeSmtpHttpStatus', 'Get-FakeSmtpLocalProbeAddress',
     'Assert-FakeSmtpWindows', 'ConvertTo-FakeSmtpSidFromAccountName', 'Get-FakeSmtpSid', 'Invoke-FakeSmtpScExe', 'Get-FakeSmtpServiceCim', 'Invoke-FakeSmtpServiceCimMethod', 'Get-FakeSmtpServiceChangeError', 'Set-FakeSmtpServiceAccount',
-    'Set-FakeSmtpService', 'Start-FakeSmtpService', 'Stop-FakeSmtpService', 'Remove-FakeSmtpService', 'Register-FakeSmtpEventSource', 'Unregister-FakeSmtpEventSource', 'Set-FakeSmtpDataDirAcl',
+    'Set-FakeSmtpService', 'Start-FakeSmtpService', 'Stop-FakeSmtpService', 'Remove-FakeSmtpService', 'Register-FakeSmtpEventSource', 'Unregister-FakeSmtpEventSource', 'Test-FakeSmtpSafeDataDirectory', 'Remove-FakeSmtpDirectory', 'Set-FakeSmtpDataDirAcl',
     'Get-FakeSmtpDataDirAclRule', 'Set-FakeSmtpInstallDirAcl', 'Test-FakeSmtpInstallDirAclRule', 'Get-FakeSmtpFirewallRule', 'Sync-FakeSmtpFirewallRule', 'Remove-FakeSmtpFirewallRule',
     'Read-FakeSmtpInstallConfig', 'Save-FakeSmtpInstallConfig', 'Resolve-FakeSmtpInstallParameter', 'Read-FakeSmtpPasswordFromStdin',
     'Read-FakeSmtpSecretFromStdin', 'Test-FakeSmtpPfxCertificate', 'Get-FakeSmtpTlsSetting', 'Get-FakeSmtpWebHttpsSetting', 'Test-FakeSmtpCertificateHostName', 'Test-FakeSmtpCertificateChain', 'Get-FakeSmtpConfiguredTlsThumbprint', 'Get-FakeSmtpPrivateKeyFile', 'Grant-FakeSmtpPrivateKeyAccess',

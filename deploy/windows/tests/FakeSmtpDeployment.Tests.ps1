@@ -1052,3 +1052,30 @@ Describe 'Kreator MSI: przycisk nie otwiera ponownie dialogu, na którym jest (b
         ($script:events | Where-Object { $_.Dialog -eq 'PrereqDlg2' -and $_.Control -eq 'Recheck' -and $_.Event -eq 'NewDialog' }).Target | Should -Be 'PrereqDlg'
     }
 }
+
+Describe 'Sprzątanie przy odinstalowaniu (ADR-072)' {
+    It 'Test-FakeSmtpSafeDataDirectory odrzuca główny katalog dysku i katalogi systemowe' {
+        Test-FakeSmtpSafeDataDirectory -Path ([System.IO.Path]::GetPathRoot((Get-Location).Path)) | Should -BeFalse
+        Test-FakeSmtpSafeDataDirectory -Path ([System.IO.Path]::GetTempPath()) | Should -BeFalse
+        Test-FakeSmtpSafeDataDirectory -Path ([Environment]::GetFolderPath('UserProfile')) | Should -BeFalse
+    }
+
+    It 'Test-FakeSmtpSafeDataDirectory przyjmuje katalog danych w podkatalogu' {
+        Test-FakeSmtpSafeDataDirectory -Path (Join-Path ([System.IO.Path]::GetTempPath()) 'HuherkoFakeSMTP-test') | Should -BeTrue
+    }
+
+    It 'Remove-FakeSmtpDirectory usuwa katalog z zawartością i nie przeszkadza, gdy go nie ma' {
+        $dir = Join-Path ([System.IO.Path]::GetTempPath()) ('fakesmtp-rm-' + [guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory -Path (Join-Path $dir 'branding') -Force | Out-Null
+        Set-Content -LiteralPath (Join-Path $dir 'branding\branding.json') -Value '{}'
+        Remove-FakeSmtpDirectory -Path $dir -Confirm:$false
+        Test-Path -LiteralPath $dir | Should -BeFalse
+        { Remove-FakeSmtpDirectory -Path $dir -Confirm:$false } | Should -Not -Throw
+    }
+
+    It 'uninstall-service.ps1 domyślnie usuwa dane, a -KeepData je zostawia' {
+        $text = Get-Content -LiteralPath (Join-Path (Split-Path -Path $PSScriptRoot -Parent) 'uninstall-service.ps1') -Raw
+        $text | Should -Match '\[switch\] \$KeepData'
+        $text | Should -Match 'if \(-not \$KeepData\)'
+    }
+}

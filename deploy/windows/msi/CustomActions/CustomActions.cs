@@ -267,13 +267,14 @@ namespace Huherko.FakeSmtp.MsiActions
             {
                 ["Pwsh"] = pwsh.HasValue && pwsh.Value.Version >= Prerequisites.MinimumPowerShell ? pwsh.Value.Path : string.Empty,
                 ["InstallDir"] = session["INSTALLDIR"],
-                ["RemoveData"] = IsTrue(session["REMOVE_DATA"]) ? "1" : "0",
+                // ADR-072: odinstalowanie usuwa też dane, chyba że KEEP_DATA=1 (REMOVE_DATA jest przestarzałe i nic nie zmienia).
+                ["RemoveData"] = IsTrue(session["KEEP_DATA"]) ? "0" : "1",
             };
             session["FakeSmtpUninstall"] = data.ToString();
             return ActionResult.Success;
         }
 
-        /// <summary>Odinstalowanie: usługa, zapora, źródło dziennika, opcjonalnie dane (REMOVE_DATA=1). Nie blokuje odinstalowania.</summary>
+        /// <summary>Odinstalowanie: usługa, zapora, źródło dziennika, dane i certyfikat (chyba że KEEP_DATA=1). Nie blokuje odinstalowania.</summary>
         [CustomAction]
         public static ActionResult RunUninstall(Session session)
         {
@@ -306,8 +307,7 @@ namespace Huherko.FakeSmtp.MsiActions
                 // Awaryjnie bez PowerShell 7 (np. odinstalowany wcześniej): sc.exe i Windows PowerShell 5.1 (jest w każdym Windows).
                 RunTool(session, "sc.exe", "stop " + Prerequisites.ServiceName);
                 RunTool(session, "sc.exe", "delete " + Prerequisites.ServiceName);
-                RunTool(session, "powershell.exe", "-NoProfile -NonInteractive -Command \"Remove-NetFirewallRule -Group 'HuherkoFakeSMTP' -ErrorAction SilentlyContinue; " +
-                    "if ([System.Diagnostics.EventLog]::SourceExists('HuherkoFakeSMTP')) { [System.Diagnostics.EventLog]::DeleteEventSource('HuherkoFakeSMTP') }\"");
+                RunTool(session, "powershell.exe", InstallerConfig.BuildFallbackCleanupArguments(removeData));
                 if (removeData && !string.IsNullOrEmpty(dataDir) && Directory.Exists(dataDir))
                 {
                     try

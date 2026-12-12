@@ -811,3 +811,27 @@ Status: accepted.
 **Decision.** The thirteen administrator tabs are shown as three drop-down menus in the main tab bar: Access (Users, User groups, Object groups), Monitoring (Sessions, Server Log, Audit, Diagnostics) and Server settings (Listeners, TLS certificate, Entra ID, Branding, Export access, Relay rules). Messages, Wiki and API browser stay separate tabs. Tab names, routes and the administrator-only visibility did not change: the groups are an extra level of `el-tabs` whose own header is hidden, the group label holds an `el-dropdown`, and `activeTabId` still decides content and URL. The group tab is highlighted while any of its entries is active and its label shows the entry (`Monitoring: Audit`); selecting a group by click keeps the entry last used in it. The grouping lives in `components/utils/tabGroups.ts` (tested with `node --test`). The tab bar scrolls on narrow screens as before. The E2E page model opens the menu before choosing an entry.
 
 **Limits.** Checked only in Chromium against mocked API answers; the C# E2E change runs only in CI. Wiki screenshots that show the old flat tab bar were not retaken.
+
+
+## ADR-072: Uninstall removes everything by default (`KEEP_DATA`)
+
+Status: accepted (supersedes the "data stays" default of ADR-032 and the `REMOVE_DATA` switch).
+
+**Problem.** An uninstall left the data directory (`ProgramData\HuherkoFakeSMTP`: database, settings, branding, panel
+certificate) and the TLS certificate with its private key (`LocalMachine\My` and `Crypto\Keys`) behind. The owner reported
+that removal "leaves rubbish".
+
+**Decision.** Uninstall (MSI `/x`, Programs and Features, `uninstall-service.ps1`) removes everything the installer created:
+service, firewall rules, event source, registry key, program directory, data directory and the certificate imported from the PFX
+(only one carrying the installer's friendly name; a certificate that was in the store before is never touched). Opt out with
+`KEEP_DATA=1` (MSI; wizard check box *Keep data* on the Remove path) or `-KeepData` (script). `REMOVE_DATA` and `-RemoveData`
+are accepted and do nothing. A major upgrade never runs the uninstall actions (`UPGRADINGPRODUCTCODE`), so data and branding
+always survive it. The script refuses to delete a data directory that is a drive root or a system folder
+(`Test-FakeSmtpSafeDataDirectory`) and retries deletion while the service's files are still released
+(`Remove-FakeSmtpDirectory`). The no-PowerShell-7 fallback also removes the imported certificate.
+
+**Verification.** The `msi-test` job on Windows: uninstall with `KEEP_DATA=1` keeps data, certificate and key; a plain uninstall
+is followed by a leftover scan (service, firewall by group and by name, install and data directory, registry, service registry key,
+event source, certificate, private key file, Programs and Features, listening ports).
+
+**Not removed.** Entries already written to the Windows event log.

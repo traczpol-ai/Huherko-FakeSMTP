@@ -80,8 +80,8 @@ update: `-EnableImap` (port 143), `-EnablePop3` (port 110) or `-ImapPort` / `-Po
 | 5.1 | Recovering access: `Huherko.FakeSmtp.exe --reset-admin-password --admin-user admin --baseappdatapath=C:\ProgramData\HuherkoFakeSMTP` with the service stopped | exit code 0, sign-in with the new password, a `user.admin_recovered` entry in Audit |
 | 5.2 | Update: `install-service.ps1` from the same (or a newer) package, the same parameters | accounts, rules and messages stay |
 | 5.3 | Restart the machine | the service starts by itself, 3.1 = PASS |
-| 5.4 | `uninstall-service.ps1` | the service and firewall rules removed, `C:\ProgramData\HuherkoFakeSMTP` stays |
-| 5.5 | `uninstall-service.ps1 -RemoveData` (with confirmation) | the data directory removed |
+| 5.4 | `uninstall-service.ps1 -KeepData` | the service and firewall rules removed, `C:\ProgramData\HuherkoFakeSMTP` and the imported certificate stay |
+| 5.5 | `uninstall-service.ps1` (with confirmation) | the data directory, the program directory and the imported certificate removed |
 
 ## After the test
 

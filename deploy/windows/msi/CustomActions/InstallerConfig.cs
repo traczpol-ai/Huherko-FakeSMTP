@@ -292,9 +292,26 @@ namespace Huherko.FakeSmtp.MsiActions
             var sb = new StringBuilder(EncodingPrologue);
             sb.Append("& ").Append(Quote(JoinWindows(JoinWindows(installDir, "deploy"), "uninstall-service.ps1")));
             sb.Append(" -InstallDir ").Append(Quote(installDir)).Append(" -KeepProgramFiles -Confirm:$false");
-            if (removeData) sb.Append(" -RemoveData");
+            if (!removeData) sb.Append(" -KeepData");
             sb.Append("; exit $LASTEXITCODE");
             return sb.ToString();
+        }
+
+        /// <summary>
+        /// Awaryjne sprzątanie w Windows PowerShell 5.1 (gdy brak PowerShell 7): reguły zapory, źródło dziennika zdarzeń
+        /// i, bez KEEP_DATA, certyfikat TLS zaimportowany przez instalator (znacznik: przyjazna nazwa) razem z kluczem prywatnym.
+        /// </summary>
+        public static string BuildFallbackCleanupArguments(bool removeData)
+        {
+            var sb = new StringBuilder("-NoProfile -NonInteractive -Command \"");
+            sb.Append("Remove-NetFirewallRule -Group 'HuherkoFakeSMTP' -ErrorAction SilentlyContinue; ");
+            sb.Append("if ([System.Diagnostics.EventLog]::SourceExists('HuherkoFakeSMTP')) { [System.Diagnostics.EventLog]::DeleteEventSource('HuherkoFakeSMTP') }");
+            if (removeData)
+            {
+                sb.Append("; Get-ChildItem Cert:\\LocalMachine\\My | Where-Object { $_.FriendlyName -eq 'Huherko FakeSMTP (zaimportowany przez instalator)' } | ");
+                sb.Append("ForEach-Object { certutil.exe -delstore My $_.Thumbprint | Out-Null }");
+            }
+            return sb.Append('"').ToString();
         }
 
         /// <summary>Tekst w apostrofach PowerShell: apostrof (także typograficzny, który PowerShell też uznaje) jest podwajany.</summary>

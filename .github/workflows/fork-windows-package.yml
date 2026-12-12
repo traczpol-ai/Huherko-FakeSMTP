@@ -8,7 +8,7 @@
 #              verify-installation.ps1, poczta SMTP -> IMAP administratora, restart uslugi, aktualizacja zapory, deinstalacja z usunieciem danych.
 #   wix      - WiX Toolset 7 zbudowany z kopii kodu third_party/wix (windows-2022, wynik w cache),
 #   msi      - testy akcji MSI, budowa MSI (WiX 7.0.1 z third_party/wix) + SHA256, druga kompilacja z wyzsza wersja do testu aktualizacji,
-#   msi-test - ciche instalacje msiexec /qn z parametrami i bledne parametry, aktualizacja, odinstalowanie (z danymi i REMOVE_DATA=1).
+#   msi-test - ciche instalacje msiexec /qn z parametrami i bledne parametry, aktualizacja, odinstalowanie (KEEP_DATA=1 oraz domyslne, bez pozostalosci).
 #   release  - tylko dla tagu fork-v* (ubuntu-latest): wydanie GitHub z paczka zip, MSI i plikami .sha256.
 name: fork - Windows package (win-x64)
 
@@ -405,7 +405,7 @@ jobs:
           & "$env:ProgramFiles\HuherkoFakeSMTP\deploy\update-firewall-rules.ps1"
 
           Write-Phase 'Deinstalacja'
-          & "$env:ProgramFiles\HuherkoFakeSMTP\deploy\uninstall-service.ps1" -RemoveData -Confirm:$false
+          & "$env:ProgramFiles\HuherkoFakeSMTP\deploy\uninstall-service.ps1" -Confirm:$false
           if (Get-Service HuherkoFakeSMTP -ErrorAction SilentlyContinue) { throw 'Usluga nadal istnieje' }
           if (@(Get-NetFirewallRule -Group HuherkoFakeSMTP -ErrorAction SilentlyContinue).Count -ne 0) { throw 'Reguly zapory nadal istnieja' }
           if (Test-Path "$env:ProgramData\HuherkoFakeSMTP") { throw 'Katalog danych nadal istnieje' }

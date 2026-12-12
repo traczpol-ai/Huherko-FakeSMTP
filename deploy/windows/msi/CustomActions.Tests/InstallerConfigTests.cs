@@ -191,12 +191,21 @@ namespace Huherko.FakeSmtp.MsiActions.Tests
         }
 
         [Fact]
-        public void UninstallCommand_RemoveDataOnlyOnRequest()
+        public void UninstallCommand_RemovesDataUnlessKeepRequested()
         {
-            string keep = InstallerConfig.BuildUninstallCommand(@"C:\Program Files\HuherkoFakeSMTP", false);
-            Assert.Contains(@"& 'C:\Program Files\HuherkoFakeSMTP\deploy\uninstall-service.ps1' -InstallDir 'C:\Program Files\HuherkoFakeSMTP' -KeepProgramFiles -Confirm:$false", keep);
-            Assert.DoesNotContain("-RemoveData", keep);
-            Assert.Contains("-RemoveData", InstallerConfig.BuildUninstallCommand(@"C:\x", true));
+            string remove = InstallerConfig.BuildUninstallCommand(@"C:\Program Files\HuherkoFakeSMTP", true);
+            Assert.Contains(@"& 'C:\Program Files\HuherkoFakeSMTP\deploy\uninstall-service.ps1' -InstallDir 'C:\Program Files\HuherkoFakeSMTP' -KeepProgramFiles -Confirm:$false", remove);
+            Assert.DoesNotContain("-KeepData", remove);
+            Assert.DoesNotContain("-RemoveData", remove);
+            Assert.Contains(" -KeepData", InstallerConfig.BuildUninstallCommand(@"C:\x", false));
+        }
+
+        [Fact]
+        public void FallbackCleanup_RemovesImportedCertificateOnlyWithData()
+        {
+            Assert.Contains("Cert:\\LocalMachine\\My", InstallerConfig.BuildFallbackCleanupArguments(true));
+            Assert.DoesNotContain("LocalMachine", InstallerConfig.BuildFallbackCleanupArguments(false));
+            Assert.Contains("Remove-NetFirewallRule", InstallerConfig.BuildFallbackCleanupArguments(false));
         }
 
         [Fact]

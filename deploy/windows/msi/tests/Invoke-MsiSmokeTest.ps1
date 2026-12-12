@@ -3,14 +3,14 @@
 <#
 .SYNOPSIS
     Test instalatora MSI na prawdziwym Windows (CI): ciche instalacje z parametrami, odrzucanie błędnych parametrów,
-    aktualizacja (major upgrade), odinstalowanie z zachowaniem danych i z REMOVE_DATA=1.
+    aktualizacja (major upgrade), odinstalowanie z KEEP_DATA=1 (dane zostają) i domyślne odinstalowanie (zero pozostałości, ADR-072).
 
 .DESCRIPTION
     Sprawdza: kod wyjścia msiexec, komunikaty FAKESMTP-250xx w logu, usługę (konto wirtualne, stan), porty,
     reguły zapory (zakres adresów), logowanie administratora przez IMAP, brak hasła w logach i plikach,
     zachowanie ustawień i wiadomości przy aktualizacji, sprzątanie przy odinstalowaniu,
     certyfikat TLS z pliku PFX (TLS_PFX_FILE/TLS_PFX_PASSWORD: import do LocalMachine\My, STARTTLS na porcie SMTP,
-    brak hasła PFX w logach i plikach, usunięcie certyfikatu przy REMOVE_DATA=1) i brak ostrzeżeń
+    brak hasła PFX w logach i plikach, usunięcie certyfikatu i klucza prywatnego przy odinstalowaniu bez KEEP_DATA) i brak ostrzeżeń
     "Waiting for service ..." w logach MSI.
 
 .PARAMETER MsiPath
@@ -267,6 +267,9 @@ Assert-True ($LASTEXITCODE -eq 0) "verify-installation po instalacji MSI: $LASTE
 # Certyfikat TLS z pliku PFX: w magazynie komputera ze znacznikiem instalatora, w ustawieniach po odcisku, STARTTLS działa.
 $storeCert = Get-StoreCertificate $pfxThumbprint
 Assert-True ($null -ne $storeCert -and $storeCert.HasPrivateKey) 'certyfikatu z PFX nie ma w LocalMachine\My (z kluczem)'
+Import-Module (Join-Path $installDir 'deploy\FakeSmtpDeployment.psm1') -Force
+$privateKeyFile = Get-FakeSmtpPrivateKeyFile -Certificate $storeCert
+Assert-True (Test-Path -LiteralPath $privateKeyFile) "brak pliku klucza prywatnego $privateKeyFile"
 Assert-True ($storeCert.FriendlyName -eq $importedMarker) "przyjazna nazwa certyfikatu: '$($storeCert.FriendlyName)'"
 $serverOptions = (Get-Content -LiteralPath (Join-Path $dataDir 'appsettings.json') -Raw | ConvertFrom-Json).ServerOptions
 Assert-True ($serverOptions.TlsCertificateStoreThumbprint -eq $pfxThumbprint) "TlsCertificateStoreThumbprint: $($serverOptions.TlsCertificateStoreThumbprint)"
@@ -301,8 +304,8 @@ Assert-True ($products[0].DisplayVersion -eq $expected) "wersja produktu $($prod
 Assert-True ((Get-StartTlsThumbprint 2525) -eq $pfxThumbprint) 'po aktualizacji: STARTTLS bez certyfikatu z pliku PFX'
 
 # =====================================================================================================
-Write-Step '4. Odinstalowanie bez REMOVE_DATA: usługa i zapora znikają, dane zostają'
-$r = Invoke-Msi 'uninstall' @('/x', "`"$UpgradeMsiPath`"")
+Write-Step '4. Odinstalowanie z KEEP_DATA=1: usługa i zapora znikają, dane i certyfikat zostają'
+$r = Invoke-Msi 'uninstall-keep-data' @('/x', "`"$UpgradeMsiPath`"", 'KEEP_DATA=1')
 Assert-True ($r.ExitCode -eq 0) "odinstalowanie: kod $($r.ExitCode)"
 Assert-True ($null -eq (Get-Service $service -ErrorAction SilentlyContinue)) 'usługa nadal istnieje'
 Assert-True (@(Get-NetFirewallRule -Group $service -ErrorAction SilentlyContinue).Count -eq 0) 'reguły zapory nadal istnieją'
@@ -311,24 +314,43 @@ Assert-True (@(Get-NetFirewallRule -Group $service -ErrorAction SilentlyContinue
 if (Test-Path -LiteralPath $installDir) {
     throw "NIE: katalog programu nadal istnieje: $(Get-ChildItem -LiteralPath $installDir -Recurse | Select-Object -ExpandProperty FullName)"
 }
-Assert-True (Test-Path -LiteralPath (Join-Path $dataDir 'database.db')) 'dane zostały usunięte bez REMOVE_DATA'
+Assert-True (Test-Path -LiteralPath (Join-Path $dataDir 'database.db')) 'KEEP_DATA=1: dane zostały usunięte'
 Assert-True (-not (Test-Path 'HKLM:\SOFTWARE\HuherkoFakeSMTP')) 'wpis rejestru został'
-Assert-True ($null -ne (Get-StoreCertificate $pfxThumbprint)) 'certyfikat TLS zniknął bez REMOVE_DATA (zachowane ustawienia go używają)'
+Assert-True ($null -ne (Get-StoreCertificate $pfxThumbprint)) 'KEEP_DATA=1: certyfikat TLS zniknął (zachowane ustawienia go używają)'
+Assert-True (Test-Path -LiteralPath $privateKeyFile) 'KEEP_DATA=1: klucz prywatny certyfikatu zniknął'
 
 # =====================================================================================================
-Write-Step '5. Ponowna instalacja bez administratora (dane z poprzedniej instalacji), potem odinstalowanie z REMOVE_DATA=1'
+Write-Step '5. Ponowna instalacja (dane z poprzedniej instalacji), potem domyślne odinstalowanie: zero pozostałości'
 $r = Invoke-Msi 'reinstall' @('/i', "`"$UpgradeMsiPath`"", 'SMTP_PORT=2525', 'ENABLE_IMAP=1', 'FIREWALL_REMOTE_ADDRESSES=10.0.0.0/8')
 Assert-True ($r.ExitCode -eq 0) "ponowna instalacja: kod $($r.ExitCode)"
 Wait-Port 143
 Assert-True ((Get-ImapMessageCount 'admin' $password) -ge 1) 'po ponownej instalacji: brak konta albo wiadomości z zachowanych danych'
 Assert-True ((Get-StartTlsThumbprint 2525) -eq $pfxThumbprint) 'po ponownej instalacji: STARTTLS bez zachowanego certyfikatu'
 Assert-NoPasswordInFile @($installDir, $dataDir, $LogDir)
+# Branding i plik wgrany w panelu leżą w katalogu danych: muszą zniknąć razem z nim.
+New-Item -ItemType Directory -Path (Join-Path $dataDir 'branding') -Force | Out-Null
+Set-Content -LiteralPath (Join-Path $dataDir 'branding\branding.json') -Value '{}'
 
-$r = Invoke-Msi 'uninstall-remove-data' @('/x', "`"$UpgradeMsiPath`"", 'REMOVE_DATA=1')
-Assert-True ($r.ExitCode -eq 0) "odinstalowanie z REMOVE_DATA: kod $($r.ExitCode)"
-Assert-True (-not (Test-Path -LiteralPath $dataDir)) 'REMOVE_DATA=1: katalog danych nadal istnieje'
-Assert-True ($null -eq (Get-StoreCertificate $pfxThumbprint)) 'REMOVE_DATA=1: certyfikat zaimportowany przez instalator nadal jest w magazynie'
+$r = Invoke-Msi 'uninstall-all' @('/x', "`"$UpgradeMsiPath`"")
+Assert-True ($r.ExitCode -eq 0) "odinstalowanie: kod $($r.ExitCode)"
+$leftovers = [System.Collections.Generic.List[string]]::new()
+if ($null -ne (Get-Service $service -ErrorAction SilentlyContinue)) { $leftovers.Add('usługa Windows') }
+if (@(Get-NetFirewallRule -Group $service -ErrorAction SilentlyContinue).Count -ne 0) { $leftovers.Add('reguły zapory') }
+if (@(Get-NetFirewallRule -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -like '*Huherko*' -or $_.Group -like '*Huherko*' }).Count -ne 0) { $leftovers.Add('reguły zapory (po nazwie)') }
+if (Test-Path -LiteralPath $installDir) { $leftovers.Add("katalog programu $installDir") }
+if (Test-Path -LiteralPath $dataDir) { $leftovers.Add("katalog danych $dataDir") }
+if (Test-Path 'HKLM:\SOFTWARE\HuherkoFakeSMTP') { $leftovers.Add('klucz rejestru HKLM\SOFTWARE\HuherkoFakeSMTP') }
+if (Test-Path "HKLM:\SYSTEM\CurrentControlSet\Services\$service") { $leftovers.Add('wpis usługi w rejestrze') }
+if ([System.Diagnostics.EventLog]::SourceExists($service)) { $leftovers.Add('źródło dziennika zdarzeń') }
+if ($null -ne (Get-StoreCertificate $pfxThumbprint)) { $leftovers.Add('certyfikat TLS w LocalMachine\My') }
+if (Test-Path -LiteralPath $privateKeyFile) { $leftovers.Add("klucz prywatny $privateKeyFile") }
+$arp = @(Get-ChildItem 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall' | Get-ItemProperty | Where-Object DisplayName -eq 'Huherko FakeSMTP')
+if ($arp.Count -ne 0) { $leftovers.Add('wpis w Programy i funkcje') }
+foreach ($port in 2525, 143, 5000) {
+    $c = [System.Net.Sockets.TcpClient]::new()
+    try { if ($c.ConnectAsync('127.0.0.1', $port).Wait(1000) -and $c.Connected) { $leftovers.Add("port $port nadal nasłuchuje") } } catch { $null = $_ } finally { $c.Dispose() }
+}
+Assert-True ($leftovers.Count -eq 0) "pozostałości po odinstalowaniu: $($leftovers -join '; ')"
 Remove-Item -LiteralPath $pfxDir -Recurse -Force
-Assert-True ($null -eq (Get-Service $service -ErrorAction SilentlyContinue)) 'usługa nadal istnieje'
 
 Write-Host "`nTest MSI OK" -ForegroundColor Green

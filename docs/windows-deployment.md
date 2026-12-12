@@ -53,7 +53,7 @@ Unattended installation: `-AdminCredential $cred` (for example from SecretManage
 | Changing listeners/ports | `& "$env:ProgramFiles\HuherkoFakeSMTP\deploy\update-firewall-rules.ps1"` (`-WhatIf` = preview) |
 | Check | `& "$env:ProgramFiles\HuherkoFakeSMTP\deploy\verify-installation.ps1"` (exit code 1 on FAIL) |
 | Update | `install-service.ps1` from the new package, the same parameters; data and accounts stay |
-| Uninstall | `uninstall-service.ps1` (data stays), `-RemoveData` with confirmation |
+| Uninstall | `uninstall-service.ps1` removes everything including data (asks for confirmation), `-KeepData` keeps data and the imported certificate |
 | Recovering administrator access | PowerShell as administrator: `& "$env:ProgramFiles\HuherkoFakeSMTP\Huherko.FakeSmtp.exe" --reset-admin-password --admin-user admin --baseappdatapath=C:\ProgramData\HuherkoFakeSMTP` (data directory without quotes and without a trailing `\`), password twice (no echo) |
 | Backup | stop the service, copy `C:\ProgramData\HuherkoFakeSMTP` (database + settings) |
 
