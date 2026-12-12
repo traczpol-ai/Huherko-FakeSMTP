@@ -302,11 +302,21 @@ namespace Huherko.FakeSmtp.Server.Export.Pst
                 free += bitmaps[i].Sum(b => 8 - PopCount(b)) * 64L;
             }
 
-            var density = new LeWriter().U8(0).U8((int)k).U16(0).U32((uint)(k - 1));
-            for (int i = 0; i < k; i++)
+            // The density list is one page: it names at most 119 allocation maps, so only maps that still have free space are listed.
+            var listed = new List<uint>();
+            for (int i = 0; i < k && listed.Count < 119; i++)
             {
                 long freeSlots = bitmaps[i].Sum(b => 8 - PopCount(b)) * 64L / 512;
-                density.U32((uint)((Math.Min(freeSlots, 4095) << 20) | i));
+                if (freeSlots > 0 || i == k - 1)
+                {
+                    listed.Add((uint)((Math.Min(freeSlots, 4095) << 20) | i));
+                }
+            }
+
+            var density = new LeWriter().U8(0).U8(listed.Count).U16(0).U32((uint)(k - 1));
+            foreach (uint entry in listed)
+            {
+                density.U32(entry);
             }
 
             for (long i = 0; i < k; i++)
