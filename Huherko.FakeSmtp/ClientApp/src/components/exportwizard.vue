@@ -20,7 +20,7 @@
                     <el-radio v-for="f in availableFormats" :key="f" :value="f" border>{{ f.toUpperCase() }}</el-radio>
                 </el-radio-group>
                 <div class="export-hint">
-                    EML and MSG: one file per message in a ZIP (folders kept as directories). CSV and XLSX: one row per message with the columns you choose. PDF: readable documents, one combined file or one per message.
+                    EML and MSG: one file per message in a ZIP (folders kept as directories). CSV and XLSX: one row per message with the columns you choose. PDF: readable documents, one combined file or one per message. PST: an Outlook data file with the folder structure.
                 </div>
                 <el-form-item v-if="templates.length" label="Start from a template" class="export-template">
                     <el-select v-model="templateId" clearable placeholder="No template" @change="applyTemplate">
@@ -116,7 +116,13 @@
                         </el-form-item>
                         <div class="export-hint">HTML messages are shown as plain text; scripts, images and links are never included.</div>
                     </template>
-                    <div v-if="!isTabular && format !== 'pdf'" class="export-hint">No options for this format.</div>
+                    <template v-if="format === 'pst'">
+                        <el-form-item label="Maximum size of one PST file (MB)">
+                            <el-input-number v-model="pstMaxMb" :min="50" :max="40000" :step="500" />
+                        </el-form-item>
+                        <div class="export-hint">The folder structure is kept. Larger exports are split into several PST files delivered as a ZIP. Categories are not written to the PST.</div>
+                    </template>
+                    <div v-if="!isTabular && format !== 'pdf' && format !== 'pst'" class="export-hint">No options for this format.</div>
                     <el-form-item label="Save these settings as a template (optional)" class="export-template">
                         <el-input v-model="templateName" placeholder="Template name" style="max-width: 18rem" />
                         <el-checkbox v-if="isAdministrator" v-model="templateGlobal" class="export-inline">Global</el-checkbox>
@@ -201,6 +207,7 @@
                 bom: true,
                 header: true,
                 sheetPerFolder: false,
+                pstMaxMb: 2000,
                 pdfMode: "combined",
                 orientation: "portrait",
                 pdfHeaders: true,
@@ -313,7 +320,7 @@
                     format: this.format,
                     mode: this.mode === "folders-sub" ? "folders" : (this.mode as ExportRequest["mode"]),
                     columns: this.isTabular ? this.chosen : undefined,
-                    options: this.isTabular ? this.options() : (this.format === "pdf" ? this.pdfOptions() : undefined),
+                    options: this.isTabular ? this.options() : (this.format === "pdf" ? this.pdfOptions() : (this.format === "pst" ? { pstMaxSizeMb: String(this.pstMaxMb) } : undefined)),
                     dateFrom: this.dateRange ? new Date(this.dateRange[0]).toISOString() : null,
                     dateTo: this.dateRange ? new Date(new Date(this.dateRange[1]).getTime() + 86399999).toISOString() : null,
                     targetUserId: this.targetUserId || null,

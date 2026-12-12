@@ -309,7 +309,7 @@ namespace Huherko.FakeSmtp.Server.Export.Pst
                 long freeSlots = bitmaps[i].Sum(b => 8 - PopCount(b)) * 64L / 512;
                 if (freeSlots > 0 || i == k - 1)
                 {
-                    listed.Add((uint)((Math.Min(freeSlots, 4095) << 20) | i));
+                    listed.Add((uint)((Math.Min(freeSlots, 4095) << 20) | (uint)i));
                 }
             }
 

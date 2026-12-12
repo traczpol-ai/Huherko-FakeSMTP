@@ -366,10 +366,10 @@ namespace Huherko.FakeSmtp.Tests.Acl
         }
 
         [Fact]
-        public void PstOptions_AreValidated()
+        public async Task PstOptions_AreValidated()
         {
             Seed();
-            var invalid = Service(alice).CreateAsync(alice.Id, new ExportJobRequest { Format = "pst", Mode = "all", Options = new Dictionary<string, string> { ["pstMaxSizeMb"] = "5" } }).GetAwaiter().GetResult();
+            var invalid = await Service(alice).CreateAsync(alice.Id, new ExportJobRequest { Format = "pst", Mode = "all", Options = new Dictionary<string, string> { ["pstMaxSizeMb"] = "5" } });
             invalid.Outcome.Should().Be(ExportServiceOutcome.Invalid);
         }
 

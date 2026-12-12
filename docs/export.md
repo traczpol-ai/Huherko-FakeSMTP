@@ -11,11 +11,11 @@ Signed-in users can export messages from the message list: **Export** button in 
 | CSV | One file, a row per message | UTF-8, optional BOM, comma or semicolon, optional header, formula protection. |
 | XLSX | One workbook | Optional sheet per folder, sheets split at the row limit. |
 | PDF | One combined PDF, or a ZIP with one PDF per message | See "PDF details" below. |
-| PST | Not implemented yet | Rejected by the API. |
+| PST | Outlook data file (Unicode PST) with the folder structure, or a ZIP of several PST files | See "PST details" below. |
 
 ## PDF details
 
-Options (`options` of the request, case-insensitive): `pdfMode` (`combined` or `zip`), `orientation` (`portrait` or `landscape`), `headers` (From, To, Cc, Bcc, date; default true), `messageId`, `folder`, `exportDate`, `pageNumbers` (default true), `titlePage` and `toc` (combined mode only; the table of contents links to the messages and every message is also a bookmark), `attachments` (`list`, `embed` or `none`).
+Options (`options` of the request, case-insensitive): `pdfMode` (`combined` or `zip`), `orientation` (`portrait` or `landscape`), `headers` (From, To, Cc, Bcc, date; default true), `messageId`, `folder`, `exportDate`, `pageNumbers` (default true), `titlePage` and `toc` (combined mode only; the table of contents links to the messages and every message is also a bookmark), `attachments` (`list`, `embed` or `none`). PST: `pstMaxSizeMb`.
 
 - The PDF is written by the server itself (no third-party PDF library). Text uses an embedded subset of the DejaVu Sans font (Bitstream Vera licence, see `Server/Export/Fonts`), so Polish and other Latin, Greek and Cyrillic text is shown and can be searched and copied. Characters the font does not have (emoji, CJK) appear as `?`.
 - Only visible text is used. HTML bodies are reduced to plain text: scripts, styles, images, links and forms are dropped, nothing is fetched from the network and the PDF contains no scripts, links to the outside, or forms. Formatting and inline images are not reproduced.
@@ -23,13 +23,21 @@ Options (`options` of the request, case-insensitive): `pdfMode` (`combined` or `
 - A combined PDF is limited to 2000 messages and a message text is cut at 300,000 characters; use one PDF per message for larger exports.
 - Verified by structure checks and an independent text extraction in the automated tests, and by opening a sample produced by the same font code in poppler (`pdftotext`, `pdftoppm`). Not verified in Adobe Reader or a browser's PDF viewer.
 
+## PST details
+
+The PST is written by the server itself (no PST library exists for .NET with a suitable licence) following the public [MS-PST] specification: node database, lists/tables/properties layer and messaging layer. Folders are kept (user folder paths), with the usual "Deleted Items". Each message carries subject, sender, To/Cc/Bcc, dates, text and HTML body, transport headers, Message-ID, read and flagged state, attachments (files, nested messages as .eml, inline images with Content-ID). Option `pstMaxSizeMb` (50 to 40000, default 2000) splits a large export into several files delivered as a ZIP.
+
+- Verified: every automated build writes sample PST files and reads them back with libpff (an independent reader) comparing folders, subjects, bodies, recipients and attachment bytes (also 1200 messages in one folder and a 9 MB attachment); a structural check in the tests covers the header, CRCs, page and block signatures and the node and block indexes.
+- **Not verified: opening the files in Microsoft Outlook.** Outlook is not available here, so compatibility with Outlook is unconfirmed. If Outlook reports a damaged file, the Inbox Repair tool or importing the EML/MSG export are the fallbacks; please report it.
+- Not included: categories (they need named properties), RTF bodies, search folders, the name-to-id map is minimal, at most 300 attachments per message, attachments over 200 MB are skipped (reported in the job messages), no password or encryption.
+
 ## Scope
 
 Selected messages, a folder (optionally with subfolders), search results, or everything you may see. A date range can be added. Only messages in your own scope are exported; permissions are re-checked while the job runs.
 
 ## Permissions
 
-`EXPORT_EML`, `EXPORT_MSG`, `EXPORT_CSV`, `EXPORT_XLSX`, `EXPORT_PDF` (and the reserved `EXPORT_PST`) are set per user and per group under **Export access** (administrator tab). Existing accounts keep EML and MSG. Exporting another user's mailbox needs `EXPORT_OTHER_USERS`, even for administrators.
+`EXPORT_EML`, `EXPORT_MSG`, `EXPORT_CSV`, `EXPORT_XLSX`, `EXPORT_PDF` and `EXPORT_PST` are set per user and per group under **Export access** (administrator tab). Existing accounts keep EML and MSG. Exporting another user's mailbox needs `EXPORT_OTHER_USERS`, even for administrators.
 
 ## Templates
 
