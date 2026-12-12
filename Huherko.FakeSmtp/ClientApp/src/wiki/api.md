@@ -1,58 +1,76 @@
 # API guide
 
-The server has a REST API. The full, always current description is the OpenAPI document at `api/v1/swagger.json` (Swagger page at `/api`). Every call needs authentication: either your browser session or an API token.
+The server has a REST API for everything the web interface does. This page explains how to authenticate, the conventions that apply to every call and how to try calls in the API browser. Every endpoint with parameters, permissions and examples is in the [REST API reference](#/wiki/reference). The always-current machine-readable description is the OpenAPI document at `/api/v1/swagger.json`, with a Swagger page at `/api`.
 
 ## Authentication
 
-- **Session**: sign in on the web page; the browser keeps a cookie and sends an anti-forgery header for changing requests. The API browser does this for you.
-- **API token**: create it under "API tokens" in the user menu and send it as `Authorization: Bearer <token>`. A token has the same access as its owner.
+Every call needs authentication. There are two ways:
 
-## Messages
+| Way | How | Typical use |
+| --- | --- | --- |
+| Browser session | sign in on the web page; the browser keeps the session cookie `fakesmtp.auth` | the web interface and the API browser |
+| API token | send `Authorization: Bearer fakesmtp_...` | scripts, CI, automation |
 
-| Request | Purpose |
-| --- | --- |
-| `GET /api/messages` | list and search messages in your scope (paged) |
-| `GET /api/messages/{id}` | one message |
-| `GET /api/messages/{id}/attachments` | attachment list with download addresses |
-| `GET /api/messages/{id}/download` | the message as EML |
+Create a token under "API tokens" in the user menu (see the [User guide](#/wiki/user?section=api-tokens)). It is valid 1 to 365 days (default 90), at most 20 active per account, and it carries exactly the access of its owner.
 
-Details and parameters are in [api-messages](https://github.com/traczpol-ai/huherko-fakesmtp/blob/master/docs/api-messages.md) and in the OpenAPI document.
+### What a token cannot do
 
-## Exports
+Endpoints that manage accounts and security accept **browser sessions only** (marked "session only" in the reference): users, user groups, access rules, object groups, relay rules, Entra settings, export permissions, API tokens and password change. A token also does not work for IMAP, POP3 or SMTP.
 
-| Request | Purpose |
-| --- | --- |
-| `POST /api/exports` | start an export; answers 202 with the job |
-| `GET /api/exports` | your export jobs |
-| `GET /api/exports/{id}` | status, progress, counts |
-| `GET /api/exports/{id}/download` | the finished file |
-| `DELETE /api/exports/{id}` | cancel a running job or delete a finished one |
-| `GET /api/exports/options` | formats you may use and the column list |
+### Sessions and anti-forgery
 
-Example request body:
+Requests that change data and use the session cookie must send the anti-forgery token: the server sets a cookie `XSRF-TOKEN` and expects its value in the header `X-XSRF-TOKEN`; otherwise it answers 400. Calls with a bearer token need no such header. Sign in from a script like this (the first call fetches the cookie):
 
 ```
-{
-  "format": "csv",
-  "mode": "folders",
-  "folders": ["Inbox"],
-  "includeSubfolders": true,
-  "columns": ["subject", "from", "receivedDate"],
-  "options": { "delimiter": "semicolon", "bom": "true" }
-}
+curl -c jar -s http://127.0.0.1:5000/api/account/me
+curl -b jar -c jar -s -X POST http://127.0.0.1:5000/api/account/login -H "Content-Type: application/json" -H "X-XSRF-TOKEN: <value of the XSRF-TOKEN cookie>" -d '{"userName":"alice","password":"..."}'
 ```
 
-## Using requests in external systems
+For automation prefer tokens.
 
-Scripts and other systems must authenticate with an **API token** (header `Authorization: Bearer <token>`), never with a browser session. Create the token under "API tokens" in the user menu and store it like a password. The API browser shows, under every request, ready-to-copy examples for curl, PowerShell, Python, JavaScript and C#. They contain this server's address and the placeholder `fakesmtp_YOUR_API_TOKEN`; replace the placeholder with your token. Bodies of account, password, token, login and Entra requests are left out of the examples.
+## Calling the API with a token
+
+```
+curl -H "Authorization: Bearer $TOKEN" "http://127.0.0.1:5000/api/messages?pageSize=20"
+```
+
+PowerShell:
+
+```
+Invoke-RestMethod http://127.0.0.1:5000/api/messages -Headers @{ Authorization = "Bearer $token" }
+```
+
+## Conventions
+
+- Bodies are JSON (`Content-Type: application/json`) unless stated otherwise (uploads are `multipart/form-data`).
+- Property names are camelCase in JSON. Identifiers are GUIDs, except user groups and object groups, which use numbers.
+- **Scope**: you only get what your access rules, your own folders and your permissions allow. A message outside your scope answers 404, exactly like a missing one.
+- **Status codes**: 200 success; 202 accepted (export job created); 400 invalid input; 401 not signed in or token invalid; 403 missing permission or role; 404 not found or not visible; 409 conflict (stale `expectedVersion`, name already used, relay blocked, start failure); 413 file too large.
+- **Error bodies** come in two shapes: `{ "errors": ["text", ...] }` (account and administration calls) or an RFC 7807 problem object `{ "title": "...", "status": 409, ... }` (folders, rules, exports, messages). Invalid search or paging parameters give a validation problem with a list per field.
+- **Optimistic locking**: replacing access rules, relay rules or a listener takes an `expectedVersion` from the previous read; a stale value answers 409, so two administrators cannot overwrite each other silently.
+- **Paging**: lists of messages return `results`, `currentPage`, `pageCount`, `pageSize` and `rowCount`.
+- Many responses carry `Cache-Control: no-store` when they contain account or security data.
+- Mutating admin calls are written to the audit log, with the channel `API` when a token was used.
 
 ## API browser
 
-The API browser (user menu, address `#/api-browser`) reads the OpenAPI document and lists every endpoint. Choose one, fill in the path and query parameters and the JSON body, and press Send. Notes:
+The API browser (user menu, address `#/api-browser`) reads the OpenAPI document and lists every endpoint grouped by tag. Choose one, fill in the path and query parameters and the JSON body, and press Send.
 
 - Requests go only to this server, with your current session. Addresses that could point elsewhere are refused.
-- Requests other than GET need an explicit confirmation because they change real data.
-- History (last 50 requests) and saved requests are stored only in your browser, separately for each account. Request bodies of sign-in, password and token endpoints are never stored; response bodies are never stored.
-- File upload endpoints cannot be used from the browser page.
+- Requests other than GET need an explicit confirmation tick because they change real data.
+- History (last 50 requests) and saved requests are stored only in your browser, separately for each account. Request bodies of sign-in, password, token and Entra endpoints are never stored; response bodies are never stored.
+- File upload endpoints (multipart) cannot be used from the browser page; use `curl` for them.
+- The "?" link next to its title opens this section.
 
 ![API browser](wiki/apibrowser.png)
+
+## Quick recipes
+
+| Goal | Call |
+| --- | --- |
+| Count unread per mailbox | `GET /api/messages/counts` |
+| Newest 5 messages | `GET /api/messages?pageSize=5` |
+| Search for text | `GET /api/messages?searchTerms=invoice` |
+| Download as EML | `GET /api/messages/{id}/download` |
+| Start a CSV export | `POST /api/exports` with `{ "format": "csv", "mode": "all" }`, then poll `GET /api/exports/{id}` and download from `/download` |
+| Delete test mail from the server | `POST /api/messages/bulk/delete` (needs the delete permission) |

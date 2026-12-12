@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, existsSync } from "node:fs";
 import { renderMarkdown } from "../src/wiki/markdown.ts";
+import { searchWiki } from "../src/wiki/search.ts";
 import { buildRelativeUrl, isSensitivePath } from "../src/wiki/apiRules.ts";
 
 test("markdown escapes raw HTML and scripts", () => {
@@ -39,7 +40,7 @@ test("markdown headings get stable ids", () => {
 });
 
 test("every wiki image referenced by the pages exists in public/wiki", () => {
-    for (const page of ["user", "admin", "api"]) {
+    for (const page of ["user", "admin", "clients", "install", "api", "reference"]) {
         const text = readFileSync(new URL(`../src/wiki/${page}.md`, import.meta.url), "utf8");
         for (const m of text.matchAll(/!\[[^\]]*\]\((wiki\/[\w-]+\.png)\)/g)) {
             assert.ok(existsSync(new URL(`../public/${m[1]}`, import.meta.url)), `${page}.md -> ${m[1]}`);
@@ -66,6 +67,7 @@ test("sensitive endpoints are recognised so their bodies are never stored", () =
     for (const path of ["/api/Messages", "/api/exports"]) { assert.ok(!isSensitivePath(path), path); }
 });
 
+<<<<<<< HEAD
 import { buildSnippet, snippetLanguages, TOKEN_PLACEHOLDER } from "../src/wiki/apiRules.ts";
 
 test("external-system snippets use the token placeholder, this server's URL and every language", () => {
@@ -91,4 +93,40 @@ test("snippets never include bodies of sensitive endpoints", () => {
         const text = buildSnippet(l.id, { method: "post", url: "https://m.example/api/account/change-password", body: "{\"newPassword\":\"hunter2hunter2\"}" });
         assert.ok(!text.includes("hunter2"), l.id);
     }
+=======
+test("markdown duplicate headings get unique ids", () => {
+    const { headings } = renderMarkdown("# Users\n## Users\n## Users");
+    assert.deepEqual(headings.map(h => h.id), ["users", "users-2", "users-3"]);
+});
+
+test("every wiki page has a heading, and section links between pages point at existing headings", () => {
+    const pages = ["user", "admin", "clients", "install", "api", "reference"];
+    const ids: Record<string, Set<string>> = {};
+    const texts: Record<string, string> = {};
+    for (const p of pages) {
+        texts[p] = readFileSync(new URL(`../src/wiki/${p}.md`, import.meta.url), "utf8");
+        const { headings } = renderMarkdown(texts[p]);
+        assert.ok(headings.length > 3, p);
+        ids[p] = new Set(headings.map(h => h.id));
+    }
+    for (const p of pages) {
+        for (const m of texts[p].matchAll(/\]\(#\/wiki\/(\w+)(?:\?section=([\w-]+))?\)/g)) {
+            assert.ok(ids[m[1]], `${p}.md links to unknown page ${m[1]}`);
+            if (m[2]) { assert.ok(ids[m[1]].has(m[2]), `${p}.md -> ${m[1]}?section=${m[2]}`); }
+        }
+    }
+});
+
+test("wiki search finds sections across pages and ranks heading hits first", () => {
+    const pages = [
+        { key: "a", title: "A", text: "# Alpha\nintro\n## Folders\nCreate folders here\n## Other\nfolders are mentioned in passing" },
+        { key: "b", title: "B", text: "# Beta\nnothing" },
+    ];
+    const r = searchWiki(pages, "folders");
+    assert.equal(r[0].heading, "Folders");
+    assert.equal(r[0].id, "folders");
+    assert.ok(r.length >= 2);
+    assert.deepEqual(searchWiki(pages, "x"), [], "too short");
+    assert.deepEqual(searchWiki(pages, "zzzzzz"), []);
+>>>>>>> 76d1c6e2 (docs(wiki): describe every function in detail, add clients, install and REST reference pages with whole-wiki search)
 });

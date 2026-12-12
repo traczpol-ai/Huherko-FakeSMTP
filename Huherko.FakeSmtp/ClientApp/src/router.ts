@@ -21,7 +21,7 @@ export const routes = [
     { path: '/diagnostics', component: Home },
     { path: '/branding', component: Home },
     { path: '/api-browser', component: Home },
-    { path: '/wiki/:page(user|admin|api)', component: Home },
+    { path: '/wiki/:page(user|admin|clients|install|api|reference)', component: Home },
     { path: '/login', component: Login },
     { path: '/change-password', component: Login },
 ];

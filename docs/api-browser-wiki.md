@@ -8,9 +8,15 @@ Under every request the browser also shows copy-ready examples for external syst
 
 ## Wiki (`#/wiki/user`, `#/wiki/admin`, `#/wiki/api`)
 
+<<<<<<< HEAD
 Both are tabs in the main tab bar next to Users and Diagnostics, visible to every signed-in user (the administrator guide only to administrators); the addresses above still work and open the matching tab.
 
 The user guide, administrator guide (shown to administrators) and API overview are bundled with the application and work offline. Source files are in `Huherko.FakeSmtp/ClientApp/src/wiki`, screenshots in `ClientApp/public/wiki`. "?" links in dialogs open the matching section.
+=======
+Six pages are bundled with the application and work offline: user guide, administrator guide (shown to administrators only), mail clients (SMTP, IMAP, POP3, Outlook and Thunderbird settings), installation and configuration (MSI wizard, silent install properties, scripts, command line, settings sources), API guide and a REST API reference with every endpoint, its access rule, parameters and examples. The side bar has a search over all pages and a filter for the sections of the current page. Source files are in `Huherko.FakeSmtp/ClientApp/src/wiki`, screenshots in `ClientApp/public/wiki`. "?" links in dialogs open the matching section. Pages link to each other with `[text](#/wiki/<page>?section=<heading-id>)`; a test checks that every such link points at an existing heading.
+
+When you add or change a feature, update the matching wiki page and, for REST endpoints, `reference.md`. Statements must match the code; mark anything that was not verified in a real environment as such.
+>>>>>>> 76d1c6e2 (docs(wiki): describe every function in detail, add clients, install and REST reference pages with whole-wiki search)
 
 ## Tests and limits
 
