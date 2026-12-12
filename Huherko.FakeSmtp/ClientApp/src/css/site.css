@@ -246,3 +246,15 @@ pre.source code {
 .ctxmenu .ctxitem.disabled:hover { background: transparent; }
 .ctxmenu .ctxsep { height: 1px; margin: 4px 0; background: var(--el-border-color-lighter, #eee); }
 .ctxmenu .ctxsubmenu { position: absolute; top: 0; min-width: 180px; max-height: 320px; overflow-y: auto; background: var(--el-bg-color-overlay, #fff); border: 1px solid var(--el-border-color-light, #ddd); border-radius: 4px; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18); padding: 4px 0; }
+
+/* ADR-067: drzewo folderów po lewej stronie listy wiadomości */
+.messagelist .listbody { display: flex; flex: 1; min-height: 0; gap: 8px; }
+.messagelist .listmain { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.messagelist .foldertree { flex: 0 0 176px; width: 176px; overflow: auto; border-right: 1px solid var(--el-border-color-lighter, #eee); padding-right: 4px; }
+.messagelist .foldertree .el-tree { background: transparent; }
+.messagelist .foldernode { display: flex; align-items: center; gap: 4px; flex: 1; min-width: 0; padding: 2px 0; border-radius: 3px; }
+.messagelist .foldernode .foldername { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; font-size: 13px; }
+.messagelist .foldernode .foldername.hasunread { font-weight: 600; }
+.messagelist .foldernode .foldercount { margin-left: auto; }
+.messagelist .foldernode.dropover { outline: 2px dashed var(--el-color-primary, #409eff); background: var(--el-color-primary-light-9, #ecf5ff); }
+.messagelist .foldertree-new { margin-top: 6px; }

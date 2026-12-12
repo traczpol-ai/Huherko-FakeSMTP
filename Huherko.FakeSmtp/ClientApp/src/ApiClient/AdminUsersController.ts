@@ -17,6 +17,12 @@ export interface AdminUser {
     lastLoginAt: string | null;
     /** Liczba włączonych reguł ACL (etap 10a). */
     accessRuleCount: number;
+    /** "Local" (hasło) albo "Entra" (konto bez hasła, ADR-067). */
+    authMethod: "Local" | "Entra";
+    /** UPN/e-mail Entra (konta Entra); null dla kont lokalnych. */
+    entraUpn: string | null;
+    /** Czy konto Entra ma już stały object-id (po pierwszym logowaniu). */
+    entraLinked: boolean;
 }
 
 export interface CreateUserRequest {
@@ -28,6 +34,10 @@ export interface CreateUserRequest {
     canMarkMessagesRead: boolean;
     canDeleteMessages: boolean;
     canViewAllRecipients: boolean;
+    /** "Local" (domyślnie) albo "Entra": bez hasła, wiązanie po e-mailu przy pierwszym logowaniu. */
+    authMethod?: "Local" | "Entra";
+    /** E-mail/UPN Entra; gdy pusty, używany jest login. */
+    entraUpn?: string | null;
 }
 
 export interface UpdateUserRequest {

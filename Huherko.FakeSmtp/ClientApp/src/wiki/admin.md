@@ -4,7 +4,11 @@ This guide covers the administration tabs, visible to users with the Administrat
 
 ## Users and groups
 
-The Users tab creates, edits, disables and deletes accounts and resets passwords. User groups collect users; groups can be used in access rules and can grant export permissions. A disabled group grants nothing.
+The Users tab creates, edits, disables and deletes accounts and resets passwords. When you create an account you choose how it signs in: **Local** (you set a temporary password) or **Microsoft Entra ID** (no password; enter the person's e-mail/UPN, or use an e-mail address as the login). The Sign-in column shows the method.
+
+![New user with Entra ID](wiki/new-user-entra.png)
+
+ User groups collect users; groups can be used in access rules and can grant export permissions. A disabled group grants nothing.
 
 ## Access rules
 
@@ -20,7 +24,7 @@ The Listeners tab configures SMTP, IMAP and POP3 listeners (ports, TLS mode). Th
 
 ## Microsoft Entra ID
 
-The Entra ID settings let users sign in with Microsoft. Set the tenant, application (client) id and redirect address; the client secret comes from the server configuration, never from the screen. Users are linked by their object id; accounts are not created automatically. You can disable password sign-in for non-administrators; administrators always keep it.
+The Entra ID settings let users sign in with Microsoft. Set the tenant, application (client) id and redirect address; the client secret comes from the server configuration, never from the screen. Accounts are never created automatically. An account created with the Entra ID method waits for its first Microsoft sign-in, is matched by e-mail/UPN and from then on is bound to the person's immutable object id. For existing accounts you can still enter the e-mail/UPN or object id by hand. You can disable password sign-in for non-administrators; administrators always keep it.
 
 ## Export permissions
 

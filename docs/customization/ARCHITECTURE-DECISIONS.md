@@ -748,3 +748,14 @@ Status: accepted.
 **Decision.** The Windows installers create the first administrator with the fixed login `admin` (the former wizard default). In the MSI wizard the login is shown as read-only text. The silent `ADMIN_USER` property is ignored and the MSI log says so; the administrator is created when `ADMIN_PASSWORD` is given (error `FAKESMTP-25012` is no longer produced). `install-service.ps1` ignores `-AdminUser` with a warning, rejects an `-AdminCredential` whose login is not `admin`, and no longer asks for a login. The program itself (`--bootstrap-admin --admin-user`, the `/setup` page) is unchanged.
 
 **Consequences.** Scripts that passed another login now get `admin`. Other administrators are created in the panel.
+
+## ADR-068: Folder tree, Entra account type at creation, Wiki and API browser tabs
+
+Status: accepted.
+
+**Decision.**
+- Folder tree: the message list shows the user's own folders (ADR-058) as a tree on the left (`el-tree`, built by `components/utils/folderTree.ts`), with unread counts from `GET api/messages/counts`, a context menu (open, new subfolder, rename, delete; system folders are protected) and drag and drop of messages onto a folder (move, Ctrl copies; a ticked selection moves together). It uses the existing endpoints `api/mail/folders` and `api/messages/bulk/move|copy`; no server change. The folder drop-down remains only for principals that have no user folders.
+- Account authentication type: `POST api/admin/users` accepts `authMethod` (`Local` default, `Entra`) and `entraUpn`. An Entra account has no password hash, `MustChangePassword=false` and a pending `UserExternalIdentities` row (tenant, expected UPN) created in the same transaction; the Tenant ID must be configured and the UPN valid and not already waiting on another account. No schema change: the type shown in the list is derived (no password hash plus an external identity row = Entra). The first Entra sign-in matches the pending row by UPN and binds the immutable object id exactly as in ADR-063. Still no auto-provisioning, and no automatic linking of local (password) accounts by e-mail. A password reset on an Entra account gives it a password too (the type then shows Local), which keeps the IMAP/POP3 route described in ADR-063.
+- Wiki and API browser are tabs of the main view (routes `/wiki/:page` and `/api-browser` render the same view with that tab active).
+
+**Limits.** Not verified against a real Entra tenant or a live backend: the UI was checked in Chromium (Playwright) against mocked API answers; the C# side is covered by xUnit tests that run only in CI. Changing the login of a pending Entra account does not change its expected UPN (use the link editor).

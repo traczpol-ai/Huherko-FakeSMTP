@@ -1,8 +1,6 @@
 import { createRouter, createWebHashHistory } from 'vue-router';
 import Home from '@/components/home/home.vue';
 import Login from '@/components/login.vue';
-import ApiBrowser from '@/components/apibrowser.vue';
-import Wiki from '@/components/wiki.vue';
 import { getAccount } from './AccountState';
 
 export const routes = [
@@ -19,8 +17,8 @@ export const routes = [
     { path: '/relay-rules', component: Home },
     { path: '/audit', component: Home },
     { path: '/diagnostics', component: Home },
-    { path: '/api-browser', component: ApiBrowser },
-    { path: '/wiki/:page(user|admin|api)', component: Wiki },
+    { path: '/api-browser', component: Home },
+    { path: '/wiki/:page(user|admin|api)', component: Home },
     { path: '/login', component: Login },
     { path: '/change-password', component: Login },
 ];

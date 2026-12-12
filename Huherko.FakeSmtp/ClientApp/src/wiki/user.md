@@ -22,7 +22,11 @@ The Messages tab shows the messages you are allowed to see. What you see is deci
 
 ## Folders
 
-You have your own folders (Inbox, Archive, Deleted Items and folders you create, including sub-folders). Use the folder dialog to create, rename or delete folders. Deleting a message moves it to Deleted Items for you only. Deleting it from Deleted Items removes it from your view. Removing a message for everyone (global delete) needs a separate permission and a confirmation.
+You have your own folders (Inbox, Archive, Deleted Items and folders you create, including sub-folders). They are shown as a tree on the left of the message list: click a folder to open it, use the arrows to expand sub-folders, and the number next to a folder is its unread count. Right-click a folder for New subfolder, Rename and Delete (system folders cannot be renamed or deleted). Drag messages from the list onto a folder to move them (hold Ctrl to copy); if several messages are ticked, all of them move. The Folders button still opens the folder dialog.
+
+![Folder tree](wiki/folder-tree.png)
+
+ Deleting a message moves it to Deleted Items for you only. Deleting it from Deleted Items removes it from your view. Removing a message for everyone (global delete) needs a separate permission and a confirmation.
 
 ## Mail rules
 

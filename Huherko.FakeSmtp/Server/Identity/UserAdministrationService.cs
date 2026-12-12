@@ -42,6 +42,12 @@ namespace Huherko.FakeSmtp.Server.Identity
     }
 
     /// <summary>Widok użytkownika dla administratora. Nigdy nie zawiera hasha hasła ani SecurityStamp.</summary>
+    public static class AuthMethods
+    {
+        public const string Local = "Local";
+        public const string Entra = "Entra";
+    }
+
     public sealed class AdminUserView
     {
         public Guid Id { get; init; }
@@ -59,6 +65,15 @@ namespace Huherko.FakeSmtp.Server.Identity
         public DateTime? UpdatedAt { get; init; }
         public DateTime? LastLoginAt { get; init; }
 
+        /// <summary>"Local" albo "Entra" (konto bez hasła z powiązaniem Entra ID, ADR-067).</summary>
+        public string AuthMethod { get; init; } = AuthMethods.Local;
+
+        /// <summary>UPN/e-mail oczekujący na pierwsze logowanie lub dopasowany do konta Entra; null dla kont lokalnych.</summary>
+        public string EntraUpn { get; init; }
+
+        /// <summary>Czy powiązanie Entra ma już stały object-id (po pierwszym logowaniu).</summary>
+        public bool EntraLinked { get; init; }
+
         /// <summary>Liczba włączonych reguł ACL we włączonych grupach (etap 10a); dla Administratora bez znaczenia.</summary>
         public int AccessRuleCount { get; init; }
     }
@@ -73,6 +88,15 @@ namespace Huherko.FakeSmtp.Server.Identity
         public bool CanMarkMessagesRead { get; init; }
         public bool CanDeleteMessages { get; init; }
         public bool CanViewAllRecipients { get; init; }
+
+        /// <summary>
+        /// "Local" (domyślnie): hasło tymczasowe, logowanie hasłem. "Entra": konto bez hasła, wiązane z Entra ID po e-mailu/UPN
+        /// przy pierwszym logowaniu (ADR-067).
+        /// </summary>
+        public string AuthMethod { get; init; }
+
+        /// <summary>Dla "Entra": UPN/e-mail z Entra ID; gdy pusty, używany jest login (musi wtedy być adresem e-mail).</summary>
+        public string EntraUpn { get; init; }
     }
 
     /// <summary>Zmiana pól użytkownika; null = bez zmian.</summary>
@@ -184,7 +208,9 @@ namespace Huherko.FakeSmtp.Server.Identity
                 }
             }
 
-            return users.Select(u => ToView(u, now, ruleCounts.GetValueOrDefault(u.Id))).ToList();
+            Dictionary<Guid, UserExternalIdentity> links = await dbContext.UserExternalIdentities.AsNoTracking()
+                .ToDictionaryAsync(i => i.UserId, cancellationToken);
+            return users.Select(u => ToView(u, now, ruleCounts.GetValueOrDefault(u.Id), links.GetValueOrDefault(u.Id))).ToList();
         }
 
         public async Task<AdminUserView> GetAsync(Guid id, CancellationToken cancellationToken = default)
@@ -200,7 +226,9 @@ namespace Huherko.FakeSmtp.Server.Identity
                 .CountAsync(r => r.IsEnabled && r.Group.IsEnabled && (r.Group.UserId == id
                     || (r.Group.UserGroupId != null && r.Group.UserGroup.IsEnabled
                         && dbContext.UserGroupMembers.Any(m => m.UserId == id && m.GroupId == r.Group.UserGroupId))), cancellationToken);
-            return ToView(user, UtcNow, ruleCount);
+            UserExternalIdentity link = await dbContext.UserExternalIdentities.AsNoTracking()
+                .SingleOrDefaultAsync(i => i.UserId == id, cancellationToken);
+            return ToView(user, UtcNow, ruleCount, link);
         }
 
         public async Task<UserAdminResult> CreateAsync(Guid actorId, CreateUserCommand command,
@@ -216,7 +244,36 @@ namespace Huherko.FakeSmtp.Server.Identity
             ValidateUserName(userName, errors);
             string displayName = NormalizeDisplayName(command.DisplayName, errors);
             int? roleId = ParseRole(command.Role ?? Role.UserName, errors);
-            ValidateNewPassword(command.Password, command.ConfirmPassword, userName ?? string.Empty, errors);
+
+            bool entra = string.Equals(command.AuthMethod?.Trim(), AuthMethods.Entra, StringComparison.OrdinalIgnoreCase);
+            if (!entra && !string.IsNullOrWhiteSpace(command.AuthMethod)
+                && !string.Equals(command.AuthMethod.Trim(), AuthMethods.Local, StringComparison.OrdinalIgnoreCase))
+            {
+                errors.Add("Unknown authentication method. Allowed: Local, Entra.");
+            }
+
+            string entraTenant = null;
+            string entraUpn = null;
+            if (entra)
+            {
+                // ADR-067: konto Entra nie ma hasła; zapisujemy oczekujące powiązanie, dopasowywane po UPN/e-mailu przy pierwszym logowaniu.
+                entraUpn = NormalizeEntraUpn(string.IsNullOrWhiteSpace(command.EntraUpn) ? userName : command.EntraUpn, errors);
+                entraTenant = (await dbContext.EntraSettings.AsNoTracking()
+                    .SingleOrDefaultAsync(s => s.Id == EntraSettings.SingletonId, cancellationToken))?.TenantId;
+                if (string.IsNullOrEmpty(entraTenant))
+                {
+                    errors.Add("Set the Tenant ID in the Entra ID settings before creating Entra accounts.");
+                }
+                else if (entraUpn != null && await dbContext.UserExternalIdentities.AnyAsync(
+                    i => i.TenantId == entraTenant && i.ExpectedUpn == entraUpn, cancellationToken))
+                {
+                    errors.Add("This Entra e-mail/UPN is already linked to another account.");
+                }
+            }
+            else
+            {
+                ValidateNewPassword(command.Password, command.ConfirmPassword, userName ?? string.Empty, errors);
+            }
 
             if (errors.Count > 0)
             {
@@ -236,14 +293,27 @@ namespace Huherko.FakeSmtp.Server.Identity
                 DisplayName = displayName,
                 RoleId = roleId!.Value,
                 IsEnabled = true,
-                MustChangePassword = true,
+                MustChangePassword = !entra,
                 CanMarkMessagesRead = command.CanMarkMessagesRead,
                 CanDeleteMessages = command.CanDeleteMessages,
                 CanViewAllRecipients = command.CanViewAllRecipients,
                 CreatedAt = UtcNow,
             };
-            passwordHasher.SetPassword(user, command.Password);
             dbContext.AppUsers.Add(user);
+            if (entra)
+            {
+                dbContext.UserExternalIdentities.Add(new UserExternalIdentity
+                {
+                    UserId = user.Id,
+                    TenantId = entraTenant,
+                    ExpectedUpn = entraUpn,
+                    CreatedAt = UtcNow,
+                });
+            }
+            else
+            {
+                passwordHasher.SetPassword(user, command.Password);
+            }
 
             try
             {
@@ -263,6 +333,7 @@ namespace Huherko.FakeSmtp.Server.Identity
                 .With("displayName", user.DisplayName)
                 .With("isEnabled", user.IsEnabled)
                 .With("changeRequiredAtLogin", user.MustChangePassword)
+                .With("authMethod", entra ? AuthMethods.Entra : AuthMethods.Local)
                 .With("canMarkMessagesRead", user.CanMarkMessagesRead)
                 .With("canDeleteMessages", user.CanDeleteMessages)
                 .With("canViewAllRecipients", user.CanViewAllRecipients));
@@ -579,6 +650,21 @@ namespace Huherko.FakeSmtp.Server.Identity
             return null;
         }
 
+        /// <summary>Małe litery, bez spacji, dokładnie jeden znak '@' z niepustą częścią przed i po; null przy błędzie.</summary>
+        private static string NormalizeEntraUpn(string value, List<string> errors)
+        {
+            string upn = value?.Trim().ToLowerInvariant();
+            int at = upn?.IndexOf('@') ?? -1;
+            if (string.IsNullOrEmpty(upn) || upn.Length > 256 || at <= 0 || at != upn.LastIndexOf('@') || at == upn.Length - 1
+                || upn.Any(c => char.IsWhiteSpace(c) || char.IsControl(c)))
+            {
+                errors.Add("An Entra account needs an e-mail/UPN (for example user@contoso.example); use it as the login or enter it in the e-mail field.");
+                return null;
+            }
+
+            return upn;
+        }
+
         private void ValidateNewPassword(string password, string confirmPassword, string userName, List<string> errors)
         {
             if (!string.Equals(password, confirmPassword, StringComparison.Ordinal))
@@ -596,8 +682,11 @@ namespace Huherko.FakeSmtp.Server.Identity
         private static string RoleName(int roleId) =>
             roleId == Role.AdministratorId ? Role.AdministratorName : Role.UserName;
 
-        private static AdminUserView ToView(AppUser user, DateTime now, int accessRuleCount = 0) => new()
+        private static AdminUserView ToView(AppUser user, DateTime now, int accessRuleCount = 0, UserExternalIdentity link = null) => new()
         {
+            AuthMethod = link != null && string.IsNullOrEmpty(user.PasswordHash) ? AuthMethods.Entra : AuthMethods.Local,
+            EntraUpn = link?.ExpectedUpn,
+            EntraLinked = link?.ObjectId != null,
             Id = user.Id,
             UserName = user.UserName,
             DisplayName = user.DisplayName,

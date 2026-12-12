@@ -23,6 +23,13 @@
             </el-descriptions>
         </el-dialog>
 
+        <div v-if="folderCtx" class="ctxmenu foldermenu" :style="{ left: folderCtx.x + 'px', top: folderCtx.y + 'px' }" @click.stop @contextmenu.prevent>
+            <div class="ctxitem" @click="folderCtxAction('open')">Open</div>
+            <div class="ctxitem" @click="folderCtxAction('create')">New subfolder...</div>
+            <div class="ctxitem" :class="{ disabled: folderCtx.folder.isSystem }" @click="!folderCtx.folder.isSystem && folderCtxAction('rename')">Rename...</div>
+            <div class="ctxitem" :class="{ disabled: folderCtx.folder.isSystem }" @click="!folderCtx.folder.isSystem && folderCtxAction('delete')">Delete folder...</div>
+        </div>
+
         <div v-if="ctxVisible" class="ctxmenu" :style="{ left: ctxX + 'px', top: ctxY + 'px' }" @click.stop @contextmenu.prevent>
             <div class="ctxitem" @click="ctxOpen">Open</div>
             <div class="ctxitem" :class="{ disabled: !canMarkMessagesRead }" @click="canMarkMessagesRead && ctxMarkRead(true)">Mark as read</div>
@@ -152,7 +159,7 @@
 
             </el-select>
 
-            <el-select style="flex: 1 0 150px;" v-model="selectedFolder" class="fill" :disabled="!selectedMailbox">
+            <el-select v-if="userFolders.length === 0" style="flex: 1 0 150px;" v-model="selectedFolder" class="fill" :disabled="!selectedMailbox">
                 <el-option v-for="folder in availableFolders"
                            :key="folder"
                            :label="folder"
@@ -241,6 +248,42 @@
             <el-button v-on:click="refresh">Retry</el-button>
         </el-alert>
 
+        <div class="listbody">
+        <aside v-if="userFolders.length > 0" class="foldertree" aria-label="Folders">
+            <el-tree ref="folderTree"
+                     :data="folderTreeData"
+                     node-key="path"
+                     :props="{ label: 'label', children: 'children' }"
+                     :current-node-key="selectedFolder"
+                     :default-expanded-keys="folderTreeExpanded"
+                     highlight-current
+                     :expand-on-click-node="false"
+                     @node-click="onFolderNodeClick"
+                     @node-contextmenu="onFolderNodeContextMenu">
+                <template #default="{ data }">
+                    <span class="foldernode" :data-folder-path="data.path"
+                          :class="{ dropover: dropTarget === data.path }"
+                          @dragover.prevent="onFolderDragOver($event, data)"
+                          @dragleave="onFolderDragLeave(data)"
+                          @drop.prevent="onFolderDrop($event, data)">
+                        <el-icon class="foldericon">
+                            <Message v-if="data.kind === 'Inbox'" />
+                            <Promotion v-else-if="data.kind === 'Sent'" />
+                            <Document v-else-if="data.kind === 'Drafts'" />
+                            <Delete v-else-if="data.kind === 'Deleted'" />
+                            <Warning v-else-if="data.kind === 'Junk'" />
+                            <Box v-else-if="data.kind === 'Archive'" />
+                            <Folder v-else />
+                        </el-icon>
+                        <span class="foldername" :class="{ hasunread: folderUnread(data.path) > 0 }">{{ data.label }}</span>
+                        <el-tag v-if="folderUnread(data.path) > 0" class="unreadcount foldercount" size="small" round
+                                :title="folderUnread(data.path) + ' unread'">{{ folderUnread(data.path) }}</el-tag>
+                    </span>
+                </template>
+            </el-tree>
+            <el-button class="foldertree-new" size="small" text icon="FolderAdd" title="Create a new top-level folder" @click="createFolder(null)">New folder</el-button>
+        </aside>
+        <div class="listmain" @dragstart="onRowDragStart">
         <el-table :data="messages"
                   v-loading="loading"
                   :empty-text="emptyText"
@@ -316,6 +359,8 @@
         <messagelistpager :paged-data="pagedServerMessages"
                           @on-current-page-change="handlePaginationCurrentChange"
                           @on-page-size-change="handlePaginationPageSizeChange"></messagelistpager>
+        </div>
+        </div>
     </div>
 </template>
 <script lang="ts">
@@ -342,6 +387,7 @@
     import MailboxCounts from "@/ApiClient/MailboxCounts";
     import MailFolders from "@/components/mailfolders.vue";
     import MailFoldersController, { UserFolder } from "@/ApiClient/MailFoldersController";
+    import { buildFolderTree, expandablePaths, dragIds, FolderTreeNode } from "@/components/utils/folderTree";
     import MailRules from "@/components/mailrules.vue";
     import MessageImport from "@/components/messageimport.vue";
     import ExportWizard from "@/components/exportwizard.vue";
@@ -415,6 +461,175 @@
             const targets = this.ctxTargets;
             this.closeContextMenu();
             this.openExport(targets);
+        }
+
+        // ADR-067: drzewo folderów po lewej stronie listy.
+        get folderTreeData(): FolderTreeNode[] {
+            return buildFolderTree(this.userFolders);
+        }
+
+        get folderTreeExpanded(): string[] {
+            return expandablePaths(this.folderTreeData);
+        }
+
+        folderCtx: { x: number; y: number; folder: UserFolder } | null = null;
+        dropTarget: string | null = null;
+
+        private folderByPath(path: string): UserFolder | undefined {
+            return this.userFolders.find(f => f.path === path);
+        }
+
+        onFolderNodeClick(node: FolderTreeNode) {
+            this.folderCtx = null;
+            this.selectedFolder = node.path;
+        }
+
+        onFolderNodeContextMenu(event: MouseEvent, node: FolderTreeNode) {
+            event.preventDefault();
+            const folder = this.folderByPath(node.path);
+            if (!folder) {
+                return;
+            }
+
+            this.closeContextMenu();
+            this.folderCtx = {
+                x: Math.min(event.clientX, window.innerWidth - 220),
+                y: Math.min(event.clientY, window.innerHeight - 160),
+                folder,
+            };
+        }
+
+        async folderCtxAction(action: "open" | "create" | "rename" | "delete") {
+            const ctx = this.folderCtx;
+            this.folderCtx = null;
+            if (!ctx) {
+                return;
+            }
+
+            if (action === "open") {
+                this.selectedFolder = ctx.folder.path;
+            } else if (action === "create") {
+                await this.createFolder(ctx.folder);
+            } else if (action === "rename") {
+                await this.renameFolder(ctx.folder);
+            } else {
+                await this.deleteFolder(ctx.folder);
+            }
+        }
+
+        async createFolder(parent: UserFolder | null) {
+            try {
+                const { value } = await ElMessageBox.prompt(parent ? `Subfolder of "${parent.path}"` : "Folder name", "New folder",
+                    { confirmButtonText: "Create", cancelButtonText: "Cancel", inputPattern: /\S/, inputErrorMessage: "Name is required" });
+                await new MailFoldersController().create(value, parent?.id ?? null);
+                await this.onFoldersChanged();
+            } catch (e: any) {
+                this.reportFolderError(e);
+            }
+        }
+
+        async renameFolder(folder: UserFolder) {
+            try {
+                const { value } = await ElMessageBox.prompt("New name", "Rename folder",
+                    { confirmButtonText: "Rename", cancelButtonText: "Cancel", inputValue: folder.name, inputPattern: /\S/, inputErrorMessage: "Name is required" });
+                const wasSelected = this.selectedFolder === folder.path;
+                await new MailFoldersController().update(folder.id, value, null, false);
+                await this.onFoldersChanged();
+                if (wasSelected) {
+                    const renamed = this.userFolders.find(f => f.id === folder.id);
+                    if (renamed) {
+                        this.selectedFolder = renamed.path;
+                    }
+                }
+            } catch (e: any) {
+                this.reportFolderError(e);
+            }
+        }
+
+        async deleteFolder(folder: UserFolder) {
+            try {
+                await ElMessageBox.confirm(`Delete folder "${folder.path}" and its subfolders? Messages in them move to Deleted Items.`, "Delete folder",
+                    { confirmButtonText: "Delete", cancelButtonText: "Cancel", type: "warning" });
+                await new MailFoldersController().remove(folder.id);
+                await this.onFoldersChanged();
+            } catch (e: any) {
+                this.reportFolderError(e);
+            }
+        }
+
+        private reportFolderError(e: any) {
+            if (e === "cancel" || e === "close" || e?.action) {
+                return;
+            }
+
+            ElNotification.error({ title: "Folders", message: e?.response?.data?.title || e?.message || "Operation failed." });
+        }
+
+        // Przeciąganie wiadomości z listy na folder w drzewie: przeniesienie, z klawiszem Ctrl kopiowanie.
+        private rowIndexOf(event: Event): number {
+            const tr = (event.target as HTMLElement | null)?.closest?.("tr.el-table__row");
+            if (!tr || !tr.parentElement) {
+                return -1;
+            }
+
+            return Array.from(tr.parentElement.children).indexOf(tr);
+        }
+
+        onRowDragStart(event: DragEvent) {
+            const index = this.rowIndexOf(event);
+            const row = index >= 0 ? this.messages[index] : undefined;
+            if (!row || !event.dataTransfer || this.userFolders.length === 0) {
+                event.preventDefault();
+                return;
+            }
+
+            const ids = dragIds(row.id, this.checkedMessages.map(m => m.id));
+            event.dataTransfer.setData("application/x-huherko-messages", JSON.stringify(ids));
+            event.dataTransfer.setData("text/plain", `${ids.length} message(s)`);
+            event.dataTransfer.effectAllowed = "copyMove";
+        }
+
+        private makeRowsDraggable() {
+            this.$nextTick(() => {
+                const root = this.$el as HTMLElement | undefined;
+                root?.querySelectorAll?.(".listmain tbody tr.el-table__row")?.forEach(tr => tr.setAttribute("draggable", this.userFolders.length > 0 ? "true" : "false"));
+            });
+        }
+
+        onFolderDragOver(event: DragEvent, node: FolderTreeNode) {
+            if (!event.dataTransfer?.types?.includes("application/x-huherko-messages")) {
+                return;
+            }
+
+            event.dataTransfer.dropEffect = event.ctrlKey ? "copy" : "move";
+            this.dropTarget = node.path;
+        }
+
+        onFolderDragLeave(node: FolderTreeNode) {
+            if (this.dropTarget === node.path) {
+                this.dropTarget = null;
+            }
+        }
+
+        async onFolderDrop(event: DragEvent, node: FolderTreeNode) {
+            this.dropTarget = null;
+            const raw = event.dataTransfer?.getData("application/x-huherko-messages");
+            const folder = this.folderByPath(node.path);
+            if (!raw || !folder) {
+                return;
+            }
+
+            let ids: string[] = [];
+            try {
+                ids = (JSON.parse(raw) as unknown[]).filter((x): x is string => typeof x === "string");
+            } catch {
+                return;
+            }
+
+            const targets = this.messages.filter(m => ids.includes(m.id));
+            if (targets.length > 0) {
+                await this.moveOrCopySelected(folder, event.ctrlKey, targets);
+            }
         }
 
         get isDeletedFolder(): boolean {
@@ -513,6 +728,7 @@
         }
 
         closeContextMenu() {
+            this.folderCtx = null;
             this.ctxVisible = false;
             this.ctxSub = "";
         }
@@ -1117,6 +1333,16 @@
             if (!this.isInitialLoad && !this.suppressRouteUpdate) {
                 this.updateRouteWithCurrentState();
             }
+        }
+
+        @Watch("messages")
+        onMessagesChangedForDrag() {
+            this.makeRowsDraggable();
+        }
+
+        @Watch("userFolders")
+        onUserFoldersChangedForDrag() {
+            this.makeRowsDraggable();
         }
 
         @Watch("selectedFolder")

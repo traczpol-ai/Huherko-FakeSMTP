@@ -2,7 +2,6 @@
     <div class="apib">
         <div class="apib-left">
             <div class="apib-head">
-                <el-button link icon="Back" @click="$router.push('/')">Back</el-button>
                 <strong>API browser</strong>
                 <helplink page="api" section="api-browser" />
             </div>
@@ -281,7 +280,7 @@
 </script>
 
 <style scoped>
-    .apib { display: flex; height: 100vh; }
+    .apib { display: flex; height: 100%; min-height: 0; flex: 1; }
     .apib-left { width: 340px; flex: 0 0 340px; border-right: 1px solid var(--el-border-color); display: flex; flex-direction: column; padding: 8px; }
     .apib-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
     .apib-list { flex: 1; overflow: auto; margin-top: 8px; }

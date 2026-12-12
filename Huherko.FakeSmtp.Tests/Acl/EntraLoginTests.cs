@@ -78,6 +78,69 @@ namespace Huherko.FakeSmtp.Tests.Acl
             (await Service().ListLinksAsync()).Single().ObjectId.Should().Be(OidA);
         }
 
+        private UserAdministrationService Admin() => new(world.NewContext(), new AppPasswordHasher(), new PasswordPolicy());
+
+        [Fact]
+        public async Task EntraAccount_CreatedWithoutPassword_IsMappedByEmailOnFirstSignIn()
+        {
+            await Enable();
+            var created = await Admin().CreateAsync(Guid.Empty, new CreateUserCommand
+            {
+                UserName = "Carol@Contoso.example",
+                Role = Role.UserName,
+                AuthMethod = "Entra",
+            });
+            created.Succeeded.Should().BeTrue(string.Join(";", created.Errors ?? Array.Empty<string>()));
+            created.User.AuthMethod.Should().Be("Entra");
+            created.User.EntraUpn.Should().Be("carol@contoso.example");
+            created.User.EntraLinked.Should().BeFalse();
+            created.User.MustChangePassword.Should().BeFalse();
+
+            AppUser stored = world.NewContext().AppUsers.Single(u => u.Id == created.User.Id);
+            stored.PasswordHash.Should().BeNull("konto Entra nie ma hasła");
+
+            var result = await Service().ResolveUserAsync(Claims(OidA, "CAROL@contoso.example"));
+            result.Succeeded.Should().BeTrue();
+            result.User.Id.Should().Be(created.User.Id);
+            (await Admin().GetAsync(created.User.Id)).EntraLinked.Should().BeTrue();
+
+            // Po powiązaniu liczy się tylko oid.
+            (await Service().ResolveUserAsync(Claims(OidB, "carol@contoso.example"))).Outcome.Should().Be(EntraSignInOutcome.NotLinked);
+        }
+
+        [Fact]
+        public async Task EntraAccount_Creation_RequiresTenant_ValidEmail_AndUniqueUpn()
+        {
+            var noTenant = await Admin().CreateAsync(Guid.Empty, new CreateUserCommand { UserName = "dave@contoso.example", Role = Role.UserName, AuthMethod = "Entra" });
+            noTenant.Succeeded.Should().BeFalse("najpierw trzeba ustawić Tenant ID");
+
+            await Enable();
+            (await Admin().CreateAsync(Guid.Empty, new CreateUserCommand { UserName = "dave", Role = Role.UserName, AuthMethod = "Entra" }))
+                .Succeeded.Should().BeFalse("login nie jest adresem e-mail i nie podano EntraUpn");
+            (await Admin().CreateAsync(Guid.Empty, new CreateUserCommand { UserName = "dave", EntraUpn = "dave@contoso.example", Role = Role.UserName, AuthMethod = "Entra" }))
+                .Succeeded.Should().BeTrue();
+            (await Admin().CreateAsync(Guid.Empty, new CreateUserCommand { UserName = "dave2", EntraUpn = "Dave@contoso.example", Role = Role.UserName, AuthMethod = "Entra" }))
+                .Succeeded.Should().BeFalse("ten sam UPN nie może czekać na dwóch kontach");
+            (await Admin().CreateAsync(Guid.Empty, new CreateUserCommand { UserName = "erin", Role = Role.UserName, AuthMethod = "Kerberos" }))
+                .Succeeded.Should().BeFalse("nieznana metoda uwierzytelniania");
+        }
+
+        [Fact]
+        public async Task LocalAccount_StillNeedsPassword_AndIsNotMappedByEmail()
+        {
+            await Enable();
+            (await Admin().CreateAsync(Guid.Empty, new CreateUserCommand { UserName = "frank@contoso.example", Role = Role.UserName }))
+                .Succeeded.Should().BeFalse("konto lokalne wymaga hasła");
+            var ok = await Admin().CreateAsync(Guid.Empty, new CreateUserCommand
+            {
+                UserName = "frank@contoso.example", Role = Role.UserName, Password = "Tymczasowe-Haslo-Zielone7", ConfirmPassword = "Tymczasowe-Haslo-Zielone7",
+            });
+            ok.Succeeded.Should().BeTrue();
+            ok.User.AuthMethod.Should().Be("Local");
+            (await Service().ResolveUserAsync(Claims(OidA, "frank@contoso.example"))).Outcome.Should().Be(EntraSignInOutcome.NotLinked,
+                "konto lokalne bez wpisu Entra nie jest mapowane automatycznie");
+        }
+
         [Fact]
         public async Task UnlinkedIdentity_IsRejected_AndNoAccountIsCreated()
         {

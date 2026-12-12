@@ -163,6 +163,24 @@
                     </template>
                     <diagnostics v-if="activeTabId === 'diagnostics'" class="fill" />
                 </el-tab-pane>
+
+                <el-tab-pane label="Wiki" name="wiki" class="vfillpanel" id="wiki-tab">
+                    <template #label>
+                        <span id="wiki-tab-label">
+                            <el-icon><notebook /></el-icon> Wiki
+                        </span>
+                    </template>
+                    <wikipage v-if="activeTabId === 'wiki'" class="fill" />
+                </el-tab-pane>
+
+                <el-tab-pane label="API browser" name="apibrowser" class="vfillpanel" id="apibrowser-tab">
+                    <template #label>
+                        <span id="apibrowser-tab-label">
+                            <el-icon><operation /></el-icon> API browser
+                        </span>
+                    </template>
+                    <apibrowser v-if="activeTabId === 'apibrowser'" class="fill" />
+                </el-tab-pane>
             </el-tabs>
         </el-main>
     </el-container>
@@ -190,6 +208,8 @@
     import EntraSettings from "@/components/entrasettings.vue";
     import ExportPermissions from "@/components/exportpermissions.vue";
     import Diagnostics from "@/components/diagnostics.vue";
+    import WikiPage from "@/components/wiki.vue";
+    import ApiBrowser from "@/components/apibrowser.vue";
     import VersionInfo from "@/components/versionInfo.vue";
     import HubConnectionManager from "@/HubConnectionManager";
     import AccountController from "@/ApiClient/AccountController";
@@ -220,6 +240,8 @@
             entrasettings: EntraSettings,
             exportpermissions: ExportPermissions,
             diagnostics: Diagnostics,
+            wikipage: WikiPage,
+            apibrowser: ApiBrowser,
             hubconnstatus: HubConnectionStatus,
             serverstatus: ServerStatus,
             settingsdialog: SettingsDialog,
@@ -364,6 +386,14 @@
                     case 'diagnostics':
                         this.$router.push({ path: '/diagnostics' });
                         break;
+                    case 'wiki':
+                        if (!this.$route.path.startsWith('/wiki/')) {
+                            this.$router.push({ path: '/wiki/user' });
+                        }
+                        break;
+                    case 'apibrowser':
+                        this.$router.push({ path: '/api-browser' });
+                        break;
                 }
             }
         }
@@ -392,6 +422,10 @@
                 this.activeTabId = 'audit';
             } else if (path.startsWith('/diagnostics') && this.isAdministrator) {
                 this.activeTabId = 'diagnostics';
+            } else if (path.startsWith('/wiki/')) {
+                this.activeTabId = 'wiki';
+            } else if (path.startsWith('/api-browser')) {
+                this.activeTabId = 'apibrowser';
             }
 
             // Etap 4: zakładki administracyjne tylko dla roli Administrator (serwer i tak zwraca 403).

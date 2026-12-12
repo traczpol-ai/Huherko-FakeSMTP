@@ -44,6 +44,12 @@ namespace Huherko.FakeSmtp.Controllers
             public bool CanMarkMessagesRead { get; set; }
             public bool CanDeleteMessages { get; set; }
             public bool CanViewAllRecipients { get; set; }
+
+            /// <summary>"Local" (domyślnie) albo "Entra": konto bez hasła, wiązane z Entra ID po e-mailu/UPN (ADR-067).</summary>
+            public string AuthMethod { get; set; }
+
+            /// <summary>UPN/e-mail Entra; gdy pusty, używany jest login.</summary>
+            public string EntraUpn { get; set; }
         }
 
         public class UpdateUserRequest
@@ -93,6 +99,8 @@ namespace Huherko.FakeSmtp.Controllers
                 CanMarkMessagesRead = request.CanMarkMessagesRead,
                 CanDeleteMessages = request.CanDeleteMessages,
                 CanViewAllRecipients = request.CanViewAllRecipients,
+                AuthMethod = request.AuthMethod,
+                EntraUpn = request.EntraUpn,
             }, HttpContext.RequestAborted);
 
             return result.Succeeded

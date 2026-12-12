@@ -21,6 +21,13 @@
                     <el-tag v-if="scope.row.mustChangePassword" type="warning" size="small">Must change password</el-tag>
                 </template>
             </el-table-column>
+            <el-table-column label="Sign-in" min-width="150">
+                <template #default="scope">
+                    <el-tag v-if="scope.row.authMethod === 'Entra'" type="primary" size="small" class="useradmin-auth-entra"
+                            :title="scope.row.entraLinked ? 'Linked to an Entra ID object' : 'Waiting for first Entra sign-in with ' + scope.row.entraUpn">Entra ID{{ scope.row.entraLinked ? '' : ' (pending)' }}</el-tag>
+                    <el-tag v-else type="info" size="small" class="useradmin-auth-local">Local password</el-tag>
+                </template>
+            </el-table-column>
             <el-table-column label="Permissions" min-width="180">
                 <template #default="scope">
                     <span v-if="scope.row.role === 'Administrator'">All</span>
@@ -67,6 +74,17 @@
                         <el-input id="ua-username" v-model="form.userName" autocomplete="off" />
                     </el-form-item>
                 </template>
+                <template v-if="mode === 'create'">
+                    <el-form-item label="Authentication">
+                        <el-radio-group id="ua-authmethod" v-model="form.authMethod">
+                            <el-radio value="Local">Local (password)</el-radio>
+                            <el-radio value="Entra">Microsoft Entra ID</el-radio>
+                        </el-radio-group>
+                    </el-form-item>
+                    <el-form-item v-if="form.authMethod === 'Entra'" label="Entra e-mail / UPN (optional, defaults to the login)" for="ua-entraupn">
+                        <el-input id="ua-entraupn" v-model="form.entraUpn" autocomplete="off" placeholder="user@contoso.example" />
+                    </el-form-item>
+                </template>
                 <template v-if="mode !== 'reset'">
                     <el-form-item label="Display name" for="ua-displayname">
                         <el-input id="ua-displayname" v-model="form.displayName" autocomplete="off" />
@@ -87,7 +105,10 @@
                         <el-checkbox id="ua-mustchange" v-model="form.mustChangePassword" :disabled="isSelf(editing)">Must change password at next sign in</el-checkbox>
                     </el-form-item>
                 </template>
-                <template v-if="mode !== 'edit'">
+                <template v-if="mode === 'create' && form.authMethod === 'Entra'">
+                    <p class="useradmin-hint" id="ua-entra-hint">No password is set. The account is linked to Entra ID automatically by e-mail/UPN the first time the person signs in with Microsoft; the Entra ID tenant must be configured first.</p>
+                </template>
+                <template v-else-if="mode !== 'edit'">
                     <el-form-item :label="mode === 'create' ? 'Temporary password' : 'New temporary password'" for="ua-password">
                         <el-input id="ua-password" v-model="form.password" type="password" autocomplete="new-password" show-password />
                     </el-form-item>
@@ -130,6 +151,8 @@
             canViewAllRecipients: false,
             password: "",
             confirmPassword: "",
+            authMethod: "Local" as "Local" | "Entra",
+            entraUpn: "",
         };
     }
 
@@ -226,11 +249,13 @@
                             userName: this.form.userName,
                             displayName: this.form.displayName || null,
                             role: this.form.role,
-                            password: this.form.password,
-                            confirmPassword: this.form.confirmPassword,
+                            password: this.form.authMethod === "Entra" ? "" : this.form.password,
+                            confirmPassword: this.form.authMethod === "Entra" ? "" : this.form.confirmPassword,
                             canMarkMessagesRead: this.form.canMarkMessagesRead,
                             canDeleteMessages: this.form.canDeleteMessages,
                             canViewAllRecipients: this.form.canViewAllRecipients,
+                            authMethod: this.form.authMethod,
+                            entraUpn: this.form.authMethod === "Entra" ? (this.form.entraUpn || null) : null,
                         });
                     } else if (this.mode === "edit" && this.editing) {
                         await this.api().update(this.editing.id, {

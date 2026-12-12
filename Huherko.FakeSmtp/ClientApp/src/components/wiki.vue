@@ -1,7 +1,6 @@
 <template>
     <div class="wiki">
         <div class="wiki-nav">
-            <el-button link icon="Back" @click="$router.push('/')">Back to messages</el-button>
             <div class="wiki-pages">
                 <router-link to="/wiki/user" :class="{ active: page === 'user' }">User guide</router-link>
                 <router-link v-if="isAdministrator" to="/wiki/admin" :class="{ active: page === 'admin' }">Administrator guide</router-link>
@@ -70,7 +69,7 @@
 </script>
 
 <style scoped>
-    .wiki { display: flex; height: 100vh; }
+    .wiki { display: flex; height: 100%; min-height: 0; flex: 1; }
     .wiki-nav { width: 280px; flex: 0 0 280px; padding: 12px; border-right: 1px solid var(--el-border-color); overflow: auto; }
     .wiki-pages { display: flex; flex-direction: column; gap: 4px; margin: 12px 0; }
     .wiki-pages a { text-decoration: none; padding: 2px 6px; border-radius: 4px; color: var(--el-text-color-primary); }

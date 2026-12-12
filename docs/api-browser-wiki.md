@@ -2,9 +2,11 @@
 
 ## API browser (`#/api-browser`)
 
-Open it from the user menu. It lists every operation from `api/v1/swagger.json` grouped by tag, builds a form for path parameters, query parameters and a JSON body, and sends the request with your current session. Requests go only to this server. Changing requests (POST, PUT, PATCH, DELETE) need a confirmation tick. Multipart uploads are not supported. History and saved requests are stored per user in the browser; response bodies and bodies of account, password, token, login and Entra endpoints are never stored.
+Open it from the **API browser** tab in the main menu (or the user menu). It lists every operation from `api/v1/swagger.json` grouped by tag, builds a form for path parameters, query parameters and a JSON body, and sends the request with your current session. Requests go only to this server. Changing requests (POST, PUT, PATCH, DELETE) need a confirmation tick. Multipart uploads are not supported. History and saved requests are stored per user in the browser; response bodies and bodies of account, password, token, login and Entra endpoints are never stored.
 
 ## Wiki (`#/wiki/user`, `#/wiki/admin`, `#/wiki/api`)
+
+Both are tabs in the main tab bar next to Users and Diagnostics, visible to every signed-in user (the administrator guide only to administrators); the addresses above still work and open the matching tab.
 
 The user guide, administrator guide (shown to administrators) and API overview are bundled with the application and work offline. Source files are in `Huherko.FakeSmtp/ClientApp/src/wiki`, screenshots in `ClientApp/public/wiki`. "?" links in dialogs open the matching section.
 
