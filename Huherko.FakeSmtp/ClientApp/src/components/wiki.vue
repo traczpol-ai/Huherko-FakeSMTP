@@ -2,12 +2,18 @@
     <div class="wiki">
         <div class="wiki-nav">
             <div class="wiki-pages">
-                <router-link to="/wiki/user" :class="{ active: page === 'user' }">User guide</router-link>
-                <router-link v-if="isAdministrator" to="/wiki/admin" :class="{ active: page === 'admin' }">Administrator guide</router-link>
-                <router-link to="/wiki/api" :class="{ active: page === 'api' }">API guide</router-link>
+                <router-link v-for="p in visiblePages" :key="p.key" :to="'/wiki/' + p.key" :class="{ active: page === p.key }">{{ p.title }}</router-link>
                 <router-link to="/api-browser">API browser</router-link>
             </div>
-            <el-input v-model="filter" size="small" placeholder="Filter sections" clearable class="wiki-filter" />
+            <el-input v-model="search" size="small" placeholder="Search the whole wiki" clearable class="wiki-filter" id="wiki-search" />
+            <ul v-if="search.trim().length >= 2" class="wiki-results">
+                <li v-if="results.length === 0">No matches.</li>
+                <li v-for="r in results" :key="r.page + r.id">
+                    <a href="#" @click.prevent="openResult(r)"><strong>{{ r.pageTitle }}</strong>: {{ r.heading }}</a>
+                    <div class="wiki-snippet">{{ r.snippet }}</div>
+                </li>
+            </ul>
+            <el-input v-model="filter" size="small" placeholder="Filter sections of this page" clearable class="wiki-filter" />
             <ul class="wiki-toc">
                 <li v-for="h in visibleHeadings" :key="h.id" :style="{ paddingLeft: (h.level - 1) * 12 + 'px' }">
                     <a href="#" @click.prevent="scrollTo(h.id)">{{ h.text }}</a>
@@ -26,20 +32,36 @@
     import { renderMarkdown } from "@/wiki/markdown";
     import userGuide from "@/wiki/user.md?raw";
     import adminGuide from "@/wiki/admin.md?raw";
+    import clientsGuide from "@/wiki/clients.md?raw";
+    import installGuide from "@/wiki/install.md?raw";
     import apiGuide from "@/wiki/api.md?raw";
+    import referenceGuide from "@/wiki/reference.md?raw";
     import { getAccount } from "@/AccountState";
+    import { searchWiki, WikiPageSource } from "@/wiki/search";
 
-    const pages: Record<string, string> = { user: userGuide, admin: adminGuide, api: apiGuide };
+    const sources: WikiPageSource[] = [
+        { key: "user", title: "User guide", text: userGuide },
+        { key: "admin", title: "Administrator guide", text: adminGuide, adminOnly: true },
+        { key: "clients", title: "Mail clients (SMTP, IMAP, POP3)", text: clientsGuide },
+        { key: "install", title: "Installation and configuration", text: installGuide },
+        { key: "api", title: "API guide", text: apiGuide },
+        { key: "reference", title: "REST API reference", text: referenceGuide },
+    ];
+    const pages: Record<string, string> = Object.fromEntries(sources.map(p => [p.key, p.text]));
 
     /** Local wiki (content bundled with the application, English). */
     export default defineComponent({
         name: "WikiPage",
         data() {
-            return { filter: "", isAdministrator: false };
+            return { filter: "", search: "", isAdministrator: false };
         },
         computed: {
             page(): string { return String(this.$route.params.page || "user"); },
             denied(): boolean { return this.page === "admin" && !this.isAdministrator; },
+            visiblePages(): WikiPageSource[] { return sources.filter(p => !p.adminOnly || this.isAdministrator); },
+            results(): { page: string; pageTitle: string; id: string; heading: string; snippet: string }[] {
+                return searchWiki(this.visiblePages, this.search);
+            },
             rendered(): { html: string; headings: { id: string; text: string; level: number }[] } {
                 return renderMarkdown(pages[this.page] ?? "");
             },
@@ -61,6 +83,10 @@
                 const section = this.$route.query.section;
                 if (typeof section === "string" && section) { this.scrollTo(section); }
             },
+            async openResult(r: { page: string; id: string }) {
+                if (r.page !== this.page) { await this.$router.push({ path: "/wiki/" + r.page, query: { section: r.id } }); }
+                else { this.scrollTo(r.id); }
+            },
             scrollTo(id: string) {
                 document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
             },
@@ -75,6 +101,10 @@
     .wiki-pages a { text-decoration: none; padding: 2px 6px; border-radius: 4px; color: var(--el-text-color-primary); }
     .wiki-pages a.active { background: var(--el-color-primary-light-9); font-weight: 600; }
     .wiki-filter { margin-bottom: 8px; }
+    .wiki-results { list-style: none; padding: 0; margin: 0 0 12px; font-size: 0.9em; max-height: 40vh; overflow: auto; }
+    .wiki-results li { margin-bottom: 6px; }
+    .wiki-results a { text-decoration: none; }
+    .wiki-snippet { color: var(--el-text-color-secondary); font-size: 0.85em; }
     .wiki-toc { list-style: none; padding: 0; margin: 0; font-size: 0.9em; }
     .wiki-toc a { text-decoration: none; color: var(--el-text-color-regular); display: block; padding: 2px 0; }
     .wiki-body { flex: 1; overflow: auto; padding: 16px 32px; }

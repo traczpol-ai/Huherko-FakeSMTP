@@ -43,6 +43,7 @@ export function renderMarkdown(markdown: string): { html: string; headings: Wiki
     const headings: WikiHeading[] = [];
     let i = 0;
     let paragraph: string[] = [];
+    const usedIds = new Map<string, number>();
     const flush = () => {
         if (paragraph.length) { out.push("<p>" + inline(paragraph.join(" ")) + "</p>"); paragraph = []; }
     };
@@ -61,7 +62,10 @@ export function renderMarkdown(markdown: string): { html: string; headings: Wiki
         if (heading) {
             flush();
             const level = heading[1].length;
-            const id = slug(heading[2]);
+            const baseId = slug(heading[2]) || "section";
+            const seen = usedIds.get(baseId) ?? 0;
+            usedIds.set(baseId, seen + 1);
+            const id = seen === 0 ? baseId : `${baseId}-${seen + 1}`;
             headings.push({ id, text: heading[2], level });
             out.push(`<h${level} id="${id}">${inline(heading[2])}</h${level}>`);
             i++;
