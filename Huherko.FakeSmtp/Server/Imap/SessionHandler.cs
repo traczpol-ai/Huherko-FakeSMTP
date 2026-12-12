@@ -1,4 +1,5 @@
-﻿using LumiSoft.Net.IMAP;
+﻿using LumiSoft.Net.AUTH;
+using LumiSoft.Net.IMAP;
 using LumiSoft.Net.IMAP.Server;
 using LumiSoft.Net.Mail;
 using Microsoft.Extensions.Options;
@@ -40,6 +41,11 @@ namespace Huherko.FakeSmtp.Server
                 session.List += Session_List;
                 session.LSub += Session_LSub;
                 session.Login += Session_Login;
+                // AUTHENTICATE PLAIN (RFC 4616): biblioteka domyślnie nie ma żadnego mechanizmu SASL, więc klienci używający
+                // AUTH=PLAIN (np. Thunderbird, Outlook) dostawali "Not supported authentication mechanism".
+                var plain = new AUTH_SASL_ServerMechanism_Plain(false);
+                plain.Authenticate += Session_AuthenticatePlain;
+                session.Authentications.Add(plain.Name, plain);
                 session.Fetch += Session_Fetch;
                 session.GetMessagesInfo += Session_GetMessagesInfo;
                 session.Capabilities.Remove("QUOTA");
@@ -1047,7 +1053,17 @@ namespace Huherko.FakeSmtp.Server
                 }
             }
 
+            private void Session_AuthenticatePlain(object sender, AUTH_e_Authenticate e)
+            {
+                e.IsAuthenticated = AuthenticateAccount(e.UserName, e.Password);
+            }
+
             private void Session_Login(object sender, IMAP_e_Login e)
+            {
+                e.IsAuthenticated = AuthenticateAccount(e.UserName, e.Password);
+            }
+
+            private bool AuthenticateAccount(string userName, string password)
             {
                 // Etap 8 (ADR-025): zawsze konto z bazy (hasher i blokada jak w Web); AuthenticationRequired i hasła
                 // z ServerOptions.Users nie dotyczą IMAP. Anonimowo tylko przy jawnym ImapAllowAnonymous.
@@ -1058,26 +1074,25 @@ namespace Huherko.FakeSmtp.Server
                     {
                         var accountService = scope.ServiceProvider.GetRequiredService<IAccountService>();
                         var dbContext = scope.ServiceProvider.GetRequiredService<IMessagesRepository>().DbContext;
-                        var (outcome, loggedIn) = MailAuthenticator.LoginAsync(accountService, dbContext, e.UserName, e.Password,
+                        var (outcome, loggedIn) = MailAuthenticator.LoginAsync(accountService, dbContext, userName, password,
                             this.serverOptions.CurrentValue, MailProtocol.Imap, Huherko.FakeSmtp.Server.Audit.AuditLog.FormatIp(session.RemoteEndPoint)).GetAwaiter().GetResult();
 
                         if (outcome == MailLoginOutcome.Failed)
                         {
                             log.Warning("IMAP authentication failed. RemoteEndpoint: {remoteEndpoint}", session.RemoteEndPoint);
-                            e.IsAuthenticated = false;
-                            return;
+                            return false;
                         }
 
                         this.identity = loggedIn;
                         log.Information("IMAP authentication successful. Account: {userId}, Anonymous: {anonymous}, RemoteEndpoint: {remoteEndpoint}",
                             loggedIn.UserId, loggedIn.IsAnonymous, session.RemoteEndPoint);
-                        e.IsAuthenticated = true;
+                        return true;
                     }
                 }
                 catch (Exception ex)
                 {
                     log.Error(ex, "IMAP authentication error. RemoteEndpoint: {remoteEndpoint}", session.RemoteEndPoint);
-                    e.IsAuthenticated = false;
+                    return false;
                 }
             }
 

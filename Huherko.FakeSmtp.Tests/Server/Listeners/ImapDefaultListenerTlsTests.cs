@@ -68,5 +68,19 @@ namespace Huherko.FakeSmtp.Tests.Server.Listeners
             client.Inbox.GetMessage(uids[0]).Subject.Should().Be("for-alice");
             client.Disconnect(true);
         }
+
+        [Fact]
+        public void Plain_WrongPassword_IsRejectedOverTls()
+        {
+            using var harness = new ImapAclHarness(o => { o.Pop3Port = null; o.ImapTlsMode = TlsMode.ImplicitTls; });
+            Seed(harness.World);
+            using var client = new ImapClient();
+            client.ServerCertificateValidationCallback = (s, c, h, e) => true;
+            client.Connect("127.0.0.1", harness.Port, SecureSocketOptions.SslOnConnect);
+            client.AuthenticationMechanisms.Should().Contain("PLAIN");
+            var act = () => client.Authenticate(new SaslMechanismPlain("alice", "zle-haslo"));
+            act.Should().Throw<AuthenticationException>();
+            client.IsAuthenticated.Should().BeFalse();
+        }
     }
 }
