@@ -110,7 +110,7 @@ The certificate is used by SMTP, IMAP and POP3, and optionally by the web panel 
 listening on `ServerOptions:Urls`, `http://127.0.0.1:5000`), so existing installations do not change.
 
 - **Turn it on:** in the **Web panel HTTPS** section of the tab, switch **HTTPS for the panel** on. If `Urls` has no `https://` address yet,
-  enter one (for example `https://*:5443`); it is appended to `Urls` and **needs a service restart**. The server refuses to turn HTTPS on when the
+  enter one (for example `https://*:443`); it is appended to `Urls` and **needs a service restart**. The server refuses to turn HTTPS on when the
   certificate cannot be read, has expired or has no private key, and shows the reason; nothing is saved then.
 - **Redirect:** the **Redirect HTTP to HTTPS** switch (available once HTTPS is on and an `https://` address exists) answers requests on `http://`
   with a redirect to the `https://` address (same host name). It applies at once, without a restart.

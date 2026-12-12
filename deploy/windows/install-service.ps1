@@ -71,7 +71,7 @@
 
 .PARAMETER WebHttps
     ADR-052: panel WWW używa certyfikatu TLS serwera (ServerOptions:WebHttps) na adresach https://. Wymaga certyfikatu
-    (-TlsCertificatePath albo zainstalowanego wcześniej); gdy Urls nie ma adresu https://, dopisuje https://<host>:5443.
+    (-TlsCertificatePath albo zainstalowanego wcześniej); gdy Urls nie ma adresu https://, dopisuje https://<host>:443 (standardowy port HTTPS).
     Pierwsza instalacja z -TlsCertificatePath włącza https i przekierowanie sama (wyłączysz: -DisableWebHttps);
     aktualizacja bez tych przełączników nie zmienia ustawień panelu.
 

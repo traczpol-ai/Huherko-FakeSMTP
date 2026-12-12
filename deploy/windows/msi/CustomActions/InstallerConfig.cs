@@ -231,8 +231,8 @@ namespace Huherko.FakeSmtp.MsiActions
             }
 
             if (WebUrls.Length == 0 && firstInstall) ports.Add(("WWW", 5000));
-            // ADR-052: pierwsza instalacja z certyfikatem PFX włącza https panelu na 5443 (chyba że WEB_HTTPS=0).
-            if (WebUrls.Length == 0 && firstInstall && TlsPfxFile.Length > 0 && WebHttps != false) ports.Add(("WWW HTTPS", 5443));
+            // ADR-052: pierwsza instalacja z certyfikatem PFX włącza https panelu na standardowym porcie 443 (chyba że WEB_HTTPS=0).
+            if (WebUrls.Length == 0 && firstInstall && TlsPfxFile.Length > 0 && WebHttps != false) ports.Add(("WWW HTTPS", 443));
             return ports;
         }
 

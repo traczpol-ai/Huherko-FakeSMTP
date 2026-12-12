@@ -771,3 +771,13 @@ Status: accepted.
 The default listener uses the same certificate as SMTP/POP3 (`CertificateHelper.GetTlsCertificate`, managed/Store/file/self-signed).
 Exposed in appsettings, `--imaptlsmode=`, the Settings dialog and the MSI scripts (`ImapTlsMode=StartTls` with a certificate).
 Regression tests: `ImapDefaultListenerTlsTests` (MailKit, implicit TLS and STARTTLS, LOGIN and AUTHENTICATE PLAIN, folders, fetch).
+
+## ADR-070: Default HTTPS port of the web panel is 443
+
+Status: accepted (supersedes the 5443 default of ADR-052).
+
+**Decision.** When the installer enables HTTPS for the panel (first installation with a PFX certificate, or `-WebHttps` / `WEB_HTTPS=1` without an https address), the address it adds is `https://<host>:443`. The HTTP-to-HTTPS redirect already leaves the port out for 443 (`https://host/path`). The installed default host is still `127.0.0.1` (panel local only); for remote access set `WEB_URLS` / `-WebUrls` with a wildcard https address, and the firewall plan then opens TCP 443 like any other non-loopback panel port.
+
+**Port conflicts.** The MSI checks that 443 is free on a first installation with HTTPS (error `FAKESMTP-25005`); the message names IIS or another web server and the remedies (stop it, `WEB_HTTPS=0`, or a `WEB_URLS` with another https port). The HTTP panel (5000), IMAPS (993) and the other mail ports do not overlap with 443. The Windows MSI test checks both the HTTPS panel on 443 and the refusal with a busy 443.
+
+**Not changed.** Existing installations keep their saved `Urls`; the default only affects new addresses.

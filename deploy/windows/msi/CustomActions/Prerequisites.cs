@@ -113,7 +113,8 @@ namespace Huherko.FakeSmtp.MsiActions
                     Name = "Wolne porty (" + string.Join(", ", config.GetListeningPorts(true).Select(p => $"{p.Name} {p.Port}")) + ")",
                     Ok = busy.Count == 0,
                     Detail = busy.Count == 0 ? "wolne" : "zajęte: " + string.Join(", ", busy.Select(p => $"{p.Name} {p.Port}")) +
-                        " - zatrzymaj program, który ich używa, albo wybierz inne porty (SKIP_PORT_CHECK=1 pomija sprawdzenie)",
+                        " - zatrzymaj program, który ich używa, albo wybierz inne porty (SKIP_PORT_CHECK=1 pomija sprawdzenie)" +
+                        (busy.Any(p => p.Port == 443) ? ". Port 443 (HTTPS panelu) zwykle zajmuje IIS albo inny serwer WWW: zatrzymaj go, ustaw WEB_HTTPS=0 albo podaj WEB_URLS z innym portem https" : string.Empty),
                     ErrorCode = InstallerErrors.PortInUse,
                 });
             }

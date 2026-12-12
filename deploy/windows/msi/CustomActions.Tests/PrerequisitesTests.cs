@@ -77,6 +77,19 @@ namespace Huherko.FakeSmtp.MsiActions.Tests
         }
 
         [Fact]
+        public void BusyPort443_WithPfx_BlocksFirstInstall_AndMentionsIis()
+        {
+            var probe = new FakeProbe();
+            probe.Busy.Add(443);
+            var config = Config(new() { ["TLS_PFX_FILE"] = @"C:\certs\server.pfx" });
+            var r = Assert.Single(Prerequisites.Check(probe, config, true, true, false), x => !x.Ok);
+            Assert.Equal(InstallerErrors.PortInUse, r.ErrorCode);
+            Assert.Contains("WWW HTTPS 443", r.Detail);
+            Assert.Contains("IIS", r.Detail);
+            Assert.True(Prerequisites.AllBlockingOk(Prerequisites.Check(probe, Config(new() { ["TLS_PFX_FILE"] = @"C:\certs\server.pfx", ["WEB_HTTPS"] = "0" }), true, true, false)));
+        }
+
+        [Fact]
         public void ExistingServiceFromOtherDirectory_IsConflict_SameDirectoryIsTakeover()
         {
             var probe = new FakeProbe { ImagePath = "\"D:\\Inne\\HuherkoFakeSMTP\\Huherko.FakeSmtp.exe\" --service \"--baseappdatapath=C:\\ProgramData\\HuherkoFakeSMTP\"" };

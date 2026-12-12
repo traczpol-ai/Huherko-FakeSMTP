@@ -269,7 +269,7 @@ namespace Huherko.FakeSmtp.Server.Tls
 
                 if (redirect && !HasHttpsUrl(urls))
                 {
-                    errors.Add("The redirect needs an https:// panel address (Urls). Provide one, e.g. https://*:5443; it takes effect after the service restarts.");
+                    errors.Add("The redirect needs an https:// panel address (Urls). Provide one, e.g. https://*:443; it takes effect after the service restarts.");
                 }
             }
 

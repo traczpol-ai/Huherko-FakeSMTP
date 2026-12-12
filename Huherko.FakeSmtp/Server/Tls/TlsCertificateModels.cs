@@ -103,7 +103,7 @@ namespace Huherko.FakeSmtp.Server.Tls
         public bool? Enabled { get; init; }
         public bool? Redirect { get; init; }
 
-        /// <summary>Adres https:// do dopisania do Urls, gdy konfiguracja jeszcze go nie ma (np. https://*:5443). Wymaga restartu usługi.</summary>
+        /// <summary>Adres https:// do dopisania do Urls, gdy konfiguracja jeszcze go nie ma (np. https://*:443). Wymaga restartu usługi.</summary>
         public string HttpsUrl { get; init; }
     }
 

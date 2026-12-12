@@ -826,11 +826,11 @@ Describe 'Get-FakeSmtpWebHttpsSetting' {
         (Get-FakeSmtpWebHttpsSetting -TlsThumbprint 'ABC').Count | Should -Be 0
         (Get-FakeSmtpWebHttpsSetting -ExistingJson '{"ServerOptions":{"Urls":"http://*:5000"}}').Count | Should -Be 0
     }
-    It 'pierwsza instalacja z certyfikatem (-AutoEnable): https na 5443, ten sam host, przekierowanie włączone' {
+    It 'pierwsza instalacja z certyfikatem (-AutoEnable): https na 443, ten sam host, przekierowanie włączone' {
         $s = Get-FakeSmtpWebHttpsSetting -TlsThumbprint 'ABC' -AutoEnable
         $s.WebHttps | Should -BeTrue
         $s.WebHttpsRedirect | Should -BeTrue
-        $s.Urls | Should -Be 'http://127.0.0.1:5000;https://127.0.0.1:5443'
+        $s.Urls | Should -Be 'http://127.0.0.1:5000;https://127.0.0.1:443'
     }
     It '-AutoEnable bez certyfikatu: nic nie zmienia' {
         (Get-FakeSmtpWebHttpsSetting -TlsThumbprint '' -AutoEnable).Count | Should -Be 0
@@ -840,7 +840,7 @@ Describe 'Get-FakeSmtpWebHttpsSetting' {
     }
     It '-WebHttps używa hosta z istniejących adresów i nie dubluje adresu https' {
         $s = Get-FakeSmtpWebHttpsSetting -ExistingJson '{"ServerOptions":{"Urls":"http://*:5000"}}' -TlsThumbprint 'ABC' -Enable
-        $s.Urls | Should -Be 'http://*:5000;https://*:5443'
+        $s.Urls | Should -Be 'http://*:5000;https://*:443'
         $s.ContainsKey('WebHttpsRedirect') | Should -BeFalse
         $again = Get-FakeSmtpWebHttpsSetting -ExistingJson '{"ServerOptions":{"Urls":"https://*:6443"}}' -TlsThumbprint 'ABC' -Enable
         $again.ContainsKey('Urls') | Should -BeFalse

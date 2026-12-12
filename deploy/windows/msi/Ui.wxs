@@ -23,7 +23,7 @@
     <SetProperty Id="POP3_CHECK" Value="1" Before="CostFinalize" Sequence="ui" Condition="ENABLE_POP3=&quot;1&quot;" />
     <SetProperty Id="TLS_CHECK" Value="1" Before="CostFinalize" Sequence="ui" Condition="TLS_PFX_FILE" />
     <SetProperty Id="TLS_MODE_UI" Value="[TLS_MODE]" Before="CostFinalize" Sequence="ui" Condition="TLS_MODE=&quot;StartTls&quot; OR TLS_MODE=&quot;ImplicitTls&quot;" />
-    <SetProperty Id="WIXUI_EXITDIALOGOPTIONALTEXT" Value="Usługa HuherkoFakeSMTP działa. Panel WWW: http://localhost:5000 (z certyfikatem TLS: https://localhost:5443; tylko z tego komputera; zmiana: WEB_URLS, WEB_HTTPS). Dokumentacja: [INSTALLDIR]deploy\README.md." Before="CostFinalize" Sequence="ui" Condition="NOT Installed" />
+    <SetProperty Id="WIXUI_EXITDIALOGOPTIONALTEXT" Value="Usługa HuherkoFakeSMTP działa. Panel WWW: http://localhost:5000 (z certyfikatem TLS: https://localhost; tylko z tego komputera; zmiana: WEB_URLS, WEB_HTTPS). Dokumentacja: [INSTALLDIR]deploy\README.md." Before="CostFinalize" Sequence="ui" Condition="NOT Installed" />
 
     <Property Id="CREATE_ADMIN" Value="1" />
     <Property Id="WIXUI_INSTALLDIR" Value="INSTALLDIR" />

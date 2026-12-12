@@ -78,10 +78,10 @@
                         The panel can use the same certificate on its https:// address. Panel addresses: <code id="tls-web-urls">{{ status.webUrls || "—" }}</code>.
                     </p>
                     <el-alert v-if="!status.webHasHttpsUrl" type="info" :closable="false" show-icon class="tls-alert" id="tls-web-nourl"
-                              title="The panel has no https:// address yet. Enter one below (for example https://*:5443); it is added to the addresses and takes effect after the service restarts." />
+                              title="The panel has no https:// address yet. Enter one below (for example https://*:443); it is added to the addresses and takes effect after the service restarts." />
                     <el-form v-if="status.canUpload" label-width="160px" class="tls-form" @submit.prevent>
                         <el-form-item v-if="!status.webHasHttpsUrl" label="HTTPS address">
-                            <el-input id="tls-web-url" v-model="webUrl" placeholder="https://*:5443" />
+                            <el-input id="tls-web-url" v-model="webUrl" placeholder="https://*:443" />
                         </el-form-item>
                         <el-form-item label="HTTPS for the panel">
                             <el-switch id="tls-web-https" :model-value="status.webHttps" :loading="webBusy" @change="onWebHttps" />

@@ -244,8 +244,8 @@ namespace Huherko.FakeSmtp.MsiActions.Tests
         public void WebHttps_FirstInstallWithPfx_ReservesHttpsPort()
         {
             var c = Parse(new() { ["TLS_PFX_FILE"] = @"C:\certs\server.pfx" }, out _);
-            Assert.Contains(("WWW HTTPS", 5443), c.GetListeningPorts(firstInstall: true));
-            Assert.DoesNotContain(("WWW HTTPS", 5443), c.GetListeningPorts(firstInstall: false));
+            Assert.Contains(("WWW HTTPS", 443), c.GetListeningPorts(firstInstall: true));
+            Assert.DoesNotContain(("WWW HTTPS", 443), c.GetListeningPorts(firstInstall: false));
         }
     }
 }

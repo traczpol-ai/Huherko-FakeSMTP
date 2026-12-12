@@ -1554,7 +1554,7 @@ function Get-FakeSmtpWebHttpsSetting {
     .DESCRIPTION
         Zgodność wsteczna: bez żadnego przełącznika instalacja (także aktualizacja) nie zmienia ustawień panelu, z jednym
         wyjątkiem: pierwsza instalacja z nowym certyfikatem PFX (-AutoEnable) włącza https panelu i przekierowanie
-        http na https (adres https:// dopisany do Urls: ten sam host, port 5443). Ustawienia są zmieniane wyłącznie
+        http na https (adres https:// dopisany do Urls: ten sam host, standardowy port 443). Ustawienia są zmieniane wyłącznie
         wtedy, gdy certyfikat TLS jest dostępny (-TlsThumbprint); bez niego rzucamy błąd, żeby nie zostawić błędnej
         konfiguracji. -Disable wyłącza https i przekierowanie, ale nie usuwa adresu https z Urls.
     .OUTPUTS
@@ -1607,7 +1607,7 @@ function Get-FakeSmtpWebHttpsSetting {
         $first = $list | Select-Object -First 1
         $hostPart = '127.0.0.1'
         if ($first -match '^https?://(\[[0-9A-Fa-f:.]+\]|[^:/]+)') { $hostPart = $Matches[1] }
-        $list += "https://${hostPart}:5443"
+        $list += "https://${hostPart}:443"
     }
     $newUrls = $list -join ';'
     if ($newUrls -ne $urls -or $PSBoundParameters.ContainsKey('WebUrls')) { $settings['Urls'] = $newUrls }

@@ -185,6 +185,9 @@ function Assert-NoSecretInFile([string[]] $Paths, [string] $Secret) {
     }
 }
 
+# Port 443 (HTTPS panelu) musi być wolny: gdyby runner miał działające IIS, zatrzymujemy je (test własnego sprawdzenia poniżej).
+Get-Service -Name W3SVC -ErrorAction SilentlyContinue | Where-Object Status -eq 'Running' | Stop-Service -Force
+
 # =====================================================================================================
 Write-Step '1. Błędne parametry: instalacja odrzucona przed jakąkolwiek zmianą'
 $r = Invoke-Msi 'bad-port' @('/i', "`"$MsiPath`"", 'SMTP_PORT=70000', 'FIREWALL_REMOTE_ADDRESSES=Any')
@@ -206,6 +209,14 @@ try {
     Assert-True ($r.ExitCode -eq 1603 -and $r.Log -match 'FAKESMTP-25005') 'zajęty port: oczekiwano 1603 i FAKESMTP-25005'
 }
 finally { $busy.Stop() }
+# Zajęty port 443 (np. IIS) przy instalacji z certyfikatem: instalacja odrzucona z czytelnym komunikatem.
+$busy443 = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Any, 443)
+$busy443.Start()
+try {
+    $r = Invoke-Msi 'busy-443' @('/i', "`"$MsiPath`"", "TLS_PFX_FILE=`"$pfxPath`"", "TLS_PFX_PASSWORD=`"$pfxPassword`"")
+    Assert-True ($r.ExitCode -eq 1603 -and $r.Log -match 'FAKESMTP-25005' -and $r.Log -match 'WWW HTTPS 443' -and $r.Log -match 'IIS') 'zajęty port 443: oczekiwano 1603, FAKESMTP-25005 i podpowiedzi o IIS'
+}
+finally { $busy443.Stop() }
 Assert-True ($null -eq (Get-Service $service -ErrorAction SilentlyContinue)) 'po odrzuconej instalacji istnieje usługa'
 Assert-True (-not (Test-Path -LiteralPath $installDir)) 'po odrzuconej instalacji istnieje katalog programu'
 
@@ -241,15 +252,15 @@ Assert-True ((Get-ImapMessageCount 'admin' $password) -ge 1) 'administrator nie 
 # ADR-052: pierwsza instalacja z certyfikatem włącza https panelu na tym certyfikacie i przekierowanie http -> https.
 $webSettings = (Get-Content -LiteralPath (Join-Path $env:ProgramData 'HuherkoFakeSMTP\appsettings.json') -Raw | ConvertFrom-Json).ServerOptions
 Assert-True ($webSettings.WebHttps -eq $true -and $webSettings.WebHttpsRedirect -eq $true) 'pierwsza instalacja z PFX miała włączyć WebHttps i WebHttpsRedirect'
-Assert-True ($webSettings.Urls -match 'https://127\.0\.0\.1:5443') "Urls bez adresu https: $($webSettings.Urls)"
-Wait-Port 5443
-$httpsRoot = Invoke-WebRequest -Uri 'https://127.0.0.1:5443/' -SkipCertificateCheck -UseBasicParsing
+Assert-True ($webSettings.Urls -match 'https://127\.0\.0\.1:443') "Urls bez adresu https: $($webSettings.Urls)"
+Wait-Port 443
+$httpsRoot = Invoke-WebRequest -Uri 'https://127.0.0.1/' -SkipCertificateCheck -UseBasicParsing
 Assert-True ($httpsRoot.StatusCode -eq 200) "panel przez https: $($httpsRoot.StatusCode)"
 $redirectHandler = [System.Net.Http.HttpClientHandler]::new()
 $redirectHandler.AllowAutoRedirect = $false
 $redirectClient = [System.Net.Http.HttpClient]::new($redirectHandler)
 try { $redirect = $redirectClient.GetAsync('http://127.0.0.1:5000/').GetAwaiter().GetResult() } finally { $redirectClient.Dispose() }
-Assert-True (@(302, 307, 308) -contains [int] $redirect.StatusCode -and [string] $redirect.Headers.Location -like 'https://127.0.0.1:5443/*') "przekierowanie http -> https: $([int] $redirect.StatusCode) $($redirect.Headers.Location)"
+Assert-True (@(302, 307, 308) -contains [int] $redirect.StatusCode -and [string] $redirect.Headers.Location -like 'https://127.0.0.1/*') "przekierowanie http -> https: $([int] $redirect.StatusCode) $($redirect.Headers.Location)"
 Assert-True ($LASTEXITCODE -eq 0) "verify-installation po instalacji MSI: $LASTEXITCODE"
 
 # Certyfikat TLS z pliku PFX: w magazynie komputera ze znacznikiem instalatora, w ustawieniach po odcisku, STARTTLS działa.

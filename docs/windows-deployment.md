@@ -59,7 +59,7 @@ Unattended installation: `-AdminCredential $cred` (for example from SecretManage
 
 ## Panel from other computers
 
-By default the panel is local only. Remotely: `-WebUrls "https://*:5443" -WebHttps` (the panel uses the same TLS certificate as SMTP, see
+By default the panel is local only. Remotely: `-WebUrls "https://*:443" -WebHttps` (the panel uses the same TLS certificate as SMTP, see
 [tls-certificate.md](tls-certificate.md); `-WebHttpsRedirect` redirects `http://`), or a reverse proxy
 with TLS (IIS/ARR, nginx). A remote `http://` sends passwords and the session cookie in clear text; the installer warns about it.
 

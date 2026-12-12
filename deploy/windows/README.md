@@ -75,7 +75,7 @@ Update: run `install-service.ps1` from the new package. Parameters not given (`-
 so running it again neither moves data nor resets the firewall. The service is stopped,
 the program replaced, data and accounts stay. The administrator login is fixed (`admin`); `-AdminUser` is ignored with a warning. Nothing is asked when bootstrap is closed.
 
-By default the web panel listens only on `http://127.0.0.1:5000` (stage 10b). Panel remotely: `-WebUrls "https://*:5443"`
+By default the web panel listens only on `http://127.0.0.1:5000` (stage 10b). Panel remotely: `-WebUrls "https://*:443"`
 with a Kestrel certificate or a reverse proxy with TLS; for a remote `http://` the installer warns that passwords travel in clear text.
 
 ## After adding a listener in the panel
