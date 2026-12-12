@@ -41,4 +41,5 @@ Project documents (decisions, stage history, gap analysis) are in `docs/customiz
 - [Microsoft Entra ID sign-in](entra-id.md)
 - [Exporting messages](export.md)
 - [Export release report](release-report-export.md)
+- [API browser and wiki](api-browser-wiki.md)
 - [Multi-user release report](release-report-multiuser.md)

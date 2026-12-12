@@ -1,0 +1,13 @@
+# API browser and local wiki
+
+## API browser (`#/api-browser`)
+
+Open it from the user menu. It lists every operation from `api/v1/swagger.json` grouped by tag, builds a form for path parameters, query parameters and a JSON body, and sends the request with your current session. Requests go only to this server. Changing requests (POST, PUT, PATCH, DELETE) need a confirmation tick. Multipart uploads are not supported. History and saved requests are stored per user in the browser; response bodies and bodies of account, password, token, login and Entra endpoints are never stored.
+
+## Wiki (`#/wiki/user`, `#/wiki/admin`, `#/wiki/api`)
+
+The user guide, administrator guide (shown to administrators) and API overview are bundled with the application and work offline. Source files are in `Huherko.FakeSmtp/ClientApp/src/wiki`, screenshots in `ClientApp/public/wiki`. "?" links in dialogs open the matching section.
+
+## Tests and limits
+
+`cd Huherko.FakeSmtp/ClientApp && node --test tests/` checks the Markdown renderer's escaping and allow-lists, the URL builder, sensitive-path detection and the screenshot references; CI runs it in the `unit-tests` job. Not tested: the pages against a live backend in a browser. Screenshots use sample data.

@@ -1,5 +1,5 @@
 <template>
-    <div class="exportperm vfillpanel">
+    <div class="exportperm">
         <el-alert v-for="(e, i) in errors" :key="i" type="error" show-icon :title="e" class="exportperm-alert" @close="errors = []" />
         <el-alert type="info" :closable="false" show-icon class="exportperm-alert"
                   title="Permissions add up: an account has a format when it, or any enabled group it belongs to, grants it. Administrators have every format; exporting another user's mailbox always needs EXPORT_OTHER_USERS." />

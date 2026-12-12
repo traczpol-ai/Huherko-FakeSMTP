@@ -1,5 +1,6 @@
 <template>
-    <el-dialog v-model="visible" title="Export messages" width="720px" append-to-body align-center destroy-on-close @closed="onClosed">
+    <el-dialog v-model="visible" width="880px" append-to-body align-center destroy-on-close @closed="onClosed">
+        <template #header><span class="el-dialog__title">Export messages</span><helplink page="user" section="exporting-messages" /></template>
         <el-steps :active="step" finish-status="success" simple class="export-steps">
             <el-step title="Format" />
             <el-step title="Scope" />
@@ -174,9 +175,11 @@
     import AdminUsersController from "@/ApiClient/AdminUsersController";
     import { getErrorMessages } from "@/ApiClient/AccountController";
     import { getAccount } from "@/AccountState";
+    import helplink from "@/components/helplink.vue";
 
     export default defineComponent({
         name: "ExportWizard",
+        components: { helplink },
         props: {
             selectedIds: { type: Array as PropType<string[]>, default: () => [] },
             folder: { type: String, default: "" },
@@ -394,4 +397,5 @@
     .export-status { margin: 8px 0; }
     .export-messages { color: var(--el-color-warning); font-size: 0.9em; }
     .export-template { margin-top: 12px; }
+    .export-steps :deep(.el-step__title) { white-space: nowrap; }
 </style>

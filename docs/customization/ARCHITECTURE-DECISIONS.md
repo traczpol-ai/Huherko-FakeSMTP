@@ -717,3 +717,16 @@ Status: accepted for all six formats.
 - PST: `Server/Export/Pst` implements the Unicode PST format of [MS-PST] from the public specification (no usable .NET library exists): header, allocation maps, B-tree pages, blocks (XBLOCK/XXBLOCK for large data, sub-node blocks), heap-on-node, B-tree-on-heap, property and table contexts, folders with hierarchy/contents tables, recipient and attachment tables, message store and name map. Nodes are written as they are built, so memory use stays flat. Exports above `pstMaxSizeMb` are split into several PSTs in a ZIP. The build writes samples and reads them back with libpff (`tools/verify-pst.py`); header CRCs are validated by that reader. Outlook compatibility is unconfirmed (no Outlook available); categories and RTF are not written.
 
 **Limits.** The legacy `GET api/messages/{id}/download` endpoint is not gated by `EXPORT_EML`. Excel itself was not used to open the XLSX files.
+
+## ADR-065: API browser and local wiki
+
+Status: accepted.
+
+**Decision.**
+- `#/api-browser` reads the OpenAPI document `api/v1/swagger.json` and lets a signed-in user try operations with the current session cookie and CSRF protection. Requests are built only as relative `api/...` URLs (`buildRelativeUrl` refuses other hosts, dot segments and unfilled path parameters), so nothing is ever sent to another host. Non-GET operations need an explicit confirmation tick; multipart uploads are not supported and are blocked.
+- History (50 entries) and saved requests live in the browser's `localStorage`, keyed by user name, so another account in the same browser does not see them. Response bodies are never stored, and request bodies of sensitive endpoints (account, password, tokens, login, Entra) are never stored.
+- `#/wiki/user`, `#/wiki/admin` and `#/wiki/api` are Markdown files bundled into the client (English only). A small renderer escapes all HTML first and allows only app links, `/api` links, https links and images from the bundled `wiki/*.png` set. The administrator page is hidden from non-administrators in the UI; it is part of the public client bundle, so it holds no secrets. Contextual "?" links open the matching section.
+- Screenshots in `public/wiki` come from the real UI built with Vite and rendered with Playwright, with the API answered by mock data; the wiki says so.
+- Tests (`ClientApp/tests`, `node --test`, run in the `unit-tests` CI job) cover the renderer's escaping and link/image allow-lists, the URL builder, sensitive-path detection and that every referenced image exists.
+
+**Limits.** No browser-driven test of the pages against a real backend. History is per browser, not synchronised between devices.

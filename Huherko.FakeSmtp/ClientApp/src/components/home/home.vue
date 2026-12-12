@@ -24,7 +24,10 @@
 
                 <template #dropdown>
                     <el-dropdown-menu>
-                        <el-dropdown-item icon="Connection" command="api">API</el-dropdown-item>
+                        <el-dropdown-item icon="Connection" command="api">API (Swagger)</el-dropdown-item>
+                        <el-dropdown-item icon="Operation" command="apibrowser" id="apibrowser-menuitem">API browser</el-dropdown-item>
+                        <el-dropdown-item icon="Notebook" command="wiki" id="wiki-menuitem">Wiki (user guide)</el-dropdown-item>
+                        <el-dropdown-item v-if="isAdministrator" icon="Notebook" command="wikiadmin" id="wikiadmin-menuitem">Wiki (administrator guide)</el-dropdown-item>
                         <el-dropdown-item icon="QuestionFilled" command="help">Help</el-dropdown-item>
                         <el-dropdown-item icon="Service" command="issues" id="report-problem-menuitem">Zgłoś problem</el-dropdown-item>
                         <el-dropdown-item icon="InfoFilled" command="about" id="about-menuitem">About</el-dropdown-item>
@@ -266,6 +269,15 @@
                     break;
                 case "api":
                     window.open("/api");
+                    break;
+                case "apibrowser":
+                    this.$router.push("/api-browser");
+                    break;
+                case "wiki":
+                    this.$router.push("/wiki/user");
+                    break;
+                case "wikiadmin":
+                    this.$router.push("/wiki/admin");
                     break;
                 case "help":
                     window.open(branding.helpUrl);
