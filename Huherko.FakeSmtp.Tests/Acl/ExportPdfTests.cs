@@ -148,6 +148,17 @@ namespace Huherko.FakeSmtp.Tests.Acl
 
         private static string StripStreams(string raw) => Regex.Replace(raw, @"stream\r?\n.*?endstream", "stream endstream", RegexOptions.Singleline);
 
+        [Fact]
+        public void StripStreams_HidesBinaryData_ButKeepsActiveContentInDictionaries()
+        {
+            // Regresja: skompresowany strumień fontu może losowo zawierać "/AA" i nie jest aktywną treścią.
+            string withBinary = "1 0 obj\n<< /Length 9 >>\nstream\nxx/AA/JS/URIxx\nendstream\nendobj\n";
+            StripStreams(withBinary).Should().NotContain("/AA").And.NotContain("/JS");
+
+            string withAction = "1 0 obj\n<< /OpenAction << /S /JavaScript /JS (app.alert(1)) >> >>\nendobj\n";
+            StripStreams(withAction).Should().Contain("/JavaScript").And.Contain("/OpenAction");
+        }
+
         private static void AssertValidStructure(byte[] pdf)
         {
             string raw = Encoding.Latin1.GetString(pdf);
