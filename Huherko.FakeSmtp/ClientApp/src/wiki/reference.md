@@ -211,7 +211,7 @@ All of these are **admin, session only**.
 | Request | Purpose |
 | --- | --- |
 | `GET /api/admin/users`, `GET /api/admin/users/{id}` | accounts |
-| `POST /api/admin/users` | body `{ "userName", "displayName", "role": "User" or "Administrator", "password", "confirmPassword", "canMarkMessagesRead", "canDeleteMessages", "canViewAllRecipients" }`; 201 |
+| `POST /api/admin/users` | body `{ "userName", "displayName", "role": "User" or "Administrator", "authMethod": "Local" or "Entra", "password", "confirmPassword", "entraUpn", "canMarkMessagesRead", "canDeleteMessages", "canViewAllRecipients" }`; for `Entra` no password is given and `entraUpn` defaults to the login; 201 |
 | `PUT /api/admin/users/{id}` | partial update: `userName`, `displayName`, `role`, `isEnabled`, `mustChangePassword` and the three permissions |
 | `POST /api/admin/users/{id}/reset-password` | `{ "newPassword", "confirmPassword" }` (user must change it at next sign in) |
 | `POST /api/admin/users/{id}/unlock` | clears a lock-out |

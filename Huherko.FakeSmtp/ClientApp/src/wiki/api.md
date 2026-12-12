@@ -60,9 +60,13 @@ The API browser (user menu, address `#/api-browser`) reads the OpenAPI document 
 - Requests other than GET need an explicit confirmation tick because they change real data.
 - History (last 50 requests) and saved requests are stored only in your browser, separately for each account. Request bodies of sign-in, password, token and Entra endpoints are never stored; response bodies are never stored.
 - File upload endpoints (multipart) cannot be used from the browser page; use `curl` for them.
-- The "?" link next to its title opens this section.
+- The API browser is a tab of the main page (and is also reachable at `#/api-browser`). The "?" link next to its title opens this section.
 
 ![API browser](wiki/apibrowser.png)
+
+## Examples for external systems
+
+Scripts and other systems must authenticate with an **API token**, never with a browser session. Create the token under "API tokens" in the user menu (or let an administrator create one for a dedicated account in the Users tab) and store it like a password. The API browser shows, under every request, ready-to-copy examples for curl, PowerShell, Python (requests), JavaScript (fetch) and C# (HttpClient). They contain this server's address and the placeholder `fakesmtp_YOUR_API_TOKEN`, and leave out bodies of sensitive requests. For routine automation use a dedicated account with only the access it needs, because a token sees exactly what its owner sees.
 
 ## Quick recipes
 

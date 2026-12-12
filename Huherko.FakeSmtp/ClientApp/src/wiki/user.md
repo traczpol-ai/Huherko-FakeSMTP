@@ -9,7 +9,7 @@ Statements in this wiki were checked against the source code of the application.
 After signing in you see one page with these parts:
 
 - **Header**: the logo and version, a switch for dark mode (sun/moon button), the connection status to the server (live updates arrive over SignalR; a banner appears when the connection is lost and the page reconnects by itself), the server status and the user menu (round button with three dots).
-- **Tabs**: ordinary users see only **Messages**. Administrators see more tabs (see the Administrator guide).
+- **Tabs**: ordinary users see **Messages**, **Wiki** (this guide) and **API browser**. Administrators see more tabs (see the Administrator guide).
 - **Messages tab**: the message list on the left and the selected message on the right. The border between them can be dragged.
 
 The user menu contains:
@@ -17,8 +17,8 @@ The user menu contains:
 | Item | What it does |
 | --- | --- |
 | API (Swagger) | opens the Swagger page of the REST API |
-| API browser | the built-in tool to try the REST API ([API guide](#/wiki/api)) |
-| Wiki (user guide) | this wiki |
+| API browser | opens the API browser tab, the built-in tool to try the REST API ([API guide](#/wiki/api)) |
+| Wiki (user guide) | opens the Wiki tab on this guide (administrators also get the administrator guide) |
 | Help | opens the project help page |
 | Zgłoś problem | opens the page for reporting a problem |
 | About | version and licence information |
@@ -84,7 +84,8 @@ Details about recipients: from the SMTP envelope you see only addresses that app
 | Refresh | reload the list |
 | Mark as read / unread / all read | envelope icons; only with the "Can mark messages as read" permission |
 | Clear (x) | delete all messages of the mailbox; needs the "Can delete messages" permission |
-| Mailbox and folder selectors | choose which mailbox and folder you look at |
+| Mailbox selector | choose which mailbox you look at |
+| Folder selector | a drop-down of your folders; it is shown only until your folders exist, after that the folder tree on the left replaces it |
 | Search box and Filters | find messages (see Searching) |
 
 ### Selecting several messages
@@ -154,6 +155,17 @@ Your own view of messages is individual:
 - Every user has the folders **Inbox**, **Drafts**, **Sent Items**, **Deleted Items**, **Junk Email** and **Archive**, plus own folders and sub-folders. The system folders cannot be renamed, moved or deleted.
 - Folder names use `/` as the path separator in the API and in mail clients, for example `Projects/Alpha`.
 - A new message that matches your access rules appears in your Inbox (unless one of your mail rules moves it).
+
+### The folder tree
+
+Your folders are shown as a tree on the left of the message list.
+
+- Click a folder to open it; use the arrows to expand sub-folders. The number next to a folder is its unread count and the folder name is bold while it has unread messages.
+- Right-click a folder: **Open**, **New subfolder...**, **Rename...**, **Delete folder** (system folders cannot be renamed or deleted).
+- **New folder** under the tree creates a top-level folder.
+- **Drag and drop**: drag messages from the list onto a folder to move them; hold **Ctrl** while dropping to copy instead. If several messages are ticked, all of them are dragged.
+
+![Folder tree](wiki/folder-tree.png)
 
 ### Managing folders
 
@@ -248,6 +260,8 @@ A token lets a script or a CI job call the REST API as you, without your passwor
 4. Use it in the header `Authorization: Bearer <token>`.
 
 The list shows name, a masked token, status, expiry and last use. **Revoke** deletes a token you no longer need.
+
+The **API browser** tab shows, under every request, ready-to-copy examples for curl, PowerShell, Python, JavaScript and C#. They contain this server's address and the placeholder `fakesmtp_YOUR_API_TOKEN`: replace it with your token. Bodies of account, password, token, login and Entra requests are left out of the examples.
 
 Rules: at most 20 active tokens per account. A token sees exactly what you see (your role, permissions and access rules). It cannot manage accounts, rules or tokens, cannot change your password and does not work for IMAP, POP3 or SMTP. Disabling or deleting your account revokes your tokens; a password change does not. Administrators can see and revoke tokens of every account.
 

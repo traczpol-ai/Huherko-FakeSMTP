@@ -7,9 +7,12 @@ This guide covers every administration function, visible to users with the Admin
 | Tab | Purpose | Section |
 | --- | --- | --- |
 | Messages | all messages, compose, relay, import | [Messages as administrator](#/wiki/admin?section=messages-as-administrator) |
+| Wiki, API browser | this documentation and the API tool (visible to everybody) | [API guide](#/wiki/api) |
 | Sessions | log of SMTP sessions | [Sessions and server log](#/wiki/admin?section=sessions-and-server-log) |
 | Server Log | the application log | same |
-| Users | accounts, user groups, object groups, access rules, tokens | [Users](#/wiki/admin?section=users) |
+| Users | accounts, access rules, tokens | [Users](#/wiki/admin?section=users) |
+| User groups | groups, their permissions and rules | [User groups](#/wiki/admin?section=user-groups) |
+| Object groups | reusable lists for rules | [Object groups](#/wiki/admin?section=object-groups) |
 | Listeners | SMTP, IMAP and POP3 listeners | [Listeners](#/wiki/admin?section=listeners) |
 | TLS certificate | server certificate and HTTPS of the panel | [TLS certificate and HTTPS](#/wiki/admin?section=tls-certificate-and-https) |
 | Entra ID | Microsoft sign-in | [Microsoft Entra ID](#/wiki/admin?section=microsoft-entra-id) |
@@ -40,11 +43,15 @@ The password comes from standard input twice. The account becomes an active, unl
 
 ## Users
 
-The **Users** tab lists accounts with login, display name, role, status, permissions, access summary and last sign-in. Buttons above the list: **New user**, **Object groups**, **User groups**, **Refresh**. Per row: **Edit**, **Access rules**, **API tokens**, **Reset password**, **Unlock** (shown for a locked account) and **Delete**.
+The **Users** tab lists accounts with login, display name, role, status, permissions, access summary and last sign-in. The column **Sign-in** shows **Local password** or **Entra ID** (with "pending" until the first Microsoft sign-in). Buttons above the list: **New user** and **Refresh**. Per row: **Edit**, **Access rules**, **API tokens**, **Reset password**, **Unlock** (shown for a locked account) and **Delete**.
 
 ### Creating and editing an account
 
-1. Press **New user**. Enter **Login**, **Display name**, **Role** (User or Administrator), the permissions below and a **temporary password** with confirmation.
+1. Press **New user**. Choose **Authentication**: **Local (password)** or **Microsoft Entra ID**. Enter **Login**, **Display name**, **Role** (User or Administrator) and the permissions below.
+   - For a local account give a **temporary password** with confirmation.
+   - For an Entra ID account no password is set; optionally type the **Entra e-mail / UPN** (it defaults to the login, so an e-mail address can be used as the login). The account waits for the person's first Microsoft sign-in, is matched by that e-mail or UPN and is then bound to the person's immutable object ID. Entra ID must be configured in the Entra ID tab for this to work.
+
+![New user with Entra ID](wiki/new-user-entra.png)
 2. Permissions for the User role (Administrators have everything): **Can mark messages as read**, **Can delete messages**, **Can see all recipients (incl. BCC)**.
 3. Save. The user must change the password at the first sign-in.
 4. **Edit** adds **Enabled** (a disabled account cannot sign in and sees nothing) and **Must change password at next sign in**.
@@ -66,9 +73,9 @@ Permission meanings:
 | Can delete messages | the "Delete from server" function (permanent, for everybody; internally `DELETE_MESSAGE_FROM_SERVER`), `Clear`, and POP3 `DELE` when POP3 deletion is enabled. Ordinary per-user deletion to Deleted Items needs no permission. |
 | Can see all recipients (incl. BCC) | show envelope recipients that are not in the To/Cc headers (BCC and other recipients) in list, view, search and sorting. Off by default. IMAP and POP3 return the message body, which has no envelope, so they are unaffected. |
 
-### User groups
+## User groups
 
-Press **User groups**. A group has a name, description, members, an **Enabled** flag and the same three permissions as an account. A user's effective permission is the account's flag **or** the flag of any enabled group they belong to. A disabled group grants nothing; removing a user from a group or deleting the group takes effect for new requests at once. Groups also take part in access rules (**Access rules** button of the group) and can receive export permissions. Audit actions are `user_group.*`.
+Open the **User groups** tab. A group has a name, description, members, an **Enabled** flag and the same three permissions as an account. A user's effective permission is the account's flag **or** the flag of any enabled group they belong to. A disabled group grants nothing; removing a user from a group or deleting the group takes effect for new requests at once. Groups also take part in access rules (**Access rules** button of the group) and can receive export permissions. Audit actions are `user_group.*`.
 
 ## Access rules
 
@@ -111,7 +118,7 @@ Values with special characters go in double quotes. An error shows its position 
 
 ### Object groups
 
-**Object groups** are named lists reused in many rules: e-mail addresses, domains, or IP addresses and CIDR ranges (one kind per group, no duplicates). Refer to a group with `$name`, for example `RECIPIENT_EMAIL = $staff`, `SENDER_DOMAIN = $partners`, `SOURCE_IP = $office`. The kind must fit the rule type (`SMTP_LISTENER` cannot use groups). Changing a list applies to every rule using it at the next request. A group in use cannot be deleted or renamed. A missing or empty group matches nothing.
+The **Object groups** tab holds named lists reused in many rules: e-mail addresses, domains, or IP addresses and CIDR ranges (one kind per group, no duplicates). Refer to a group with `$name`, for example `RECIPIENT_EMAIL = $staff`, `SENDER_DOMAIN = $partners`, `SOURCE_IP = $office`. The kind must fit the rule type (`SMTP_LISTENER` cannot use groups). Changing a list applies to every rule using it at the next request. A group in use cannot be deleted or renamed. A missing or empty group matches nothing.
 
 ### Rules for user groups
 
