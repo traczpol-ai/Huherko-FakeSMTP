@@ -146,6 +146,8 @@ namespace Huherko.FakeSmtp.Tests.Acl
             }
         }
 
+        private static string StripStreams(string raw) => Regex.Replace(raw, @"stream\r?\n.*?endstream", "stream endstream", RegexOptions.Singleline);
+
         private static void AssertValidStructure(byte[] pdf)
         {
             string raw = Encoding.Latin1.GetString(pdf);
@@ -161,9 +163,12 @@ namespace Huherko.FakeSmtp.Tests.Acl
                 raw.Substring(offsets[i], (i + 1).ToString(CultureInfo.InvariantCulture).Length + 6).Should().Be((i + 1) + " 0 obj", "każdy wpis xref wskazuje na swój obiekt");
             }
 
+            // Strumienie (skompresowane fonty, pliki) to dane binarne: krótki napis jak "/AA" pojawia się w nich losowo,
+            // więc szukamy aktywnej treści tylko poza strumieniami (błąd CI na tagu fork-v1.0.5).
+            string structure = StripStreams(raw);
             foreach (string active in new[] { "/JavaScript", "/JS", "/URI", "/Launch", "/OpenAction", "/AA", "/AcroForm", "/RichMedia", "/SubmitForm" })
             {
-                raw.Should().NotContain(active, "PDF nie zawiera aktywnej treści");
+                structure.Should().NotContain(active, "PDF nie zawiera aktywnej treści");
             }
         }
 
@@ -248,7 +253,7 @@ namespace Huherko.FakeSmtp.Tests.Acl
             var listed = await RunJob(new[] { id });
             PdfReading listedPdf = PdfReading.Parse(listed.File);
             listedPdf.AllText.Should().Contain("Attachments (1)").And.Contain("zażółć.txt");
-            listedPdf.Raw.Should().NotContain("/EmbeddedFile");
+            StripStreams(listedPdf.Raw).Should().NotContain("/EmbeddedFile");
 
             var embedded = await RunJob(new[] { id }, new Dictionary<string, string> { ["attachments"] = "embed" });
             AssertValidStructure(embedded.File);
