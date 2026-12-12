@@ -95,6 +95,7 @@ jobs:
 
       - name: PSScriptAnalyzer
         shell: pwsh
+        timeout-minutes: 6
         run: ./deploy/windows/tests/Invoke-ScriptAnalysis.ps1
 
       - name: Pester (PowerShell 7)
