@@ -322,7 +322,7 @@
         <Control Id="Values" Type="Text" X="20" Y="52" Width="330" Height="150" NoPrefix="yes"
                  Text="Katalog programu: [INSTALLDIR]&#xD;&#xA;Usługa Windows: HuherkoFakeSMTP (konto wirtualne NT SERVICE\HuherkoFakeSMTP, start automatyczny)&#xD;&#xA;SMTP: port [SMTP_PORT]&#xD;&#xA;IMAP: [FAKESMTP_SUM_IMAP]&#xD;&#xA;POP3: [FAKESMTP_SUM_POP3]&#xD;&#xA;Adres nasłuchu: [FAKESMTP_SUM_LISTEN]&#xD;&#xA;Panel WWW: [FAKESMTP_SUM_WEB]&#xD;&#xA;Zapora - dozwolone źródła: [FIREWALL_REMOTE_ADDRESSES]&#xD;&#xA;TLS: [FAKESMTP_SUM_TLS]&#xD;&#xA;Administrator: [FAKESMTP_SUM_ADMIN]" />
         <Control Id="DataNote" Type="Text" X="20" Y="204" Width="330" Height="26" NoPrefix="yes"
-                 Text="Dane (baza, konta, wiadomości) trafią do C:\ProgramData\HuherkoFakeSMTP. Zostają przy aktualizacji; odinstalowanie usuwa je, chyba że zaznaczysz "Zachowaj dane" (cicho: KEEP_DATA=1)." />
+                 Text="Dane (baza, konta, wiadomości) trafią do C:\ProgramData\HuherkoFakeSMTP. Zostają przy aktualizacji; odinstalowanie usuwa je, chyba że zaznaczysz &quot;Zachowaj dane&quot; (cicho: KEEP_DATA=1)." />
         <Control Id="BottomLine" Type="Line" X="0" Y="234" Width="370" Height="0" />
         <Control Id="Back" Type="PushButton" X="180" Y="243" Width="56" Height="17" Text="!(loc.WixUIBack)">
           <Publish Event="NewDialog" Value="AdminDlg" />
