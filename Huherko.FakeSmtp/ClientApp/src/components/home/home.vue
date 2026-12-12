@@ -52,11 +52,11 @@
 
                     <splitpanes class="default-theme fill" @resize="messageListPaneSize = $event[0].size">
 
-                        <pane class="hfillpanel" :size="messageListPaneSize">
+                        <pane class="hfillpanel" :size="messageListPaneSize" :min-size="20">
                             <messagelist class="fill" @selected-message-changed="selectedMessageChanged"
                                          :connection="connection" />
                         </pane>
-                        <pane class="hfillpanel" :size="100 - messageListPaneSize">
+                        <pane class="hfillpanel" :size="100 - messageListPaneSize" :min-size="20">
                             <messageview class="fill" :connection="connection" v-bind:message-summary="selectedMessage" />
                         </pane>
                     </splitpanes>
@@ -493,7 +493,8 @@
                 return Number(storedValue);
             }
 
-            return 40;
+            // Preview pane (right) gets 50% of the window width by default; a size saved by the user wins.
+            return 50;
         }
 
         set messageListPaneSize(value: number) {
