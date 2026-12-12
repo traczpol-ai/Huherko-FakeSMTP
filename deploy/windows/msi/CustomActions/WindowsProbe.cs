@@ -18,34 +18,6 @@ namespace Huherko.FakeSmtp.MsiActions
             this.log = log ?? (_ => { });
         }
 
-        public IEnumerable<string> GetSharedFrameworkVersions(string frameworkName)
-        {
-            var versions = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-
-            // 1. Katalogi wspólnych frameworków: tam host .NET naprawdę szuka runtime'u (także dla usługi).
-            foreach (string root in GetDotnetRoots())
-            {
-                string dir = Path.Combine(root, "shared", frameworkName);
-                if (!Directory.Exists(dir)) continue;
-                foreach (string d in Directory.GetDirectories(dir))
-                {
-                    if (File.Exists(Path.Combine(d, frameworkName + ".deps.json"))) versions.Add(Path.GetFileName(d));
-                }
-            }
-
-            // 2. Wpisy instalatorów .NET (HKLM\SOFTWARE\dotnet\Setup\InstalledVersions\x64\sharedfx\<framework>).
-            using (var key = OpenLocalMachine64($@"SOFTWARE\dotnet\Setup\InstalledVersions\x64\sharedfx\{frameworkName}"))
-            {
-                if (key != null)
-                {
-                    foreach (string name in key.GetValueNames()) versions.Add(name);
-                }
-            }
-
-            log($"{frameworkName}: {(versions.Count == 0 ? "brak" : string.Join(", ", versions.OrderBy(v => v)))}");
-            return versions;
-        }
-
         public (string Path, Version Version)? FindPowerShell(string overridePath)
         {
             var candidates = new List<string>();
@@ -116,19 +88,6 @@ namespace Huherko.FakeSmtp.MsiActions
 
         public bool IsTcpPortListening(int port) =>
             IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners().Any(e => e.Port == port);
-
-        private static IEnumerable<string> GetDotnetRoots()
-        {
-            var roots = new List<string>();
-            using (var key = OpenLocalMachine64(@"SOFTWARE\dotnet\Setup\InstalledVersions\x64"))
-            {
-                if (key?.GetValue("InstallLocation") is string loc && loc.Length > 0) roots.Add(loc);
-            }
-
-            string programFiles = Environment.GetEnvironmentVariable("ProgramW6432") ?? Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
-            roots.Add(Path.Combine(programFiles, "dotnet"));
-            return roots.Distinct(StringComparer.OrdinalIgnoreCase);
-        }
 
         private static RegistryKey OpenLocalMachine64(string path)
         {

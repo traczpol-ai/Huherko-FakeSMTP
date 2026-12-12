@@ -2,8 +2,8 @@
 
 ## Requirements
 
-- The Windows package from CI (`huherko-fakesmtp-win-x64-<version>.zip`) and the MSI installer are framework-dependent:
-  the server needs the ASP.NET Core Runtime 11 (x64), which neither the package nor the installer installs.
+- The Windows package from CI (`huherko-fakesmtp-win-x64-<version>.zip`) and the MSI installer are self-contained
+  (since 1.0.5): they carry their own .NET 11 runtime, so nothing has to be installed on the server.
   On Windows this is the recommended route, described in [Windows deployment](windows-deployment.md) and
   [MSI installer](msi-installer.md).
 - Running from source or on Linux: .NET SDK 11 (`net11.0`) and Node.js 26 LTS (the SPA is built with Vite; minimum 20.19).

@@ -20,7 +20,7 @@ update: `-EnableImap` (port 143), `-EnablePop3` (port 110) or `-ImapPort` / `-Po
 ## Environment
 
 - A clean virtual machine: Windows Server 2019 or newer, or Windows 10 1809+ / 11, x64.
-- **ASP.NET Core Runtime 11 (x64)** together with .NET Runtime 11 (the simplest is the "ASP.NET Core Runtime 11 - Windows Hosting Bundle"). Since version 1.0.0 the package is framework-dependent, not self-contained.
+- No .NET is needed: since 1.0.5 the package is self-contained. For the check of ADR-066 use a machine with no .NET installed (or with only an older .NET 11 patch).
 - PowerShell 7+ (`winget install Microsoft.PowerShell`), console **as administrator**.
 - The package `huherko-fakesmtp-win-x64-<version>.zip` and `.sha256` from the `fork-v1.0.0` release (Releases). Test the MSI installer from the same release separately, following `msi-installer.md`.
 - A second machine on the same subnet (or the VM host) for network tests; a mail client or `curl`/`openssl`.

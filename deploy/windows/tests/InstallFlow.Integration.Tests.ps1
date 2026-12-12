@@ -54,7 +54,6 @@ Describe 'install-service.ps1 (Linux, atrapy poleceń Windows)' -Skip:$skip {
 
         function Set-WindowsMock {
             Mock Assert-FakeSmtpWindows {}
-            Mock Get-FakeSmtpDotnetRuntime { [pscustomobject]@{ Ok = $true; NetCore = '11.0.0'; AspNetCore = '11.0.0'; Message = 'atrapa' } }
             Mock Get-Service { $null }
             Mock Stop-Service {}
             Mock Start-Service {}

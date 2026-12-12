@@ -8,8 +8,7 @@ Here is a summary and the rules.
 - Windows Server 2016+ / Windows 10+, x64.
 - **PowerShell 7+ (`pwsh`)**, console as administrator. Windows PowerShell 5.1 is not supported (owner's
   decision); the scripts have `#Requires -Version 7.0` and `#Requires -RunAsAdministrator`.
-- **ASP.NET Core Runtime 11 (x64)** together with .NET Runtime 11 (Hosting Bundle, https://dotnet.microsoft.com/download/dotnet/11.0).
-  The program is framework-dependent (ADR-046); `install-service.ps1` stops with exit code 10 if the runtime is missing.
+- No .NET installation is needed: the program is self-contained (ADR-066).
 - The package `huherko-fakesmtp-win-x64-<version>.zip` with a `.sha256` checksum, or the MSI installer: [msi-installer.md](msi-installer.md)
   (wizard, silent install, Intune/GPO/SCCM).
 

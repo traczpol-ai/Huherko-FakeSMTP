@@ -730,3 +730,13 @@ Status: accepted.
 - Tests (`ClientApp/tests`, `node --test`, run in the `unit-tests` CI job) cover the renderer's escaping and link/image allow-lists, the URL builder, sensitive-path detection and that every referenced image exists.
 
 **Limits.** No browser-driven test of the pages against a real backend. History is per browser, not synchronised between devices.
+
+## ADR-066: Self-contained Windows package (supersedes the publishing part of ADR-046)
+
+Status: accepted.
+
+**Context.** The MSI 1.0.4 failed with `FAKESMTP-25023` (install script exit code 1) and the message "To install missing framework ... Microsoft.NETCore.App 11.0.1". The program is built with `TargetLatestRuntimePatch=true`, so it requires the newest patch of the runtime it was built with (11.0.1), while the installer only checked for any 11.x release (11.0.0 was enough). The check passed, the service executable could not start, and the user saw a generic script error.
+
+**Decision.** The zip package and the MSI are published `--self-contained true` (single file, compressed). The .NET and ASP.NET Core runtime checks were removed from the MSI prerequisites, the wizard and `install-service.ps1` (`Get-FakeSmtpDotnetRuntime` is gone; exit code 10 no longer covers a missing runtime). Error code `FAKESMTP-25001` is no longer produced. The CI jobs `smoke` and `msi-test` rename `C:\Program Files\dotnet` before installing, so they prove the program runs on a machine without .NET.
+
+**Consequences.** The package is larger, and .NET security fixes need a new release. A framework-dependent variant was not kept: it would bring the same failure back for anyone who picked it.

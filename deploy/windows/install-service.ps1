@@ -26,9 +26,9 @@
     -SkipFirewall) są brane z poprzedniej instalacji (<InstallDir>\deployment.json), a dopiero potem z wartości domyślnych.
     Tak samo działa instalator MSI (deploy/windows/msi), który wywołuje ten skrypt.
 
-    Wymaga środowiska .NET 11 (ASP.NET Core Runtime 11 x64); skrypt go nie instaluje, tylko sprawdza.
+    Program jest self-contained: nie wymaga zainstalowanego środowiska .NET.
 
-    Kody wyjścia: 0 sukces, 10 błędne parametry albo brak .NET 11 (nic nie zmieniono), 11 nie utworzono administratora,
+    Kody wyjścia: 0 sukces, 10 błędne parametry (nic nie zmieniono), 11 nie utworzono administratora,
     12 weryfikacja po instalacji wykryła błąd (FAIL), 1 inny błąd.
 
 .PARAMETER SourcePath
@@ -159,9 +159,7 @@ function Exit-Install([int] $Code, [string] $Message) {
 # --- Walidacja przed jakąkolwiek zmianą ---------------------------------------------------------------
 try {
     Assert-FakeSmtpWindows
-    # Program wymaga .NET 11 (wersja zależna od frameworka, ADR-046); skrypt go nie instaluje.
-    $runtime = Get-FakeSmtpDotnetRuntime
-    if (-not $runtime.Ok) { throw $runtime.Message }
+    # Program jest self-contained (ma własne środowisko .NET 11, ADR-066): .NET na maszynie nie jest wymagany.
     $InstallDir = [System.IO.Path]::GetFullPath($InstallDir)
     $previous = Read-FakeSmtpInstallConfig -InstallDir $InstallDir
     $resolved = Resolve-FakeSmtpInstallParameter -Previous $previous -BoundParameter $PSBoundParameters

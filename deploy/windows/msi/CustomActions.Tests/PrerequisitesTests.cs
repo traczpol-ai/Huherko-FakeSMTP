@@ -10,12 +10,6 @@ namespace Huherko.FakeSmtp.MsiActions.Tests
     {
         private sealed class FakeProbe : ISystemProbe
         {
-            public Dictionary<string, string[]> Frameworks { get; } = new()
-            {
-                ["Microsoft.NETCore.App"] = new[] { "8.0.10", "11.0.0" },
-                ["Microsoft.AspNetCore.App"] = new[] { "11.0.1" },
-            };
-
             public (string Path, Version Version)? Pwsh { get; set; } = (@"C:\Program Files\PowerShell\7\pwsh.exe", new Version(7, 4, 6));
 
             public string ImagePath { get; set; }
@@ -25,9 +19,6 @@ namespace Huherko.FakeSmtp.MsiActions.Tests
             public int WindowsBuild { get; set; } = 26100;
 
             public bool Is64BitOperatingSystem { get; set; } = true;
-
-            public IEnumerable<string> GetSharedFrameworkVersions(string frameworkName) =>
-                Frameworks.TryGetValue(frameworkName, out var v) ? v : Array.Empty<string>();
 
             public (string Path, Version Version)? FindPowerShell(string overridePath) => Pwsh;
 
@@ -43,20 +34,7 @@ namespace Huherko.FakeSmtp.MsiActions.Tests
         {
             var results = Prerequisites.Check(new FakeProbe(), Config(), isAdmin: true, adminBlocking: true, upgradeOrMaintenance: false);
             Assert.True(Prerequisites.AllBlockingOk(results), Prerequisites.ToText(results));
-            Assert.Contains("[OK]   ASP.NET Core Runtime 11 (x64): wersja 11.0.1", Prerequisites.ToText(results));
-        }
-
-        [Fact]
-        public void MissingAspNetCore11_Blocks_WithDownloadLink_AndDoesNotInstallAnything()
-        {
-            var probe = new FakeProbe();
-            probe.Frameworks["Microsoft.AspNetCore.App"] = new[] { "10.0.14", "11.0.0-rc.2.26473.106" };
-            var results = Prerequisites.Check(probe, Config(), true, true, false);
-            Assert.False(Prerequisites.AllBlockingOk(results));
-            var missing = Assert.Single(results, r => !r.Ok);
-            Assert.Equal(InstallerErrors.MissingDotnetRuntime, missing.ErrorCode);
-            Assert.Equal(Prerequisites.DotnetDownloadUrl, missing.DownloadUrl);
-            Assert.StartsWith("[BRAK] ASP.NET Core Runtime 11", missing.ToLine());
+            Assert.DoesNotContain(".NET", Prerequisites.ToText(results));
         }
 
         [Fact]
@@ -116,13 +94,6 @@ namespace Huherko.FakeSmtp.MsiActions.Tests
         public void PowerShellVersionParsing(string productVersion, string expected)
         {
             Assert.Equal(expected, Prerequisites.ParsePowerShellVersion(productVersion)?.ToString(3));
-        }
-
-        [Fact]
-        public void BestRuntime_IgnoresPreviewAndOtherMajors()
-        {
-            Assert.Equal("11.0.2", Prerequisites.BestRuntime(new[] { "10.0.14", "11.0.0", "11.0.2", "12.0.0", "11.1.0-preview.1" }));
-            Assert.Null(Prerequisites.BestRuntime(new[] { "11.0.0-rc.2.1" }));
         }
 
         [Theory]

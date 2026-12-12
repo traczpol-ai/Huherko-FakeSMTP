@@ -105,7 +105,6 @@
         <Control Id="Description" Type="Text" X="25" Y="23" Width="300" Height="15" Transparent="yes" NoPrefix="yes" Text="Instalator sprawdza komponenty, ale ich nie instaluje." />
         <Control Id="Summary" Type="Text" X="20" Y="52" Width="330" Height="24" NoPrefix="yes" Text="[FAKESMTP_PRQ_SUMMARY]" />
         <Control Id="List" Type="Text" X="20" Y="78" Width="330" Height="100" NoPrefix="yes" Text="[FAKESMTP_PRQ_TEXT]" />
-        <Control Id="DotnetLink" Type="Hyperlink" X="20" Y="182" Width="330" Height="12" Text="&lt;a href=&quot;https://dotnet.microsoft.com/download/dotnet/11.0&quot;&gt;Pobierz .NET 11: ASP.NET Core Runtime 11 (Hosting Bundle albo x64)&lt;/a&gt;" />
         <Control Id="PwshLink" Type="Hyperlink" X="20" Y="196" Width="330" Height="12" Text="&lt;a href=&quot;https://aka.ms/powershell-release?tag=lts&quot;&gt;Pobierz PowerShell 7 LTS (plik MSI x64)&lt;/a&gt;" />
         <Control Id="Recheck" Type="PushButton" X="20" Y="212" Width="90" Height="17" Text="&amp;Sprawdź ponownie">
           <Publish Event="DoAction" Value="FakeSmtpCheckPrereqUi" Order="1" />

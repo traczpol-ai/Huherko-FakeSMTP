@@ -46,7 +46,6 @@ namespace Huherko.FakeSmtp.MsiActions
 
         public static readonly IReadOnlyDictionary<int, string> Titles = new Dictionary<int, string>
         {
-            [MissingDotnetRuntime] = "Brak wymaganego środowiska .NET 11 (ASP.NET Core Runtime 11 x64)",
             [MissingPowerShell] = "Brak PowerShell 7.4 lub nowszego",
             [UnsupportedWindows] = "Nieobsługiwana wersja Windows",
             [NotElevated] = "Instalacja wymaga uprawnień administratora",

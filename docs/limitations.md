@@ -58,7 +58,7 @@ State after stage 15 (2026-12-04), with later updates. Items marked **[open]** h
 - The firewall does not follow listeners automatically (`update-firewall-rules.ps1` after a change).
 - The Desktop app (Windows, WebView), the TUI (`--tui`, full local access) and Docker images were not tested
   in multi-user mode. The TUI has no role control (local operator).
-- The MSI installer and the zip package are framework-dependent: they need ASP.NET Core Runtime 11 installed beforehand.
+- The MSI installer and the zip package are self-contained, so they are larger (about 70 MB) and .NET security fixes arrive only with a new release.
 
 ## Tests
 

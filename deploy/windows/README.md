@@ -10,7 +10,7 @@ CI (`.github/workflows/fork-windows-package.yml`) builds `huherko-fakesmtp-win-x
 
 ```
 huherko-fakesmtp-win-x64-<version>\
-  app\                       framework-dependent win-x64 program (needs ASP.NET Core Runtime 11)
+  app\                       self-contained win-x64 program (no .NET needed)
   install-service.ps1        install and update
   update-firewall-rules.ps1  synchronize firewall rules with the listeners
   verify-installation.ps1    installation check (PASS/WARN/FAIL)
@@ -22,8 +22,7 @@ huherko-fakesmtp-win-x64-<version>\
 The same program is also in the MSI installer (`HuherkoFakeSMTP-<version>-x64.msi`, wizard and silent install for Intune/GPO/SCCM),
 which calls these scripts: [`docs/msi-installer.md`](../../docs/msi-installer.md).
 
-Requirements: Windows Server 2016+ / Windows 10+, **ASP.NET Core Runtime 11 (x64)** (Hosting Bundle from
-https://dotnet.microsoft.com/download/dotnet/11.0; missing = exit code 10) and **PowerShell 7+ (`pwsh`)**, console started as administrator.
+Requirements: Windows Server 2016+ / Windows 10+, **PowerShell 7+ (`pwsh`)** (no .NET installation needed: the program is self-contained), console started as administrator.
 Windows PowerShell 5.1 (`powershell.exe`) is not supported (owner's decision); the scripts have
 `#Requires -Version 7.0` and stop with a message on 5.1. Install pwsh with `winget install --id Microsoft.PowerShell`
 or the MSI from https://aka.ms/powershell-release?tag=lts. Check the hash before unpacking: `Get-FileHash .\huherko-fakesmtp-win-x64-*.zip -Algorithm SHA256`.

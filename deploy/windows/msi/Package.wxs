@@ -58,7 +58,7 @@
       <ComponentRef Id="RegistryAndServiceControl" />
     </Feature>
 
-    <!-- Program (dotnet publish win-x64, framework-dependent .NET 11), harvestowany z katalogu przy budowie. -->
+    <!-- Program (dotnet publish win-x64, self-contained, z własnym środowiskiem .NET 11), harvestowany z katalogu przy budowie. -->
     <ComponentGroup Id="AppFiles" Directory="INSTALLDIR">
       <Files Include="!(bindpath.app)\**" />
     </ComponentGroup>

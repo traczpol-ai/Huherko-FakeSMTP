@@ -29,13 +29,13 @@ The installer **installs nothing extra**. It checks the components at the start 
 |---|---|---|---|
 | Windows | Windows 10 1809 / Windows Server 2019 or newer, 64-bit | | `FAKESMTP-25003` |
 | Permissions | install as administrator (the wizard asks for UAC consent) | | `FAKESMTP-25004` |
-| .NET | **ASP.NET Core Runtime 11 (x64)** together with **.NET Runtime 11 (x64)**; the simplest is the "ASP.NET Core Runtime 11 - Windows Hosting Bundle". Preview versions are not enough. | <https://dotnet.microsoft.com/download/dotnet/11.0> | `FAKESMTP-25001` |
 | PowerShell | PowerShell 7.4 or newer (`pwsh.exe`; the install scripts do not run in Windows PowerShell 5.1) | <https://aka.ms/powershell-release?tag=lts> (x64 MSI) | `FAKESMTP-25002` |
 | Ports | on first installation: free ports for SMTP (25), the enabled IMAP/POP3 (143/110) and the web panel (5000) | | `FAKESMTP-25005` |
 | Service | no `HuherkoFakeSMTP` service from another directory (for example from a zip package unpacked elsewhere) | | `FAKESMTP-25006` |
 
-The program is framework-dependent (.NET 11), so it carries no .NET runtime of its own. .NET security updates are
-installed separately (Windows Update / Microsoft Update or a newer Hosting Bundle) without rebuilding the installer.
+The program is self-contained: it carries its own .NET 11 runtime, so no .NET has to be installed. Since 1.0.5 the installer
+no longer checks for .NET (version 1.0.4 was framework-dependent and failed with `FAKESMTP-25023` on machines whose
+.NET 11 was older than the patch level the program was built for). .NET security fixes arrive with a new release of the installer.
 
 In Intune add .NET and PowerShell as separate apps and set them as **Dependencies** of the Huherko FakeSMTP
 app so that they install first.
@@ -208,7 +208,7 @@ The same mechanism in the script (zip package): `install-service.ps1 -TlsCertifi
 
 | Error | Meaning | What to do |
 |---|---|---|
-| `FAKESMTP-25001` | .NET Runtime 11 or ASP.NET Core Runtime 11 (x64) is missing | install ASP.NET Core Runtime 11 (Hosting Bundle) |
+| `FAKESMTP-25001` | no longer used since 1.0.5 (the program carries its own .NET) | |
 | `FAKESMTP-25002` | PowerShell 7.4+ is missing | install PowerShell 7 LTS (x64 MSI) or give `PWSH_PATH` |
 | `FAKESMTP-25003` | Windows older than 10 1809 / Server 2019, or 32-bit | |
 | `FAKESMTP-25004` | installation without administrator rights | run as administrator / in the System context (Intune) |
@@ -264,7 +264,7 @@ and add an app of type **Windows app (Win32)**:
 | Device restart behavior | Determine behavior based on return codes |
 | Return codes | defaults: `0` success, `1707` success, `3010` soft reboot, `1641` hard reboot, `1618` retry |
 | Requirements | Windows 10 1809+, x64 architecture |
-| Dependencies | ASP.NET Core Runtime 11 (Hosting Bundle) and PowerShell 7 as separate Win32 apps, "Automatically install" |
+| Dependencies | PowerShell 7 as a separate Win32 app, "Automatically install" |
 | Detection rule | **MSI**: the product code (Intune fills it from the file); for later versions with the rule "MSI product version check: Greater than or equal to" |
 
 An alternative detection rule (independent of the product code, which changes with every version): **Registry**,
@@ -279,8 +279,8 @@ update command.
 
 Type **Windows app (Line-of-business app)**, an `.msi` file, "App install context: Device", "Command-line arguments":
 `/qn ADMIN_USER=admin ADMIN_PASSWORD="<temporary password>" FIREWALL_REMOTE_ADDRESSES=10.0.0.0/8`. Intune detects
-the product by the MSI code itself. LOB apps do not support dependencies, so .NET 11 and PowerShell 7 must be
-installed earlier (otherwise the installation ends with `1603` and `FAKESMTP-25001`/`25002`). For dependencies and
+the product by the MSI code itself. LOB apps do not support dependencies, so PowerShell 7 must be
+installed earlier (otherwise the installation ends with `1603` and `FAKESMTP-25002`). For dependencies and
 logs a Win32 app is recommended.
 
 ## Group Policy (GPO)

@@ -10,9 +10,6 @@ namespace Huherko.FakeSmtp.MsiActions
     /// <summary>Dostęp do stanu systemu (Windows w akcjach MSI, atrapa w testach).</summary>
     public interface ISystemProbe
     {
-        /// <summary>Wersje wspólnego frameworka .NET x64 (np. "Microsoft.AspNetCore.App"), np. "11.0.0".</summary>
-        IEnumerable<string> GetSharedFrameworkVersions(string frameworkName);
-
         /// <summary>Ścieżka pwsh.exe i jego wersja albo null.</summary>
         (string Path, Version Version)? FindPowerShell(string overridePath);
 
@@ -45,16 +42,14 @@ namespace Huherko.FakeSmtp.MsiActions
     }
 
     /// <summary>
-    /// Sprawdzenie wymaganych komponentów. Instalator niczego nie doinstalowuje (decyzja właściciela 2026-12-05):
+    /// Sprawdzenie wymaganych komponentów. Program jest self-contained (ma własne środowisko .NET 11, ADR-066), więc .NET nie jest wymagany. Instalator niczego nie doinstalowuje (decyzja właściciela 2026-12-05):
     /// brak komponentu blokuje kreator (Dalej wyłączone, "Sprawdź ponownie") i kończy cichą instalację błędem FAKESMTP-250xx.
     /// </summary>
     public static class Prerequisites
     {
         public const string ServiceName = "HuherkoFakeSMTP";
-        public const int RequiredDotnetMajor = 11;
         public static readonly Version MinimumPowerShell = new Version(7, 4);
         public const int MinimumWindowsBuild = 17763; // Windows 10 1809 / Windows Server 2019
-        public const string DotnetDownloadUrl = "https://dotnet.microsoft.com/download/dotnet/11.0";
         public const string PowerShellDownloadUrl = "https://aka.ms/powershell-release?tag=lts";
 
         public static List<PrerequisiteResult> Check(ISystemProbe probe, InstallerConfig config, bool isAdmin, bool adminBlocking,
@@ -79,19 +74,6 @@ namespace Huherko.FakeSmtp.MsiActions
                 Detail = isAdmin ? "są" : adminBlocking ? "uruchom instalację jako administrator" : "przy instalacji Windows poprosi o zgodę administratora (UAC)",
                 ErrorCode = InstallerErrors.NotElevated,
             });
-
-            foreach (var (fx, label) in new[] { ("Microsoft.NETCore.App", ".NET Runtime 11 (x64)"), ("Microsoft.AspNetCore.App", "ASP.NET Core Runtime 11 (x64)") })
-            {
-                string best = BestRuntime(probe.GetSharedFrameworkVersions(fx));
-                results.Add(new PrerequisiteResult
-                {
-                    Name = label,
-                    Ok = best != null,
-                    Detail = best != null ? "wersja " + best : "nie znaleziono; zainstaluj \"ASP.NET Core Runtime 11 - Windows Hosting Bundle\" albo \"ASP.NET Core Runtime 11 (x64)\" i \".NET Runtime 11 (x64)\" ze strony " + DotnetDownloadUrl,
-                    ErrorCode = InstallerErrors.MissingDotnetRuntime,
-                    DownloadUrl = DotnetDownloadUrl,
-                });
-            }
 
             var pwsh = probe.FindPowerShell(config?.PwshPath);
             bool pwshOk = pwsh.HasValue && pwsh.Value.Version >= MinimumPowerShell;
@@ -146,18 +128,6 @@ namespace Huherko.FakeSmtp.MsiActions
             var sb = new StringBuilder();
             foreach (var r in results) sb.AppendLine(r.ToLine());
             return sb.ToString().TrimEnd();
-        }
-
-        /// <summary>Najwyższa wersja 11.x bez sufiksu (wersja preview nie spełnia wymagania 11.0.0) albo null.</summary>
-        public static string BestRuntime(IEnumerable<string> versions)
-        {
-            return (versions ?? Enumerable.Empty<string>())
-                .Where(v => Regex.IsMatch(v ?? string.Empty, @"^\d+\.\d+\.\d+$"))
-                .Select(v => new Version(v))
-                .Where(v => v.Major == RequiredDotnetMajor)
-                .OrderByDescending(v => v)
-                .Select(v => v.ToString(3))
-                .FirstOrDefault();
         }
 
         /// <summary>Wersja z ProductVersion pwsh.exe, np. "7.4.6 SHA: abc" albo "7.5.0-preview.3".</summary>

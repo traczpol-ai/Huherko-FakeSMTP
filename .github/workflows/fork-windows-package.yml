@@ -119,7 +119,7 @@ jobs:
           path: pester-*.xml
 
   package:
-    name: Build win-x64 (.NET 11, zalezny od frameworka)
+    name: Build win-x64 (.NET 11, self-contained)
     # Bez needs: build startuje rownolegle z analiza skryptow (krotsza sciezka krytyczna); wydanie i tak czeka na oba.
     outputs:
       version: ${{ steps.version.outputs.version }}
@@ -169,10 +169,10 @@ jobs:
           "msiversion=$m" >> $env:GITHUB_OUTPUT
           "msiupgradeversion=$u" >> $env:GITHUB_OUTPUT
 
-      - name: dotnet publish (win-x64, zalezny od frameworka .NET 11, single file)
+      - name: dotnet publish (win-x64, self-contained .NET 11, single file)
         shell: pwsh
         run: |
-          dotnet publish Huherko.FakeSmtp/Huherko.FakeSmtp.csproj -c Release -r win-x64 --self-contained false `
+          dotnet publish Huherko.FakeSmtp/Huherko.FakeSmtp.csproj -c Release -r win-x64 --self-contained true `
             -p:PublishSingleFile=true -p:version=${{ steps.version.outputs.version }} -o out/app
           if ($LASTEXITCODE -ne 0) { throw 'dotnet publish failed' }
           if (-not (Test-Path out/app/Huherko.FakeSmtp.exe)) { throw 'Brak Huherko.FakeSmtp.exe' }
@@ -226,10 +226,15 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
-      # Wymagany komponent: ASP.NET Core Runtime 11 w C:\Program Files\dotnet (skrypty go sprawdzaja, nie instaluja).
-      - uses: actions/setup-dotnet@v6
-        with:
-          dotnet-version: '11.0.x'
+      # Test bez .NET: program jest self-contained, wiec ma dzialac na maszynie bez zadnego runtime'u (blad FAKESMTP-25023 w 1.0.4).
+      - name: Usuniecie .NET z runnera (maszyna bez runtime'u)
+        shell: pwsh
+        run: |
+          $dotnet = Join-Path $env:ProgramFiles 'dotnet'
+          if (Test-Path $dotnet) { Rename-Item -LiteralPath $dotnet -NewName 'dotnet.disabled' }
+          foreach ($v in 'DOTNET_ROOT', 'DOTNET_ROOT(x86)', 'DOTNET_INSTALL_DIR') { [Environment]::SetEnvironmentVariable($v, $null) }
+          if (Test-Path (Join-Path $env:ProgramFiles 'dotnet')) { throw 'Katalog dotnet nadal istnieje' }
+          if (Get-Command dotnet -ErrorAction SilentlyContinue) { Write-Warning "dotnet nadal w PATH: $((Get-Command dotnet).Source)" }
 
       - uses: actions/download-artifact@v8
         env:
@@ -544,10 +549,15 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # Wymagane komponenty sprawdzane przez MSI: ASP.NET Core Runtime 11 i PowerShell 7.4+ (jest na runnerze).
-      - uses: actions/setup-dotnet@v6
-        with:
-          dotnet-version: '11.0.x'
+      # Test bez .NET (MSI): program jest self-contained, wiec ma dzialac na maszynie bez zadnego runtime'u (blad FAKESMTP-25023 w 1.0.4).
+      - name: Usuniecie .NET z runnera (maszyna bez runtime'u)
+        shell: pwsh
+        run: |
+          $dotnet = Join-Path $env:ProgramFiles 'dotnet'
+          if (Test-Path $dotnet) { Rename-Item -LiteralPath $dotnet -NewName 'dotnet.disabled' }
+          foreach ($v in 'DOTNET_ROOT', 'DOTNET_ROOT(x86)', 'DOTNET_INSTALL_DIR') { [Environment]::SetEnvironmentVariable($v, $null) }
+          if (Test-Path (Join-Path $env:ProgramFiles 'dotnet')) { throw 'Katalog dotnet nadal istnieje' }
+          if (Get-Command dotnet -ErrorAction SilentlyContinue) { Write-Warning "dotnet nadal w PATH: $((Get-Command dotnet).Source)" }
 
       - uses: actions/download-artifact@v8
         env:

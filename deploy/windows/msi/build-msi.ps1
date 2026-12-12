@@ -15,7 +15,7 @@
     Bez -WixPackageSource skrypt użyje pakietów WiX z nuget.org, które wymagają akceptacji OSMF EULA.
 
 .PARAMETER AppPath
-    Katalog z "dotnet publish -r win-x64 --self-contained false" (Huherko.FakeSmtp.exe, wwwroot, LICENSE.md).
+    Katalog z "dotnet publish -r win-x64 --self-contained true" (Huherko.FakeSmtp.exe, wwwroot, LICENSE.md).
 
 .PARAMETER WixPackageSource
     Folder with WiX packages built from third_party/wix (build-wix-from-source.ps1). The custom actions then use

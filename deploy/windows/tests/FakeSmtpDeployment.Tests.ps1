@@ -712,42 +712,6 @@ Describe 'Read-FakeSmtpPasswordFromStdin' {
     }
 }
 
-Describe 'Get-FakeSmtpDotnetRuntime (.NET 11 tylko sprawdzany, nie instalowany)' {
-    BeforeEach {
-        $script:root = Join-Path $TestDrive ([guid]::NewGuid().ToString('N'))
-        function New-Fx([string] $Name, [string] $Version) { New-Item -ItemType Directory -Path (Join-Path $root "shared/$Name/$Version") -Force | Out-Null }
-    }
-
-    It 'brak katalogu .NET: błąd z linkiem do pobrania' {
-        $r = Get-FakeSmtpDotnetRuntime -DotnetRoot $root
-        $r.Ok | Should -BeFalse
-        $r.Message | Should -BeLike '*BRAK*https://dotnet.microsoft.com/download/dotnet/11.0*'
-    }
-
-    It 'tylko .NET 10 i preview 11: brak' {
-        New-Fx 'Microsoft.NETCore.App' '10.0.14'; New-Fx 'Microsoft.AspNetCore.App' '10.0.14'
-        New-Fx 'Microsoft.NETCore.App' '11.0.0-rc.2.1'; New-Fx 'Microsoft.AspNetCore.App' '11.0.0-rc.2.1'
-        (Get-FakeSmtpDotnetRuntime -DotnetRoot $root).Ok | Should -BeFalse
-    }
-
-    It 'sam .NET Runtime 11 bez ASP.NET Core: brak' {
-        New-Fx 'Microsoft.NETCore.App' '11.0.0'
-        $r = Get-FakeSmtpDotnetRuntime -DotnetRoot $root
-        $r.Ok | Should -BeFalse
-        $r.NetCore | Should -Be '11.0.0'
-        $r.AspNetCore | Should -BeNullOrEmpty
-    }
-
-    It 'oba frameworki 11.x: najwyższe wersje' {
-        New-Fx 'Microsoft.NETCore.App' '11.0.0'; New-Fx 'Microsoft.NETCore.App' '11.0.2'
-        New-Fx 'Microsoft.AspNetCore.App' '11.0.1'
-        $r = Get-FakeSmtpDotnetRuntime -DotnetRoot $root
-        $r.Ok | Should -BeTrue
-        $r.NetCore | Should -Be '11.0.2'
-        $r.AspNetCore | Should -Be '11.0.1'
-    }
-}
-
 Describe 'Read-FakeSmtpSecretFromStdin (hasło administratora, potem hasło PFX)' {
     It 'czyta kolejne linie: najpierw hasło administratora, potem hasło pliku PFX' {
         $reader = [System.IO.StringReader]::new("Admin-Passw0rd!`nPfx-Haslo-1`n")

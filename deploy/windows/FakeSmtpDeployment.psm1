@@ -1289,45 +1289,6 @@ function Remove-FakeSmtpFirewallRule {
     }
 }
 
-function Get-FakeSmtpDotnetRuntime {
-    <#
-    .SYNOPSIS
-        Sprawdza, czy jest środowisko .NET 11 wymagane przez program (wersja zależna od frameworka, ADR-046).
-    .DESCRIPTION
-        Szuka wspólnych frameworków Microsoft.NETCore.App i Microsoft.AspNetCore.App w wersji 11.x (bez wersji
-        preview) w katalogu .NET x64 (domyślnie %ProgramFiles%\dotnet - tam szuka ich host .NET także dla usługi).
-        Skrypty niczego nie instalują: brak jest błędem z linkiem do pobrania.
-    .OUTPUTS
-        Obiekt z polami Ok, NetCore, AspNetCore (najwyższa znaleziona wersja albo $null) i Message.
-    #>
-    [CmdletBinding()]
-    [OutputType([pscustomobject])]
-    param(
-        [string] $DotnetRoot = $(if ($env:ProgramFiles) { Join-Path $env:ProgramFiles 'dotnet' } else { '/usr/share/dotnet' }),
-        [int] $Major = 11
-    )
-
-    function Get-Best([string] $Framework) {
-        $dir = Join-Path (Join-Path $DotnetRoot 'shared') $Framework
-        if (-not (Test-Path -LiteralPath $dir)) { return $null }
-        $versions = foreach ($d in Get-ChildItem -LiteralPath $dir -Directory) {
-            if ($d.Name -match '^\d+\.\d+\.\d+$' -and ([version] $d.Name).Major -eq $Major) { [version] $d.Name }
-        }
-        $best = @($versions | Sort-Object -Descending | Select-Object -First 1)
-        if ($best.Count -eq 0) { return $null }
-        return $best[0].ToString(3)
-    }
-
-    $netCore = Get-Best 'Microsoft.NETCore.App'
-    $aspNet = Get-Best 'Microsoft.AspNetCore.App'
-    $ok = $null -ne $netCore -and $null -ne $aspNet
-    $message = "Środowisko .NET $Major w ${DotnetRoot}: .NET Runtime $(if ($netCore) { $netCore } else { 'BRAK' }), ASP.NET Core Runtime $(if ($aspNet) { $aspNet } else { 'BRAK' })."
-    if (-not $ok) {
-        $message += " Zainstaluj ASP.NET Core Runtime $Major (Hosting Bundle albo ASP.NET Core Runtime x64 + .NET Runtime x64) ze strony https://dotnet.microsoft.com/download/dotnet/$Major.0 i uruchom instalację ponownie."
-    }
-    return [pscustomobject]@{ Ok = $ok; NetCore = $netCore; AspNetCore = $aspNet; Message = $message }
-}
-
 function Resolve-FakeSmtpInstallParameter {
     <#
     .SYNOPSIS
@@ -1917,7 +1878,7 @@ Export-ModuleMember -Function @(
     'Assert-FakeSmtpWindows', 'ConvertTo-FakeSmtpSidFromAccountName', 'Get-FakeSmtpSid', 'Invoke-FakeSmtpScExe', 'Get-FakeSmtpServiceCim', 'Invoke-FakeSmtpServiceCimMethod', 'Get-FakeSmtpServiceChangeError', 'Set-FakeSmtpServiceAccount',
     'Set-FakeSmtpService', 'Start-FakeSmtpService', 'Stop-FakeSmtpService', 'Remove-FakeSmtpService', 'Register-FakeSmtpEventSource', 'Unregister-FakeSmtpEventSource', 'Set-FakeSmtpDataDirAcl',
     'Get-FakeSmtpDataDirAclRule', 'Set-FakeSmtpInstallDirAcl', 'Test-FakeSmtpInstallDirAclRule', 'Get-FakeSmtpFirewallRule', 'Sync-FakeSmtpFirewallRule', 'Remove-FakeSmtpFirewallRule',
-    'Read-FakeSmtpInstallConfig', 'Save-FakeSmtpInstallConfig', 'Resolve-FakeSmtpInstallParameter', 'Read-FakeSmtpPasswordFromStdin', 'Get-FakeSmtpDotnetRuntime',
+    'Read-FakeSmtpInstallConfig', 'Save-FakeSmtpInstallConfig', 'Resolve-FakeSmtpInstallParameter', 'Read-FakeSmtpPasswordFromStdin',
     'Read-FakeSmtpSecretFromStdin', 'Test-FakeSmtpPfxCertificate', 'Get-FakeSmtpTlsSetting', 'Get-FakeSmtpWebHttpsSetting', 'Test-FakeSmtpCertificateHostName', 'Test-FakeSmtpCertificateChain', 'Get-FakeSmtpConfiguredTlsThumbprint', 'Get-FakeSmtpPrivateKeyFile', 'Grant-FakeSmtpPrivateKeyAccess',
     'Test-FakeSmtpPrivateKeyAccess', 'Get-FakeSmtpStoreCertificate', 'Import-FakeSmtpPfxCertificate', 'Remove-FakeSmtpTlsCertificate'
 )
