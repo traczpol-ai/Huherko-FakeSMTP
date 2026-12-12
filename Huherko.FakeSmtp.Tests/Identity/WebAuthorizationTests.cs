@@ -184,7 +184,7 @@ namespace Huherko.FakeSmtp.Tests.Identity
             {
                 "SetupController.*",
                 "EntraAuthController.*", // ADR-063: logowanie przez Entra ID (status, start, powrót)
-                "BrandingController.*", // ADR-069: nazwa instancji i logo muszą być znane stronie logowania
+                "BrandingController.*", // ADR-071: nazwa instancji i logo muszą być znane stronie logowania
                 "AccountController.Me",
                 "AccountController.Login",
                 "AccountController.Logout",

@@ -47,7 +47,7 @@
     import { applyBranding } from "@/branding";
     import { getErrorMessages } from "@/ApiClient/AccountController";
 
-    /** Administrator: własna nazwa instancji i logo (ADR-069). */
+    /** Administrator: własna nazwa instancji i logo (ADR-071). */
     export default defineComponent({
         name: "BrandingSettings",
         data() {

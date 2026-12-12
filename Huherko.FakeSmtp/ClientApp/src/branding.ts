@@ -10,7 +10,7 @@ export type { PublicBranding };
 const repositoryUrl = "https://github.com/traczpol-ai/Huherko-FakeSMTP";
 
 /**
- * Reaktywne, bo administrator może po instalacji nadać instancji własną nazwę i logo (ADR-069).
+ * Reaktywne, bo administrator może po instalacji nadać instancji własną nazwę i logo (ADR-071).
  * Atrybucja smtp4dev, licencja i adresy projektu poniżej nie zależą od tego ustawienia.
  */
 export const branding = reactive({

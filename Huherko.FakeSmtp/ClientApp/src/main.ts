@@ -98,7 +98,7 @@ if (!supportedBrowser) {
 
 } else {
 
-    // ADR-069: własna nazwa i logo instancji; domyślny branding zostaje, gdy odczyt się nie uda.
+    // ADR-071: własna nazwa i logo instancji; domyślny branding zostaje, gdy odczyt się nie uda.
     new BrandingController().getPublic().then(applyBranding).catch(() => { /* domyślny branding */ });
 
     const app = createApp(App);

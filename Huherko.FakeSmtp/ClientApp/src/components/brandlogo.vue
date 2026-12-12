@@ -10,7 +10,7 @@
     import { defineComponent } from "vue";
     import branding from "@/branding";
 
-    /** Logo w nagłówku i na stronie logowania: własne logo, w jego braku własna nazwa tekstem, w jego braku logo domyślne (ADR-069). */
+    /** Logo w nagłówku i na stronie logowania: własne logo, w jego braku własna nazwa tekstem, w jego braku logo domyślne (ADR-071). */
     export default defineComponent({
         name: "BrandLogo",
         props: {

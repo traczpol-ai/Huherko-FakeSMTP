@@ -8,7 +8,7 @@ export interface BrandingView extends PublicBranding {
     maxLogoBytes: number;
 }
 
-/** Klient api/branding (publiczny odczyt) i api/admin/branding (zmiany, tylko administrator, ADR-069). */
+/** Klient api/branding (publiczny odczyt) i api/admin/branding (zmiany, tylko administrator, ADR-071). */
 export default class BrandingController {
     public async getPublic(): Promise<PublicBranding> {
         return (await axios.get("api/branding")).data as PublicBranding;

@@ -112,7 +112,7 @@ namespace Huherko.FakeSmtp.Server.Audit
         /// <summary>ADR-052: administrator zmienił HTTPS panelu WWW albo przekierowanie http na https.</summary>
         public const string WebHttpsChanged = "settings.web_https.changed";
 
-        /// <summary>ADR-069: branding instancji (nazwa, logo, przywrócenie domyślnego).</summary>
+        /// <summary>ADR-071: branding instancji (nazwa, logo, przywrócenie domyślnego).</summary>
         public const string BrandingNameChanged = "settings.branding.name_changed";
         public const string BrandingLogoSet = "settings.branding.logo_set";
         public const string BrandingLogoRemoved = "settings.branding.logo_removed";

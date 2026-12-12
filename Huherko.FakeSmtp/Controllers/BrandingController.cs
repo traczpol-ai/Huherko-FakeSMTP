@@ -12,7 +12,7 @@ using Huherko.FakeSmtp.Server.Identity;
 namespace Huherko.FakeSmtp.Controllers
 {
     /// <summary>
-    /// ADR-069: publiczna część brandingu. Strona logowania musi znać nazwę instancji i logo, zanim ktokolwiek się zaloguje,
+    /// ADR-071: publiczna część brandingu. Strona logowania musi znać nazwę instancji i logo, zanim ktokolwiek się zaloguje,
     /// więc te dwa odczyty są anonimowe. Zwracają wyłącznie nazwę, informację o logo i samo logo (obraz oczyszczony przy zapisie).
     /// </summary>
     [Route("api/branding")]
@@ -71,7 +71,7 @@ namespace Huherko.FakeSmtp.Controllers
     }
 
     /// <summary>
-    /// ADR-069: zmiana brandingu (nazwa instancji, logo, przywrócenie domyślnego). Wyłącznie administrator w sesji
+    /// ADR-071: zmiana brandingu (nazwa instancji, logo, przywrócenie domyślnego). Wyłącznie administrator w sesji
     /// przeglądarki; token API nie zmienia wyglądu serwera. Do audytu trafiają nazwa, rozmiar, typ i skrót logo, nie jego treść.
     /// Kody: 400 nieprawidłowa nazwa albo plik (<c>errors</c>), 409 ustawienia tej instancji są tylko do odczytu, 413 plik za duży.
     /// </summary>

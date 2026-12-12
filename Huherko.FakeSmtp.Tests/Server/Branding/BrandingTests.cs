@@ -17,7 +17,7 @@ using Xunit;
 
 namespace Huherko.FakeSmtp.Tests.Server.Branding
 {
-    /// <summary>ADR-069: nazwa instancji i logo: walidacja po zawartości, oczyszczanie SVG, trwałość, audyt.</summary>
+    /// <summary>ADR-071: nazwa instancji i logo: walidacja po zawartości, oczyszczanie SVG, trwałość, audyt.</summary>
     public sealed class BrandingTests : IDisposable
     {
         private readonly string dataDir = Path.Combine(Path.GetTempPath(), "fakesmtp-brand-" + Guid.NewGuid().ToString("N"));

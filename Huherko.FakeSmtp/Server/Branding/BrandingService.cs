@@ -60,7 +60,7 @@ namespace Huherko.FakeSmtp.Server.Branding
     }
 
     /// <summary>
-    /// Własna nazwa instancji i logo (ADR-069). Dane leżą w katalogu danych obok appsettings.json edytowanego w panelu
+    /// Własna nazwa instancji i logo (ADR-071). Dane leżą w katalogu danych obok appsettings.json edytowanego w panelu
     /// (<c>branding/branding.json</c> i <c>branding/logo.*</c>), więc przeżywają aktualizację programu i MSI. Logo przechodzi
     /// sprawdzenie typu po zawartości (PNG, JPEG, SVG); SVG jest oczyszczany z elementów i atrybutów mogących wykonać kod albo
     /// pobrać zasoby z zewnątrz.
