@@ -30,6 +30,7 @@ namespace Huherko.FakeSmtp.Server.Settings
 
         public TlsMode? TlsMode { get; set; }
         public TlsMode? Pop3TlsMode { get; set; }
+        public TlsMode? ImapTlsMode { get; set; }
 
         public string TlsCertificateStoreThumbprint { get; set; }
         public string TlsCertificate { get; set; }

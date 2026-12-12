@@ -761,3 +761,13 @@ Status: accepted.
 - Wiki and API browser are tabs of the main view (routes `/wiki/:page` and `/api-browser` render the same view with that tab active).
 
 **Limits.** Not verified against a real Entra tenant or a live backend: the UI was checked in Chromium (Playwright) against mocked API answers; the C# side is covered by xUnit tests that run only in CI. Changing the login of a pending Entra account does not change its expected UPN (use the link editor).
+
+## ADR-069: TLS mode of the default IMAP listener (`ImapTlsMode`)
+
+**Problem.** The default IMAP listener was hard-wired to `TlsMode.None` (inherited from upstream), while only additional listeners
+(stage 11b) could use TLS. A client configured for IMAPS (993) or STARTTLS on the default port got a dropped connection.
+
+**Decision.** New setting `ImapTlsMode` (`None` default, `StartTls`, `ImplicitTls`), analogous to `Pop3TlsMode`, independent of SMTP `TlsMode`.
+The default listener uses the same certificate as SMTP/POP3 (`CertificateHelper.GetTlsCertificate`, managed/Store/file/self-signed).
+Exposed in appsettings, `--imaptlsmode=`, the Settings dialog and the MSI scripts (`ImapTlsMode=StartTls` with a certificate).
+Regression tests: `ImapDefaultListenerTlsTests` (MailKit, implicit TLS and STARTTLS, LOGIN and AUTHENTICATE PLAIN, folders, fetch).

@@ -102,9 +102,9 @@ namespace Huherko.FakeSmtp.Server.Tls
                 error = $"The certificate could not be read: {e.Message}";
             }
 
-            if (options.TlsMode == TlsMode.None && options.Pop3TlsMode == TlsMode.None)
+            if (options.TlsMode == TlsMode.None && options.Pop3TlsMode == TlsMode.None && options.ImapTlsMode == TlsMode.None)
             {
-                warnings.Add("TLS is turned off for the default SMTP and POP3 listeners (Settings > TLS mode). The certificate is used only by listeners with TLS enabled.");
+                warnings.Add("TLS is turned off for the default SMTP, IMAP and POP3 listeners (Settings > TLS mode). The certificate is used only by listeners with TLS enabled.");
             }
 
             if (details != null)
@@ -452,9 +452,9 @@ namespace Huherko.FakeSmtp.Server.Tls
             if (errors.Count == 0)
             {
                 AddValidityWarnings(details, warnings);
-                if (options.TlsMode == TlsMode.None && options.Pop3TlsMode == TlsMode.None)
+                if (options.TlsMode == TlsMode.None && options.Pop3TlsMode == TlsMode.None && options.ImapTlsMode == TlsMode.None)
                 {
-                    warnings.Add("TLS is turned off for the default SMTP and POP3 listeners. Turn it on in Settings to use this certificate.");
+                    warnings.Add("TLS is turned off for the default SMTP, IMAP and POP3 listeners. Turn it on in Settings to use this certificate.");
                 }
             }
 

@@ -7,7 +7,7 @@ namespace Huherko.FakeSmtp.Server.Listeners
 {
     /// <summary>
     /// Listenery domyślne wynikające z <see cref="ServerOptions"/> (etap 11a, ADR-030): <c>Port</c>/<c>TlsMode</c>,
-    /// <c>ImapPort</c>, <c>Pop3Port</c>/<c>Pop3TlsMode</c> oraz wspólne <c>BindAddress</c>, <c>AllowRemoteConnections</c>,
+    /// <c>ImapPort</c>/<c>ImapTlsMode</c>, <c>Pop3Port</c>/<c>Pop3TlsMode</c> oraz wspólne <c>BindAddress</c>, <c>AllowRemoteConnections</c>,
     /// <c>DisableIPv6</c>. Adres efektywny liczony tak jak robią to serwery upstream.
     /// </summary>
     public static class DefaultListeners
@@ -57,7 +57,7 @@ namespace Huherko.FakeSmtp.Server.Listeners
                 Protocol = ListenerProtocol.IMAP,
                 EffectiveAddress = EffectiveAddress(options),
                 Port = options.ImapPort.Value,
-                TlsMode = TlsMode.None,
+                TlsMode = options.ImapTlsMode,
                 IsDefault = true,
             }
             : null;

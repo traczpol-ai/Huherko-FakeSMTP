@@ -27,6 +27,7 @@ namespace Huherko.FakeSmtp.Server.Audit
             nameof(ApiModel.Server.NumberOfSessionsToKeep),
             nameof(ApiModel.Server.ImapPort),
             nameof(ApiModel.Server.Pop3Port),
+            nameof(ApiModel.Server.ImapTlsMode),
             nameof(ApiModel.Server.Pop3TlsMode),
             nameof(ApiModel.Server.Pop3SecureConnectionRequired),
             nameof(ApiModel.Server.DisableMessageSanitisation),

@@ -1644,11 +1644,13 @@ function Get-FakeSmtpTlsSetting {
         $settings['TlsManagedCertificate'] = $null
         $settings['TlsMode'] = $(if ($TlsMode) { $TlsMode } else { 'StartTls' })
         $settings['Pop3TlsMode'] = $(if ($TlsMode -eq 'None') { 'None' } else { 'StartTls' })
+        $settings['ImapTlsMode'] = $(if ($TlsMode -eq 'None') { 'None' } else { 'StartTls' })
     }
     elseif ($TlsMode) {
         if ($TlsMode -ne 'None' -and -not $PreviousThumbprint) { throw "-TlsMode $TlsMode wymaga certyfikatu: podaj -TlsCertificatePath z plikiem PFX." }
         $settings['TlsMode'] = $TlsMode
         $settings['Pop3TlsMode'] = $(if ($TlsMode -eq 'None') { 'None' } else { 'StartTls' })
+        $settings['ImapTlsMode'] = $(if ($TlsMode -eq 'None') { 'None' } else { 'StartTls' })
     }
     return $settings
 }

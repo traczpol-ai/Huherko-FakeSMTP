@@ -47,7 +47,7 @@ namespace Huherko.FakeSmtp.Server.Tls
                 try
                 {
                     // Certyfikat jest potrzebny panelowi także przy TlsMode=None (wtedy SMTP nie używa TLS).
-                    ServerOptions forWeb = o.TlsMode == TlsMode.None && o.Pop3TlsMode == TlsMode.None
+                    ServerOptions forWeb = o.TlsMode == TlsMode.None && o.Pop3TlsMode == TlsMode.None && o.ImapTlsMode == TlsMode.None
                         ? o with { TlsMode = TlsMode.StartTls }
                         : o;
                     X509Certificate2 cert = CertificateHelper.GetTlsCertificate(forWeb, Log.Logger);

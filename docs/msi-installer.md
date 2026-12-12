@@ -151,7 +151,7 @@ What happens:
    from the file go into `LocalMachine\CA` (as with a PFX import in Windows) so that the server sends the full chain;
    root certificates are skipped, the installer does not change trusted authorities.
 3. The program uses the certificate by thumbprint: the installer writes `TlsCertificateStoreThumbprint`, `TlsMode` (SMTP, default
-   `StartTls`) and `Pop3TlsMode=StartTls` (STLS on the plain POP3 port) to `<data directory>\appsettings.json`. **The PFX file
+   `StartTls`) and `Pop3TlsMode=StartTls` (STLS on the plain POP3 port) and `ImapTlsMode=StartTls` (STARTTLS on the plain IMAP port) to `<data directory>\appsettings.json`. **The PFX file
    password is stored nowhere**: it is needed only during installation, afterwards the certificate in the store is enough.
 4. `deploy\verify-installation.ps1` checks the certificate in the store, its validity and the service's access to the key.
 

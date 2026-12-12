@@ -5,10 +5,11 @@ A listener = protocol + address + port + TLS mode. The **Listeners** tab (Admini
 
 ## Default listeners
 
-One per protocol, computed on the fly from the settings (`Port`/`TlsMode`, `ImapPort`, `Pop3Port`/`Pop3TlsMode`,
+One per protocol, computed on the fly from the settings (`Port`/`TlsMode`, `ImapPort`/`ImapTlsMode`, `Pop3Port`/`Pop3TlsMode`,
 `BindAddress`, `AllowRemoteConnections`, `DisableIPv6`). Marked "Settings" in the tab and read-only;
 change them in Settings, the CLI or environment variables. They are not stored in the database (a deliberate departure from
-ADR-010: one source of truth, `--smtpport` keeps working). The default IMAP has no TLS (as in upstream); you can turn it
+ADR-010: one source of truth, `--smtpport` keeps working). The default IMAP is plain by default (`ImapTlsMode=None`); set `ImapTlsMode` to `StartTls` (143) or `ImplicitTls` (IMAPS, usually port 993) to enable TLS
+(same certificate as SMTP/POP3). A mail client set to "SSL/TLS" on a plain listener gets a dropped connection: match the client mode to `ImapTlsMode`. You can turn it
 off with an empty `ImapPort`. The default SMTP cannot be turned off.
 
 **Warning about passwords without TLS (O5, ADR-041).** Every enabled IMAP/POP3 listener that listens outside loopback

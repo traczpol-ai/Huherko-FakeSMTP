@@ -282,6 +282,14 @@
                             <el-input-number :min=0 :max=65535 controls-position="right" v-model="server.imapPort" :disabled="server.lockedSettings.imapPort">
                             </el-input-number>
                         </el-form-item>
+                        <el-form-item label="TLS mode" prop="server.imapTlsMode">
+                            <el-icon v-if="server.lockedSettings.imapTlsMode" :title="`Locked: ${server.lockedSettings.imapTlsMode}`"><Lock /></el-icon>
+                            <el-select v-model="server.imapTlsMode" style="width: 100%;" :disabled="server.lockedSettings.imapTlsMode">
+                                <el-option key="None" label="None" value="None"></el-option>
+                                <el-option key="StartTls" label="STARTTLS (client requests TLS after session starts)" value="StartTls"></el-option>
+                                <el-option key="ImplicitTls" label="Implicit TLS (TLS immediately, usually port 993)" value="ImplicitTls"></el-option>
+                            </el-select>
+                        </el-form-item>
                     </el-tab-pane>
                     <el-tab-pane label="POP3 Server">
                         <el-form-item label="Port Number (0=auto assign)" prop="server.pop3Port">

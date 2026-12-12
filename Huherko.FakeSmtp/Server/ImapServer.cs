@@ -86,7 +86,7 @@ namespace Huherko.FakeSmtp.Server
         IRunningListener IListenerHost.Start(ListenerSpec spec)
         {
             ServerOptions options = serverOptions.CurrentValue;
-            List<IPBindInfo> bindings = spec.BindAddress == null ? CreateDefaultBindings(options, spec.Port) : CreateBindings(options, spec);
+            List<IPBindInfo> bindings = spec.BindAddress == null ? CreateDefaultBindings(options, spec) : CreateBindings(options, spec);
 
             var imapServer = new IMAP_Server()
             {
@@ -167,8 +167,18 @@ namespace Huherko.FakeSmtp.Server
         }
 
         /// <summary>Bindingi listenera domyślnego dokładnie jak w upstream (BindAddress, AllowRemoteConnections, IPv6).</summary>
-        private List<IPBindInfo> CreateDefaultBindings(ServerOptions options, int port)
+        private List<IPBindInfo> CreateDefaultBindings(ServerOptions options, ListenerSpec spec)
         {
+            int port = spec.Port;
+            // Listener domyślny ma własny tryb TLS (ImapTlsMode): LumiSoft SSL = od razu TLS, TLS = STARTTLS.
+            SslMode sslMode = spec.TlsMode switch { TlsMode.ImplicitTls => SslMode.SSL, TlsMode.StartTls => SslMode.TLS, _ => SslMode.None };
+            System.Security.Cryptography.X509Certificates.X509Certificate2 cert = spec.TlsMode == TlsMode.None
+                ? null
+                : CertificateHelper.GetTlsCertificate(options with { TlsMode = spec.TlsMode }, log);
+            IPBindInfo Bind(System.Net.IPAddress ip) => sslMode == SslMode.None
+                ? new IPBindInfo(options.HostName, BindInfoProtocol.TCP, ip, port)
+                : new IPBindInfo(options.HostName, BindInfoProtocol.TCP, ip, port, sslMode, cert);
+
             List<IPBindInfo> bindings = new List<IPBindInfo>();
 
             // Check if a specific bind address is configured
@@ -192,29 +202,29 @@ namespace Huherko.FakeSmtp.Server
 
             if (bindAddress != null)
             {
-                bindings.Add(new IPBindInfo(options.HostName, BindInfoProtocol.TCP, bindAddress, port));
+                bindings.Add(Bind(bindAddress));
             }
             else if (options.AllowRemoteConnections)
             {
                 if (useIPv6)
                 {
                     // Add IPv6 binding first, IPv4 fallback will be handled by the LumiSoft TCP_Server error handling
-                    bindings.Add(new IPBindInfo(options.HostName, BindInfoProtocol.TCP, System.Net.IPAddress.IPv6Any, port));
+                    bindings.Add(Bind(System.Net.IPAddress.IPv6Any));
                     // Add IPv4 as fallback in case IPv6 fails
-                    bindings.Add(new IPBindInfo(options.HostName, BindInfoProtocol.TCP, System.Net.IPAddress.Any, port));
+                    bindings.Add(Bind(System.Net.IPAddress.Any));
                 }
                 else
                 {
-                    bindings.Add(new IPBindInfo(options.HostName, BindInfoProtocol.TCP, System.Net.IPAddress.Any, port));
+                    bindings.Add(Bind(System.Net.IPAddress.Any));
                 }
             }
             else
             {
-                bindings.Add(new IPBindInfo(options.HostName, BindInfoProtocol.TCP, System.Net.IPAddress.Loopback, port));
+                bindings.Add(Bind(System.Net.IPAddress.Loopback));
 
                 if (useIPv6)
                 {
-                    bindings.Add(new IPBindInfo(options.HostName, BindInfoProtocol.TCP, System.Net.IPAddress.IPv6Loopback, port));
+                    bindings.Add(Bind(System.Net.IPAddress.IPv6Loopback));
                 }
             }
 

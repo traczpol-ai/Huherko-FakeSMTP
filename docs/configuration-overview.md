@@ -38,7 +38,7 @@ creates rules only for `LocalSubnet` or the given addresses) and from listeners 
 |---|---|---|
 | `Urls` | `--urls=` | web panel addresses |
 | `Port`, `BindAddress`, `AllowRemoteConnections`, `DisableIPv6`, `TlsMode` | `--smtpport=`, `--bindaddress=`, `--allowremoteconnections`, `--disableipv6`, `--tlsmode=` | default SMTP listener |
-| `ImapPort` | `--imapport=` | default IMAP listener (empty = off) |
+| `ImapPort`, `ImapTlsMode` | `--imapport=`, `--imaptlsmode=` | default IMAP listener (empty port = off); `ImapTlsMode`: `None` (default), `StartTls`, `ImplicitTls` (IMAPS) |
 | `Pop3Port`, `Pop3TlsMode`, `Pop3SecureConnectionRequired` | `--pop3port=`, `--pop3tlsmode=`, `--pop3secureconnectionrequired` | default POP3 listener; without TLS, `SecureConnectionRequired` rejects USER/PASS |
 | `TlsCertificate`, `TlsCertificatePrivateKey`, `TlsCertificateStoreThumbprint` | `--tlscertificate=` ... | certificate shared by all listeners with TLS |
 | `TlsManagedCertificate` | none (set only by the panel) | certificate uploaded in the administrator panel; takes precedence over the ones above, see [TLS certificate in the panel](tls-certificate.md) |

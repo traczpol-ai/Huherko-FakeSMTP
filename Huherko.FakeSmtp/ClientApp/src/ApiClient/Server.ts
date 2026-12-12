@@ -109,6 +109,7 @@ export default class Server {
     authenticationRequired: boolean;
     secureConnectionRequired: boolean;
     pop3TlsMode: string | undefined;
+    imapTlsMode: string | undefined;
     pop3SecureConnectionRequired: boolean;
     recipientValidationExpression: string;
     messageValidationExpression: string;

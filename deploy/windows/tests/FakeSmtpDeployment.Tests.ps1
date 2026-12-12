@@ -874,6 +874,7 @@ Describe 'Get-FakeSmtpTlsSetting' {
         $s.TlsCertificateStoreThumbprint | Should -Be 'ABC123'
         $s.TlsMode | Should -Be 'StartTls'
         $s.Pop3TlsMode | Should -Be 'StartTls'
+        $s.ImapTlsMode | Should -Be 'StartTls'
         $s.ContainsKey('TlsManagedCertificate') | Should -BeTrue
         $s.TlsManagedCertificate | Should -BeNullOrEmpty
     }

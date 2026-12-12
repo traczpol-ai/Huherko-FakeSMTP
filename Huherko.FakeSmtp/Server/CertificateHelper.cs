@@ -59,7 +59,7 @@ namespace Huherko.FakeSmtp.Server
         {
             X509Certificate2 cert = null;
 
-            logger.Information("TLS mode: {TLSMode} Pop3TlsMode: {Pop3TlsMode}", options.TlsMode, options.Pop3TlsMode);
+            logger.Information("TLS mode: {TLSMode} ImapTlsMode: {ImapTlsMode} Pop3TlsMode: {Pop3TlsMode}", options.TlsMode, options.ImapTlsMode, options.Pop3TlsMode);
 
             if (!string.IsNullOrEmpty(options.SslProtocols))
             {
@@ -72,7 +72,7 @@ namespace Huherko.FakeSmtp.Server
             }
 
             // Consider both global TlsMode and POP3-specific Pop3TlsMode when deciding whether a certificate is required
-            if (options.TlsMode != TlsMode.None || (options.Pop3TlsMode != TlsMode.None))
+            if (options.TlsMode != TlsMode.None || options.Pop3TlsMode != TlsMode.None || options.ImapTlsMode != TlsMode.None)
             {
                 if (!string.IsNullOrEmpty(options.TlsManagedCertificate))
                 {
