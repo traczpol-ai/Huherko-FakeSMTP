@@ -12,6 +12,8 @@ export const routes = [
     { path: '/sessions/session/:sessionId', component: Home },
     { path: '/serverlog', component: Home },
     { path: '/users', component: Home },
+    { path: '/user-groups', component: Home },
+    { path: '/object-groups', component: Home },
     { path: '/listeners', component: Home },
     { path: '/tls-certificate', component: Home },
     { path: '/relay-rules', component: Home },

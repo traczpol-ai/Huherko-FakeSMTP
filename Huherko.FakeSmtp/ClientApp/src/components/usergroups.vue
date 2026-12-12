@@ -1,5 +1,5 @@
 <template>
-    <el-dialog :model-value="modelValue" @update:model-value="$emit('update:modelValue', $event)" title="User groups" width="760px" append-to-body destroy-on-close @open="refresh">
+    <component :is="embedded ? 'div' : 'el-dialog'" v-bind="rootProps" @update:model-value="$emit('update:modelValue', $event)" @open="refresh">
         <el-alert v-for="(e, i) in errors" :key="i" type="error" show-icon :closable="false" class="ug-error" :title="e" />
         <div class="ug-toolbar">
             <el-button id="usergroups-new" type="primary" icon="Plus" @click="openEditor(null)">New group</el-button>
@@ -54,7 +54,7 @@
                 </el-form-item>
                 <el-form-item label="Members" for="ug-members">
                     <el-select id="ug-members" v-model="form.memberIds" multiple filterable placeholder="Select users" style="width: 100%">
-                        <el-option v-for="u in users" :key="u.id" :label="u.userName" :value="u.id" />
+                        <el-option v-for="u in userOptions" :key="u.id" :label="u.userName" :value="u.id" />
                     </el-select>
                 </el-form-item>
                 <el-form-item>
@@ -66,14 +66,14 @@
                 </div>
             </el-form>
         </el-dialog>
-    </el-dialog>
+    </component>
 </template>
 
 <script lang="ts">
     import { defineComponent, PropType } from "vue";
     import { ElMessageBox, ElNotification } from "element-plus";
     import AdminUserGroupsController, { UserGroup } from "@/ApiClient/AdminUserGroupsController";
-    import { AdminUser } from "@/ApiClient/AdminUsersController";
+    import AdminUsersController, { AdminUser } from "@/ApiClient/AdminUsersController";
     import { getErrorMessages } from "@/ApiClient/AccountController";
     import AccessExpression from "@/components/accessexpression.vue";
 
@@ -95,6 +95,8 @@
         components: { AccessExpression },
         props: {
             modelValue: { type: Boolean, default: false },
+            /** Shown as a tab page instead of a dialog. */
+            embedded: { type: Boolean, default: false },
             users: { type: Array as PropType<AdminUser[]>, default: () => [] },
         },
         emits: ["update:modelValue", "saved"],
@@ -105,12 +107,35 @@
                 busy: false,
                 errors: [] as string[],
                 dialogErrors: [] as string[],
+                loadedUsers: [] as AdminUser[],
                 rulesVisible: false,
                 rulesGroup: null as UserGroup | null,
                 editorVisible: false,
                 editing: null as UserGroup | null,
                 form: emptyForm(),
             };
+        },
+        computed: {
+            userOptions(): AdminUser[] {
+                return this.users.length > 0 ? this.users : this.loadedUsers;
+            },
+            rootProps(): Record<string, unknown> {
+                return this.embedded
+                    ? { class: "groups-tab" }
+                    : { modelValue: this.modelValue, title: "User groups", width: "760px", appendToBody: true, destroyOnClose: true };
+            },
+        },
+        async mounted() {
+            if (this.embedded) {
+                if (this.users.length === 0) {
+                    try {
+                        this.loadedUsers = await new AdminUsersController().list();
+                    } catch {
+                        this.loadedUsers = [];
+                    }
+                }
+                await this.refresh();
+            }
         },
         methods: {
             api() {

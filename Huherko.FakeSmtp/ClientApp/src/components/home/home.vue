@@ -101,6 +101,24 @@
                     <useradmin v-if="activeTabId === 'users'" class="fill" />
                 </el-tab-pane>
 
+                <el-tab-pane v-if="isAdministrator" label="User groups" name="usergroups" class="vfillpanel" id="usergroups-tab">
+                    <template #label>
+                        <span id="usergroups-tab-label">
+                            <el-icon><user-filled /></el-icon> User groups
+                        </span>
+                    </template>
+                    <usergroups v-if="activeTabId === 'usergroups'" embedded class="fill" />
+                </el-tab-pane>
+
+                <el-tab-pane v-if="isAdministrator" label="Object groups" name="objectgroups" class="vfillpanel" id="objectgroups-tab">
+                    <template #label>
+                        <span id="objectgroups-tab-label">
+                            <el-icon><collection /></el-icon> Object groups
+                        </span>
+                    </template>
+                    <aclobjects v-if="activeTabId === 'objectgroups'" embedded class="fill" />
+                </el-tab-pane>
+
                 <el-tab-pane v-if="isAdministrator" label="Listeners" name="listeners" class="vfillpanel" id="listeners-tab">
                     <template #label>
                         <span id="listeners-tab-label">
@@ -208,6 +226,8 @@
     import EntraSettings from "@/components/entrasettings.vue";
     import ExportPermissions from "@/components/exportpermissions.vue";
     import Diagnostics from "@/components/diagnostics.vue";
+    import UserGroups from "@/components/usergroups.vue";
+    import AclObjects from "@/components/aclobjects.vue";
     import WikiPage from "@/components/wiki.vue";
     import ApiBrowser from "@/components/apibrowser.vue";
     import VersionInfo from "@/components/versionInfo.vue";
@@ -240,6 +260,8 @@
             entrasettings: EntraSettings,
             exportpermissions: ExportPermissions,
             diagnostics: Diagnostics,
+            usergroups: UserGroups,
+            aclobjects: AclObjects,
             wikipage: WikiPage,
             apibrowser: ApiBrowser,
             hubconnstatus: HubConnectionStatus,
@@ -371,6 +393,12 @@
                     case 'users':
                         this.$router.push({ path: '/users' });
                         break;
+                    case 'usergroups':
+                        this.$router.push({ path: '/user-groups' });
+                        break;
+                    case 'objectgroups':
+                        this.$router.push({ path: '/object-groups' });
+                        break;
                     case 'listeners':
                         this.$router.push({ path: '/listeners' });
                         break;
@@ -412,6 +440,10 @@
                 this.activeTabId = 'serverlog';
             } else if (path.startsWith('/users') && this.isAdministrator) {
                 this.activeTabId = 'users';
+            } else if (path.startsWith('/user-groups') && this.isAdministrator) {
+                this.activeTabId = 'usergroups';
+            } else if (path.startsWith('/object-groups') && this.isAdministrator) {
+                this.activeTabId = 'objectgroups';
             } else if (path.startsWith('/listeners') && this.isAdministrator) {
                 this.activeTabId = 'listeners';
             } else if (path.startsWith('/tls-certificate') && this.isAdministrator) {
@@ -429,7 +461,7 @@
             }
 
             // Etap 4: zakładki administracyjne tylko dla roli Administrator (serwer i tak zwraca 403).
-            if (!this.isAdministrator && ['sessions', 'serverlog', 'users', 'listeners', 'tlscertificate', 'relayrules', 'audit', 'diagnostics'].includes(this.activeTabId)) {
+            if (!this.isAdministrator && ['sessions', 'serverlog', 'users', 'usergroups', 'objectgroups', 'listeners', 'tlscertificate', 'relayrules', 'audit', 'diagnostics'].includes(this.activeTabId)) {
                 this.activeTabId = 'messages';
             }
             

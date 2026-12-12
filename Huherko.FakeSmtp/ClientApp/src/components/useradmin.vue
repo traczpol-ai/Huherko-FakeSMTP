@@ -2,8 +2,6 @@
     <div class="useradmin vfillpanel">
         <div class="toolbar">
             <el-button id="useradmin-new" type="primary" icon="Plus" @click="openCreate">New user</el-button>
-            <el-button id="useradmin-aclobjects" icon="Collection" @click="aclObjectsVisible = true">Object groups</el-button>
-            <el-button id="useradmin-groups" icon="UserFilled" @click="groupsVisible = true">User groups</el-button>
             <el-button icon="Refresh" title="Refresh" @click="refresh" :loading="loading"></el-button>
         </div>
 
@@ -62,8 +60,6 @@
         </el-table>
 
         <user-access-rules v-model="rulesVisible" :user="rulesUser" @saved="refresh" />
-        <user-groups v-model="groupsVisible" :users="users" />
-        <acl-objects v-model="aclObjectsVisible" />
         <api-tokens v-model="tokensVisible" :user-id="tokensUser?.id ?? null" :user-name="tokensUser?.userName ?? null" />
 
         <el-dialog v-model="dialogVisible" :title="dialogTitle" width="480px" append-to-body destroy-on-close>
@@ -134,8 +130,6 @@
     import { getCachedAccount } from "@/AccountState";
     import UserAccessRules from "@/components/useraccessrules.vue";
     import ApiTokens from "@/components/apitokens.vue";
-    import UserGroups from "@/components/usergroups.vue";
-    import AclObjects from "@/components/aclobjects.vue";
 
     type Mode = "create" | "edit" | "reset";
 
@@ -159,7 +153,7 @@
     /** Panel administratora: użytkownicy, role i uprawnienia (etap 4), reguły dostępu (etap 10a). Widoczny tylko dla roli Administrator. */
     export default defineComponent({
         name: "UserAdmin",
-        components: { UserAccessRules, ApiTokens, UserGroups, AclObjects },
+        components: { UserAccessRules, ApiTokens },
         data() {
             return {
                 users: [] as AdminUser[],
@@ -171,8 +165,6 @@
                 mode: "create" as Mode,
                 editing: null as AdminUser | null,
                 form: emptyForm(),
-                groupsVisible: false,
-                aclObjectsVisible: false,
                 rulesVisible: false,
                 rulesUser: null as AdminUser | null,
                 tokensVisible: false,

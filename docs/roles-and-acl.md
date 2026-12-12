@@ -106,13 +106,13 @@ API: `GET/PUT api/admin/users/{id}/access-rules/expression`, `POST api/admin/acc
 
 ## Object groups (ADR-055)
 
-The **Object groups** button in the Users tab manages named lists of e-mail addresses, domains, or IP addresses and CIDR ranges (one kind per group; duplicates are rejected). A rule refers to a list with `$name`, for example `RECIPIENT_EMAIL = $staff`, `SENDER_DOMAIN = $partners` or `SOURCE_IP = $office`. Kinds must match the rule type (SMTP_LISTENER cannot use groups). A change of a list applies to all rules that use it at the next request. A group that is used by rules cannot be deleted or renamed. A missing or empty group matches nothing.
+The **Object groups** tab of the main menu manages named lists of e-mail addresses, domains, or IP addresses and CIDR ranges (one kind per group; duplicates are rejected). A rule refers to a list with `$name`, for example `RECIPIENT_EMAIL = $staff`, `SENDER_DOMAIN = $partners` or `SOURCE_IP = $office`. Kinds must match the rule type (SMTP_LISTENER cannot use groups). A change of a list applies to all rules that use it at the next request. A group that is used by rules cannot be deleted or renamed. A missing or empty group matches nothing.
 
 API: `api/admin/acl-objects` (list, get, create, update, delete; administrator, browser session).
 
 ## Rules for user groups (ADR-056)
 
-The **Access rules** button of a user group (Users tab, **User groups**) edits rules that apply to every member of the group, written as a text expression (same syntax as above, including `$object` groups). A member sees a message when it matches their own rules **or** the rules of any enabled group they belong to. A disabled group, a user who is no longer a member, or a group without rules grants nothing. Rules only grant access; there is no explicit "deny" rule.
+The **Access rules** button of a user group (**User groups** tab) edits rules that apply to every member of the group, written as a text expression (same syntax as above, including `$object` groups). A member sees a message when it matches their own rules **or** the rules of any enabled group they belong to. A disabled group, a user who is no longer a member, or a group without rules grants nothing. Rules only grant access; there is no explicit "deny" rule.
 
 API: `GET/PUT api/admin/user-groups/{id}/access-rules` and `.../access-rules/expression`.
 

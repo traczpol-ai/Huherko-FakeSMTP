@@ -8,11 +8,11 @@ The Users tab creates, edits, disables and deletes accounts and resets passwords
 
 ![New user with Entra ID](wiki/new-user-entra.png)
 
- User groups collect users; groups can be used in access rules and can grant export permissions. A disabled group grants nothing.
+ User groups (own **User groups** tab) collect users; groups can be used in access rules and can grant export permissions. A disabled group grants nothing.
 
 ## Access rules
 
-Which messages a user sees is decided by access rules built from conditions on sender, recipients, domains, sending server address and more. Conditions can be combined with AND, OR and parentheses, using the graphical builder or by typing the expression. Object groups (lists of addresses, domains or IPs) can be reused in many rules. The rule tester shows which messages a rule would match before you rely on it. Administrators see every message.
+Which messages a user sees is decided by access rules built from conditions on sender, recipients, domains, sending server address and more. Conditions can be combined with AND, OR and parentheses, using the graphical builder or by typing the expression. Object groups (own **Object groups** tab: lists of addresses, domains or IPs) can be reused in many rules. The rule tester shows which messages a rule would match before you rely on it. Administrators see every message.
 
 ## Relay rules
 

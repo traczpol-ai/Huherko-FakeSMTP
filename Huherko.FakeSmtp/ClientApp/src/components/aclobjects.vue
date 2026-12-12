@@ -1,5 +1,5 @@
 <template>
-    <el-dialog :model-value="modelValue" @update:model-value="$emit('update:modelValue', $event)" title="Object groups" width="760px" append-to-body destroy-on-close @open="refresh">
+    <component :is="embedded ? 'div' : 'el-dialog'" v-bind="rootProps" @update:model-value="$emit('update:modelValue', $event)" @open="refresh">
         <p class="ao-hint">
             A named list of IP addresses and CIDR ranges, e-mail addresses or domains. Use it in access rules as <code>$name</code>
             (for example <code>RECIPIENT_EMAIL = $staff</code>); a change of the list applies to every rule that uses it at the next request.
@@ -51,7 +51,7 @@
                 </div>
             </el-form>
         </el-dialog>
-    </el-dialog>
+    </component>
 </template>
 
 <script lang="ts">
@@ -65,6 +65,8 @@
         name: "AclObjects",
         props: {
             modelValue: { type: Boolean, default: false },
+            /** Shown as a tab page instead of a dialog. */
+            embedded: { type: Boolean, default: false },
         },
         emits: ["update:modelValue"],
         data() {
@@ -79,6 +81,18 @@
                 form: { name: "", description: "", kind: "Email" as AclObjectKind },
                 entriesText: "",
             };
+        },
+        computed: {
+            rootProps(): Record<string, unknown> {
+                return this.embedded
+                    ? { class: "groups-tab" }
+                    : { modelValue: this.modelValue, title: "Object groups", width: "760px", appendToBody: true, destroyOnClose: true };
+            },
+        },
+        async mounted() {
+            if (this.embedded) {
+                await this.refresh();
+            }
         },
         methods: {
             api() {
