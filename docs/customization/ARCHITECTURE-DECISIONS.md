@@ -804,3 +804,10 @@ Status: accepted (extends ADR-063 and ADR-068).
 
 **Limits.** Not verified against real Entra tenants, nor with two tenants at once; the C# side runs only in CI (xUnit: tenant CRUD and guards, separate identities for one `oid`, per-tenant UPN matching, two-tenant flow with PKCE, per-tenant secrets, migration of a single configuration), the UI was checked with lint and build only.
 
+## ADR-074: Administrator tabs grouped in drop-down menus
+
+Status: accepted.
+
+**Decision.** The thirteen administrator tabs are shown as three drop-down menus in the main tab bar: Access (Users, User groups, Object groups), Monitoring (Sessions, Server Log, Audit, Diagnostics) and Server settings (Listeners, TLS certificate, Entra ID, Branding, Export access, Relay rules). Messages, Wiki and API browser stay separate tabs. Tab names, routes and the administrator-only visibility did not change: the groups are an extra level of `el-tabs` whose own header is hidden, the group label holds an `el-dropdown`, and `activeTabId` still decides content and URL. The group tab is highlighted while any of its entries is active and its label shows the entry (`Monitoring: Audit`); selecting a group by click keeps the entry last used in it. The grouping lives in `components/utils/tabGroups.ts` (tested with `node --test`). The tab bar scrolls on narrow screens as before. The E2E page model opens the menu before choosing an entry.
+
+**Limits.** Checked only in Chromium against mocked API answers; the C# E2E change runs only in CI. Wiki screenshots that show the old flat tab bar were not retaken.

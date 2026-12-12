@@ -4,6 +4,8 @@ This guide covers every administration function, visible to users with the Admin
 
 ## Tabs of the administrator
 
+The administrator tabs are grouped in three drop-down menus next to **Messages**: **Access** (Users, User groups, Object groups), **Monitoring** (Sessions, Server Log, Audit, Diagnostics) and **Server settings** (Listeners, TLS certificate, Entra ID, Branding, Export access, Relay rules). Click the group name and pick an entry; the group is highlighted and shows the open entry, for example *Monitoring: Audit*. Wiki and API browser stay as separate tabs. Addresses (`#/audit` and so on) did not change.
+
 | Tab | Purpose | Section |
 | --- | --- | --- |
 | Messages | all messages, compose, relay, import | [Messages as administrator](#/wiki/admin?section=messages-as-administrator) |

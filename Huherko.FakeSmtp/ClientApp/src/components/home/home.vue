@@ -42,7 +42,7 @@
         <aboutdialog v-model="aboutVisible" />
         <settingsdialog v-if="isAdministrator" v-model="settingsVisible" :connection="connection" v-on:closed="showSettings(false)" />
         <el-main class="fill vfillpanel">
-            <el-tabs id="maintabs" class="fill" v-model="activeTabId" type="border-card">
+            <el-tabs id="maintabs" class="fill" v-model="topTabId" type="border-card">
                 <el-tab-pane label="Messages" name="messages" class="vfillpanel">
                     <template #label>
                         <span>
@@ -62,133 +62,181 @@
                     </splitpanes>
                 </el-tab-pane>
 
-                <el-tab-pane v-if="isAdministrator" label="Sessions" name="sessions" class="vfillpanel">
+                <el-tab-pane v-if="isAdministrator" label="Access" name="group-access" class="vfillpanel" id="group-access-tab">
                     <template #label>
-                        <span>
-                            <el-icon><monitor /></el-icon> Sessions
-                        </span>
+                        <el-dropdown trigger="click" @command="selectTab" class="group-dropdown">
+                            <span class="group-label">
+                                <el-icon><user /></el-icon> Access <span class="group-current">{{ groupSuffix('access') }}</span> <el-icon class="el-icon--right"><arrow-down /></el-icon>
+                            </span>
+                            <template #dropdown>
+                                <el-dropdown-menu>
+                                    <el-dropdown-item command="users" id="menu-users" :class="{ 'is-active-item': activeTabId === 'users' }">Users</el-dropdown-item>
+                                    <el-dropdown-item command="usergroups" id="menu-usergroups" :class="{ 'is-active-item': activeTabId === 'usergroups' }">User groups</el-dropdown-item>
+                                    <el-dropdown-item command="objectgroups" id="menu-objectgroups" :class="{ 'is-active-item': activeTabId === 'objectgroups' }">Object groups</el-dropdown-item>
+                                </el-dropdown-menu>
+                            </template>
+                        </el-dropdown>
                     </template>
-
-
-                    <splitpanes class="default-theme fill" @resize="sessionListPaneSize = $event[0].size">
-
-                        <pane class="vfillpanel" :size="sessionListPaneSize">
-                            <sessionlist class="fill" @selected-session-changed="selectedSessionChanged"
-                                         :connection="connection" />
-                        </pane>
-
-                        <pane class="vfillpanel" :size="100 - sessionListPaneSize">
-                            <sessionview class="fill" v-bind:session-summary="selectedSession" />
-                        </pane>
-                    </splitpanes>
+                    <el-tabs id="group-access-tabs" class="fill group-tabs" v-model="activeTabId" type="card">
+                        <el-tab-pane v-if="isAdministrator" label="Users" name="users" class="vfillpanel" id="users-tab">
+                            <template #label>
+                                <span id="users-tab-label">
+                                    <el-icon><user /></el-icon> Users
+                                </span>
+                            </template>
+                            <useradmin v-if="activeTabId === 'users'" class="fill" />
+                        </el-tab-pane>
+                        <el-tab-pane v-if="isAdministrator" label="User groups" name="usergroups" class="vfillpanel" id="usergroups-tab">
+                            <template #label>
+                                <span id="usergroups-tab-label">
+                                    <el-icon><user-filled /></el-icon> User groups
+                                </span>
+                            </template>
+                            <usergroups v-if="activeTabId === 'usergroups'" embedded class="fill" />
+                        </el-tab-pane>
+                        <el-tab-pane v-if="isAdministrator" label="Object groups" name="objectgroups" class="vfillpanel" id="objectgroups-tab">
+                            <template #label>
+                                <span id="objectgroups-tab-label">
+                                    <el-icon><collection /></el-icon> Object groups
+                                </span>
+                            </template>
+                            <aclobjects v-if="activeTabId === 'objectgroups'" embedded class="fill" />
+                        </el-tab-pane>
+                    </el-tabs>
                 </el-tab-pane>
 
-                <el-tab-pane v-if="isAdministrator" label="Server Log" name="serverlog" class="vfillpanel">
+                <el-tab-pane v-if="isAdministrator" label="Monitoring" name="group-monitoring" class="vfillpanel" id="group-monitoring-tab">
                     <template #label>
-                        <span>
-                            <el-icon><document /></el-icon> Server Log
-                        </span>
+                        <el-dropdown trigger="click" @command="selectTab" class="group-dropdown">
+                            <span class="group-label">
+                                <el-icon><monitor /></el-icon> Monitoring <span class="group-current">{{ groupSuffix('monitoring') }}</span> <el-icon class="el-icon--right"><arrow-down /></el-icon>
+                            </span>
+                            <template #dropdown>
+                                <el-dropdown-menu>
+                                    <el-dropdown-item command="sessions" id="menu-sessions" :class="{ 'is-active-item': activeTabId === 'sessions' }">Sessions</el-dropdown-item>
+                                    <el-dropdown-item command="serverlog" id="menu-serverlog" :class="{ 'is-active-item': activeTabId === 'serverlog' }">Server Log</el-dropdown-item>
+                                    <el-dropdown-item command="audit" id="menu-audit" :class="{ 'is-active-item': activeTabId === 'audit' }">Audit</el-dropdown-item>
+                                    <el-dropdown-item command="diagnostics" id="menu-diagnostics" :class="{ 'is-active-item': activeTabId === 'diagnostics' }">Diagnostics</el-dropdown-item>
+                                </el-dropdown-menu>
+                            </template>
+                        </el-dropdown>
                     </template>
-                    <serverlog class="fill" :connection="connection" />
+                    <el-tabs id="group-monitoring-tabs" class="fill group-tabs" v-model="activeTabId" type="card">
+                        <el-tab-pane v-if="isAdministrator" label="Sessions" name="sessions" class="vfillpanel">
+                            <template #label>
+                                <span>
+                                    <el-icon><monitor /></el-icon> Sessions
+                                </span>
+                            </template>
+
+
+                            <splitpanes class="default-theme fill" @resize="sessionListPaneSize = $event[0].size">
+
+                                <pane class="vfillpanel" :size="sessionListPaneSize">
+                                    <sessionlist class="fill" @selected-session-changed="selectedSessionChanged"
+                                                 :connection="connection" />
+                                </pane>
+
+                                <pane class="vfillpanel" :size="100 - sessionListPaneSize">
+                                    <sessionview class="fill" v-bind:session-summary="selectedSession" />
+                                </pane>
+                            </splitpanes>
+                        </el-tab-pane>
+                        <el-tab-pane v-if="isAdministrator" label="Server Log" name="serverlog" class="vfillpanel">
+                            <template #label>
+                                <span>
+                                    <el-icon><document /></el-icon> Server Log
+                                </span>
+                            </template>
+                            <serverlog class="fill" :connection="connection" />
+                        </el-tab-pane>
+                        <el-tab-pane v-if="isAdministrator" label="Audit" name="audit" class="vfillpanel" id="audit-tab">
+                            <template #label>
+                                <span id="audit-tab-label">
+                                    <el-icon><tickets /></el-icon> Audit
+                                </span>
+                            </template>
+                            <auditlog v-if="activeTabId === 'audit'" class="fill" />
+                        </el-tab-pane>
+                        <el-tab-pane v-if="isAdministrator" label="Diagnostics" name="diagnostics" class="vfillpanel" id="diagnostics-tab">
+                            <template #label>
+                                <span id="diagnostics-tab-label">
+                                    <el-icon><monitor /></el-icon> Diagnostics
+                                </span>
+                            </template>
+                            <diagnostics v-if="activeTabId === 'diagnostics'" class="fill" />
+                        </el-tab-pane>
+                    </el-tabs>
                 </el-tab-pane>
 
-                <el-tab-pane v-if="isAdministrator" label="Users" name="users" class="vfillpanel" id="users-tab">
+                <el-tab-pane v-if="isAdministrator" label="Server settings" name="group-server" class="vfillpanel" id="group-server-tab">
                     <template #label>
-                        <span id="users-tab-label">
-                            <el-icon><user /></el-icon> Users
-                        </span>
+                        <el-dropdown trigger="click" @command="selectTab" class="group-dropdown">
+                            <span class="group-label">
+                                <el-icon><setting /></el-icon> Server settings <span class="group-current">{{ groupSuffix('server') }}</span> <el-icon class="el-icon--right"><arrow-down /></el-icon>
+                            </span>
+                            <template #dropdown>
+                                <el-dropdown-menu>
+                                    <el-dropdown-item command="listeners" id="menu-listeners" :class="{ 'is-active-item': activeTabId === 'listeners' }">Listeners</el-dropdown-item>
+                                    <el-dropdown-item command="tlscertificate" id="menu-tlscertificate" :class="{ 'is-active-item': activeTabId === 'tlscertificate' }">TLS certificate</el-dropdown-item>
+                                    <el-dropdown-item command="entra" id="menu-entra" :class="{ 'is-active-item': activeTabId === 'entra' }">Entra ID</el-dropdown-item>
+                                    <el-dropdown-item command="branding" id="menu-branding" :class="{ 'is-active-item': activeTabId === 'branding' }">Branding</el-dropdown-item>
+                                    <el-dropdown-item command="exportaccess" id="menu-exportaccess" :class="{ 'is-active-item': activeTabId === 'exportaccess' }">Export access</el-dropdown-item>
+                                    <el-dropdown-item command="relayrules" id="menu-relayrules" :class="{ 'is-active-item': activeTabId === 'relayrules' }">Relay rules</el-dropdown-item>
+                                </el-dropdown-menu>
+                            </template>
+                        </el-dropdown>
                     </template>
-                    <useradmin v-if="activeTabId === 'users'" class="fill" />
-                </el-tab-pane>
-
-                <el-tab-pane v-if="isAdministrator" label="User groups" name="usergroups" class="vfillpanel" id="usergroups-tab">
-                    <template #label>
-                        <span id="usergroups-tab-label">
-                            <el-icon><user-filled /></el-icon> User groups
-                        </span>
-                    </template>
-                    <usergroups v-if="activeTabId === 'usergroups'" embedded class="fill" />
-                </el-tab-pane>
-
-                <el-tab-pane v-if="isAdministrator" label="Object groups" name="objectgroups" class="vfillpanel" id="objectgroups-tab">
-                    <template #label>
-                        <span id="objectgroups-tab-label">
-                            <el-icon><collection /></el-icon> Object groups
-                        </span>
-                    </template>
-                    <aclobjects v-if="activeTabId === 'objectgroups'" embedded class="fill" />
-                </el-tab-pane>
-
-                <el-tab-pane v-if="isAdministrator" label="Listeners" name="listeners" class="vfillpanel" id="listeners-tab">
-                    <template #label>
-                        <span id="listeners-tab-label">
-                            <el-icon><connection /></el-icon> Listeners
-                        </span>
-                    </template>
-                    <listeneradmin v-if="activeTabId === 'listeners'" class="fill" :connection="connection" />
-                </el-tab-pane>
-
-                <el-tab-pane v-if="isAdministrator" label="TLS certificate" name="tlscertificate" class="vfillpanel" id="tlscertificate-tab">
-                    <template #label>
-                        <span id="tlscertificate-tab-label">
-                            <el-icon><lock /></el-icon> TLS certificate
-                        </span>
-                    </template>
-                    <tlscertificate v-if="activeTabId === 'tlscertificate'" class="fill" />
-                </el-tab-pane>
-
-                <el-tab-pane v-if="isAdministrator" label="Entra ID" name="entra" class="vfillpanel" id="entra-tab">
-                    <template #label>
-                        <span id="entra-tab-label">
-                            <el-icon><lock /></el-icon> Entra ID
-                        </span>
-                    </template>
-                    <entrasettings v-if="activeTabId === 'entra'" class="fill" />
-                </el-tab-pane>
-
-                <el-tab-pane v-if="isAdministrator" label="Export access" name="exportaccess" class="vfillpanel" id="exportaccess-tab">
-                    <template #label>
-                        <span id="exportaccess-tab-label">
-                            <el-icon><lock /></el-icon> Export access
-                        </span>
-                    </template>
-                    <exportpermissions v-if="activeTabId === 'exportaccess'" class="fill" />
-                </el-tab-pane>
-
-                <el-tab-pane v-if="isAdministrator" label="Relay rules" name="relayrules" class="vfillpanel" id="relayrules-tab">
-                    <template #label>
-                        <span id="relayrules-tab-label">
-                            <el-icon><promotion /></el-icon> Relay rules
-                        </span>
-                    </template>
-                    <relayrules v-if="activeTabId === 'relayrules'" class="fill" />
-                </el-tab-pane>
-
-                <el-tab-pane v-if="isAdministrator" label="Audit" name="audit" class="vfillpanel" id="audit-tab">
-                    <template #label>
-                        <span id="audit-tab-label">
-                            <el-icon><tickets /></el-icon> Audit
-                        </span>
-                    </template>
-                    <auditlog v-if="activeTabId === 'audit'" class="fill" />
-                </el-tab-pane>
-
-                <el-tab-pane v-if="isAdministrator" label="Diagnostics" name="diagnostics" class="vfillpanel" id="diagnostics-tab">
-                    <template #label>
-                        <span id="diagnostics-tab-label">
-                            <el-icon><monitor /></el-icon> Diagnostics
-                        </span>
-                    </template>
-                    <diagnostics v-if="activeTabId === 'diagnostics'" class="fill" />
-                </el-tab-pane>
-
-                <el-tab-pane v-if="isAdministrator" label="Branding" name="branding" class="vfillpanel" id="branding-tab">
-                    <template #label>
-                        <span id="branding-tab-label">
-                            <el-icon><picture /></el-icon> Branding
-                        </span>
-                    </template>
-                    <brandingsettings v-if="activeTabId === 'branding'" class="fill" />
+                    <el-tabs id="group-server-tabs" class="fill group-tabs" v-model="activeTabId" type="card">
+                        <el-tab-pane v-if="isAdministrator" label="Listeners" name="listeners" class="vfillpanel" id="listeners-tab">
+                            <template #label>
+                                <span id="listeners-tab-label">
+                                    <el-icon><connection /></el-icon> Listeners
+                                </span>
+                            </template>
+                            <listeneradmin v-if="activeTabId === 'listeners'" class="fill" :connection="connection" />
+                        </el-tab-pane>
+                        <el-tab-pane v-if="isAdministrator" label="TLS certificate" name="tlscertificate" class="vfillpanel" id="tlscertificate-tab">
+                            <template #label>
+                                <span id="tlscertificate-tab-label">
+                                    <el-icon><lock /></el-icon> TLS certificate
+                                </span>
+                            </template>
+                            <tlscertificate v-if="activeTabId === 'tlscertificate'" class="fill" />
+                        </el-tab-pane>
+                        <el-tab-pane v-if="isAdministrator" label="Entra ID" name="entra" class="vfillpanel" id="entra-tab">
+                            <template #label>
+                                <span id="entra-tab-label">
+                                    <el-icon><lock /></el-icon> Entra ID
+                                </span>
+                            </template>
+                            <entrasettings v-if="activeTabId === 'entra'" class="fill" />
+                        </el-tab-pane>
+                        <el-tab-pane v-if="isAdministrator" label="Branding" name="branding" class="vfillpanel" id="branding-tab">
+                            <template #label>
+                                <span id="branding-tab-label">
+                                    <el-icon><picture /></el-icon> Branding
+                                </span>
+                            </template>
+                            <brandingsettings v-if="activeTabId === 'branding'" class="fill" />
+                        </el-tab-pane>
+                        <el-tab-pane v-if="isAdministrator" label="Export access" name="exportaccess" class="vfillpanel" id="exportaccess-tab">
+                            <template #label>
+                                <span id="exportaccess-tab-label">
+                                    <el-icon><lock /></el-icon> Export access
+                                </span>
+                            </template>
+                            <exportpermissions v-if="activeTabId === 'exportaccess'" class="fill" />
+                        </el-tab-pane>
+                        <el-tab-pane v-if="isAdministrator" label="Relay rules" name="relayrules" class="vfillpanel" id="relayrules-tab">
+                            <template #label>
+                                <span id="relayrules-tab-label">
+                                    <el-icon><promotion /></el-icon> Relay rules
+                                </span>
+                            </template>
+                            <relayrules v-if="activeTabId === 'relayrules'" class="fill" />
+                        </el-tab-pane>
+                    </el-tabs>
                 </el-tab-pane>
 
                 <el-tab-pane label="Wiki" name="wiki" class="vfillpanel" id="wiki-tab">
@@ -255,6 +303,7 @@
     import 'splitpanes/dist/splitpanes.css';
     import { ElIcon } from "element-plus";
     import { Watch } from "vue-facing-decorator";
+    import { tabGroups, tabGroupOf, tabLabels } from "@/components/utils/tabGroups";
 
     @Component({
         components: {
@@ -290,6 +339,39 @@
     })
     class Home extends Vue {
         activeTabId = "messages";
+
+        // The administrator tabs are shown in three groups (menus); the group tab is
+        // highlighted while any of its tabs is active. Routes and tab names are unchanged.
+        get topTabId(): string {
+            const group = tabGroupOf(this.activeTabId);
+            return group ? `group-${group.id}` : this.activeTabId;
+        }
+        set topTabId(value: string) {
+            if (value.startsWith("group-")) {
+                const group = tabGroups.find(g => `group-${g.id}` === value);
+                // Keep the current tab when it already belongs to the group.
+                if (group && !group.tabs.includes(this.activeTabId)) {
+                    this.activeTabId = this.lastTabInGroup[group.id] ?? group.tabs[0];
+                }
+            } else {
+                this.activeTabId = value;
+            }
+        }
+        groupSuffix(groupId: string): string {
+            const group = tabGroups.find(g => g.id === groupId);
+            if (!group || !group.tabs.includes(this.activeTabId)) return "";
+            return ": " + (tabLabels[this.activeTabId] ?? this.activeTabId);
+        }
+        selectTab(tab: string) {
+            this.activeTabId = tab;
+        }
+        lastTabInGroup: Record<string, string> = {};
+
+        @Watch("activeTabId")
+        rememberGroupTab(newTab: string) {
+            const group = tabGroupOf(newTab);
+            if (group) this.lastTabInGroup[group.id] = newTab;
+        }
         selectedMessage: MessageSummary | null = null;
         selectedSession: SessionSummary | null = null;
         suppressRouteUpdate = false;
@@ -550,3 +632,9 @@
 
     export default toNative(Home);
 </script>
+<style>
+    /* Group menus: the nested tab bar scrolls on narrow screens are replaced by a dropdown. */
+    #maintabs .group-tabs > .el-tabs__header { display: none; }
+    #maintabs .group-label { display: inline-flex; align-items: center; cursor: pointer; }
+    .el-dropdown-menu__item.is-active-item { font-weight: bold; color: var(--el-color-primary); }
+</style>

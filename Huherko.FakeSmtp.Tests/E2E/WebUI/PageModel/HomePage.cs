@@ -27,8 +27,24 @@ namespace Huherko.FakeSmtp.Tests.E2E.WebUI.PageModel
         /// </summary>
         public async Task NavigateToTabAsync(string tabName)
         {
-            var tab = page.Locator("#maintabs .el-tabs__item").Filter(new() { HasText = tabName });
-            await tab.ClickAsync();
+            // Administrator tabs live in dropdown menus (ADR-074): open the group, then pick the entry.
+            var group = tabName switch
+            {
+                "Users" or "User groups" or "Object groups" => "access",
+                "Sessions" or "Server Log" or "Audit" or "Diagnostics" => "monitoring",
+                "Listeners" or "TLS certificate" or "Entra ID" or "Branding" or "Export access" or "Relay rules" => "server",
+                _ => null
+            };
+            if (group != null)
+            {
+                await page.Locator($"#tab-group-{group}").ClickAsync();
+                await page.Locator(".el-dropdown-menu__item:visible").Filter(new() { HasText = tabName }).ClickAsync();
+            }
+            else
+            {
+                var tab = page.Locator("#maintabs .el-tabs__item").Filter(new() { HasText = tabName });
+                await tab.ClickAsync();
+            }
             await page.WaitForLoadStateAsync(LoadState.NetworkIdle);
         }
 
@@ -61,7 +77,7 @@ namespace Huherko.FakeSmtp.Tests.E2E.WebUI.PageModel
         /// </summary>
         public async Task<string> GetActiveTabNameAsync()
         {
-            var activeTab = await page.Locator("#maintabs .el-tabs__item.is-active").First.TextContentAsync();
+            var activeTab = await page.Locator("#maintabs .el-tabs__item.is-active:visible").First.TextContentAsync();
             return activeTab ?? "";
         }
 
