@@ -1,12 +1,26 @@
 <template>
-    <el-dialog title="Settings" :visible="visible" width="80%" :close-on-click-modal="false" @open="refresh" :before-close="handleClose">
+    <el-dialog title="Settings" :visible="visible" width="min(96vw, max(80vw, 720px))" class="settings-dialog" top="4vh" :close-on-click-modal="false" @open="refresh" :before-close="handleClose">
         <div v-loading="loading">
             <el-alert v-if="error" type="error" title="Error" show-icon>
                 {{error.message}}
             </el-alert>
 
             <el-form v-if="server" :model="this" ref="form" :rules="rules" :disabled="saving" scroll-to-error>
-                <el-tabs tab-position="top" v-model="activeTab" @tab-change="onTabChange">
+                <div class="settings-layout">
+                <!-- ADR-080: grouped vertical navigation (wide screens) or a grouped select (narrow screens). -->
+                <nav class="settings-nav" aria-label="Settings sections">
+                    <div v-for="group in visibleNavGroups" :key="group.id" class="settings-nav-group">
+                        <div class="settings-nav-heading">{{ group.label }}</div>
+                        <button v-for="t in group.tabs" :key="t" type="button" class="settings-nav-item"
+                                :class="{ active: activeTab === t }" :data-tab="t" @click="selectTab(t)">{{ settingsTabLabels[t] }}</button>
+                    </div>
+                </nav>
+                <el-select class="settings-nav-select" :model-value="activeTab" @change="selectTab" aria-label="Settings section">
+                    <el-option-group v-for="group in visibleNavGroups" :key="group.id" :label="group.label">
+                        <el-option v-for="t in group.tabs" :key="t" :label="settingsTabLabels[t]" :value="t" />
+                    </el-option-group>
+                </el-select>
+                <el-tabs class="settings-tabs" tab-position="top" v-model="activeTab" @tab-change="onTabChange">
                     <el-tab-pane label="General" name="general">
                         <el-form-item label="Hostname (SMTP, IMAP, POP3)" prop="server.hostName">
                             <el-input v-model="server.hostName" :disabled="server.lockedSettings.hostName">
@@ -91,7 +105,7 @@
                             <el-switch v-model="server.disableHtmlCompatibilityCheck" :disabled="server.lockedSettings.disableHtmlCompatibilityCheck" />
                         </el-form-item>
                     </el-tab-pane>
-                    <el-tab-pane label="Retention" id="settings-retention-tab">
+                    <el-tab-pane label="Retention" name="retention" id="settings-retention-tab">
                         <p class="retention-hint">
                             Retention runs in the background every hour (and on demand in Diagnostics). Every deletion is recorded in the audit log.
                             The message count limit above applies immediately when a message arrives.
@@ -117,7 +131,7 @@
                         </el-form-item>
                     </el-tab-pane>
 
-                    <el-tab-pane label="User Settings" v-if="clientSettings">
+                    <el-tab-pane label="User Settings" name="usersettings" v-if="clientSettings">
                         <el-form-item label="Page size">
                             <el-input-number v-model="clientSettings.pageSize" :min="1" :max="100" controls-position="right" />
                         </el-form-item>
@@ -138,7 +152,7 @@
                             <el-switch v-model="clientSettings.invertPreviewInDarkMode" class="invertpreviewsetting" />
                         </el-form-item>
                     </el-tab-pane>
-                    <el-tab-pane label="SMTP Server">
+                    <el-tab-pane label="SMTP Server" name="smtp">
 
 
                         <el-form-item label="Port Number (0=auto assign)" prop="server.port">
@@ -276,7 +290,7 @@
                     </el-tab-pane>
 
 
-                    <el-tab-pane label="IMAP Server">
+                    <el-tab-pane label="IMAP Server" name="imap">
                         <el-form-item label="Port Number (0=auto assign)" prop="server.imapPort">
                             <el-icon v-if="server.lockedSettings.imapPort" :title="`Locked: ${server.lockedSettings.imapPort}`"><Lock /></el-icon>
                             <el-input-number :min=0 :max=65535 controls-position="right" v-model="server.imapPort" :disabled="server.lockedSettings.imapPort">
@@ -291,7 +305,7 @@
                             </el-select>
                         </el-form-item>
                     </el-tab-pane>
-                    <el-tab-pane label="POP3 Server">
+                    <el-tab-pane label="POP3 Server" name="pop3">
                         <el-form-item label="Port Number (0=auto assign)" prop="server.pop3Port">
                             <el-icon v-if="server.lockedSettings.pop3Port" :title="`Locked: ${server.lockedSettings.pop3Port}`"><Lock /></el-icon>
                             <el-input-number :min=0 :max=65535 controls-position="right" v-model="server.pop3Port" :disabled="server.lockedSettings.pop3Port">
@@ -314,7 +328,7 @@
                         </el-form-item>
                     </el-tab-pane>
                     
-                    <el-tab-pane label="Message Relay">
+                    <el-tab-pane label="Message Relay" name="relay">
                         <!-- Etap 10b (ADR-012, ADR-028): jawna zgoda na zewnętrzny relay i dostarczanie, domyślnie wyłączona. -->
                         <el-alert id="relay-state-alert" :type="relayStateAlertType" :title="relayStateAlertTitle" :closable="false" show-icon style="margin-bottom: 12px">
                             {{ relayStateAlertText }}
@@ -396,7 +410,7 @@
                                   title="Which messages are relayed, and where, is decided only by relay rules (Settings > Relay rules). Without rules nothing leaves, even when relay is allowed." />
 
                     </el-tab-pane>
-                    <el-tab-pane label="Mailboxes">
+                    <el-tab-pane label="Mailboxes" name="mailboxes">
 
                         <el-form-item label="Deliver messages to sending user's default mailbox" prop="server.deliverMessagesToUsersDefaultMailbox">
                             <el-icon v-if="server.lockedSettings.deliverMessagesToUsersDefaultMailbox" :title="`Locked: ${server.lockedSettings.deliverMessagesToUsersDefaultMailbox}`"><Lock /></el-icon>
@@ -536,7 +550,7 @@
 
 
                     </el-tab-pane>
-                    <el-tab-pane label="Desktop" v-if="server.isDesktopApp">
+                    <el-tab-pane label="Desktop" name="desktop" v-if="server.isDesktopApp">
 
 
 
@@ -574,6 +588,7 @@
                         <div class="settings-panel"><relayrules v-if="activeTab === 'relayrules'" class="fill" /></div>
                     </el-tab-pane>
                 </el-tabs>
+                </div>
             </el-form>
         </div>
 
@@ -605,7 +620,7 @@
     import RelayRules from "./relayrules.vue";
     import ApiTokenAdmin from "./apitokenadmin.vue";
     import PasskeySettingsPanel from "./passkeysettings.vue";
-    import { settingsPanelTabs } from "./utils/tabGroups";
+    import { settingsPanelTabs, settingsNavGroups, settingsTabLabels } from "./utils/tabGroups";
 
     @Component({
         components: {
@@ -630,6 +645,23 @@
         tab: string = "general";
 
         activeTab: string = "general";
+
+        settingsTabLabels = settingsTabLabels;
+
+        /** Navigation groups without the sections that are not available (Desktop outside the desktop app, User Settings without client settings). */
+        get visibleNavGroups() {
+            const hidden = new Set<string>();
+            if (!this.server?.isDesktopApp) hidden.add("desktop");
+            if (!this.clientSettings) hidden.add("usersettings");
+            return settingsNavGroups
+                .map(g => ({ ...g, tabs: g.tabs.filter(t => !hidden.has(t)) }))
+                .filter(g => g.tabs.length > 0);
+        }
+
+        selectTab(name: string) {
+            this.activeTab = name;
+            this.onTabChange(name);
+        }
 
         get isPanelTab(): boolean {
             return settingsPanelTabs.includes(this.activeTab);
@@ -913,4 +945,24 @@
     background-color: var(--el-color-success-light-9);
 }
 .settings-panel { height: 60vh; display: flex; flex-direction: column; overflow: auto; }
+
+.settings-layout { display: flex; gap: 16px; align-items: flex-start; }
+.settings-nav { flex: 0 0 190px; max-height: 76vh; overflow-y: auto; border-right: 1px solid var(--el-border-color-light); padding-right: 8px; }
+.settings-nav-heading { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--el-text-color-secondary); margin: 12px 8px 4px; }
+.settings-nav-group:first-child .settings-nav-heading { margin-top: 0; }
+.settings-nav-item { display: block; width: 100%; text-align: left; background: none; border: 0; border-radius: 4px; padding: 5px 10px; font: inherit; color: var(--el-text-color-primary); cursor: pointer; }
+.settings-nav-item:hover { background: var(--el-fill-color-light); }
+.settings-nav-item.active { background: var(--el-color-primary-light-9); color: var(--el-color-primary); font-weight: 600; }
+.settings-nav-select { display: none; width: 100%; margin-bottom: 12px; }
+.settings-tabs { flex: 1 1 auto; min-width: 0; }
+.settings-tabs :deep(.el-tabs__header) { display: none; }
+@media (max-width: 800px) {
+    .settings-layout { flex-direction: column; align-items: stretch; gap: 0; }
+    .settings-nav { display: none; }
+    .settings-nav-select { display: block; }
+    /* Narrow screens: labels above the fields so that nothing is squeezed or cut off. */
+    .settings-tabs :deep(.el-form-item) { flex-wrap: wrap; }
+    .settings-tabs :deep(.el-form-item__label) { width: 100%; justify-content: flex-start; text-align: left; line-height: 1.4; margin-bottom: 4px; }
+    .settings-tabs :deep(.el-form-item__content) { flex: 1 1 100%; min-width: 0; }
+}
 </style>

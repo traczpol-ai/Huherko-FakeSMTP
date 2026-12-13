@@ -43,7 +43,7 @@ namespace Huherko.FakeSmtp.Tests.E2E.WebUI
 
                 // Znacznik otwiera ustawienia; zakładka Message Relay pokazuje stan i przełącznik zgody.
                 await relayState.ClickAsync();
-                await page.Locator(".el-tabs__item", new PageLocatorOptions { HasTextString = "Message Relay" }).ClickAsync();
+                await page.Locator(".settings-nav-item", new PageLocatorOptions { HasTextString = "Message Relay" }).ClickAsync();
                 var alert = page.Locator("#relay-state-alert");
                 await Assertions.Expect(alert).ToContainTextAsync("External relay and delivery: OFF");
                 await Assertions.Expect(alert).ToContainTextAsync("No message leaves Huherko FakeSMTP");

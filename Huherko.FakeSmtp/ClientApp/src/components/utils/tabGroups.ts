@@ -30,3 +30,19 @@ export const tabLabels: Record<string, string> = {
     listeners: "Listeners", tlscertificate: "TLS certificate", entra: "Entra ID", branding: "Branding",
     exportaccess: "Export access", apitokens: "API tokens", passkeys: "Passkeys", relayrules: "Relay rules"
 };
+
+// ADR-080: Settings sections grouped in a vertical navigation (a grouped select on narrow screens).
+// Names are the tab names of the dialog; routes (settingsPanelRoutes) are unchanged.
+export const settingsNavGroups: TabGroup[] = [
+    { id: "general", label: "General", tabs: ["general", "usersettings", "desktop", "branding", "retention"] },
+    { id: "servers", label: "Mail servers", tabs: ["smtp", "imap", "pop3", "listeners", "tlscertificate"] },
+    { id: "routing", label: "Routing and relay", tabs: ["mailboxes", "relay", "relayrules"] },
+    { id: "security", label: "Security and identity", tabs: ["passkeys", "entra", "apitokens", "exportaccess"] }
+];
+
+export const settingsTabLabels: Record<string, string> = {
+    general: "General", usersettings: "User Settings", desktop: "Desktop", branding: "Branding", retention: "Retention",
+    smtp: "SMTP Server", imap: "IMAP Server", pop3: "POP3 Server", listeners: "Listeners", tlscertificate: "TLS certificate",
+    mailboxes: "Mailboxes", relay: "Message Relay", relayrules: "Relay rules",
+    passkeys: "Passkeys", entra: "Entra ID", apitokens: "API tokens", exportaccess: "Export access"
+};
