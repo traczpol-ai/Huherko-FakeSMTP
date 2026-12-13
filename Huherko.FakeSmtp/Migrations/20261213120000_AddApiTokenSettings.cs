@@ -42,6 +42,7 @@ public partial class AddApiTokenSettings : Migration
     protected override void Down(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.DropTable(name: "ApiTokenSettings");
-        migrationBuilder.DropColumn(name: "Hint", table: "ApiTokens");
+        // SQLite przez EF nie obsługuje DropColumn; kolumna nie ma indeksu, więc wystarcza ALTER TABLE ... DROP COLUMN (SQLite 3.35+).
+        migrationBuilder.Sql("ALTER TABLE \"ApiTokens\" DROP COLUMN \"Hint\";");
     }
 }

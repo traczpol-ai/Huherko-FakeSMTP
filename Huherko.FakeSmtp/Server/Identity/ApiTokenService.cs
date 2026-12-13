@@ -346,9 +346,9 @@ namespace Huherko.FakeSmtp.Server.Identity
 
             await audit.RecordAsync(new AuditEntry(AuditActions.ApiTokenSettingsUpdated)
                 .Target(AuditTargets.Settings, null, "API tokens")
-                .With("tokenLength", $"{before.TokenLength} -> {row.TokenLength}")
-                .With("defaultExpiryDays", $"{before.DefaultExpiryDays} -> {row.DefaultExpiryDays}")
-                .With("maxExpiryDays", $"{before.MaxExpiryDays} -> {row.MaxExpiryDays}"), cancellationToken);
+                .With("charCount", $"{before.TokenLength} -> {row.TokenLength}")
+                .With("defaultDays", $"{before.DefaultExpiryDays} -> {row.DefaultExpiryDays}")
+                .With("maxDays", $"{before.MaxExpiryDays} -> {row.MaxExpiryDays}"), cancellationToken);
             return new ApiTokenSettingsResult { Settings = ToSettingsView(row) };
         }
 
