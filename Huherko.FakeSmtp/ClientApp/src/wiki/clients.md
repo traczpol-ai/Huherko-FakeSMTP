@@ -10,7 +10,7 @@ Besides the web interface, Huherko FakeSMTP speaks three mail protocols. Program
 | IMAP | 143 | none | off in the Windows installer unless enabled; an empty IMAP port turns it off |
 | POP3 | 110 | STARTTLS (not required unless the option "Require Secure Connection" is on) | off in the Windows installer unless enabled |
 
-The host is the name or IP address of the computer running the service. Administrators may add more listeners, for example IMAP with implicit TLS on its own port (commonly 993, but any free port works); ask your administrator which ones exist (Listeners tab, or Diagnostics).
+The host is the name or IP address of the computer running the service. Administrators may add more listeners, for example IMAP with implicit TLS on its own port (commonly 993, but any free port works); ask your administrator which ones exist (Settings > Listeners, or Diagnostics).
 
 If your computer cannot connect from the network, the cause is usually the Windows firewall (rules exist only for the allowed network, `LocalSubnet` by default), a listener bound to `127.0.0.1`, or remote connections switched off.
 
@@ -99,6 +99,6 @@ Supported commands: `USER`, `PASS`, `STAT`, `LIST`, `UIDL`, `RETR`, `TOP`, `DELE
 | Connection refused | Wrong port, service not running, listener bound to another address, or the firewall; ask the administrator to check Listeners and Diagnostics |
 | Login fails | Wrong login or password, locked account (15 minutes), account disabled, or a temporary password that was never changed in the web interface (change it there first) |
 | Login works but the Inbox is empty | You have no access rules yet, or no mail matches them |
-| Certificate warning | The server uses a self-signed certificate; an administrator can upload a real one (TLS certificate tab) |
+| Certificate warning | The server uses a self-signed certificate; an administrator can upload a real one (Settings > TLS certificate) |
 | Program refuses unencrypted passwords | Ask for an IMAP or POP3 listener with TLS |
 | Mail sent but not visible in the web interface | The message did not match your access rules, or went to another mailbox |

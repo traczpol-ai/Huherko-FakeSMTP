@@ -40,7 +40,7 @@
         </el-header>
         <apitokens v-if="accountName" v-model="apiTokensVisible" />
         <aboutdialog v-model="aboutVisible" />
-        <settingsdialog v-if="isAdministrator" v-model="settingsVisible" :connection="connection" v-on:closed="showSettings(false)" />
+        <settingsdialog v-if="isAdministrator" v-model="settingsVisible" :tab="settingsTab" :connection="connection" v-on:closed="showSettings(false)" v-on:tabchange="settingsTabChanged" />
         <el-main class="fill vfillpanel">
             <el-tabs id="maintabs" class="fill" v-model="topTabId" type="border-card">
                 <el-tab-pane label="Messages" name="messages" class="vfillpanel">
@@ -64,7 +64,7 @@
 
                 <el-tab-pane v-if="isAdministrator" label="Access" name="group-access" class="vfillpanel" id="group-access-tab">
                     <template #label>
-                        <el-dropdown trigger="click" @command="selectTab" class="group-dropdown">
+                        <el-dropdown :trigger="['hover', 'click']" :show-timeout="80" :hide-timeout="250" @command="selectTab" class="group-dropdown">
                             <span class="group-label">
                                 <el-icon><user /></el-icon> Access <span class="group-current">{{ groupSuffix('access') }}</span> <el-icon class="el-icon--right"><arrow-down /></el-icon>
                             </span>
@@ -107,7 +107,7 @@
 
                 <el-tab-pane v-if="isAdministrator" label="Monitoring" name="group-monitoring" class="vfillpanel" id="group-monitoring-tab">
                     <template #label>
-                        <el-dropdown trigger="click" @command="selectTab" class="group-dropdown">
+                        <el-dropdown :trigger="['hover', 'click']" :show-timeout="80" :hide-timeout="250" @command="selectTab" class="group-dropdown">
                             <span class="group-label">
                                 <el-icon><monitor /></el-icon> Monitoring <span class="group-current">{{ groupSuffix('monitoring') }}</span> <el-icon class="el-icon--right"><arrow-down /></el-icon>
                             </span>
@@ -169,76 +169,6 @@
                     </el-tabs>
                 </el-tab-pane>
 
-                <el-tab-pane v-if="isAdministrator" label="Server settings" name="group-server" class="vfillpanel" id="group-server-tab">
-                    <template #label>
-                        <el-dropdown trigger="click" @command="selectTab" class="group-dropdown">
-                            <span class="group-label">
-                                <el-icon><setting /></el-icon> Server settings <span class="group-current">{{ groupSuffix('server') }}</span> <el-icon class="el-icon--right"><arrow-down /></el-icon>
-                            </span>
-                            <template #dropdown>
-                                <el-dropdown-menu>
-                                    <el-dropdown-item command="listeners" id="menu-listeners" :class="{ 'is-active-item': activeTabId === 'listeners' }">Listeners</el-dropdown-item>
-                                    <el-dropdown-item command="tlscertificate" id="menu-tlscertificate" :class="{ 'is-active-item': activeTabId === 'tlscertificate' }">TLS certificate</el-dropdown-item>
-                                    <el-dropdown-item command="entra" id="menu-entra" :class="{ 'is-active-item': activeTabId === 'entra' }">Entra ID</el-dropdown-item>
-                                    <el-dropdown-item command="branding" id="menu-branding" :class="{ 'is-active-item': activeTabId === 'branding' }">Branding</el-dropdown-item>
-                                    <el-dropdown-item command="exportaccess" id="menu-exportaccess" :class="{ 'is-active-item': activeTabId === 'exportaccess' }">Export access</el-dropdown-item>
-                                    <el-dropdown-item command="relayrules" id="menu-relayrules" :class="{ 'is-active-item': activeTabId === 'relayrules' }">Relay rules</el-dropdown-item>
-                                </el-dropdown-menu>
-                            </template>
-                        </el-dropdown>
-                    </template>
-                    <el-tabs id="group-server-tabs" class="fill group-tabs" v-model="activeTabId" type="card">
-                        <el-tab-pane v-if="isAdministrator" label="Listeners" name="listeners" class="vfillpanel" id="listeners-tab">
-                            <template #label>
-                                <span id="listeners-tab-label">
-                                    <el-icon><connection /></el-icon> Listeners
-                                </span>
-                            </template>
-                            <listeneradmin v-if="activeTabId === 'listeners'" class="fill" :connection="connection" />
-                        </el-tab-pane>
-                        <el-tab-pane v-if="isAdministrator" label="TLS certificate" name="tlscertificate" class="vfillpanel" id="tlscertificate-tab">
-                            <template #label>
-                                <span id="tlscertificate-tab-label">
-                                    <el-icon><lock /></el-icon> TLS certificate
-                                </span>
-                            </template>
-                            <tlscertificate v-if="activeTabId === 'tlscertificate'" class="fill" />
-                        </el-tab-pane>
-                        <el-tab-pane v-if="isAdministrator" label="Entra ID" name="entra" class="vfillpanel" id="entra-tab">
-                            <template #label>
-                                <span id="entra-tab-label">
-                                    <el-icon><lock /></el-icon> Entra ID
-                                </span>
-                            </template>
-                            <entrasettings v-if="activeTabId === 'entra'" class="fill" />
-                        </el-tab-pane>
-                        <el-tab-pane v-if="isAdministrator" label="Branding" name="branding" class="vfillpanel" id="branding-tab">
-                            <template #label>
-                                <span id="branding-tab-label">
-                                    <el-icon><picture /></el-icon> Branding
-                                </span>
-                            </template>
-                            <brandingsettings v-if="activeTabId === 'branding'" class="fill" />
-                        </el-tab-pane>
-                        <el-tab-pane v-if="isAdministrator" label="Export access" name="exportaccess" class="vfillpanel" id="exportaccess-tab">
-                            <template #label>
-                                <span id="exportaccess-tab-label">
-                                    <el-icon><lock /></el-icon> Export access
-                                </span>
-                            </template>
-                            <exportpermissions v-if="activeTabId === 'exportaccess'" class="fill" />
-                        </el-tab-pane>
-                        <el-tab-pane v-if="isAdministrator" label="Relay rules" name="relayrules" class="vfillpanel" id="relayrules-tab">
-                            <template #label>
-                                <span id="relayrules-tab-label">
-                                    <el-icon><promotion /></el-icon> Relay rules
-                                </span>
-                            </template>
-                            <relayrules v-if="activeTabId === 'relayrules'" class="fill" />
-                        </el-tab-pane>
-                    </el-tabs>
-                </el-tab-pane>
-
                 <el-tab-pane label="Wiki" name="wiki" class="vfillpanel" id="wiki-tab">
                     <template #label>
                         <span id="wiki-tab-label">
@@ -277,17 +207,11 @@
     import SessionView from "@/components/sessionview.vue";
     import ServerLog from "@/components/serverlog.vue";
     import UserAdmin from "@/components/useradmin.vue";
-    import ListenerAdmin from "@/components/listeneradmin.vue";
     import AuditLog from "@/components/auditlog.vue";
-    import TlsCertificate from "@/components/tlscertificate.vue";
-    import RelayRules from "@/components/relayrules.vue";
-    import EntraSettings from "@/components/entrasettings.vue";
-    import ExportPermissions from "@/components/exportpermissions.vue";
     import Diagnostics from "@/components/diagnostics.vue";
     import UserGroups from "@/components/usergroups.vue";
     import AclObjects from "@/components/aclobjects.vue";
     import BrandLogo from "@/components/brandlogo.vue";
-    import BrandingSettings from "@/components/brandingsettings.vue";
     import WikiPage from "@/components/wiki.vue";
     import ApiBrowser from "@/components/apibrowser.vue";
     import VersionInfo from "@/components/versionInfo.vue";
@@ -304,7 +228,7 @@
     import 'splitpanes/dist/splitpanes.css';
     import { ElIcon } from "element-plus";
     import { Watch } from "vue-facing-decorator";
-    import { tabGroups, tabGroupOf, tabLabels } from "@/components/utils/tabGroups";
+    import { tabGroups, tabGroupOf, tabLabels, settingsPanelRoutes } from "@/components/utils/tabGroups";
 
     @Component({
         components: {
@@ -314,17 +238,11 @@
             sessionview: SessionView,
             serverlog: ServerLog,
             useradmin: UserAdmin,
-            listeneradmin: ListenerAdmin,
             auditlog: AuditLog,
-            tlscertificate: TlsCertificate,
-            relayrules: RelayRules,
-            entrasettings: EntraSettings,
-            exportpermissions: ExportPermissions,
             diagnostics: Diagnostics,
             usergroups: UserGroups,
             aclobjects: AclObjects,
             brandlogo: BrandLogo,
-            brandingsettings: BrandingSettings,
             wikipage: WikiPage,
             apibrowser: ApiBrowser,
             hubconnstatus: HubConnectionStatus,
@@ -392,8 +310,25 @@
             return new URL("./", document.baseURI).href;
         }
 
+        settingsTab: string = "general";
+
         showSettings(visible: boolean) {
             this.settingsVisible = visible;
+            if (!visible) {
+                // Closing the dialog leaves the deep link of a settings panel (e.g. #/listeners).
+                this.settingsTab = "general";
+                if (settingsPanelRoutes[this.$route.path]) this.$router.push({ path: "/messages" });
+            }
+        }
+
+        /** Keeps the URL in step with the settings panel tab so that it can be bookmarked. */
+        settingsTabChanged(tab: string) {
+            const path = Object.keys(settingsPanelRoutes).find(k => settingsPanelRoutes[k] === tab);
+            if (path) {
+                if (this.$route.path !== path) this.$router.push({ path });
+            } else if (settingsPanelRoutes[this.$route.path]) {
+                this.$router.push({ path: "/messages" });
+            }
         }
 
         handleMenuCommand(command: string) {
@@ -495,23 +430,11 @@
                     case 'objectgroups':
                         this.$router.push({ path: '/object-groups' });
                         break;
-                    case 'listeners':
-                        this.$router.push({ path: '/listeners' });
-                        break;
-                    case 'tlscertificate':
-                        this.$router.push({ path: '/tls-certificate' });
-                        break;
-                    case 'relayrules':
-                        this.$router.push({ path: '/relay-rules' });
-                        break;
                     case 'audit':
                         this.$router.push({ path: '/audit' });
                         break;
                     case 'diagnostics':
                         this.$router.push({ path: '/diagnostics' });
-                        break;
-                    case 'branding':
-                        this.$router.push({ path: '/branding' });
                         break;
                     case 'wiki':
                         if (!this.$route.path.startsWith('/wiki/')) {
@@ -543,18 +466,14 @@
                 this.activeTabId = 'usergroups';
             } else if (path.startsWith('/object-groups') && this.isAdministrator) {
                 this.activeTabId = 'objectgroups';
-            } else if (path.startsWith('/listeners') && this.isAdministrator) {
-                this.activeTabId = 'listeners';
-            } else if (path.startsWith('/tls-certificate') && this.isAdministrator) {
-                this.activeTabId = 'tlscertificate';
-            } else if (path.startsWith('/relay-rules') && this.isAdministrator) {
-                this.activeTabId = 'relayrules';
             } else if (path.startsWith('/audit') && this.isAdministrator) {
                 this.activeTabId = 'audit';
             } else if (path.startsWith('/diagnostics') && this.isAdministrator) {
                 this.activeTabId = 'diagnostics';
-            } else if (path.startsWith('/branding') && this.isAdministrator) {
-                this.activeTabId = 'branding';
+            } else if (settingsPanelRoutes[path] && this.isAdministrator) {
+                // Former "Server settings" tabs: the deep link opens the top-right Settings on that panel.
+                this.settingsTab = settingsPanelRoutes[path];
+                this.settingsVisible = true;
             } else if (path.startsWith('/wiki/')) {
                 this.activeTabId = 'wiki';
             } else if (path.startsWith('/api-browser')) {
@@ -562,7 +481,7 @@
             }
 
             // Etap 4: zakładki administracyjne tylko dla roli Administrator (serwer i tak zwraca 403).
-            if (!this.isAdministrator && ['sessions', 'serverlog', 'users', 'usergroups', 'objectgroups', 'listeners', 'tlscertificate', 'relayrules', 'audit', 'diagnostics', 'branding'].includes(this.activeTabId)) {
+            if (!this.isAdministrator && ['sessions', 'serverlog', 'users', 'usergroups', 'objectgroups', 'audit', 'diagnostics'].includes(this.activeTabId)) {
                 this.activeTabId = 'messages';
             }
             

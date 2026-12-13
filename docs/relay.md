@@ -15,7 +15,7 @@ with relay turned on and an SMTP server configured. This applies to every way of
 
 The old upstream settings **Auto-Relay Recipients** (`AutomaticEmails`, `--relayautomaticallyemails`) and **Auto relay
 expression** (`AutomaticRelayExpression`) are **ignored**. If they are set, the server logs a warning at
-startup and the Relay rules tab shows a notice. The behaviour they gave has to be recreated with rules.
+startup and Settings > Relay rules shows a notice. The behaviour they gave has to be recreated with rules.
 
 ## Relay rules
 

@@ -6,8 +6,8 @@
             </el-alert>
 
             <el-form v-if="server" :model="this" ref="form" :rules="rules" :disabled="saving" scroll-to-error>
-                <el-tabs tab-position="top">
-                    <el-tab-pane label="General">
+                <el-tabs tab-position="top" v-model="activeTab" @tab-change="onTabChange">
+                    <el-tab-pane label="General" name="general">
                         <el-form-item label="Hostname (SMTP, IMAP, POP3)" prop="server.hostName">
                             <el-input v-model="server.hostName" :disabled="server.lockedSettings.hostName">
                                 <template #prefix>
@@ -393,7 +393,7 @@
 
                         <!-- ADR-048: co i dokąd wychodzi, określają wyłącznie reguły relay administratora (zakładka Relay rules). -->
                         <el-alert id="relay-rules-hint" type="info" :closable="false" show-icon style="margin-top: 12px"
-                                  title="Which messages are relayed, and where, is decided only by relay rules (Relay rules tab). Without rules nothing leaves, even when relay is allowed." />
+                                  title="Which messages are relayed, and where, is decided only by relay rules (Settings > Relay rules). Without rules nothing leaves, even when relay is allowed." />
 
                     </el-tab-pane>
                     <el-tab-pane label="Users">
@@ -589,13 +589,32 @@
 
                         </el-form-item>
                     </el-tab-pane>
+                    <el-tab-pane label="Listeners" name="listeners" id="settings-listeners-tab" lazy>
+                        <div class="settings-panel"><listeneradmin v-if="activeTab === 'listeners'" class="fill" :connection="connection" /></div>
+                    </el-tab-pane>
+                    <el-tab-pane label="TLS certificate" name="tlscertificate" id="settings-tlscertificate-tab" lazy>
+                        <div class="settings-panel"><tlscertificate v-if="activeTab === 'tlscertificate'" class="fill" /></div>
+                    </el-tab-pane>
+                    <el-tab-pane label="Entra ID" name="entra" id="settings-entra-tab" lazy>
+                        <div class="settings-panel"><entrasettings v-if="activeTab === 'entra'" class="fill" /></div>
+                    </el-tab-pane>
+                    <el-tab-pane label="Branding" name="branding" id="settings-branding-tab" lazy>
+                        <div class="settings-panel"><brandingsettings v-if="activeTab === 'branding'" class="fill" /></div>
+                    </el-tab-pane>
+                    <el-tab-pane label="Export access" name="exportaccess" id="settings-exportaccess-tab" lazy>
+                        <div class="settings-panel"><exportpermissions v-if="activeTab === 'exportaccess'" class="fill" /></div>
+                    </el-tab-pane>
+                    <el-tab-pane label="Relay rules" name="relayrules" id="settings-relayrules-tab" lazy>
+                        <div class="settings-panel"><relayrules v-if="activeTab === 'relayrules'" class="fill" /></div>
+                    </el-tab-pane>
                 </el-tabs>
             </el-form>
         </div>
 
         <template #footer>
             <span class="dialog-footer">
-                <el-button @click="save" :disabled="saving" :loading="saving">Save</el-button>
+                <el-button v-if="!isPanelTab" id="settings-save" @click="save" :disabled="saving" :loading="saving">Save</el-button>
+                <el-button v-else @click="handleClose">Close</el-button>
             </span>
         </template>
     </el-dialog>
@@ -612,16 +631,49 @@
     import ExpressionInput from "./expressioninput.vue";
     import ClientSettingsManager from "../ApiClient/ClientSettingsManager";
     import ClientSettings from "../ApiClient/ClientSettings";
+    import ListenerAdmin from "./listeneradmin.vue";
+    import TlsCertificate from "./tlscertificate.vue";
+    import EntraSettings from "./entrasettings.vue";
+    import BrandingSettings from "./brandingsettings.vue";
+    import ExportPermissions from "./exportpermissions.vue";
+    import RelayRules from "./relayrules.vue";
+    import { settingsPanelTabs } from "./utils/tabGroups";
 
     @Component({
         components: {
-            expressioninput: ExpressionInput
+            expressioninput: ExpressionInput,
+            listeneradmin: ListenerAdmin,
+            tlscertificate: TlsCertificate,
+            entrasettings: EntraSettings,
+            brandingsettings: BrandingSettings,
+            exportpermissions: ExportPermissions,
+            relayrules: RelayRules
         }
     })
     class SettingsDialog extends Vue {
 
         @Prop({ default: null })
         connection: HubConnectionManager | null = null;
+
+        /** Tab shown when the dialog opens (e.g. "listeners" from the deep link #/listeners). */
+        @Prop({ default: "general" })
+        tab: string = "general";
+
+        activeTab: string = "general";
+
+        get isPanelTab(): boolean {
+            return settingsPanelTabs.includes(this.activeTab);
+        }
+
+        @Watch("tab", { immediate: true })
+        onTabPropChanged(value: string) {
+            if (value) this.activeTab = value;
+        }
+
+        @Emit("tabchange")
+        onTabChange(name: string | number) {
+            return String(name);
+        }
 
         error: Error | null = null;
         private mutex = new Mutex();
@@ -721,7 +773,7 @@
                 return "No message leaves Huherko FakeSMTP. Auto-relay, Relay, Reply and Compose are blocked, even if an SMTP server is configured below.";
             }
             return this.isRelayEnabled && this.server.relaySmtpServer
-                ? `Messages matching the relay rules (Relay rules tab) can leave Huherko FakeSMTP through ${this.server.relaySmtpServer}:${this.server.relaySmtpPort}. Without rules nothing leaves.`
+                ? `Messages matching the relay rules (Settings > Relay rules) can leave Huherko FakeSMTP through ${this.server.relaySmtpServer}:${this.server.relaySmtpPort}. Without rules nothing leaves.`
                 : "Nothing is sent until a relay SMTP server is configured below.";
         }
 
@@ -907,4 +959,5 @@
     border-color: var(--el-color-success);
     background-color: var(--el-color-success-light-9);
 }
+.settings-panel { height: 60vh; display: flex; flex-direction: column; overflow: auto; }
 </style>

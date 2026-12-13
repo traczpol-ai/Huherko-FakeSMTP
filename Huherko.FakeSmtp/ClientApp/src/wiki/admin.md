@@ -4,7 +4,7 @@ This guide covers every administration function, visible to users with the Admin
 
 ## Tabs of the administrator
 
-The administrator tabs are grouped in three drop-down menus next to **Messages**: **Access** (Users, User groups, Object groups), **Monitoring** (Sessions, Server Log, Audit, Diagnostics) and **Server settings** (Listeners, TLS certificate, Entra ID, Branding, Export access, Relay rules). Click the group name and pick an entry; the group is highlighted and shows the open entry, for example *Monitoring: Audit*. Wiki and API browser stay as separate tabs. Addresses (`#/audit` and so on) did not change.
+The administrator tabs are grouped in two drop-down menus next to **Messages**: **Access** (Users, User groups, Object groups) and **Monitoring** (Sessions, Server Log, Audit, Diagnostics). Point at the group name (or click it) and pick an entry; the group is highlighted and shows the open entry, for example *Monitoring: Audit*. Wiki and API browser stay as separate tabs. All server configuration is in one place: the **Settings** button (gear, top right). Besides the general, SMTP, IMAP, POP3, relay, users and mailbox settings it holds the tabs **Listeners**, **TLS certificate**, **Entra ID**, **Branding**, **Export access** and **Relay rules**. The old addresses (`#/listeners`, `#/relay-rules`, `#/tls-certificate`, `#/branding`) open Settings on that tab.
 
 | Tab | Purpose | Section |
 | --- | --- | --- |
@@ -52,7 +52,7 @@ The **Users** tab lists accounts with login, display name, role, status, permiss
 
 1. Press **New user**. Choose **Authentication**: **Local (password)** or **Microsoft Entra ID**. Enter **Login**, **Display name**, **Role** (User or Administrator) and the permissions below.
    - For a local account give a **temporary password** with confirmation.
-   - For an Entra ID account no password is set; optionally type the **Entra e-mail / UPN** (it defaults to the login, so an e-mail address can be used as the login). The account waits for the person's first Microsoft sign-in, is matched by that e-mail or UPN and is then bound to the person's immutable object ID. Entra ID must be configured in the Entra ID tab for this to work.
+   - For an Entra ID account no password is set; optionally type the **Entra e-mail / UPN** (it defaults to the login, so an e-mail address can be used as the login). The account waits for the person's first Microsoft sign-in, is matched by that e-mail or UPN and is then bound to the person's immutable object ID. Entra ID must be configured in Settings > Entra ID for this to work.
 
 ![New user with Entra ID](wiki/new-user-entra.png)
 2. Permissions for the User role (Administrators have everything): **Can mark messages as read**, **Can delete messages**, **Can see all recipients (incl. BCC)**.
@@ -155,7 +155,7 @@ By default Huherko FakeSMTP sends nothing out of itself. A message can leave onl
 1. an administrator turned relay on (Settings, tab Message Relay, "Allow external relay and delivery"; saving asks for confirmation; the setting is `RelayOptions.Enabled`, default off);
 2. the message matches a **relay rule** in the **Relay rules** tab.
 
-There are no default rules. With no rules nothing leaves. This applies to automatic forwarding of received mail, manual relay, Reply and Compose, bulk relay and sending a ready `.eml`. The old upstream settings "Auto-Relay Recipients" and "Auto relay expression" are ignored (the Relay rules tab shows a notice if they are set). The header of the page shows `External relay: OFF/ON`.
+There are no default rules. With no rules nothing leaves. This applies to automatic forwarding of received mail, manual relay, Reply and Compose, bulk relay and sending a ready `.eml`. The old upstream settings "Auto-Relay Recipients" and "Auto relay expression" are ignored (Settings > Relay rules shows a notice if they are set). The header of the page shows `External relay: OFF/ON`.
 
 ### Turning relay on
 
@@ -327,7 +327,7 @@ Settings supplied by environment variable or command line are locked (disabled) 
 
 ## Branding
 
-The **Branding** tab gives the instance its own name and logo (PNG, JPEG or SVG up to 512 KB). The name replaces "Huherko FakeSMTP" in the header, the sign-in page, the browser tab and the About window; "Restore default branding" undoes it. The smtp4dev attribution, licence and version always stay visible. Settings live in the data directory, so updates keep them. SVG logos are cleaned of scripts and external references, and the file type is checked by content. Only administrators in a browser session can change it (not API tokens), and changes are audited.
+The **Branding** tab in Settings gives the instance its own name and logo (PNG, JPEG or SVG up to 512 KB). The name replaces "Huherko FakeSMTP" in the header, the sign-in page, the browser tab and the About window; "Restore default branding" undoes it. The smtp4dev attribution, licence and version always stay visible. Settings live in the data directory, so updates keep them. SVG logos are cleaned of scripts and external references, and the file type is checked by content. Only administrators in a browser session can change it (not API tokens), and changes are audited.
 
 ![Branding tab](wiki/branding.png)
 
@@ -346,7 +346,7 @@ The **Branding** tab gives the instance its own name and logo (PNG, JPEG or SVG 
 | --- | --- |
 | A user sees nothing | They have no rules, or the account is disabled; check Access rules and the preview |
 | Rule saved but old data shown | Saving applies from the next request; reload the page; use Reload if another admin changed the rules |
-| Listener does not start | The Listeners tab shows the reason (port in use, address not on this machine); fix and save again |
+| Listener does not start | Settings > Listeners shows the reason (port in use, address not on this machine); fix and save again |
 | Clients cannot connect from the network | Firewall: run `update-firewall-rules.ps1`; listener bound to loopback; remote connections off |
 | Relay answers 409 | Relay is off, no rule matches every recipient, or the rule has no target server and Settings has none |
 | TLS certificate rejected | See the list of reasons above; export the PFX with its private key |

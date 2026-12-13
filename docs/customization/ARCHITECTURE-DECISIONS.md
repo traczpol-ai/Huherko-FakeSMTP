@@ -813,6 +813,14 @@ Status: accepted.
 **Limits.** Checked only in Chromium against mocked API answers; the C# E2E change runs only in CI. Wiki screenshots that show the old flat tab bar were not retaken.
 
 
+## ADR-075: Server settings merged into the Settings dialog
+
+Status: accepted. Supersedes the "Server settings" menu of ADR-074.
+
+**Decision.** Having settings both in a "Server settings" menu and in the top-right Settings made no sense, so the menu is gone. The Settings dialog (administrator only) gained the tabs Listeners, TLS certificate, Entra ID, Branding, Export access and Relay rules, which host the unchanged panel components (each keeps its own buttons; the dialog's Save is replaced by Close on these tabs). The remaining Access and Monitoring menus open on hover (80 ms show, 250 ms hide delay) and still on click and from the keyboard. Old routes `#/listeners`, `#/tls-certificate`, `#/relay-rules`, `#/branding` (and new `#/entra`, `#/export-access`) open the dialog on the matching tab; switching tabs updates the URL, closing returns to `#/messages`. Administrator-only checks are unchanged (the dialog is rendered for administrators only, the API enforces it).
+
+**Limits.** Checked with the built bundle and unit tests (`node --test`), not against a live backend; the C# E2E tests use the old routes and rely on the redirect.
+
 ## ADR-072: Uninstall removes everything by default (`KEEP_DATA`)
 
 Status: accepted (supersedes the "data stays" default of ADR-032 and the `REMOVE_DATA` switch).

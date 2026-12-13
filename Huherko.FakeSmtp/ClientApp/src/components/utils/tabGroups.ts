@@ -8,9 +8,17 @@ export interface TabGroup {
 
 export const tabGroups: TabGroup[] = [
     { id: "access", label: "Access", tabs: ["users", "usergroups", "objectgroups"] },
-    { id: "monitoring", label: "Monitoring", tabs: ["sessions", "serverlog", "audit", "diagnostics"] },
-    { id: "server", label: "Server settings", tabs: ["listeners", "tlscertificate", "entra", "branding", "exportaccess", "relayrules"] }
+    { id: "monitoring", label: "Monitoring", tabs: ["sessions", "serverlog", "audit", "diagnostics"] }
 ];
+
+// Server configuration lives only in the top-right Settings dialog (it used to be a separate
+// "Server settings" menu). These are its panel tabs; the old routes open the dialog on them.
+export const settingsPanelTabs: string[] = ["listeners", "tlscertificate", "entra", "branding", "exportaccess", "relayrules"];
+
+export const settingsPanelRoutes: Record<string, string> = {
+    "/listeners": "listeners", "/tls-certificate": "tlscertificate", "/entra": "entra",
+    "/branding": "branding", "/export-access": "exportaccess", "/relay-rules": "relayrules"
+};
 
 export function tabGroupOf(tab: string): TabGroup | undefined {
     return tabGroups.find(g => g.tabs.includes(tab));
