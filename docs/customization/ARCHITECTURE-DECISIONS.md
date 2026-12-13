@@ -824,7 +824,7 @@ that removal "leaves rubbish".
 **Decision.** Uninstall (MSI `/x`, Programs and Features, `uninstall-service.ps1`) removes everything the installer created:
 service, firewall rules, event source, registry key, program directory, data directory and the certificate imported from the PFX
 (only one carrying the installer's friendly name; a certificate that was in the store before is never touched). Opt out with
-`KEEP_DATA=1` (MSI; wizard check box *Keep data* on the Remove path) or `-KeepData` (script). `REMOVE_DATA` and `-RemoveData`
+`KEEP_DATA=1` (MSI; wizard check box "remove all data", checked by default, on the Remove path; unchecking sets KEEP_DATA=1) or `-KeepData` (script). `REMOVE_DATA` and `-RemoveData`
 are accepted and do nothing. A major upgrade never runs the uninstall actions (`UPGRADINGPRODUCTCODE`), so data and branding
 always survive it. The script refuses to delete a data directory that is a drive root or a system folder
 (`Test-FakeSmtpSafeDataDirectory`) and retries deletion while the service's files are still released

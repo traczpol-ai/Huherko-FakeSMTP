@@ -7,7 +7,7 @@
     Protokoły i porty -> Sieć i zapora -> Certyfikat TLS (opcjonalny plik PFX) -> Administrator -> Podsumowanie -> Gotowy do instalacji -> Postęp -> Koniec
   Aktualizacja (nowsza wersja MSI):
     Powitanie -> Wymagane komponenty -> Gotowy do aktualizacji (ustawienia i dane zostają) -> Postęp -> Koniec
-  Konserwacja (zainstalowany produkt): naprawa albo usunięcie (okno "Usuwanie": domyślnie usuwa także dane, pole "Zachowaj dane" je zostawia).
+  Konserwacja (zainstalowany produkt): naprawa albo usunięcie (okno "Usuwanie": domyślnie usuwa także dane, odznaczenie pola "Usuń także wszystkie dane" je zostawia).
 
   Każdy przycisk Dalej na stronach ustawień wywołuje FakeSmtpValidateUi (te same reguły co cicha instalacja)
   i przy błędzie pokazuje okno FakeSmtpErrorDlg z listą problemów.
@@ -19,6 +19,8 @@
     <SetProperty Id="IMAP_PORT" Value="143" Before="CostFinalize" Sequence="ui" Condition="NOT IMAP_PORT AND NOT Installed AND NOT WIX_UPGRADE_DETECTED" />
     <SetProperty Id="POP3_PORT" Value="110" Before="CostFinalize" Sequence="ui" Condition="NOT POP3_PORT AND NOT Installed AND NOT WIX_UPGRADE_DETECTED" />
     <SetProperty Id="FIREWALL_REMOTE_ADDRESSES" Value="LocalSubnet" Before="CostFinalize" Sequence="ui" Condition="NOT FIREWALL_REMOTE_ADDRESSES AND NOT SKIP_FIREWALL AND NOT Installed AND NOT WIX_UPGRADE_DETECTED" />
+    <!-- Okno "Usuwanie": pole "usuń wszystkie dane" domyślnie zaznaczone, chyba że KEEP_DATA=1 podano w wierszu poleceń. -->
+    <SetProperty Id="REMOVE_DATA_UI" Value="1" Before="CostFinalize" Sequence="ui" Condition="NOT KEEP_DATA" />
     <SetProperty Id="IMAP_CHECK" Value="1" Before="CostFinalize" Sequence="ui" Condition="ENABLE_IMAP=&quot;1&quot;" />
     <SetProperty Id="POP3_CHECK" Value="1" Before="CostFinalize" Sequence="ui" Condition="ENABLE_POP3=&quot;1&quot;" />
     <SetProperty Id="TLS_CHECK" Value="1" Before="CostFinalize" Sequence="ui" Condition="TLS_PFX_FILE" />
@@ -322,7 +324,7 @@
         <Control Id="Values" Type="Text" X="20" Y="52" Width="330" Height="150" NoPrefix="yes"
                  Text="Katalog programu: [INSTALLDIR]&#xD;&#xA;Usługa Windows: HuherkoFakeSMTP (konto wirtualne NT SERVICE\HuherkoFakeSMTP, start automatyczny)&#xD;&#xA;SMTP: port [SMTP_PORT]&#xD;&#xA;IMAP: [FAKESMTP_SUM_IMAP]&#xD;&#xA;POP3: [FAKESMTP_SUM_POP3]&#xD;&#xA;Adres nasłuchu: [FAKESMTP_SUM_LISTEN]&#xD;&#xA;Panel WWW: [FAKESMTP_SUM_WEB]&#xD;&#xA;Zapora - dozwolone źródła: [FIREWALL_REMOTE_ADDRESSES]&#xD;&#xA;TLS: [FAKESMTP_SUM_TLS]&#xD;&#xA;Administrator: [FAKESMTP_SUM_ADMIN]" />
         <Control Id="DataNote" Type="Text" X="20" Y="204" Width="330" Height="26" NoPrefix="yes"
-                 Text="Dane (baza, konta, wiadomości) trafią do C:\ProgramData\HuherkoFakeSMTP. Zostają przy aktualizacji; odinstalowanie usuwa je, chyba że zaznaczysz &quot;Zachowaj dane&quot; (cicho: KEEP_DATA=1)." />
+                 Text="Dane (baza, konta, wiadomości) trafią do C:\ProgramData\HuherkoFakeSMTP. Zostają przy aktualizacji; odinstalowanie usuwa je, chyba że w oknie usuwania odznaczysz pole usuwania danych (cicho: KEEP_DATA=1)." />
         <Control Id="BottomLine" Type="Line" X="0" Y="234" Width="370" Height="0" />
         <Control Id="Back" Type="PushButton" X="180" Y="243" Width="56" Height="17" Text="!(loc.WixUIBack)">
           <Publish Event="NewDialog" Value="AdminDlg" />
@@ -345,14 +347,17 @@
         <Control Id="Description" Type="Text" X="25" Y="23" Width="300" Height="15" Transparent="yes" NoPrefix="yes" Text="Domyślnie usunięcie kasuje wszystko, co zainstalował program." />
         <Control Id="Info" Type="Text" X="20" Y="52" Width="330" Height="70" NoPrefix="yes"
                  Text="Zostaną usunięte: usługa Windows, reguły zapory, pliki programu, a także dane: baza z kontami, regułami i wiadomościami, ustawienia, branding, certyfikaty TLS (w tym certyfikat zaimportowany z pliku PFX wraz z kluczem prywatnym). Danych nie da się potem odzyskać." />
-        <Control Id="KeepData" Type="CheckBox" X="20" Y="130" Width="330" Height="18" Property="KEEP_DATA" CheckBoxValue="1"
-                 Text="&amp;Zachowaj dane i certyfikat TLS (ponowna instalacja użyje ich ponownie)" />
+        <Control Id="RemoveAllData" Type="CheckBox" X="20" Y="130" Width="330" Height="26" Property="REMOVE_DATA_UI" CheckBoxValue="1"
+                 Text="&amp;Usuń także wszystkie dane, branding i certyfikaty (odznacz, aby je zachować do ponownej instalacji)" />
         <Control Id="BottomLine" Type="Line" X="0" Y="234" Width="370" Height="0" />
         <Control Id="Back" Type="PushButton" X="180" Y="243" Width="56" Height="17" Text="!(loc.WixUIBack)">
           <Publish Event="NewDialog" Value="MaintenanceTypeDlg" />
         </Control>
         <Control Id="Next" Type="PushButton" X="236" Y="243" Width="56" Height="17" Default="yes" Text="!(loc.WixUINext)">
-          <Publish Event="NewDialog" Value="VerifyReadyDlg" />
+          <!-- Pole zaznaczone = usuń wszystko (KEEP_DATA puste); odznaczone = KEEP_DATA=1. -->
+          <Publish Property="KEEP_DATA" Value="{}" Order="1" Condition="REMOVE_DATA_UI" />
+          <Publish Property="KEEP_DATA" Value="1" Order="2" Condition="NOT REMOVE_DATA_UI" />
+          <Publish Event="NewDialog" Value="VerifyReadyDlg" Order="3" />
         </Control>
         <Control Id="Cancel" Type="PushButton" X="304" Y="243" Width="56" Height="17" Cancel="yes" Text="!(loc.WixUICancel)">
           <Publish Event="SpawnDialog" Value="CancelDlg" />

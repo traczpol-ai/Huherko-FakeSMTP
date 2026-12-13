@@ -240,7 +240,7 @@ run the installation again after fixing the cause.
   group, the event log source, the registry key, the program directory, the data directory (database, accounts, messages,
   settings, branding, certificate uploaded in the panel) and the TLS certificate imported from the PFX file with its private
   key. **This is irreversible.** To keep the data and the certificate for a later reinstall: `KEEP_DATA=1`
-  (in the wizard: the *Keep data* check box on the *Data* page of *Remove*). An upgrade never removes data or branding.
+  (in the wizard: the *Remove all data, branding and certificates* check box on the *Data* page of *Remove*, checked by default; unchecking it equals `KEEP_DATA=1`). An upgrade never removes data or branding.
   Entries written to the Windows Application event log stay (Windows does not delete them with the source).
 - **Moving from the zip package**: install the MSI into the same directory (`C:\Program Files\HuherkoFakeSMTP`); the MSI
   takes over the service and data. A service from another directory is error `FAKESMTP-25006`.
