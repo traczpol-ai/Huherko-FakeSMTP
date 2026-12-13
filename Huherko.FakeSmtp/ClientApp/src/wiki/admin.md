@@ -6,6 +6,10 @@ This guide covers every administration function, visible to users with the Admin
 
 The administrator tabs are grouped in two drop-down menus next to **Messages**: **Access** (Users, User groups, Object groups) and **Monitoring** (Sessions, Server Log, Audit, Diagnostics). Point at the group name (or click it) and pick an entry; the group is highlighted and shows the open entry, for example *Monitoring: Audit*. Wiki and API browser stay as separate tabs. All server configuration is in one place: the **Settings** button (gear, top right). Besides the general, SMTP, IMAP, POP3, relay and mailbox settings it holds the tabs **Listeners**, **TLS certificate**, **Entra ID**, **Branding**, **Export access** and **Relay rules**. The old addresses (`#/listeners`, `#/relay-rules`, `#/tls-certificate`, `#/branding`) open Settings on that tab.
 
+![Access menu](wiki/menu-access.png)
+
+![Monitoring menu](wiki/menu-monitoring.png)
+
 | Tab | Purpose | Section |
 | --- | --- | --- |
 | Messages | all messages, compose, relay, import | [Messages as administrator](#/wiki/admin?section=messages-as-administrator) |
@@ -51,6 +55,8 @@ The **Users** tab lists accounts with login, display name, role, status, permiss
 ### Requiring a passkey (phishing-resistant MFA)
 
 **For everyone:** Settings (gear), tab **Passkeys**, switch **Require a passkey for all local users**. It applies to every enabled local account with the User role; the effective requirement is this switch **or** the per-user box below. Turning it on ends those users' open sessions (they sign in again with a passkey); users without a passkey see the setup page first. The tab shows read-only whether device-bound passkeys only are accepted and how many users still have no passkey. Administrators, Entra ID accounts and API tokens are exempt.
+
+![Passkeys tab in Settings](wiki/passkeys.png)
 
 **For one user:**
 
@@ -261,6 +267,8 @@ Entra ID is used only to **authenticate**. Accounts are never created automatica
 
 You can integrate **several Entra ID tenants**: each enabled tenant gets its own **Sign in with Microsoft** button on the login page and every account belongs to exactly one tenant.
 
+![Entra ID tab in Settings](wiki/entra-settings.png)
+
 Setup: in each Azure tenant register a single-tenant application with a **Web** redirect URI `https://<server>/api/account/entra/callback` (or enable public client flows if you use no secret; the flow always uses PKCE). In the **Entra ID** tab press **Add tenant** and fill **Name** (shown on the button), **Tenant ID**, **Client ID**, **Scopes** (`openid profile email`) and **Redirect URI**, tick **Enabled** and **Save**; **Test discovery** checks the tenant. A tenant can be edited, disabled or deleted (not while accounts are linked to it). An optional client secret of a tenant goes into the server configuration, matched by Tenant ID (`Entra__Tenants__0__TenantId` and `Entra__Tenants__0__ClientSecret`, then index 1, 2, ...); it is never stored in the database, shown or logged. The old single `Entra__ClientSecret` still applies to the first tenant, and an upgrade turns the former single configuration into the tenant "Default". **Password sign-in** can be turned off for ordinary users; administrators always keep it as an emergency way in. IMAP and POP3 keep using local passwords.
 
 **Linking accounts**: choose a local user and the tenant, and enter the Entra UPN/e-mail, the object ID, or both, then **Link account**. A UPN-only link is pending until the first successful sign-in binds it to the immutable object ID. One Entra object links to one local account. The same object ID in another tenant is a different person. Sign-ins without a link, in a wrong tenant or for a disabled account are refused and audited (`auth.entra.login_denied`). **Unlink** removes a link. Settings, tenants and links are audited (`auth.entra.settings_updated`, `auth.entra.tenant_created`, `auth.entra.tenant_updated`, `auth.entra.tenant_deleted`, `auth.entra.link_set`, `auth.entra.link_removed`).
@@ -321,7 +329,9 @@ Each pass that deletes something is audited with the count.
 
 ## Settings dialog
 
-Click the server status in the header. Tabs:
+Click the gear button (Settings, top right). The sections are grouped in the left-hand navigation (General, Mail servers, Routing and relay, Security and identity). Tabs:
+
+![Settings dialog with the grouped left-hand navigation](wiki/settings-sidebar.png)
 
 | Tab | Content |
 | --- | --- |
@@ -343,9 +353,15 @@ The **Branding** tab in Settings gives the instance its own name and logo (PNG, 
 
 ![Branding tab](wiki/branding.png)
 
+The sign-in page with a custom name:
+
+![Sign-in page with custom branding](wiki/branding-login.png)
+
 ## API tokens
 
 The **API tokens** tab in Settings controls the tokens users create for scripts and shows all of them.
+
+![API tokens tab in Settings](wiki/api-tokens-admin.png)
 
 - **Token length** is the total number of characters of new tokens: 64 (the minimum and the default) to 128. **Maximum lifetime** is how long a token may live: 1 to 365 days (one year is the hard limit). **Default lifetime** is used when a user does not choose one and cannot exceed the maximum. Users see the limits in their own "API tokens" dialog. Changes affect new tokens only; existing tokens keep working until they expire or are revoked.
 - The list shows every token of every account: owner, name, status, created, expires, last used and a hint with the **first three and last three characters** (for example `fak…x9Q`). The token value is never shown to anyone after creation, not even to administrators: only its SHA-256 hash is stored. The first three characters are always `fak`, so the hint reveals three characters of the secret part, which is negligible against at least 276 random bits. Tokens created before this feature have no hint and show only their prefix.

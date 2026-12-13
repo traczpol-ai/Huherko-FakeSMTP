@@ -5,9 +5,6 @@ name: Wiki screenshots
 
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - claude/project-thread-82ohpi # TEMP: usunac po dopracowaniu generatora
 
 permissions:
   contents: write
