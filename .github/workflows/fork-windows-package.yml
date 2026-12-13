@@ -30,8 +30,10 @@ permissions:
   contents: read
 
 concurrency:
-  group: fork-windows-package-${{ github.ref }}
-  cancel-in-progress: true
+  # Osobna grupa na rodzaj zdarzenia i brak anulowania przebiegow tagu: push tagu i utworzenie wydania w GitHub
+  # uruchamiaja ten sam workflow, a wzajemne anulowanie zostawialo czerwony krzyzyk przy commicie.
+  group: fork-windows-package-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
 env:
   DOTNET_NOLOGO: 'true'
