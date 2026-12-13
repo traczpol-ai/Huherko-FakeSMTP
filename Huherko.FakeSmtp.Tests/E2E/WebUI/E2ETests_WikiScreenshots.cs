@@ -241,7 +241,7 @@ namespace Huherko.FakeSmtp.Tests.E2E.WebUI
 
                 await Step("branding", async () =>
                 {
-                    await Put("api/admin/branding/name", new { name = "Acme Mail Sandbox" });
+                    await Put("api/admin/branding/name", new { instanceName = "Acme Mail Sandbox" });
                     await Go("/branding", ".el-dialog");
                     await Shot("branding.png");
                 });
