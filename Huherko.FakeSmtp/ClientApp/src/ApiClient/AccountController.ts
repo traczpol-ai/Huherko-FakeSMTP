@@ -9,6 +9,12 @@ export interface AccountInfo {
     canMarkMessagesRead: boolean;
     canDeleteMessages: boolean;
     setupRequired: boolean;
+    /** ADR-076: hasło poprawne, ale trzeba jeszcze potwierdzić passkey (sesja jeszcze nie istnieje). */
+    passkeyRequired?: boolean;
+    passkeyTicket?: string | null;
+    passkeyOptions?: any;
+    /** ADR-076: konto wymaga passkey i nie ma żadnego; dostępna tylko rejestracja. */
+    passkeyEnrollmentRequired?: boolean;
 }
 
 /** Klient /api/account (etap 3c). Token antiforgery dokłada axios z cookie XSRF-TOKEN. */

@@ -36,6 +36,20 @@ namespace Huherko.FakeSmtp.DbModel
 
         public bool MustChangePassword { get; set; }
 
+        /// <summary>
+        /// ADR-076: administrator wymaga passkey (WebAuthn) jako drugiego składnika przy logowaniu hasłem do panelu Web.
+        /// Dotyczy tylko kont lokalnych z rolą User; dla administratora flaga jest ignorowana (<see cref="PasskeyEnforced"/>).
+        /// </summary>
+        public bool PasskeyRequired { get; set; }
+
+        /// <summary>Faktyczne wymaganie passkey: flaga ustawiona, konto lokalne (ma hasło) i nie administrator.</summary>
+        [NotMapped]
+        public bool PasskeyEnforced => PasskeyRequired && !IsAdministrator && !string.IsNullOrEmpty(PasswordHash);
+
+        /// <summary>Liczba zarejestrowanych passkeys (nie jest zapisywana; wczytywana przez <c>PasskeyService</c>).</summary>
+        [NotMapped]
+        public int PasskeyCount { get; set; }
+
         /// <summary>Zmieniany przy każdej zmianie hasła/uprawnień; unieważnia sesje (etap 3c).</summary>
         [Required, MaxLength(64)]
         public string SecurityStamp { get; set; } = NewSecurityStamp();

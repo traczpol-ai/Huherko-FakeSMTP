@@ -821,6 +821,64 @@ Status: accepted. Supersedes the "Server settings" menu of ADR-074.
 
 **Limits.** Checked with the built bundle and unit tests (`node --test`), not against a live backend; the C# E2E tests use the old routes and rely on the redirect.
 
+## ADR-076: Passkey (WebAuthn) as a second factor for local accounts
+
+Status: accepted (extends ADR-019 and ADR-042).
+
+**Request.** For local accounts an administrator can require a phishing-resistant second factor in the form of a passkey. Passkeys
+can live in any app or device (Windows Hello, Microsoft Authenticator, a password manager, a security key). The requirement does not
+apply to the administrator account.
+
+**Decision.**
+
+- **Scope.** The requirement is the flag `AppUser.PasskeyRequired`, set per account by an administrator (Users tab, Edit, "Require a
+  passkey"). It is *enforced* only for accounts that have a password hash (local), are not Entra-only, and do not have the
+  Administrator role (`AppUser.PasskeyEnforced`). Administrators can neither be flagged (the API answers 400) nor register passkeys,
+  so the administrator can never be locked out by a lost authenticator. A flag left on an account that is later promoted is ignored.
+- **Library.** Fido2NetLib (`Fido2` 4.3.3, targets net8/net10, works on .NET 11). Attestation is requested as `none`: we need a
+  public key and proof of possession, not a statement about the authenticator model, so any authenticator is accepted.
+  `userVerification` is `required` for registration and sign-in (PIN, biometrics or Windows Hello gesture), resident key is `preferred`.
+- **Sign-in flow (Web UI only).** `POST api/account/login` verifies the password. For an enforced account with at least one passkey it
+  returns `passkeyRequired`, a one-time `passkeyTicket` and WebAuthn request options; no cookie and no server session exist yet.
+  The browser calls `navigator.credentials.get` and posts the result to `POST api/account/login/passkey`; only a valid assertion
+  creates the session. The ticket lives five minutes in memory (`PasskeyCeremonyStore`) and is consumed by the first attempt, success or
+  failure, so a failed attempt means starting again from the password. For an enforced account with *no* passkey the password
+  sign-in creates a **limited session** (claim `fakesmtp:passkey_enrollment`, like the forced password change): only passkey
+  registration and sign-out work, every other API call and the SignalR hub answer 403, and the UI shows the setup page.
+  The claim is recomputed from the database on every request, so it disappears the moment the first passkey is registered.
+- **Registration.** `api/account/passkeys` (cookie sessions only, antiforgery as everywhere): `GET` list, `POST options`, `POST` complete
+  (name 1-100 characters, at most 10 per account, existing credentials are excluded so a device is not enrolled twice), `DELETE {id}`.
+  Removing the last passkey is refused while the requirement is on.
+- **What is stored.** Table `UserPasskeys`: credential id (unique), COSE public key, signature counter, name, AAGUID, transports,
+  the backup-eligible (BE) and backed-up (BS) flags, created and last-used time. Never a private key. Deleting the account deletes its
+  passkeys. The user handle is the account id; an assertion carrying another handle is refused.
+- **Device-bound.** Passkeys that the authenticator may sync (BE flag, for example iCloud Keychain or a password manager) are accepted by default
+  and shown as "Synced" in the list; device-bound ones as "Device-bound". The setting `Passkeys:RequireDeviceBound=true` makes the server
+  refuse every backup-eligible credential, which leaves Windows Hello, Microsoft Authenticator device-bound passkeys and hardware
+  keys. Enforcement by attestation (allow-listing authenticator models by AAGUID with the FIDO MDS) is possible but excluded:
+  it needs attestation statements, which many platform authenticators withhold or anonymise.
+- **Relying party.** RP ID and origin default to the host of the request, so a passkey is bound to the name used in the browser;
+  WebAuthn works only over HTTPS (ADR-052) or on `localhost`. `Passkeys:RpId` (a registrable suffix of all used host names),
+  `Passkeys:Origins` (list, exact `https://host[:port]`) and `Passkeys:RpName` pin them, for example when the panel is reachable under
+  several names or behind a reverse proxy. Changing the RP ID makes existing passkeys unusable (they must be re-registered).
+- **Recovery.** `DELETE api/admin/users/{id}/passkeys` ("Reset passkeys" in the Users tab) removes all passkeys of an account and ends its
+  sessions; with the requirement on, the user signs in with the password and registers a new one. An administrator can also switch the
+  requirement off. The CLI admin recovery (ADR-017) is unaffected because the administrator never uses passkeys.
+- **Not affected.** API tokens (ADR-042) are never subject to the requirement: the limited session applies to cookie principals only and
+  token authentication ignores the flag (test `ApiToken_OfUserRequiringPasskey_StillValidates`). Creating or revoking tokens
+  stays interactive (cookie), so it needs the passkey. IMAP, POP3 and SMTP password sign-in are unchanged (the protocols have no second
+  step), as is the Entra ID sign-in (the identity provider does its own MFA). Document this in the security report.
+- **Audit.** `passkey.registered`, `passkey.registration_failed`, `passkey.removed`, `passkey.reset` (administrator), `passkey.login.succeeded`,
+  `passkey.login.failed` (reasons: `verification_failed`, `invalid_response`, `ticket_expired`). The password step is still
+  `auth.login.succeeded`; for an enforced account the session exists only after `passkey.login.succeeded`. Details never contain keys or
+  credentials (the audit filter rejects such names).
+
+**Limits.** The ceremony is tested with a software authenticator (ECDSA P-256, attestation `none`) and the real Fido2NetLib verification, not with
+Windows Hello, Microsoft Authenticator or a hardware key; real devices must be tried by the owner. A user who loses their password and passkey
+needs an administrator. First enrollment happens after the password only (a limited session), so a phished password lets an attacker
+enroll their own passkey before the owner does; an administrator who wants to prevent this resets the passkeys or creates the account and
+asks the user to enroll straight away. Signature counters of synced passkeys stay at zero and are not used for clone detection.
+
 ## ADR-072: Uninstall removes everything by default (`KEEP_DATA`)
 
 Status: accepted (supersedes the "data stays" default of ADR-032 and the `REMOVE_DATA` switch).

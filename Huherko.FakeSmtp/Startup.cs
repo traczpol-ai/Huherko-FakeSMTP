@@ -309,6 +309,8 @@ namespace Huherko.FakeSmtp
             services.AddScoped<Huherko.FakeSmtp.Server.Acl.IAccessRuleAdministrationService, Huherko.FakeSmtp.Server.Acl.AccessRuleAdministrationService>();
             services.AddScoped<AppCookieEvents>();
             services.AddScoped<IWebSessionService, WebSessionService>(); // O8 (ADR-038)
+            services.AddSingleton<PasskeyCeremonyStore>(); // ADR-076
+            services.AddScoped<IPasskeyService, PasskeyService>();
             services.AddSingleton<Huherko.FakeSmtp.Server.Entra.IEntraOidcClient, Huherko.FakeSmtp.Server.Entra.EntraOidcClient>(); // ADR-063
             services.AddScoped<Huherko.FakeSmtp.Server.Entra.IEntraSignInService, Huherko.FakeSmtp.Server.Entra.EntraSignInService>();
             // ADR-064: eksport wiadomości jako zadania w tle.

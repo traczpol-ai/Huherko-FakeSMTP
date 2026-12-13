@@ -65,6 +65,9 @@ namespace Huherko.FakeSmtp.Controllers
             public bool? CanMarkMessagesRead { get; set; }
             public bool? CanDeleteMessages { get; set; }
             public bool? CanViewAllRecipients { get; set; }
+
+            /// <summary>ADR-076: wymaganie passkey (konta lokalne z rolą User).</summary>
+            public bool? PasskeyRequired { get; set; }
         }
 
         public class ResetPasswordRequest
@@ -126,6 +129,7 @@ namespace Huherko.FakeSmtp.Controllers
                 CanMarkMessagesRead = request.CanMarkMessagesRead,
                 CanDeleteMessages = request.CanDeleteMessages,
                 CanViewAllRecipients = request.CanViewAllRecipients,
+                PasskeyRequired = request.PasskeyRequired,
             }, HttpContext.RequestAborted);
 
             if (!result.Succeeded)
@@ -144,6 +148,20 @@ namespace Huherko.FakeSmtp.Controllers
             UserAdminResult result = await users.ResetPasswordAsync(ActorId, id, request?.NewPassword,
                 request?.ConfirmPassword, HttpContext.RequestAborted);
             return result.Succeeded ? Ok(result.User) : ToError(result);
+        }
+
+        /// <summary>ADR-076: odzyskanie dostępu: usuwa wszystkie passkeys konta (użytkownik rejestruje nowy po zalogowaniu hasłem).</summary>
+        [HttpDelete("{id:guid}/passkeys")]
+        public async Task<IActionResult> ResetPasskeys(Guid id, [FromServices] Server.Identity.IPasskeyService passkeys)
+        {
+            NoStore();
+            if (await users.GetAsync(id, HttpContext.RequestAborted) == null)
+            {
+                return NotFound(new AccountController.ErrorResponse { Errors = new[] { "Użytkownik nie istnieje." } });
+            }
+
+            await passkeys.ResetAsync(ActorId, id, HttpContext.RequestAborted);
+            return Ok(await users.GetAsync(id, HttpContext.RequestAborted));
         }
 
         [HttpPost("{id:guid}/unlock")]

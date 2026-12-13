@@ -45,6 +45,10 @@ Things to know:
 - If the administrator turned off password sign-in for users (Entra ID setting), the page answers "Password sign-in is disabled. Use Microsoft sign-in." Administrators can always sign in with a password.
 - If there is no administrator yet, the page says so and points to the setup page (see the Administrator guide, "First administrator").
 
+### Passkey (second factor)
+
+If an administrator requires a passkey for your account, signing in has two steps: your password, then your passkey (Windows Hello, Microsoft Authenticator, a password manager, your phone or a security key; your device asks for your fingerprint, face or PIN). The first time you only have the password, so the page "Set up a passkey" opens: give the passkey a name and press **Register passkey**. Afterwards use **Passkeys** in the user menu to add another one (register at least two) or remove one; you cannot remove your last one while the requirement is on. Lost your device? Ask an administrator to reset your passkeys. Passkeys work only over HTTPS (or on localhost) and only under the address used to register them. IMAP, POP3, SMTP and API tokens do not use passkeys.
+
 ### Forced password change
 
 An account with a temporary password (new account, or after a reset by an administrator) must choose a new password before anything else works. The page asks for the current password, the new password and its confirmation. Until you do, the server rejects every other request.

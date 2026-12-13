@@ -31,11 +31,16 @@ namespace Huherko.FakeSmtp.Controllers
         private readonly Huherko.FakeSmtp.Server.Audit.IAuditLog audit;
         private readonly IWebSessionService sessions;
         private readonly Huherko.FakeSmtp.Server.Entra.IEntraSignInService entra;
+        private readonly IPasskeyService passkeys;
+        private readonly Microsoft.Extensions.Configuration.IConfiguration configuration;
 
         public AccountController(IAccountService accountService, IAdminBootstrapService bootstrapService, IAntiforgery antiforgery,
             Huherko.FakeSmtp.Server.Audit.IAuditLog audit = null, IWebSessionService sessions = null,
-            Huherko.FakeSmtp.Server.Entra.IEntraSignInService entra = null)
+            Huherko.FakeSmtp.Server.Entra.IEntraSignInService entra = null, IPasskeyService passkeys = null,
+            Microsoft.Extensions.Configuration.IConfiguration configuration = null)
         {
+            this.passkeys = passkeys;
+            this.configuration = configuration;
             this.entra = entra;
             this.sessions = sessions ?? throw new ArgumentNullException(nameof(sessions), "O8: sesje Web po stronie serwera są wymagane.");
             this.audit = audit ?? Huherko.FakeSmtp.Server.Audit.NullAuditLog.Instance;
@@ -49,6 +54,15 @@ namespace Huherko.FakeSmtp.Controllers
             public string UserName { get; set; }
 
             public string Password { get; set; }
+        }
+
+        public class PasskeyLoginRequest
+        {
+            /// <summary>Wyzwanie otrzymane w odpowiedzi na logowanie hasłem.</summary>
+            public string Ticket { get; set; }
+
+            /// <summary>Odpowiedź authenticatora (wynik navigator.credentials.get) w JSON.</summary>
+            public System.Text.Json.JsonElement Credential { get; set; }
         }
 
         public class ChangePasswordRequest
@@ -75,6 +89,19 @@ namespace Huherko.FakeSmtp.Controllers
             public bool CanMarkMessagesRead { get; set; }
 
             public bool CanDeleteMessages { get; set; }
+
+            /// <summary>
+            /// ADR-076: hasło poprawne, ale konto wymaga passkey: sesja jeszcze nie istnieje; klient ma wykonać
+            /// navigator.credentials.get z <see cref="PasskeyOptions"/> i odesłać wynik na /login/passkey z <see cref="PasskeyTicket"/>.
+            /// </summary>
+            public bool PasskeyRequired { get; set; }
+
+            public string PasskeyTicket { get; set; }
+
+            public System.Text.Json.JsonElement? PasskeyOptions { get; set; }
+
+            /// <summary>Konto wymaga passkey i nie ma żadnego: sesja ograniczona do rejestracji passkey.</summary>
+            public bool PasskeyEnrollmentRequired { get; set; }
 
             /// <summary>Brak administratora: pierwsze konto zakłada się na stronie /setup.</summary>
             public bool SetupRequired { get; set; }
@@ -125,10 +152,70 @@ namespace Huherko.FakeSmtp.Controllers
                 return Unauthorized(new ErrorResponse { Errors = new[] { "Password sign-in is disabled. Use Microsoft sign-in." } });
             }
 
+            // ADR-076: konto lokalne z wymaganym passkey dostaje sesję dopiero po poprawnej odpowiedzi authenticatora.
+            // Bez żadnego passkey sesja jest ograniczona do jego rejestracji (claim passkey_enrollment).
+            if (passkeys != null && result.User.PasskeyEnforced && result.User.PasskeyCount > 0)
+            {
+                PasskeyChallenge challenge = await passkeys.BeginLoginAsync(result.User.Id,
+                    PasskeyRelyingPartyResolver.Resolve(configuration, Request), HttpContext.RequestAborted);
+                if (challenge != null)
+                {
+                    IssueAntiforgeryToken(User);
+                    return Ok(new AccountInfo
+                    {
+                        IsAuthenticated = false,
+                        PasskeyRequired = true,
+                        PasskeyTicket = challenge.Ticket,
+                        PasskeyOptions = System.Text.Json.JsonDocument.Parse(challenge.OptionsJson).RootElement.Clone(),
+                    });
+                }
+            }
+
+            return await SignInAsync(result.User);
+        }
+
+        /// <summary>ADR-076: drugi krok logowania kont z wymaganym passkey.</summary>
+        [HttpPost("login/passkey")]
+        [AllowAnonymous]
+        public async Task<IActionResult> LoginWithPasskey([FromBody] PasskeyLoginRequest request)
+        {
+            NoStore();
+            if (!await antiforgery.IsRequestValidAsync(HttpContext))
+            {
+                IssueAntiforgeryToken(User);
+                return AntiforgeryFailed();
+            }
+
+            if (passkeys == null || request == null || request.Credential.ValueKind != System.Text.Json.JsonValueKind.Object)
+            {
+                IssueAntiforgeryToken(User);
+                return BadRequest(new ErrorResponse { Errors = new[] { "Passkey sign-in failed." } });
+            }
+
+            PasskeyResult result = await passkeys.CompleteLoginAsync(request.Ticket,
+                PasskeyRelyingPartyResolver.Resolve(configuration, Request), request.Credential.GetRawText(), HttpContext.RequestAborted);
+            if (!result.Succeeded)
+            {
+                IssueAntiforgeryToken(User);
+                return Unauthorized(new ErrorResponse { Errors = new[] { result.Error ?? "Passkey sign-in failed." } });
+            }
+
+            AppUser user = await accountService.FindUserForSessionAsync(result.User.Id, HttpContext.RequestAborted);
+            if (user == null)
+            {
+                IssueAntiforgeryToken(User);
+                return Unauthorized(new ErrorResponse { Errors = new[] { "Passkey sign-in failed." } });
+            }
+
+            return await SignInAsync(user);
+        }
+
+        private async Task<IActionResult> SignInAsync(AppUser user)
+        {
             // O8 (ADR-038): każde logowanie = nowa sesja serwera; cookie niesie tylko jej identyfikator.
-            Guid sessionId = await sessions.CreateAsync(result.User.Id, HttpContext.Connection.RemoteIpAddress?.ToString(),
+            Guid sessionId = await sessions.CreateAsync(user.Id, HttpContext.Connection.RemoteIpAddress?.ToString(),
                 HttpContext.RequestAborted);
-            ClaimsPrincipal principal = AppAuth.CreatePrincipal(result.User, sessionId);
+            ClaimsPrincipal principal = AppAuth.CreatePrincipal(user, sessionId);
             await HttpContext.SignInAsync(AppAuth.Scheme, principal, new AuthenticationProperties { IsPersistent = false });
 
             // Token antiforgery jest związany z tożsamością, więc po zalogowaniu wydajemy nowy.
@@ -227,6 +314,7 @@ namespace Huherko.FakeSmtp.Controllers
                 MustChangePassword = AppAuth.MustChangePassword(principal),
                 CanMarkMessagesRead = AppAuth.HasPermission(principal, AppAuth.PermissionMarkMessagesRead),
                 CanDeleteMessages = AppAuth.HasPermission(principal, AppAuth.PermissionDeleteMessages),
+                PasskeyEnrollmentRequired = AppAuth.PasskeyEnrollmentPending(principal),
             };
         }
 

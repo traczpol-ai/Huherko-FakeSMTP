@@ -17,6 +17,8 @@
                     <el-tag v-else type="info" size="small">Disabled</el-tag>
                     <el-tag v-if="scope.row.isLockedOut" type="danger" size="small">Locked out</el-tag>
                     <el-tag v-if="scope.row.mustChangePassword" type="warning" size="small">Must change password</el-tag>
+                    <el-tag v-if="scope.row.passkeyRequired && scope.row.role !== 'Administrator'" type="success" size="small" class="useradmin-passkey-tag"
+                            :title="scope.row.passkeyCount + ' passkey(s) registered'">Passkey required ({{ scope.row.passkeyCount }})</el-tag>
                 </template>
             </el-table-column>
             <el-table-column label="Sign-in" min-width="150">
@@ -47,12 +49,13 @@
             <el-table-column label="Last login" width="170">
                 <template #default="scope">{{ formatDate(scope.row.lastLoginAt) }}</template>
             </el-table-column>
-            <el-table-column label="" width="520">
+            <el-table-column label="" width="660">
                 <template #default="scope">
                     <el-button size="small" @click="openEdit(scope.row)" class="useradmin-edit">Edit</el-button>
                     <el-button size="small" @click="openRules(scope.row)" class="useradmin-rules">Access rules</el-button>
                     <el-button size="small" @click="openTokens(scope.row)" class="useradmin-tokens">API tokens</el-button>
                     <el-button size="small" @click="openReset(scope.row)" :disabled="isSelf(scope.row)" class="useradmin-reset">Reset password</el-button>
+                    <el-button size="small" v-if="scope.row.passkeyCount > 0" @click="resetPasskeys(scope.row)" class="useradmin-reset-passkeys">Reset passkeys</el-button>
                     <el-button size="small" v-if="scope.row.isLockedOut" @click="unlock(scope.row)">Unlock</el-button>
                     <el-button size="small" type="danger" @click="remove(scope.row)" :disabled="isSelf(scope.row)">Delete</el-button>
                 </template>
@@ -105,6 +108,11 @@
                         <el-checkbox id="ua-enabled" v-model="form.isEnabled" :disabled="isSelf(editing)">Enabled</el-checkbox>
                         <el-checkbox id="ua-mustchange" v-model="form.mustChangePassword" :disabled="isSelf(editing)">Must change password at next sign in</el-checkbox>
                     </el-form-item>
+                    <el-form-item v-if="mode === 'edit' && editing && editing.authMethod === 'Local'" label="Multi-factor">
+                        <el-checkbox id="ua-passkey" v-model="form.passkeyRequired" :disabled="form.role === 'Administrator'">Require a passkey (phishing-resistant MFA) at sign in</el-checkbox>
+                        <p class="useradmin-hint" v-if="form.role === 'Administrator'">Does not apply to administrators; the built-in sign-in always works with the password.</p>
+                        <p class="useradmin-hint" v-else>After the password the user confirms with a passkey (Windows Hello, Microsoft Authenticator, password manager, security key). A user without a passkey registers one at the next sign in. IMAP, POP3, SMTP and API tokens are not affected.</p>
+                    </el-form-item>
                 </template>
                 <template v-if="mode === 'create' && form.authMethod === 'Entra'">
                     <p class="useradmin-hint" id="ua-entra-hint">No password is set. The account is linked to Entra ID automatically by e-mail/UPN the first time the person signs in with Microsoft; the account is matched only inside the tenant chosen above, which must be configured first.</p>
@@ -146,6 +154,7 @@
             role: "User",
             isEnabled: true,
             mustChangePassword: false,
+            passkeyRequired: false,
             canMarkMessagesRead: false,
             canDeleteMessages: false,
             canViewAllRecipients: false,
@@ -223,6 +232,7 @@
                     this.form.role = user.role;
                     this.form.isEnabled = user.isEnabled;
                     this.form.mustChangePassword = user.mustChangePassword;
+                    this.form.passkeyRequired = user.passkeyRequired;
                     this.form.canMarkMessagesRead = user.canMarkMessagesRead;
                     this.form.canDeleteMessages = user.canDeleteMessages;
                     this.form.canViewAllRecipients = user.canViewAllRecipients;
@@ -278,6 +288,8 @@
                             canMarkMessagesRead: this.form.canMarkMessagesRead,
                             canDeleteMessages: this.form.canDeleteMessages,
                             canViewAllRecipients: this.form.canViewAllRecipients,
+                            // ADR-076: dla administratora serwer ignoruje flagę, więc jej nie wysyłamy.
+                            passkeyRequired: this.editing.authMethod === "Local" && this.form.role !== "Administrator" ? this.form.passkeyRequired : undefined,
                         });
                     } else if (this.mode === "reset" && this.editing) {
                         await this.api().resetPassword(this.editing.id, this.form.password, this.form.confirmPassword);
@@ -292,6 +304,20 @@
                     this.dialogErrors = getErrorMessages(e, "Nie udało się zapisać zmian.");
                 } finally {
                     this.busy = false;
+                }
+            },
+            async resetPasskeys(user: AdminUser) {
+                try {
+                    await ElMessageBox.confirm(`Remove all passkeys of ${user.userName}? The user's sessions end, and (if a passkey is required) a new one must be registered at the next sign in.`,
+                        "Reset passkeys", { type: "warning", confirmButtonText: "Reset passkeys" });
+                } catch {
+                    return;
+                }
+                try {
+                    await this.api().resetPasskeys(user.id);
+                    await this.refresh();
+                } catch (e: any) {
+                    this.errors = getErrorMessages(e, "Could not reset passkeys.");
                 }
             },
             async unlock(user: AdminUser) {

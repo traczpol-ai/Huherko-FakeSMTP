@@ -27,6 +27,8 @@ removes the message for the others who can see it too.
   (new `SecurityStamp`); IMAP/POP3 check the account on every command.
 - Protection: you cannot take away your own role, disable or delete yourself, or demote/disable/delete the last
   active administrator.
+- Passkey requirement (ADR-076): the Edit dialog has "Require a passkey" for local User accounts (not administrators); "Reset passkeys" removes a user's
+  passkeys. See [passkeys](passkeys.md). API tokens, IMAP, POP3 and SMTP are not affected.
 - Unlocking an account after 5 failed sign-ins: the "Unlock" button or waiting 15 minutes.
 
 ## User groups (`api/admin/user-groups`, ADR-053)

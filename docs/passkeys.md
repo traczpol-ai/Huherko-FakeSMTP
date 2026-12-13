@@ -1,0 +1,59 @@
+# Passkeys (WebAuthn) for local accounts
+
+An administrator can require a **passkey** as a second sign-in factor for a local account. A passkey is phishing-resistant: the browser
+signs a challenge only for the exact web address it was registered for, so a look-alike site cannot reuse it. See ADR-076 for the design.
+
+## Who it applies to
+
+| Account | Passkey |
+|---|---|
+| Local account, role User | can be required by an administrator, can register passkeys |
+| Administrator account | **never** required, cannot register passkeys (so it cannot be locked out) |
+| Microsoft Entra ID account | not used (Entra does its own MFA) |
+
+## Which authenticators work
+
+Any WebAuthn authenticator: Windows Hello, Microsoft Authenticator (phone passkey), a password manager, a phone through the QR-code/Bluetooth
+"hybrid" flow, or a FIDO2 security key. The server always asks for user verification (PIN, fingerprint or face) and does not request
+attestation, so it does not care which app holds the key. Passkeys that can be synced between devices are marked **Synced** in the list,
+device-bound ones **Device-bound**. To accept device-bound passkeys only, set `Passkeys:RequireDeviceBound` to `true`.
+
+## For administrators
+
+1. Users tab, **Edit** the account, tick **Require a passkey (phishing-resistant MFA) at sign in**, Save. The user's open sessions end.
+2. The user signs in with the password. With no passkey yet the session is limited to the setup page ("Set up a passkey"); after registering one
+   the panel opens. From then on every sign-in is password + passkey.
+3. The **Users** table shows "Passkey required (n)" with the number of registered passkeys.
+4. **Reset passkeys** removes all passkeys of an account (lost device) and ends its sessions. Untick the requirement to stop requiring it.
+
+## For users
+
+User menu, **Passkeys**: add (give it a name such as "Work laptop (Windows Hello)"), see when it was last used, remove. While the requirement is on you
+cannot remove your last passkey; add another first. Register at least two (for example Windows Hello and a phone) so a lost device does not lock you out.
+
+## What is not covered
+
+IMAP, POP3 and SMTP sign-in use only the password (the protocols have no second step). **API tokens keep working without MFA**: creating a token needs a web
+session (so a passkey sign-in), but using a token never does. Entra ID sign-in is unchanged.
+
+## Configuration
+
+WebAuthn needs HTTPS (see [panel HTTPS](HTTPS-TLS-SSL-for-the-web-interface.md)) or `localhost`. By default the RP ID is the host name of the request and the
+origin is `scheme://host[:port]`, so a passkey works only under the name used when it was created. Settings (appsettings, `settings.json` or environment
+variables such as `Passkeys__RpId`):
+
+| Setting | Meaning |
+|---|---|
+| `Passkeys:RpId` | RP ID, a registrable suffix of every host name used (for example `example.com` for `mail.example.com` and `fakesmtp.example.com`). Changing it invalidates registered passkeys. |
+| `Passkeys:Origins` | List of allowed origins, exactly `https://host[:port]`. Use it behind a reverse proxy or with several names. |
+| `Passkeys:RpName` | Name shown by the authenticator (default: product name). |
+| `Passkeys:RequireDeviceBound` | `true` refuses passkeys that can be synced between devices. |
+
+## Audit
+
+`passkey.registered`, `passkey.registration_failed`, `passkey.removed`, `passkey.reset`, `passkey.login.succeeded`, `passkey.login.failed`; see [audit](audit.md).
+
+## Limits
+
+Tested with a software authenticator and the real server-side verification; Windows Hello, Microsoft Authenticator and security keys must be tried on real devices.
+A first passkey is registered after the password alone, so a stolen password lets an attacker register a passkey before the owner does; reset passkeys if that is suspected.

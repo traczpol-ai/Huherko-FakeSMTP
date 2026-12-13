@@ -100,6 +100,14 @@ namespace Huherko.FakeSmtp.Server.Audit
         public const string ApiTokenRevoked = "api_token.revoked";
         public const string ApiTokenDenied = "api_token.denied";
 
+        /// <summary>ADR-076: passkeys (WebAuthn) jako drugi składnik logowania kont lokalnych.</summary>
+        public const string PasskeyRegistered = "passkey.registered";
+        public const string PasskeyRegistrationFailed = "passkey.registration_failed";
+        public const string PasskeyRemoved = "passkey.removed";
+        public const string PasskeyReset = "passkey.reset";
+        public const string PasskeyLoginSucceeded = "passkey.login.succeeded";
+        public const string PasskeyLoginFailed = "passkey.login.failed";
+
         public const string AccessRulesReplaced = "acl.rules.replaced";
 
         public const string ListenerCreated = "listener.created";
