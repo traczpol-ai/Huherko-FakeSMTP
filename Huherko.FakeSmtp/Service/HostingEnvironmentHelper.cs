@@ -73,16 +73,8 @@ namespace Huherko.FakeSmtp.Service
 
                 if (File.Exists(editableSettingsFile))
                 {
-                    try
-                    {
-                        //Test file can be opened in write mode
-                        File.OpenWrite(editableSettingsFile).Close();
-                        return true;
-                    }
-                    catch (IOException)
-                    {
-                        return false;
-                    }
+                    //Test file can be opened in write mode
+                    return CanOpenForWrite(editableSettingsFile);
                 }
 
                 //Settings file does not exist yet. Test access to write a file to the parent dir
@@ -111,11 +103,42 @@ namespace Huherko.FakeSmtp.Service
                     File.Delete(testFileName);
                     return true;
                 }
+                catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+                {
+                    return false;
+                }
+            }
+        }
+
+        /// <summary>
+        /// Checks that a file can be opened for writing. The file is opened with sharing allowed and a short retry on sharing
+        /// violations: right after a restart or a settings write the file is briefly held by the configuration reload or by
+        /// a scanner, and a plain exclusive open made the panel wrongly report "settings are locked" (HTTP 409).
+        /// </summary>
+        private static bool CanOpenForWrite(string path)
+        {
+            for (int attempt = 0; attempt < 6; attempt++)
+            {
+                try
+                {
+                    using var stream = new FileStream(path, FileMode.Open, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete);
+                    return true;
+                }
+                catch (UnauthorizedAccessException)
+                {
+                    return false;
+                }
+                catch (IOException) when (attempt < 5)
+                {
+                    System.Threading.Thread.Sleep(100 * (attempt + 1));
+                }
                 catch (IOException)
                 {
                     return false;
                 }
             }
+
+            return false;
         }
 
 

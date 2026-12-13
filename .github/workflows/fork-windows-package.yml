@@ -383,7 +383,7 @@ jobs:
           $panelThumb = New-CiPfx $panelPfx $pfxPw
           $up = Invoke-WebRequest "${web}api/admin/tls-certificate" -Method Post -WebSession $ws -Headers $hdr -SkipHttpErrorCheck `
             -Form @{ file = Get-Item -LiteralPath $panelPfx; password = $pfxPw }
-          if ($up.StatusCode -ne 200) { throw "Wgranie PFX w panelu: $($up.StatusCode) $($up.Content)" }
+          if ($up.StatusCode -ne 200) { $body = $up.Content; if ($body -is [byte[]]) { $body = [Text.Encoding]::UTF8.GetString($body) }; throw "Wgranie PFX w panelu: $($up.StatusCode) $body" }
           $seen = $null
           for ($i = 0; $i -lt 30 -and $seen -ne $panelThumb; $i++) { $seen = Get-SmtpTlsThumbprint; if ($seen -ne $panelThumb) { Start-Sleep -Seconds 1 } }
           if ($seen -ne $panelThumb) { throw "STARTTLS po wgraniu w panelu: $seen zamiast $panelThumb" }
