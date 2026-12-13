@@ -50,7 +50,7 @@
                         </span>
                     </template>
 
-                    <splitpanes class="default-theme fill" @resize="messageListPaneSize = $event[0].size">
+                    <splitpanes class="default-theme fill" @resized="saveMessageListPaneSize($event)">
 
                         <pane class="hfillpanel" :size="messageListPaneSize" :min-size="20">
                             <messagelist class="fill" @selected-message-changed="selectedMessageChanged"
@@ -130,7 +130,7 @@
                             </template>
 
 
-                            <splitpanes class="default-theme fill" @resize="sessionListPaneSize = $event[0].size">
+                            <splitpanes class="default-theme fill" @resized="saveSessionListPaneSize($event)">
 
                                 <pane class="vfillpanel" :size="sessionListPaneSize">
                                     <sessionlist class="fill" @selected-session-changed="selectedSessionChanged"
@@ -267,6 +267,7 @@
 
     import { UseDark } from '@vueuse/components'
 
+    import { loadPaneSize, savePaneSize } from '../utils/paneSize';
     import { Component, Vue, toNative } from "vue-facing-decorator";
     import MessageSummary from "../../ApiClient/MessageSummary";
     import SessionSummary from "../../ApiClient/SessionSummary";
@@ -569,32 +570,20 @@
         }
 
         get messageListPaneSize(): number {
-
-            var storedValue = window.localStorage.getItem("messagelist-panelsize");
-            if (storedValue) {
-                return Number(storedValue);
-            }
-
             // Preview pane (right) gets 50% of the window width by default; a size saved by the user wins.
-            return 50;
+            return loadPaneSize(window.localStorage, "messagelist-panelsize", 50);
         }
 
-        set messageListPaneSize(value: number) {
-            window.localStorage.setItem("messagelist-panelsize", value.toString());
+        saveMessageListPaneSize(event: any) {
+            savePaneSize(window.localStorage, "messagelist-panelsize", event);
         }
 
         get sessionListPaneSize(): number {
-
-            var storedValue = window.localStorage.getItem("sessionlist-panelsize");
-            if (storedValue) {
-                return Number(storedValue);
-            }
-
-            return 40;
+            return loadPaneSize(window.localStorage, "sessionlist-panelsize", 40);
         }
 
-        set sessionListPaneSize(value: number) {
-            window.localStorage.setItem("sessionlist-panelsize", value.toString());
+        saveSessionListPaneSize(event: any) {
+            savePaneSize(window.localStorage, "sessionlist-panelsize", event);
         }
 
         get isAdministrator(): boolean {
