@@ -50,7 +50,7 @@ namespace Huherko.FakeSmtp.Tests.E2E.WebUI
             RunUITestAsync(nameof(GenerateWikiScreenshots), async (page, baseUrl, smtpPort) =>
             {
                 var failures = new List<string>();
-                await page.SetViewportSizeAsync(1440, 900);
+                await page.SetViewportSizeAsync(1600, 1000);
                 page.SetDefaultTimeout(15000);
                 var seedErrors = new List<string>();
 
@@ -143,7 +143,7 @@ namespace Huherko.FakeSmtp.Tests.E2E.WebUI
                 // --- zrzuty ---
                 await Step("login", async () =>
                 {
-                    await using var anon = await page.Context.Browser!.NewContextAsync(new BrowserNewContextOptions { ViewportSize = new ViewportSize { Width = 1440, Height = 900 } });
+                    await using var anon = await page.Context.Browser!.NewContextAsync(new BrowserNewContextOptions { ViewportSize = new ViewportSize { Width = 1600, Height = 1000 } });
                     var p = await anon.NewPageAsync();
                     await p.GotoAsync(E2EAuthHelper.Combine(baseUrl, "#/login").ToString());
                     await p.Locator("#login-username").WaitForAsync();
@@ -154,7 +154,9 @@ namespace Huherko.FakeSmtp.Tests.E2E.WebUI
                 await Step("messages", async () =>
                 {
                     await Go("/messages", "#maintabs");
-                    await page.Locator(".el-table__row, .messagelist tr, [class*='messagelist'] tr").First.ClickAsync();
+                    await page.Locator(".el-table__row, .messagelist tr, [class*='messagelist'] tr").Nth(2).ClickAsync();
+                    await page.Locator(".el-loading-mask").First.WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Hidden, Timeout = 5000 }).ContinueWith(_ => { });
+                    await page.WaitForTimeoutAsync(1500);
                     await Shot("messages.png");
                 });
 
@@ -224,7 +226,7 @@ namespace Huherko.FakeSmtp.Tests.E2E.WebUI
                     await page.Locator("#useradmin-new").ClickAsync();
                     await page.Locator("#ua-username").FillAsync("emma.jones");
                     await page.Locator("#ua-displayname").FillAsync("Emma Jones");
-                    await page.GetByText("Microsoft Entra ID", new PageGetByTextOptions { Exact = true }).ClickAsync();
+                    await page.Locator("label.el-radio", new PageLocatorOptions { HasTextString = "Microsoft Entra ID" }).ClickAsync();
                     await page.Locator("#ua-entratenant").ClickAsync();
                     await page.Locator(".el-select-dropdown__item").First.ClickAsync();
                     await page.Locator("#ua-entraupn").FillAsync("emma.jones@contoso.example");
@@ -240,7 +242,7 @@ namespace Huherko.FakeSmtp.Tests.E2E.WebUI
 
                 await Step("branding-login", async () =>
                 {
-                    await using var anon = await page.Context.Browser!.NewContextAsync(new BrowserNewContextOptions { ViewportSize = new ViewportSize { Width = 1440, Height = 900 } });
+                    await using var anon = await page.Context.Browser!.NewContextAsync(new BrowserNewContextOptions { ViewportSize = new ViewportSize { Width = 1600, Height = 1000 } });
                     var p = await anon.NewPageAsync();
                     await p.GotoAsync(E2EAuthHelper.Combine(baseUrl, "#/login").ToString());
                     await p.Locator("#login-username").WaitForAsync();
@@ -249,7 +251,11 @@ namespace Huherko.FakeSmtp.Tests.E2E.WebUI
                 });
 
                 Assert.True(failures.Count == 0, "Screenshot steps failed:\n" + string.Join("\n", failures) + "\nSeed errors: " + string.Join(" | ", seedErrors));
-            }, new UITestOptions());
+            }, new UITestOptions
+            {
+                UserSettingsDir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "wiki-shots-" + Guid.NewGuid().ToString("N")),
+                EnvironmentVariables = { ["ServerOptions__Port"] = "2525", ["ServerOptions__ImapPort"] = "1143", ["ServerOptions__Pop3Port"] = "1110" },
+            });
         }
     }
 }
