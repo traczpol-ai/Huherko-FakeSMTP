@@ -17,7 +17,7 @@
                     <el-tag v-else type="info" size="small">Disabled</el-tag>
                     <el-tag v-if="scope.row.isLockedOut" type="danger" size="small">Locked out</el-tag>
                     <el-tag v-if="scope.row.mustChangePassword" type="warning" size="small">Must change password</el-tag>
-                    <el-tag v-if="scope.row.passkeyRequired && scope.row.role !== 'Administrator'" type="success" size="small" class="useradmin-passkey-tag"
+                    <el-tag v-if="(scope.row.passkeyRequired || scope.row.passkeyRequiredGlobally) && scope.row.role !== 'Administrator' && scope.row.authMethod === 'Local'" type="success" size="small" class="useradmin-passkey-tag"
                             :title="scope.row.passkeyCount + ' passkey(s) registered'">Passkey required ({{ scope.row.passkeyCount }})</el-tag>
                 </template>
             </el-table-column>
@@ -111,6 +111,7 @@
                     <el-form-item v-if="mode === 'edit' && editing && editing.authMethod === 'Local'" label="Multi-factor">
                         <el-checkbox id="ua-passkey" v-model="form.passkeyRequired" :disabled="form.role === 'Administrator'">Require a passkey (phishing-resistant MFA) at sign in</el-checkbox>
                         <p class="useradmin-hint" v-if="form.role === 'Administrator'">Does not apply to administrators; the built-in sign-in always works with the password.</p>
+                        <p class="useradmin-hint" v-else-if="editing && editing.passkeyRequiredGlobally">A global passkey requirement is on (Settings, Passkeys), so this account needs a passkey regardless of this box.</p>
                         <p class="useradmin-hint" v-else>After the password the user confirms with a passkey (Windows Hello, Microsoft Authenticator, password manager, security key). A user without a passkey registers one at the next sign in. IMAP, POP3, SMTP and API tokens are not affected.</p>
                     </el-form-item>
                 </template>

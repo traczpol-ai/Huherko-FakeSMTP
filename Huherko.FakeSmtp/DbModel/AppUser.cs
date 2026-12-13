@@ -42,9 +42,13 @@ namespace Huherko.FakeSmtp.DbModel
         /// </summary>
         public bool PasskeyRequired { get; set; }
 
-        /// <summary>Faktyczne wymaganie passkey: flaga ustawiona, konto lokalne (ma hasło) i nie administrator.</summary>
+        /// <summary>ADR-078: globalne wymaganie passkey włączone (nie jest zapisywane; wczytywane razem z kontem).</summary>
         [NotMapped]
-        public bool PasskeyEnforced => PasskeyRequired && !IsAdministrator && !string.IsNullOrEmpty(PasswordHash);
+        public bool GlobalPasskeyRequired { get; set; }
+
+        /// <summary>Faktyczne wymaganie passkey: flaga konta albo globalna, konto lokalne (ma hasło) i nie administrator.</summary>
+        [NotMapped]
+        public bool PasskeyEnforced => (PasskeyRequired || GlobalPasskeyRequired) && !IsAdministrator && !string.IsNullOrEmpty(PasswordHash);
 
         /// <summary>Liczba zarejestrowanych passkeys (nie jest zapisywana; wczytywana przez <c>PasskeyService</c>).</summary>
         [NotMapped]

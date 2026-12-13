@@ -28,6 +28,8 @@ export interface AdminUser {
     /** ADR-076: administrator wymaga passkey na tym koncie. */
     passkeyRequired: boolean;
     passkeyCount: number;
+    /** ADR-078: wymaganie wynika z ustawienia globalnego. */
+    passkeyRequiredGlobally: boolean;
 }
 
 export interface CreateUserRequest {
