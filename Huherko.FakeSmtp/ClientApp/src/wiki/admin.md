@@ -46,7 +46,15 @@ The password comes from standard input twice. The account becomes an active, unl
 
 ## Users
 
-The **Users** tab lists accounts with login, display name, role, status, permissions, access summary and last sign-in. The column **Sign-in** shows **Local password** or **Entra ID** (with "pending" until the first Microsoft sign-in). Buttons above the list: **New user** and **Refresh**. Per row: **Edit**, **Access rules**, **API tokens**, **Reset password**, **Unlock** (shown for a locked account) and **Delete**.
+The **Users** tab lists accounts with login, display name, role, status, permissions, access summary and last sign-in. The column **Sign-in** shows **Local password** or **Entra ID** (with "pending" until the first Microsoft sign-in). Buttons above the list: **New user** and **Refresh**. Per row: **Edit**, **Access rules**, **API tokens**, **Reset password**, **Reset passkeys** (shown when the account has passkeys), **Unlock** (shown for a locked account) and **Delete**.
+
+### Requiring a passkey (phishing-resistant MFA)
+
+For a **local** account with the User role, **Edit** has the box **Require a passkey (phishing-resistant MFA) at sign in**. Saving it ends the user's open sessions. At the next sign in the user types the password and then confirms with a passkey (Windows Hello, Microsoft Authenticator, a password manager, a phone or a security key; the server accepts any authenticator that verifies the user with PIN or biometrics). A user with no passkey yet lands on a setup page and can do nothing else until one is registered. The list shows **Passkey required (n)**; **Reset passkeys** removes all passkeys of an account (lost device) and ends its sessions.
+
+- Administrators are never required to use a passkey and cannot register one, so they cannot be locked out. Entra ID accounts do not use it.
+- **API tokens keep working without MFA.** IMAP, POP3 and SMTP password sign-in are also unchanged.
+- Needs HTTPS (or localhost). The passkey is bound to the host name used in the browser; for several names or a reverse proxy set `Passkeys:RpId` and `Passkeys:Origins`; Only device-bound passkeys are accepted by default (Windows Hello, Microsoft Authenticator on the phone, security keys; synced passkeys such as iCloud Keychain are refused and older ones stop working, the user registers a new one); `Passkeys:RequireDeviceBound=false` accepts synced ones too. Details: the repository page `docs/passkeys.md` and ADR-076.
 
 ### Creating and editing an account
 
@@ -272,6 +280,7 @@ The **Audit** tab lists events (administrators only, read-only; the log is appen
 | Sign-in | `auth.login.succeeded`, `auth.login.failed`, `auth.login.locked`, `auth.lockout`, `auth.logout`, `auth.password.changed`, `auth.password.change_failed`, `auth.bootstrap.admin_created` |
 | Users | `user.created`, `user.updated`, `user.password_reset`, `user.unlocked`, `user.deleted` |
 | Access rules | `acl.rules.replaced` (added and removed rules) |
+| Passkeys | `passkey.registered`, `passkey.registration_failed`, `passkey.removed`, `passkey.reset`, `passkey.login.succeeded`, `passkey.login.failed` |
 | API tokens | `api_token.created`, `api_token.revoked`, `api_token.denied`, `api_token.reset`, `settings.api_tokens.updated` |
 | Listeners | `listener.created`, `listener.updated`, `listener.deleted` |
 | Settings | `settings.updated`, `settings.relay.enabled_changed`, `settings.relay.rules_replaced`, `settings.tls_certificate.replaced`, `settings.tls_certificate.restored` |

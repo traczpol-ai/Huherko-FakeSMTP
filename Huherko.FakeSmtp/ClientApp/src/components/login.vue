@@ -4,8 +4,36 @@
             <template #header>
                 <div class="login-header">
                     <brandlogo :height="35" />
-                    <span v-if="isChangePassword">Change password</span>
+                    <span v-if="isPasskeySetup">Set up a passkey</span>
+                    <span v-else-if="isPasskeyStep">Confirm with your passkey</span>
+                    <span v-else-if="isChangePassword">Change password</span>
                     <span v-else>Sign in</span>
+                </div>
+            </template>
+
+            <template v-if="isPasskeySetup">
+                <el-alert type="warning" :closable="false" show-icon class="login-alert"
+                          title="An administrator requires a passkey for your account. Register one to continue." />
+                <p class="login-hint">A passkey is a phishing-resistant second factor stored on your device (Windows Hello, Microsoft Authenticator, a password manager or a security key). You will confirm it with your fingerprint, face or PIN each time you sign in.</p>
+                <el-alert v-if="supportProblem" type="error" :closable="false" show-icon class="login-alert" :title="supportProblem" />
+                <el-form label-position="top" @submit.prevent="registerPasskey">
+                    <el-form-item label="Passkey name" for="ps-name">
+                        <el-input id="ps-name" v-model="passkeyName" maxlength="100" placeholder="e.g. Work laptop (Windows Hello)" />
+                    </el-form-item>
+                    <div class="login-buttons">
+                        <el-button id="ps-register" type="primary" native-type="submit" :loading="busy"
+                                   :disabled="!passkeyName.trim() || !!supportProblem">Register passkey</el-button>
+                        <el-button @click="logout">Sign out</el-button>
+                    </div>
+                </el-form>
+            </template>
+
+            <template v-else-if="isPasskeyStep">
+                <p class="login-hint">Use your passkey to finish signing in as <b>{{ userName }}</b>.</p>
+                <el-alert v-if="supportProblem" type="error" :closable="false" show-icon class="login-alert" :title="supportProblem" />
+                <div class="login-buttons">
+                    <el-button id="passkey-retry" type="primary" :loading="busy" :disabled="!!supportProblem" @click="runPasskeyStep">Use passkey</el-button>
+                    <el-button @click="cancelPasskeyStep">Cancel</el-button>
                 </div>
             </template>
 
@@ -25,13 +53,13 @@
 
             <el-alert v-if="$route.query.entra" type="error" :closable="false" show-icon class="login-alert"
                       title="Microsoft sign-in was not completed. Ask an administrator to link your account." />
-            <template v-if="!isChangePassword && entra.enabled">
+            <template v-if="!isChangePassword && !isPasskeySetup && !isPasskeyStep && entra.enabled">
                 <el-button v-for="t in entra.tenants" :key="t.id" :id="'login-entra-' + t.id" class="login-entra" @click="signInWithMicrosoft(t.id)">
                     {{ entra.tenants.length > 1 ? "Sign in with Microsoft: " + t.name : "Sign in with Microsoft" }}
                 </el-button>
             </template>
 
-            <el-form v-if="!isChangePassword" label-position="top" @submit.prevent="submitLogin">
+            <el-form v-if="!isChangePassword && !isPasskeySetup && !isPasskeyStep" label-position="top" @submit.prevent="submitLogin">
                 <el-form-item label="User name" for="login-username">
                     <el-input id="login-username" v-model="userName" autocomplete="username" name="username" autofocus />
                 </el-form-item>
@@ -41,7 +69,7 @@
                 <el-button id="login-submit" type="primary" native-type="submit" :loading="busy" :disabled="!userName || !password">Sign in</el-button>
             </el-form>
 
-            <el-form v-else label-position="top" @submit.prevent="submitChangePassword">
+            <el-form v-else-if="isChangePassword" label-position="top" @submit.prevent="submitChangePassword">
                 <el-form-item label="Current password" for="cp-current">
                     <el-input id="cp-current" v-model="currentPassword" type="password" autocomplete="current-password" show-password />
                 </el-form-item>
@@ -76,6 +104,8 @@
     import AboutDialog from "@/components/aboutdialog.vue";
     import BrandLogo from "@/components/brandlogo.vue";
     import branding from "@/branding";
+    import PasskeysController from "@/ApiClient/PasskeysController";
+    import { createPasskeyCredential, describePasskeyError, getPasskeyAssertion, passkeySupportProblem } from "@/webauthn";
 
     /** Strona logowania i zmiany hasła (etap 3c). */
     export default defineComponent({
@@ -95,11 +125,21 @@
                 setupRequired: false,
                 entra: { enabled: false, localLoginEnabled: true, tenants: [] } as EntraStatus,
                 forced: false,
+                passkeyName: "",
+                passkeyTicket: "" as string,
+                passkeyOptions: null as any,
+                supportProblem: passkeySupportProblem(),
             };
         },
         computed: {
             isChangePassword(): boolean {
                 return this.$route.path === "/change-password";
+            },
+            isPasskeySetup(): boolean {
+                return this.$route.path === "/passkey-setup";
+            },
+            isPasskeyStep(): boolean {
+                return !!this.passkeyTicket;
             },
             redirectTarget(): string {
                 const r = this.$route.query.redirect;
@@ -134,15 +174,77 @@
                 this.errors = [];
                 try {
                     const account = await new AccountController().login(this.userName, this.password);
-                    setAccount(account);
                     this.password = "";
-                    this.$router.replace(account.mustChangePassword
-                        ? { path: "/change-password", query: { redirect: this.redirectTarget } }
-                        : this.redirectTarget);
+                    if (account.passkeyRequired && account.passkeyTicket) {
+                        // ADR-076: hasło poprawne, sesji jeszcze nie ma; drugi krok to passkey.
+                        this.passkeyTicket = account.passkeyTicket;
+                        this.passkeyOptions = account.passkeyOptions;
+                        this.busy = false;
+                        await this.runPasskeyStep();
+                        return;
+                    }
+                    this.finishSignIn(account);
                 } catch (e) {
                     this.password = "";
                     this.errors = getErrorMessages(e, "Logowanie nie powiodło się.");
                     await this.refresh();
+                } finally {
+                    this.busy = false;
+                }
+            },
+            finishSignIn(account: any) {
+                setAccount(account);
+                if (account.mustChangePassword) {
+                    this.$router.replace({ path: "/change-password", query: { redirect: this.redirectTarget } });
+                } else if (account.passkeyEnrollmentRequired) {
+                    this.$router.replace({ path: "/passkey-setup", query: { redirect: this.redirectTarget } });
+                } else {
+                    this.$router.replace(this.redirectTarget);
+                }
+            },
+            async runPasskeyStep() {
+                this.busy = true;
+                this.errors = [];
+                try {
+                    const credential = await getPasskeyAssertion(this.passkeyOptions);
+                    const account = await new PasskeysController().loginWithPasskey(this.passkeyTicket, credential);
+                    this.passkeyTicket = "";
+                    this.passkeyOptions = null;
+                    this.finishSignIn(account);
+                } catch (e: any) {
+                    if (e?.response) {
+                        // Serwer odrzucił odpowiedź: wyzwanie jest jednorazowe, trzeba zacząć od hasła.
+                        this.errors = getErrorMessages(e, "Passkey sign-in failed.");
+                        this.cancelPasskeyStep(false);
+                        await this.refresh();
+                    } else {
+                        this.errors = [describePasskeyError(e)];
+                    }
+                } finally {
+                    this.busy = false;
+                }
+            },
+            cancelPasskeyStep(clearErrors = true) {
+                this.passkeyTicket = "";
+                this.passkeyOptions = null;
+                if (clearErrors) {
+                    this.errors = [];
+                }
+            },
+            async registerPasskey() {
+                this.busy = true;
+                this.errors = [];
+                try {
+                    const controller = new PasskeysController();
+                    const options = await controller.options();
+                    const credential = await createPasskeyCredential(options);
+                    await controller.register(this.passkeyName.trim(), credential);
+                    // Sesja była ograniczona; po rejestracji odświeżamy stan i wchodzimy do panelu.
+                    const account = await getAccount(true);
+                    this.passkeyName = "";
+                    this.$router.replace(account.passkeyEnrollmentRequired ? "/passkey-setup" : this.redirectTarget);
+                } catch (e: any) {
+                    this.errors = e?.response ? getErrorMessages(e, "Passkey registration failed.") : [describePasskeyError(e)];
                 } finally {
                     this.busy = false;
                 }
@@ -218,6 +320,12 @@
     .login-entra {
         width: 100%;
         margin-bottom: 12px;
+    }
+
+    .login-hint {
+        margin: 0 0 12px 0;
+        color: var(--el-text-color-secondary);
+        font-size: 0.9em;
     }
 
     .login-buttons {

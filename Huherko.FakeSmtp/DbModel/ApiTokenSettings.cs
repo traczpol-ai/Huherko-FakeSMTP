@@ -3,7 +3,7 @@ using System;
 namespace Huherko.FakeSmtp.DbModel
 {
     /// <summary>
-    /// ADR-076: globalne ustawienia tokenów API ustalane przez administratora. Jeden wiersz (<see cref="SingletonId"/>).
+    /// ADR-077: globalne ustawienia tokenów API ustalane przez administratora. Jeden wiersz (<see cref="SingletonId"/>).
     /// Zmiana dotyczy tylko nowych tokenów; istniejące działają do własnego wygaśnięcia.
     /// </summary>
     public class ApiTokenSettings

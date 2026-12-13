@@ -152,7 +152,7 @@ namespace Huherko.FakeSmtp.Tests.Identity
                 ApiTokenFormat.TryParse(token, out _).Should().BeTrue();
             }
 
-            ApiTokenFormat.TryParse("fakesmtp_0123abcd_" + new string('A', 43), out _).Should().BeTrue("tokens issued before ADR-076 had 61 characters");
+            ApiTokenFormat.TryParse("fakesmtp_0123abcd_" + new string('A', 43), out _).Should().BeTrue("tokens issued before ADR-077 had 61 characters");
         }
 
         [Theory]

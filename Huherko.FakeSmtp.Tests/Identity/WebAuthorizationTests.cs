@@ -187,6 +187,7 @@ namespace Huherko.FakeSmtp.Tests.Identity
                 "BrandingController.*", // ADR-071: nazwa instancji i logo muszą być znane stronie logowania
                 "AccountController.Me",
                 "AccountController.Login",
+                "AccountController.LoginWithPasskey", // ADR-076: drugi krok logowania (wyzwanie z hasła)
                 "AccountController.Logout",
             };
 

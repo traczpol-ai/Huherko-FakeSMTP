@@ -41,7 +41,7 @@ namespace Huherko.FakeSmtp.Controllers
             public string Value { get; set; }
         }
 
-        /// <summary>ADR-076: długość i ważność ustalone przez administratora (formularz tworzenia pokazuje limity).</summary>
+        /// <summary>ADR-077: długość i ważność ustalone przez administratora (formularz tworzenia pokazuje limity).</summary>
         [HttpGet("settings")]
         public async Task<ApiTokenSettingsView> GetSettings() => await tokens.GetSettingsAsync(HttpContext.RequestAborted);
 
@@ -73,7 +73,7 @@ namespace Huherko.FakeSmtp.Controllers
     }
 
     /// <summary>
-    /// ADR-076: zestawienie tokenów wszystkich kont (bez wartości, tylko wskazówka 3 + 3 znaki) i ustawienia długości
+    /// ADR-077: zestawienie tokenów wszystkich kont (bez wartości, tylko wskazówka 3 + 3 znaki) i ustawienia długości
     /// oraz ważności. Wyłącznie administrator w sesji przeglądarki.
     /// </summary>
     [Route("api/admin/api-tokens")]
@@ -133,7 +133,7 @@ namespace Huherko.FakeSmtp.Controllers
             return Ok(await tokens.ListAsync(userId, HttpContext.RequestAborted));
         }
 
-        /// <summary>ADR-076: reset, unieważnia wszystkie aktywne tokeny konta (każdy wpis w audycie osobno plus wpis zbiorczy).</summary>
+        /// <summary>ADR-077: reset, unieważnia wszystkie aktywne tokeny konta (każdy wpis w audycie osobno plus wpis zbiorczy).</summary>
         [HttpDelete]
         public async Task<IActionResult> RevokeAll(Guid userId)
         {

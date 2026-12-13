@@ -106,11 +106,13 @@ namespace Huherko.FakeSmtp.Server.Identity
         private readonly TimeProvider timeProvider;
         private readonly ILogger<AccountService> logger;
         private readonly IAuditLog audit;
+        private readonly bool deviceBoundOnly;
 
         public AccountService(FakeSmtpDbContext dbContext, IAppPasswordHasher passwordHasher, IPasswordPolicy passwordPolicy,
             LoginLockoutOptions lockoutOptions = null, TimeProvider timeProvider = null, ILogger<AccountService> logger = null,
-            IAuditLog audit = null)
+            IAuditLog audit = null, Microsoft.Extensions.Configuration.IConfiguration configuration = null)
         {
+            deviceBoundOnly = PasskeyRelyingPartyResolver.DeviceBoundOnly(configuration);
             this.audit = audit ?? NullAuditLog.Instance;
             this.dbContext = dbContext;
             this.passwordHasher = passwordHasher;
@@ -199,6 +201,7 @@ namespace Huherko.FakeSmtp.Server.Identity
             user.LastLoginAt = now;
             await dbContext.SaveChangesAsync(cancellationToken);
             user.GroupGrants = await UserGroupPermissions.LoadAsync(dbContext, user.Id, cancellationToken);
+            await LoadPasskeyCountAsync(user, cancellationToken);
 
             logger.LogInformation("{Channel} login succeeded for account {UserId}", channel, user.Id);
             if (auditChannel != null && user.MustChangePassword)
@@ -270,16 +273,34 @@ namespace Huherko.FakeSmtp.Server.Identity
                 return null;
             }
 
-            return await UserGroupPermissions.ApplyAsync(dbContext, user, cancellationToken);
+            await UserGroupPermissions.ApplyAsync(dbContext, user, cancellationToken);
+            await LoadPasskeyCountAsync(user, cancellationToken);
+            return user;
+        }
+
+        /// <summary>ADR-076: liczba passkeys potrzebna tylko wtedy, gdy konto je wymaga (claim ograniczonej sesji).</summary>
+        private async Task LoadPasskeyCountAsync(AppUser user, CancellationToken cancellationToken)
+        {
+            if (user.PasskeyEnforced)
+            {
+                // Przy trybie „tylko device-bound” passkeys synchronizowane się nie liczą: użytkownik musi zarejestrować nowy.
+                user.PasskeyCount = await dbContext.UserPasskeys.CountAsync(
+                    k => k.UserId == user.Id && (!deviceBoundOnly || !k.IsBackupEligible), cancellationToken);
+            }
         }
 
         public async Task<AppUser> FindUserForSessionAsync(Guid userId, CancellationToken cancellationToken = default)
         {
             AppUser user = await dbContext.AppUsers.AsNoTracking().Include(u => u.Role)
                 .SingleOrDefaultAsync(u => u.Id == userId, cancellationToken);
-            return user == null || !user.IsEnabled || string.IsNullOrEmpty(user.PasswordHash)
-                ? null
-                : await UserGroupPermissions.ApplyAsync(dbContext, user, cancellationToken);
+            if (user == null || !user.IsEnabled || string.IsNullOrEmpty(user.PasswordHash))
+            {
+                return null;
+            }
+
+            await UserGroupPermissions.ApplyAsync(dbContext, user, cancellationToken);
+            await LoadPasskeyCountAsync(user, cancellationToken);
+            return user;
         }
 
         public async Task<ChangePasswordResult> ChangePasswordAsync(Guid userId, string currentPassword,

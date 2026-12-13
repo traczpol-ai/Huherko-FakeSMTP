@@ -79,6 +79,12 @@ namespace Huherko.FakeSmtp.Server.Identity
 
         /// <summary>Liczba włączonych reguł ACL we włączonych grupach (etap 10a); dla Administratora bez znaczenia.</summary>
         public int AccessRuleCount { get; init; }
+
+        /// <summary>ADR-076: administrator wymaga passkey na tym koncie (dotyczy tylko kont lokalnych z rolą User).</summary>
+        public bool PasskeyRequired { get; init; }
+
+        /// <summary>ADR-076: liczba zarejestrowanych passkeys.</summary>
+        public int PasskeyCount { get; init; }
     }
 
     public sealed class CreateUserCommand
@@ -117,6 +123,9 @@ namespace Huherko.FakeSmtp.Server.Identity
         public bool? CanMarkMessagesRead { get; init; }
         public bool? CanDeleteMessages { get; init; }
         public bool? CanViewAllRecipients { get; init; }
+
+        /// <summary>ADR-076: wymaganie passkey (tylko konta lokalne z rolą User).</summary>
+        public bool? PasskeyRequired { get; init; }
     }
 
     /// <summary>
@@ -216,7 +225,11 @@ namespace Huherko.FakeSmtp.Server.Identity
 
             Dictionary<Guid, UserExternalIdentity> links = await dbContext.UserExternalIdentities.AsNoTracking()
                 .ToDictionaryAsync(i => i.UserId, cancellationToken);
-            return users.Select(u => ToView(u, now, ruleCounts.GetValueOrDefault(u.Id), links.GetValueOrDefault(u.Id))).ToList();
+            Dictionary<Guid, int> passkeyCounts = await dbContext.UserPasskeys.AsNoTracking()
+                .GroupBy(k => k.UserId).Select(g => new { UserId = g.Key, Count = g.Count() })
+                .ToDictionaryAsync(x => x.UserId, x => x.Count, cancellationToken);
+            return users.Select(u => ToView(u, now, ruleCounts.GetValueOrDefault(u.Id), links.GetValueOrDefault(u.Id),
+                passkeyCounts.GetValueOrDefault(u.Id))).ToList();
         }
 
         public async Task<AdminUserView> GetAsync(Guid id, CancellationToken cancellationToken = default)
@@ -234,7 +247,8 @@ namespace Huherko.FakeSmtp.Server.Identity
                         && dbContext.UserGroupMembers.Any(m => m.UserId == id && m.GroupId == r.Group.UserGroupId))), cancellationToken);
             UserExternalIdentity link = await dbContext.UserExternalIdentities.AsNoTracking()
                 .SingleOrDefaultAsync(i => i.UserId == id, cancellationToken);
-            return ToView(user, UtcNow, ruleCount, link);
+            int passkeyCount = await dbContext.UserPasskeys.AsNoTracking().CountAsync(k => k.UserId == id, cancellationToken);
+            return ToView(user, UtcNow, ruleCount, link, passkeyCount);
         }
 
         public async Task<UserAdminResult> CreateAsync(Guid actorId, CreateUserCommand command,
@@ -492,6 +506,20 @@ namespace Huherko.FakeSmtp.Server.Identity
                     securityRelevant = true;
                 }
 
+                if (command.PasskeyRequired.HasValue && command.PasskeyRequired.Value != user.PasskeyRequired)
+                {
+                    // ADR-076: wymaganie dotyczy tylko kont lokalnych z rolą User; administrator nigdy nie jest do niego zmuszany.
+                    if (command.PasskeyRequired.Value && (targetRole == Role.AdministratorId || string.IsNullOrEmpty(user.PasswordHash)))
+                    {
+                        return Invalid("The passkey requirement applies only to local accounts with the User role (not to administrators or Microsoft sign-in accounts).");
+                    }
+
+                    user.PasskeyRequired = command.PasskeyRequired.Value;
+                    changed.Add(nameof(AppUser.PasskeyRequired));
+                    // Nowy SecurityStamp kończy otwarte sesje, więc wymaganie działa od najbliższego logowania.
+                    securityRelevant = true;
+                }
+
                 if (changed.Count == 0)
                 {
                     return Success(await GetAsync(id, cancellationToken));
@@ -517,6 +545,7 @@ namespace Huherko.FakeSmtp.Server.Identity
                 if (changed.Contains(nameof(AppUser.CanMarkMessagesRead))) entry.With("canMarkMessagesRead", user.CanMarkMessagesRead);
                 if (changed.Contains(nameof(AppUser.CanDeleteMessages))) entry.With("canDeleteMessages", user.CanDeleteMessages);
                 if (changed.Contains(nameof(AppUser.CanViewAllRecipients))) entry.With("canViewAllRecipients", user.CanViewAllRecipients);
+                if (changed.Contains(nameof(AppUser.PasskeyRequired))) entry.With("mfaRequired", user.PasskeyRequired);
                 if (changed.Contains(nameof(AppUser.DisplayName))) entry.With("displayName", user.DisplayName);
                 await audit.RecordAsync(entry);
                 return Success(await GetAsync(id, cancellationToken), securityRelevant);
@@ -709,8 +738,10 @@ namespace Huherko.FakeSmtp.Server.Identity
         private static string RoleName(int roleId) =>
             roleId == Role.AdministratorId ? Role.AdministratorName : Role.UserName;
 
-        private static AdminUserView ToView(AppUser user, DateTime now, int accessRuleCount = 0, UserExternalIdentity link = null) => new()
+        private static AdminUserView ToView(AppUser user, DateTime now, int accessRuleCount = 0, UserExternalIdentity link = null, int passkeyCount = 0) => new()
         {
+            PasskeyRequired = user.PasskeyRequired,
+            PasskeyCount = passkeyCount,
             AuthMethod = link != null && string.IsNullOrEmpty(user.PasswordHash) ? AuthMethods.Entra : AuthMethods.Local,
             EntraUpn = link?.ExpectedUpn,
             EntraTenantId = link?.TenantId,

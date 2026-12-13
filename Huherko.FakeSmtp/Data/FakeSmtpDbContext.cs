@@ -83,6 +83,7 @@ namespace Huherko.FakeSmtp.Data
         public DbSet<Role> Roles { get; set; }
         public DbSet<ApiToken> ApiTokens { get; set; }
         public DbSet<ApiTokenSettings> ApiTokenSettings { get; set; }
+        public DbSet<UserPasskey> UserPasskeys { get; set; }
         public DbSet<SystemState> SystemState { get; set; }
         public DbSet<AccessRuleGroup> AccessRuleGroups { get; set; }
         public DbSet<AccessRule> AccessRules { get; set; }

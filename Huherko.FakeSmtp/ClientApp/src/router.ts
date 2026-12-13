@@ -27,6 +27,7 @@ export const routes = [
     { path: '/wiki/:page(user|admin|clients|install|api|reference)', component: Home },
     { path: '/login', component: Login },
     { path: '/change-password', component: Login },
+    { path: '/passkey-setup', component: Login },
 ];
 
 export const router = createRouter({
@@ -46,6 +47,11 @@ router.beforeEach(async (to) => {
 
     if (!account?.isAuthenticated) {
         return to.path === '/login' ? true : { path: '/login', query: to.fullPath !== '/' ? { redirect: to.fullPath } : {} };
+    }
+
+    // ADR-076: konto wymaga passkey, a nie ma żadnego: do czasu rejestracji dostępna jest tylko ta strona.
+    if (account.passkeyEnrollmentRequired && !account.mustChangePassword) {
+        return to.path === '/passkey-setup' ? true : { path: '/passkey-setup', query: { redirect: to.path === '/login' ? '/' : to.fullPath } };
     }
 
     if (account.mustChangePassword) {

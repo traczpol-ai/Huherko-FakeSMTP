@@ -7,9 +7,9 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace Huherko.FakeSmtp.Migrations;
 
-/// <summary>ADR-076: ustawienia tokenów API (długość, ważność) i wskazówka (3 + 3 znaki) przy tokenie.</summary>
+/// <summary>ADR-077: ustawienia tokenów API (długość, ważność) i wskazówka (3 + 3 znaki) przy tokenie.</summary>
 [DbContext(typeof(FakeSmtpDbContext))]
-[Migration("20261213120000_AddApiTokenSettings")]
+[Migration("20261213130000_AddApiTokenSettings")]
 public partial class AddApiTokenSettings : Migration
 {
     /// <inheritdoc />

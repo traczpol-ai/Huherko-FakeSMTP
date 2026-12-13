@@ -25,6 +25,9 @@ export interface AdminUser {
     entraTenantId: string | null;
     /** Czy konto Entra ma już stały object-id (po pierwszym logowaniu). */
     entraLinked: boolean;
+    /** ADR-076: administrator wymaga passkey na tym koncie. */
+    passkeyRequired: boolean;
+    passkeyCount: number;
 }
 
 export interface CreateUserRequest {
@@ -53,6 +56,7 @@ export interface UpdateUserRequest {
     canMarkMessagesRead?: boolean;
     canDeleteMessages?: boolean;
     canViewAllRecipients?: boolean;
+    passkeyRequired?: boolean;
 }
 
 /** Klient /api/admin/users (etap 4, tylko Administrator). Hasła są wyłącznie wysyłane, API ich nie zwraca. */
@@ -77,6 +81,11 @@ export default class AdminUsersController {
 
     public async unlock(id: string): Promise<AdminUser> {
         return (await axios.post(`${this.apiBaseUrl}/${encodeURIComponent(id)}/unlock`)).data as AdminUser;
+    }
+
+    /** ADR-076: usuwa wszystkie passkeys konta (odzyskanie dostępu). */
+    public async resetPasskeys(id: string): Promise<AdminUser> {
+        return (await axios.delete(`${this.apiBaseUrl}/${encodeURIComponent(id)}/passkeys`)).data as AdminUser;
     }
 
     public async delete(id: string): Promise<void> {

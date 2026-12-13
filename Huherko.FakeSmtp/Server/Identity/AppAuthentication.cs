@@ -38,6 +38,12 @@ namespace Huherko.FakeSmtp.Server.Identity
         public const string MustChangePasswordClaim = "fakesmtp:must_change_password";
         public const string PermissionClaim = "fakesmtp:permission";
 
+        /// <summary>
+        /// ADR-076: konto wymaga passkey, a nie ma jeszcze żadnego. Sesja jest ograniczona (jak przy wymuszonej zmianie hasła):
+        /// wolno tylko zarejestrować passkey i się wylogować.
+        /// </summary>
+        public const string PasskeyEnrollmentClaim = "fakesmtp:passkey_enrollment";
+
         /// <summary>O8 (ADR-038): identyfikator sesji po stronie serwera (<see cref="DbModel.WebSession"/>).</summary>
         public const string SessionIdClaim = "fakesmtp:sid";
 
@@ -121,6 +127,12 @@ namespace Huherko.FakeSmtp.Server.Identity
                 claims.Add(new Claim(MustChangePasswordClaim, "true"));
             }
 
+            // Tokeny API nigdy nie podlegają wymaganiu passkey (decyzja właściciela): ograniczona sesja dotyczy tylko cookie.
+            if (user.PasskeyEnforced && user.PasskeyCount == 0 && authenticationType == Scheme)
+            {
+                claims.Add(new Claim(PasskeyEnrollmentClaim, "true"));
+            }
+
             if (user.EffectiveCanMarkMessagesRead)
             {
                 claims.Add(new Claim(PermissionClaim, PermissionMarkMessagesRead));
@@ -148,6 +160,9 @@ namespace Huherko.FakeSmtp.Server.Identity
 
         public static bool MustChangePassword(ClaimsPrincipal principal) =>
             principal?.HasClaim(MustChangePasswordClaim, "true") ?? false;
+
+        public static bool PasskeyEnrollmentPending(ClaimsPrincipal principal) =>
+            principal?.HasClaim(PasskeyEnrollmentClaim, "true") ?? false;
 
         /// <summary>Administrator ma wszystkie uprawnienia; User tylko nadane claimem (decyzja właściciela 2026-12-03).</summary>
         public static bool HasPermission(ClaimsPrincipal principal, string permission) =>
@@ -192,19 +207,20 @@ namespace Huherko.FakeSmtp.Server.Identity
         }
     }
 
-    /// <summary>Wymaganie: użytkownik nie ma zaległej wymuszonej zmiany hasła.</summary>
+    /// <summary>Wymaganie: użytkownik nie ma zaległej wymuszonej zmiany hasła ani zaległej rejestracji wymaganego passkey.</summary>
     public sealed class PasswordChangeNotPendingRequirement : AuthorizationHandler<PasswordChangeNotPendingRequirement>, IAuthorizationRequirement
     {
         protected override Task HandleRequirementAsync(AuthorizationHandlerContext context,
             PasswordChangeNotPendingRequirement requirement)
         {
-            if (context.User?.Identity?.IsAuthenticated == true && !AppAuth.MustChangePassword(context.User))
+            if (context.User?.Identity?.IsAuthenticated == true && !AppAuth.MustChangePassword(context.User)
+                && !AppAuth.PasskeyEnrollmentPending(context.User))
             {
                 context.Succeed(requirement);
             }
             else
             {
-                context.Fail(new AuthorizationFailureReason(this, "Password change required"));
+                context.Fail(new AuthorizationFailureReason(this, "Password change or passkey enrollment required"));
             }
 
             return Task.CompletedTask;

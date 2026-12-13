@@ -26,8 +26,8 @@ namespace Huherko.FakeSmtp.DbModel
         public string TokenPrefix { get; set; }
 
         /// <summary>
-        /// ADR-076: wskazówka dla administratora, trzy pierwsze i trzy ostatnie znaki tokenu (np. <c>fak…x9Q</c>), zapisana przy
-        /// tworzeniu. Null dla tokenów sprzed ADR-076. Nie wystarcza do odtworzenia tokenu.
+        /// ADR-077: wskazówka dla administratora, trzy pierwsze i trzy ostatnie znaki tokenu (np. <c>fak…x9Q</c>), zapisana przy
+        /// tworzeniu. Null dla tokenów sprzed ADR-077. Nie wystarcza do odtworzenia tokenu.
         /// </summary>
         [MaxLength(16)]
         public string Hint { get; set; }

@@ -67,6 +67,18 @@ namespace Huherko.FakeSmtp.Data
                     .IsRequired();
             });
 
+            // ADR-076: passkeys (WebAuthn) kont lokalnych; usunięcie konta usuwa jego passkeys.
+            modelBuilder.Entity<UserPasskey>(b =>
+            {
+                b.HasIndex(k => k.CredentialId).IsUnique();
+                b.HasIndex(k => k.UserId);
+                b.HasOne(k => k.User)
+                    .WithMany()
+                    .HasForeignKey(k => k.UserId)
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
             // O8 (ADR-038): sesje Web po stronie serwera; usunięcie konta usuwa jego sesje.
             modelBuilder.Entity<WebSession>(b =>
             {

@@ -15,7 +15,7 @@ using Huherko.FakeSmtp.Server.Audit;
 namespace Huherko.FakeSmtp.Server.Identity
 {
     /// <summary>
-    /// Format tokenu API: <c>fakesmtp_&lt;prefiks 8 hex&gt;_&lt;sekret base64url&gt;</c> (O2, ADR-042). Od ADR-076 długość sekretu
+    /// Format tokenu API: <c>fakesmtp_&lt;prefiks 8 hex&gt;_&lt;sekret base64url&gt;</c> (O2, ADR-042). Od ADR-077 długość sekretu
     /// wynika z ustawionej przez administratora długości całego tokenu (64–128 znaków); starsze tokeny (sekret 43 znaki) nadal są poprawne.
     /// </summary>
     public static class ApiTokenFormat
@@ -67,7 +67,7 @@ namespace Huherko.FakeSmtp.Server.Identity
         /// <summary>Jawny początek tokenu, np. <c>fakesmtp_1a2b3c4d_…</c>.</summary>
         public string Display { get; set; }
 
-        /// <summary>Trzy pierwsze i trzy ostatnie znaki tokenu (<c>fak…x9Q</c>) albo null dla tokenów sprzed ADR-076.</summary>
+        /// <summary>Trzy pierwsze i trzy ostatnie znaki tokenu (<c>fak…x9Q</c>) albo null dla tokenów sprzed ADR-077.</summary>
         public string Hint { get; set; }
 
         public DateTime CreatedAt { get; set; }
@@ -150,10 +150,10 @@ namespace Huherko.FakeSmtp.Server.Identity
 
         Task<IReadOnlyList<ApiTokenView>> ListAsync(Guid userId, CancellationToken cancellationToken = default);
 
-        /// <summary>ADR-076: wszystkie tokeny wszystkich kont (bez wartości; tylko wskazówka 3 + 3 znaki).</summary>
+        /// <summary>ADR-077: wszystkie tokeny wszystkich kont (bez wartości; tylko wskazówka 3 + 3 znaki).</summary>
         Task<IReadOnlyList<AdminApiTokenView>> ListAllAsync(CancellationToken cancellationToken = default);
 
-        /// <summary>ADR-076: administrator unieważnia wszystkie aktywne tokeny konta (reset). Zwraca liczbę unieważnionych; null, gdy konta nie ma.</summary>
+        /// <summary>ADR-077: administrator unieważnia wszystkie aktywne tokeny konta (reset). Zwraca liczbę unieważnionych; null, gdy konta nie ma.</summary>
         Task<int?> RevokeAllAsync(Guid userId, CancellationToken cancellationToken = default);
 
         Task<ApiTokenSettingsView> GetSettingsAsync(CancellationToken cancellationToken = default);

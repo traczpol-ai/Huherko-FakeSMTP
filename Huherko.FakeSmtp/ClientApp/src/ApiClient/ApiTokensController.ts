@@ -5,7 +5,7 @@ export interface ApiToken {
     id: string;
     name: string;
     display: string;
-    /** First and last three characters of the token (e.g. "fak…x9Q"); null for tokens created before ADR-076. */
+    /** First and last three characters of the token (e.g. "fak…x9Q"); null for tokens created before ADR-077. */
     hint: string | null;
     createdAt: string;
     expiresAt: string | null;
@@ -40,7 +40,7 @@ export default class ApiTokensController {
     }
 }
 
-/** Token in the administrator's overview of all accounts (ADR-076). Never contains the token value. */
+/** Token in the administrator's overview of all accounts (ADR-077). Never contains the token value. */
 export interface AdminApiToken extends ApiToken {
     userId: string;
     userName: string;

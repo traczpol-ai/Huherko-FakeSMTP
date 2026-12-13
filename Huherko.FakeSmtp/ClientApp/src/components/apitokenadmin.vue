@@ -55,7 +55,7 @@
     import { AdminApiTokensController, AdminApiToken, ApiTokenSettings } from "@/ApiClient/ApiTokensController";
     import { getErrorMessages } from "@/ApiClient/AccountController";
 
-    /** Administrator view of all API tokens and the length/lifetime settings (ADR-076). */
+    /** Administrator view of all API tokens and the length/lifetime settings (ADR-077). */
     export default defineComponent({
         name: "ApiTokenAdmin",
         data() {
