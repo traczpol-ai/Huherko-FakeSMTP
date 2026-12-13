@@ -958,3 +958,15 @@ Status: accepted (owner, 2026-12-13).
 **Not changed.** The IMAP RENAME lock key (`SessionHandler.GetMailboxName`) still uses the legacy list, which only matters for an administrator whose database default mailbox differs from the list.
 
 **Limits.** The C# side was written without a .NET 11 SDK in the authoring container and is checked by CI (unit test `LegacyUsersImportTests`).
+
+## ADR-081: Cream light theme
+
+Status: accepted (owner request, 2026-12-13).
+
+**Problem.** Pure white (`#fff`) page and panel backgrounds in the light theme were too bright.
+
+**Decision.** The light theme uses a cream palette defined in one place, `ClientApp/src/css/site.css`, under `html:not(.dark)`: `--hfs-cream-page` (#f7f1e1, page and bars), `--hfs-cream-surface` (#fbf7ec, panels, cards, dialogs), `--hfs-cream-raised` (#fffdf6, inputs, menus, popovers), plus fill and border tones. The Element Plus variables (`--el-bg-color`, `--el-bg-color-page`, `--el-bg-color-overlay`, `--el-fill-color-*`, `--el-border-color-*`) are mapped to them, so every component, the login page and the branding pages follow without per-component colours. Text colours are unchanged (dark text on cream stays far above WCAG AA 4.5:1). The dark theme (`html.dark`) is untouched.
+
+**Message preview.** The HTML and plain-text preview frames keep a white background so messages render as sent, without a cream tint.
+
+**Not changed.** Wiki screenshots in `docs/` still show the white theme.

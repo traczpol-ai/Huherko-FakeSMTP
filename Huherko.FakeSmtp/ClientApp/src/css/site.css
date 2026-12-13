@@ -1,9 +1,35 @@
+/* ADR-081: kremowa paleta jasnego motywu, zdefiniowana centralnie (zmienne --hfs-* i nadpisania Element Plus).
+   Motyw ciemny (html.dark) pozostaje bez zmian. */
+html:not(.dark) {
+    --hfs-cream-page: #f7f1e1;      /* tło strony, paski */
+    --hfs-cream-surface: #fbf7ec;   /* panele, karty, dialogi, pola */
+    --hfs-cream-raised: #fffdf6;    /* wyniesione: menu, popovery */
+    --hfs-cream-fill: #f1eada;      /* wypełnienia, hover */
+    --hfs-cream-border: #e0d7c0;
+    --el-bg-color: var(--hfs-cream-surface);
+    --el-bg-color-page: var(--hfs-cream-page);
+    --el-bg-color-overlay: var(--hfs-cream-raised);
+    --el-fill-color-blank: var(--hfs-cream-raised);
+    --el-fill-color-light: var(--hfs-cream-fill);
+    --el-fill-color-lighter: #f5efdf;
+    --el-fill-color: #ece4d0;
+    --el-border-color: #d6ccb2;
+    --el-border-color-light: var(--hfs-cream-border);
+    --el-border-color-lighter: #e9e1cd;
+    --el-border-color-extra-light: #efe8d6;
+}
+
+/* Podgląd wiadomości HTML renderuje się „tak jak wysłano”: biała kartka, bez kremowego zabarwienia. */
+html:not(.dark) .htmlview, html:not(.dark) .plaintextview, html:not(.dark) .textview {
+    background: #fff;
+}
+
 html, body {
     margin: 0;
     padding: 0;
     width: 100%;
     height: 100%;
-    background: white;
+    background: var(--hfs-cream-page, white);
     font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
     font-size: 14px;
 }
