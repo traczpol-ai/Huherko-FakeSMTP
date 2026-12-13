@@ -1,0 +1,252 @@
+using System;
+using System.Collections.Generic;
+using System.Net.Http.Json;
+using System.Text.RegularExpressions;
+using System.Threading;
+using System.Threading.Tasks;
+using MailKit.Security;
+using Microsoft.Playwright;
+using MimeKit;
+using Xunit;
+
+namespace Huherko.FakeSmtp.Tests.E2E.WebUI
+{
+    /// <summary>
+    /// Generator zrzutów ekranu do Wiki (Huherko.FakeSmtp/ClientApp/public/wiki). Nie jest testem regresji: uruchamia się
+    /// tylko, gdy ustawiono FAKESMTP_WIKI_SCREENSHOT_DIR (workflow "Wiki screenshots"). Startuje prawdziwy proces z ciemną
+    /// i jasną (kremową) motywacją, zasila go danymi demo (tylko adresy *.example) i robi zrzuty angielskiego UI.
+    /// </summary>
+    [Collection("E2ETests")]
+    public class E2ETests_WikiScreenshots : E2ETestsWebUIBase
+    {
+        public E2ETests_WikiScreenshots(ITestOutputHelper output) : base(output)
+        {
+        }
+
+        private static readonly (string From, string To, string Subject, string Text)[] DemoMail =
+        {
+            ("Anna Kowalska <anna.kowalska@shop.example>", "orders@store.example", "Order #10482 confirmation", "Thank you for your order. It will ship within two business days."),
+            ("Billing <billing@payments.example>", "orders@store.example", "Invoice INV-2026-0187", "Your invoice for December is attached. Payment is due in 14 days."),
+            ("Security <no-reply@accounts.example>", "j.smith@store.example", "Reset your password", "Use the link below to choose a new password. It expires in one hour."),
+            ("Newsletter <news@weekly.example>", "j.smith@store.example", "This week: 5 tips for testing e-mail", "Tip 1: always test with a local mail sink."),
+            ("Support <support@helpdesk.example>", "orders@store.example", "Ticket #4471 has been updated", "An agent replied to your ticket. Open the ticket to read the answer."),
+            ("Jan Nowak <jan.nowak@partner.example>", "m.lee@store.example", "Meeting notes, Tuesday", "Attached are the notes from our Tuesday meeting."),
+            ("Alerts <alerts@monitoring.example>", "ops@store.example", "[ALERT] Disk usage above 85%", "Server app-02 reports disk usage of 87%."),
+            ("Carol White <carol.white@client.example>", "orders@store.example", "Question about delivery", "Hello, could you confirm the delivery date for my order?"),
+            ("Welcome <welcome@service.example>", "m.lee@store.example", "Welcome to Service", "Your account has been created. Happy to have you on board."),
+            ("Shipping <shipping@carrier.example>", "orders@store.example", "Your parcel is on its way", "Tracking number 1Z999AA10123456784. Estimated delivery: Friday."),
+        };
+
+        [Fact]
+        public void GenerateWikiScreenshots()
+        {
+            string dir = Environment.GetEnvironmentVariable("FAKESMTP_WIKI_SCREENSHOT_DIR");
+            if (string.IsNullOrEmpty(dir))
+            {
+                return; // zwykły przebieg testów: generator nieaktywny
+            }
+
+            System.IO.Directory.CreateDirectory(dir);
+            RunUITestAsync(nameof(GenerateWikiScreenshots), async (page, baseUrl, smtpPort) =>
+            {
+                var failures = new List<string>();
+                await page.SetViewportSizeAsync(1440, 900);
+                var seedErrors = new List<string>();
+
+                async Task Step(string name, Func<Task> body)
+                {
+                    try { await body(); output.WriteLine($"OK   {name}"); }
+                    catch (Exception ex) { failures.Add($"{name}: {ex.Message}"); output.WriteLine($"FAIL {name}: {ex}"); }
+                }
+
+                async Task Shot(string file)
+                {
+                    await page.WaitForTimeoutAsync(900); // animacje dialogow i zakonczenie ladowania
+                    await page.ScreenshotAsync(new PageScreenshotOptions { Path = System.IO.Path.Combine(dir, file) });
+                }
+
+                async Task Go(string hash, string waitFor)
+                {
+                    await page.GotoAsync(E2EAuthHelper.Combine(baseUrl, "#" + hash).ToString());
+                    await page.ReloadAsync();
+                    await page.Locator(waitFor).First.WaitForAsync();
+                }
+
+                // --- dane demo ---
+                var request = page.APIRequest;
+                string root = E2EAuthHelper.Combine(baseUrl, "").ToString();
+                async Task Post(string url, object body)
+                {
+                    var r = await request.PostAsync(root + url, new APIRequestContextOptions { DataObject = body });
+                    if (!r.Ok) seedErrors.Add($"POST {url}: {r.Status} {await r.TextAsync()}");
+                }
+
+                async Task Put(string url, object body)
+                {
+                    var r = await request.PutAsync(root + url, new APIRequestContextOptions { DataObject = body });
+                    if (!r.Ok) seedErrors.Add($"PUT {url}: {r.Status} {await r.TextAsync()}");
+                }
+
+                foreach (var m in DemoMail)
+                {
+                    using var smtp = CreateSmtpClientWithLogging();
+                    smtp.ServerCertificateValidationCallback = (s, c, h, e) => true;
+                    smtp.CheckCertificateRevocation = false;
+                    var message = new MimeMessage();
+                    message.From.Add(MailboxAddress.Parse(m.From));
+                    message.To.Add(MailboxAddress.Parse(m.To));
+                    message.Subject = m.Subject;
+                    var body = new BodyBuilder { TextBody = m.Text, HtmlBody = $"<p>{m.Text}</p>" };
+                    if (m.Subject.StartsWith("Invoice") || m.Subject.StartsWith("Meeting"))
+                    {
+                        body.Attachments.Add("document.pdf", System.Text.Encoding.UTF8.GetBytes("%PDF-1.4 demo"), new ContentType("application", "pdf"));
+                    }
+                    message.Body = body.ToMessageBody();
+                    smtp.Connect("localhost", smtpPort, SecureSocketOptions.StartTls, new CancellationTokenSource(TimeSpan.FromSeconds(10)).Token);
+                    smtp.Send(new MailKit.SendRequest(message));
+                    smtp.Disconnect(true);
+                }
+
+                foreach (var (name, display) in new[] { ("anna.kowalska", "Anna Kowalska"), ("john.smith", "John Smith"), ("maria.lee", "Maria Lee") })
+                {
+                    await Post("api/admin/users", new { userName = name, displayName = display, role = "User", password = "Demo-Pass-2026-Xy!", confirmPassword = "Demo-Pass-2026-Xy!" });
+                }
+
+                await Post("api/admin/entra/tenants", new
+                {
+                    name = "Contoso Ltd",
+                    tenantId = "11111111-2222-3333-4444-555555555555",
+                    clientId = "66666666-7777-8888-9999-000000000000",
+                    scopes = "openid profile email",
+                    redirectUri = E2EAuthHelper.Combine(baseUrl, "api/auth/entra/callback").ToString(),
+                    isEnabled = true,
+                });
+
+                foreach (var folder in new[] { "Orders", "Support", "Alerts" })
+                {
+                    await Post("api/mail/folders", new { name = folder });
+                }
+
+                // Dane demo: poczekaj az wszystkie wiadomosci beda na liscie.
+                for (int i = 0; i < 50; i++)
+                {
+                    var list = await request.GetAsync(root + "api/messages?pageSize=50");
+                    if ((await list.TextAsync()).Split("\"subject\"").Length - 1 >= DemoMail.Length) break;
+                    await Task.Delay(200);
+                }
+
+                output.WriteLine("Seed errors: " + (seedErrors.Count == 0 ? "none" : string.Join(" | ", seedErrors)));
+
+                // --- zrzuty ---
+                await Step("login", async () =>
+                {
+                    await using var anon = await page.Context.Browser!.NewContextAsync(new BrowserNewContextOptions { ViewportSize = new ViewportSize { Width = 1440, Height = 900 } });
+                    var p = await anon.NewPageAsync();
+                    await p.GotoAsync(E2EAuthHelper.Combine(baseUrl, "#/login").ToString());
+                    await p.Locator("#login-username").WaitForAsync();
+                    await p.WaitForTimeoutAsync(900);
+                    await p.ScreenshotAsync(new PageScreenshotOptions { Path = System.IO.Path.Combine(dir, "login.png") });
+                });
+
+                await Step("messages", async () =>
+                {
+                    await Go("/messages", "#maintabs");
+                    await page.Locator(".el-table__row, .messagelist tr, [class*='messagelist'] tr").First.ClickAsync();
+                    await Shot("messages.png");
+                });
+
+                await Step("folder-tree", async () =>
+                {
+                    await Go("/messages", "#maintabs");
+                    await Shot("folder-tree.png");
+                });
+
+                await Step("export", async () =>
+                {
+                    await Go("/messages", "#maintabs");
+                    await page.Locator(".exportmessagesbutton").ClickAsync();
+                    await page.Locator("#export-format").WaitForAsync();
+                    await Shot("export.png");
+                });
+
+                await Step("exportaccess", async () =>
+                {
+                    await Go("/export-access", "#settings-exportaccess-tab, .el-dialog");
+                    await Shot("exportaccess.png");
+                });
+
+                await Step("apibrowser", async () =>
+                {
+                    await Go("/api-browser", "#apibrowser-tab");
+                    await Shot("apibrowser.png");
+                });
+
+                await Step("settings-sidebar", async () =>
+                {
+                    await Go("/listeners", ".el-dialog");
+                    await Shot("settings-sidebar.png");
+                });
+
+                await Step("passkeys", async () =>
+                {
+                    await Go("/passkeys", ".el-dialog");
+                    await Shot("passkeys.png");
+                });
+
+                await Step("api-tokens-admin", async () =>
+                {
+                    await Go("/api-tokens", ".el-dialog");
+                    await Shot("api-tokens-admin.png");
+                });
+
+                await Step("menu-access", async () =>
+                {
+                    await Go("/messages", "#maintabs");
+                    await page.Locator("#group-access-tab").HoverAsync();
+                    await page.Locator("#menu-users").WaitForAsync();
+                    await Shot("menu-access.png");
+                });
+
+                await Step("menu-monitoring", async () =>
+                {
+                    await Go("/messages", "#maintabs");
+                    await page.Locator("#group-monitoring-tab").HoverAsync();
+                    await page.Locator("#menu-sessions").WaitForAsync();
+                    await Shot("menu-monitoring.png");
+                });
+
+                await Step("new-user-entra", async () =>
+                {
+                    await Go("/users", "#useradmin-new");
+                    await page.Locator("#useradmin-new").ClickAsync();
+                    await page.Locator("#ua-username").FillAsync("emma.jones");
+                    await page.Locator("#ua-displayname").FillAsync("Emma Jones");
+                    await page.GetByText("Microsoft Entra ID", new PageGetByTextOptions { Exact = true }).ClickAsync();
+                    await page.Locator("#ua-entratenant").ClickAsync();
+                    await page.Locator(".el-select-dropdown__item").First.ClickAsync();
+                    await page.Locator("#ua-entraupn").FillAsync("emma.jones@contoso.example");
+                    await Shot("new-user-entra.png");
+                });
+
+                await Step("branding", async () =>
+                {
+                    await Put("api/admin/branding/name", new { name = "Acme Mail Sandbox" });
+                    await Go("/branding", ".el-dialog");
+                    await Shot("branding.png");
+                });
+
+                await Step("branding-login", async () =>
+                {
+                    await using var anon = await page.Context.Browser!.NewContextAsync(new BrowserNewContextOptions { ViewportSize = new ViewportSize { Width = 1440, Height = 900 } });
+                    var p = await anon.NewPageAsync();
+                    await p.GotoAsync(E2EAuthHelper.Combine(baseUrl, "#/login").ToString());
+                    await p.Locator("#login-username").WaitForAsync();
+                    await p.WaitForTimeoutAsync(900);
+                    await p.ScreenshotAsync(new PageScreenshotOptions { Path = System.IO.Path.Combine(dir, "branding-login.png") });
+                });
+
+                Assert.True(failures.Count == 0, "Screenshot steps failed:\n" + string.Join("\n", failures) + "\nSeed errors: " + string.Join(" | ", seedErrors));
+            }, new UITestOptions());
+        }
+    }
+}

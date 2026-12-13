@@ -1,0 +1,47 @@
+# Generator zrzutow ekranu do Wiki (workflow_dispatch). Buduje aplikacje, uruchamia prawdziwy proces z danymi demo
+# (E2ETests_WikiScreenshots) i wystawia PNG jako artefakt "wiki-screenshots". Pliki trzeba skopiowac do
+# Huherko.FakeSmtp/ClientApp/public/wiki (zob. docs/wiki-screenshots.md). Niczego nie commituje.
+name: Wiki screenshots
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - claude/project-thread-82ohpi # TEMP: usunac po dopracowaniu generatora
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_NOLOGO: 'true'
+  DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
+
+jobs:
+  screenshots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '11.0.x'
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '26'
+      - name: Build tests (with the web UI)
+        run: dotnet build Huherko.FakeSmtp.Tests/Huherko.FakeSmtp.Tests.csproj -c Release
+      - name: Install Chromium for Playwright
+        run: pwsh Huherko.FakeSmtp.Tests/bin/Release/net11.0/playwright.ps1 install --with-deps chromium
+      - name: Generate screenshots
+        run: >
+          dotnet test Huherko.FakeSmtp.Tests/Huherko.FakeSmtp.Tests.csproj -c Release --no-build
+          --filter "FullyQualifiedName~E2ETests_WikiScreenshots" --logger "console;verbosity=detailed"
+        env:
+          FAKESMTP_WIKI_SCREENSHOT_DIR: ${{ github.workspace }}/out/wiki
+          SMTP4DEV_E2E_ARGS: ''
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: wiki-screenshots
+          path: out/wiki
+          if-no-files-found: warn
