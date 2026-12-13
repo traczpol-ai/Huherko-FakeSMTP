@@ -18,7 +18,7 @@
                 <el-alert v-if="info && info.required" type="info" show-icon :closable="false" class="passkeys-alert"
                           title="An administrator requires a passkey for your account." />
                 <el-alert v-if="info && info.deviceBoundOnly" type="info" show-icon :closable="false" class="passkeys-alert"
-                          title="This server accepts only device-bound passkeys (not synced between devices)." />
+                          title="This server accepts only device-bound passkeys (Windows Hello, Microsoft Authenticator on this phone, security keys), not passkeys synced between devices. Synced passkeys registered earlier no longer work; add a device-bound one and remove them." />
                 <el-alert v-if="supportProblem" type="warning" show-icon :closable="false" class="passkeys-alert" :title="supportProblem" />
 
                 <el-form inline @submit.prevent="add" class="passkeys-form">
@@ -33,9 +33,10 @@
 
                 <el-table :data="info ? info.passkeys : []" size="small" class="passkeys-table" empty-text="No passkeys registered.">
                     <el-table-column prop="name" label="Name" min-width="160" />
-                    <el-table-column label="Type" width="120">
+                    <el-table-column label="Type" width="190">
                         <template #default="scope">
-                            <el-tag size="small" :type="scope.row.synced ? 'warning' : 'success'">{{ scope.row.synced ? "Synced" : "Device-bound" }}</el-tag>
+                            <el-tag size="small" :type="scope.row.synced ? (info && info.deviceBoundOnly ? 'danger' : 'warning') : 'success'"
+                                    :title="scope.row.synced && info && info.deviceBoundOnly ? 'Not accepted: this server allows only device-bound passkeys. Remove it and add a device-bound one.' : ''">{{ scope.row.synced ? (info && info.deviceBoundOnly ? "Synced (not accepted)" : "Synced") : "Device-bound" }}</el-tag>
                         </template>
                     </el-table-column>
                     <el-table-column label="Added" width="170">

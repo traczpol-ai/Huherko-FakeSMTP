@@ -27,6 +27,7 @@ namespace Huherko.FakeSmtp.Tests.Identity
     {
         private const string Origin = "https://mail.example.test";
         private static readonly PasskeyRelyingParty Rp = new("mail.example.test", "Test", new[] { Origin }, false);
+        private static readonly PasskeyRelyingParty BoundRp = new("mail.example.test", "Test", new[] { Origin }, true);
 
         private readonly AclWorld world = new AclWorld();
         private readonly PasskeyCeremonyStore store = new PasskeyCeremonyStore();
@@ -87,7 +88,7 @@ namespace Huherko.FakeSmtp.Tests.Identity
 
             private static byte[] RpIdHash(string rpId) => SHA256.HashData(Encoding.UTF8.GetBytes(rpId));
 
-            public string Register(string optionsJson, string origin = Origin, bool userVerified = true)
+            public string Register(string optionsJson, string origin = Origin, bool userVerified = true, bool backupEligible = false)
             {
                 using JsonDocument options = JsonDocument.Parse(optionsJson);
                 string challenge = options.RootElement.GetProperty("challenge").GetString();
@@ -97,7 +98,7 @@ namespace Huherko.FakeSmtp.Tests.Identity
                 byte[] cose = CoseKey();
                 var authData = new List<byte>();
                 authData.AddRange(RpIdHash(rpId));
-                authData.Add((byte)(0x01 | 0x40 | (userVerified ? 0x04 : 0)));
+                authData.Add((byte)(0x01 | 0x40 | (userVerified ? 0x04 : 0) | (backupEligible ? 0x08 : 0)));
                 authData.AddRange(new byte[] { 0, 0, 0, 0 });
                 authData.AddRange(new byte[16]);
                 authData.Add(0);
@@ -127,7 +128,7 @@ namespace Huherko.FakeSmtp.Tests.Identity
                 });
             }
 
-            public string Assert(string optionsJson, string origin = Origin, byte[] userHandle = null)
+            public string Assert(string optionsJson, string origin = Origin, byte[] userHandle = null, bool backupEligible = false)
             {
                 using JsonDocument options = JsonDocument.Parse(optionsJson);
                 string challenge = options.RootElement.GetProperty("challenge").GetString();
@@ -137,7 +138,7 @@ namespace Huherko.FakeSmtp.Tests.Identity
                 Counter++;
                 var authData = new List<byte>();
                 authData.AddRange(RpIdHash(rpId));
-                authData.Add(0x01 | 0x04);
+                authData.Add((byte)(0x01 | 0x04 | (backupEligible ? 0x08 : 0)));
                 authData.AddRange(new[] { (byte)(Counter >> 24), (byte)(Counter >> 16), (byte)(Counter >> 8), (byte)Counter });
                 byte[] signed = authData.Concat(SHA256.HashData(clientData)).ToArray();
                 byte[] signature = key.SignData(signed, HashAlgorithmName.SHA256, DSASignatureFormat.Rfc3279DerSequence);
@@ -413,6 +414,36 @@ namespace Huherko.FakeSmtp.Tests.Identity
         }
 
         [Fact]
+        public async Task DeviceBoundOnly_RejectsSyncedPasskeyRegistration_ButAcceptsDeviceBound()
+        {
+            var alice = User();
+            string options = await Service().BeginRegistrationAsync(alice.Id, BoundRp);
+            var synced = await Service().CompleteRegistrationAsync(alice.Id, BoundRp, "Synced", new SoftwareAuthenticator().Register(options, backupEligible: true));
+            synced.Succeeded.Should().BeFalse();
+            synced.Error.Should().Contain("device-bound");
+
+            options = await Service().BeginRegistrationAsync(alice.Id, BoundRp);
+            (await Service().CompleteRegistrationAsync(alice.Id, BoundRp, "Bound", new SoftwareAuthenticator().Register(options))).Succeeded.Should().BeTrue();
+        }
+
+        [Fact]
+        public async Task DeviceBoundOnly_PreviouslyRegisteredSyncedPasskey_CannotSignInAndDoesNotCount()
+        {
+            var alice = User(required: true);
+            var authenticator = new SoftwareAuthenticator();
+            string options = await Service().BeginRegistrationAsync(alice.Id, Rp);
+            (await Service().CompleteRegistrationAsync(alice.Id, Rp, "Old synced", authenticator.Register(options, backupEligible: true))).Succeeded.Should().BeTrue();
+
+            (await Service().BeginLoginAsync(alice.Id, BoundRp)).Should().BeNull("jedyny passkey jest synchronizowany");
+            (await Service().BeginLoginAsync(alice.Id, Rp)).Should().NotBeNull();
+
+            var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string>()).Build();
+            var accounts = new AccountService(world.NewContext(), new AppPasswordHasher(), new PasswordPolicy(), configuration: config);
+            var principal = AppAuth.CreatePrincipal(await accounts.FindUserForSessionAsync(alice.Id));
+            AppAuth.PasskeyEnrollmentPending(principal).Should().BeTrue("synchronizowany passkey się nie liczy, trzeba zarejestrować nowy");
+        }
+
+        [Fact]
         public void CeremonyStore_ExpiresEntries()
         {
             var clock = new AccountServiceTests.ManualTimeProvider(new DateTimeOffset(2026, 12, 13, 12, 0, 0, TimeSpan.Zero));
@@ -432,19 +463,19 @@ namespace Huherko.FakeSmtp.Tests.Identity
             var rp = PasskeyRelyingPartyResolver.Resolve(null, http.Request);
             rp.RpId.Should().Be("mail.example.test");
             rp.Origins.Should().Equal("https://mail.example.test:5443");
-            rp.RequireDeviceBound.Should().BeFalse();
+            rp.RequireDeviceBound.Should().BeTrue("domyślnie tylko passkeys związane z urządzeniem");
 
             var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string>
             {
                 ["Passkeys:RpId"] = "example.test",
                 ["Passkeys:Origins:0"] = "https://a.example.test",
                 ["Passkeys:Origins:1"] = "https://b.example.test:5443",
-                ["Passkeys:RequireDeviceBound"] = "true",
+                ["Passkeys:RequireDeviceBound"] = "false",
             }).Build();
             var pinned = PasskeyRelyingPartyResolver.Resolve(config, http.Request);
             pinned.RpId.Should().Be("example.test");
             pinned.Origins.Should().Equal("https://a.example.test", "https://b.example.test:5443");
-            pinned.RequireDeviceBound.Should().BeTrue();
+            pinned.RequireDeviceBound.Should().BeFalse("jawne false dopuszcza passkeys synchronizowane");
         }
 
         private static async Task<bool> Allowed(ClaimsPrincipal principal, string policy)

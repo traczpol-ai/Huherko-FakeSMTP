@@ -852,11 +852,15 @@ apply to the administrator account.
 - **What is stored.** Table `UserPasskeys`: credential id (unique), COSE public key, signature counter, name, AAGUID, transports,
   the backup-eligible (BE) and backed-up (BS) flags, created and last-used time. Never a private key. Deleting the account deletes its
   passkeys. The user handle is the account id; an assertion carrying another handle is refused.
-- **Device-bound.** Passkeys that the authenticator may sync (BE flag, for example iCloud Keychain or a password manager) are accepted by default
-  and shown as "Synced" in the list; device-bound ones as "Device-bound". The setting `Passkeys:RequireDeviceBound=true` makes the server
-  refuse every backup-eligible credential, which leaves Windows Hello, Microsoft Authenticator device-bound passkeys and hardware
-  keys. Enforcement by attestation (allow-listing authenticator models by AAGUID with the FIDO MDS) is possible but excluded:
-  it needs attestation statements, which many platform authenticators withhold or anonymise.
+- **Device-bound (owner decision, default).** The server accepts only passkeys that cannot be synced between devices: the backup-eligible
+  (BE) flag of the authenticator must be off (Windows Hello, Microsoft Authenticator device-bound passkeys on the phone, hardware keys). Synced
+  passkeys (iCloud Keychain, Google Password Manager, most password managers) are refused at registration with an explanatory message.
+  `Passkeys:RequireDeviceBound=false` allows them (the list then marks them "Synced"). Passkeys registered before the switch that are
+  backup-eligible are not used for sign-in and do not count: the account counts as having no passkey, the user lands on the setup page,
+  registers a device-bound one and removes the old ones (the list marks them "Synced (not accepted)"). The setting is configuration
+  only (appsettings or `Passkeys__RequireDeviceBound`), visible to users and administrators as a notice in the Passkeys dialog. The BE flag
+  is reported by the authenticator and is a strong but not attested guarantee; enforcing by authenticator model (AAGUID plus FIDO MDS attestation) is
+  excluded, because many platform authenticators withhold or anonymise attestation.
 - **Relying party.** RP ID and origin default to the host of the request, so a passkey is bound to the name used in the browser;
   WebAuthn works only over HTTPS (ADR-052) or on `localhost`. `Passkeys:RpId` (a registrable suffix of all used host names),
   `Passkeys:Origins` (list, exact `https://host[:port]`) and `Passkeys:RpName` pin them, for example when the panel is reachable under

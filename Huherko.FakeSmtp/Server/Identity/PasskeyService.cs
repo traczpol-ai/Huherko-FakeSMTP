@@ -25,11 +25,15 @@ namespace Huherko.FakeSmtp.Server.Identity
     /// <summary>
     /// Ustala RP ID i origin. Domyślnie z hosta żądania (passkey jest wtedy związany z nazwą, pod którą użytkownik wchodzi
     /// do panelu). Konfiguracja <c>Passkeys:RpId</c> i <c>Passkeys:Origins</c> (lista) przypina je na stałe, co pozwala na
-    /// wiele nazw hosta pod jedną domeną nadrzędną. <c>Passkeys:RequireDeviceBound</c> odrzuca passkeys, które mogą być
-    /// synchronizowane między urządzeniami (flaga BE authenticatora).
+    /// wiele nazw hosta pod jedną domeną nadrzędną. <c>Passkeys:RequireDeviceBound</c> (domyślnie włączone) odrzuca passkeys, które mogą być
+    /// synchronizowane między urządzeniami (flaga BE authenticatora); <c>false</c> je dopuszcza.
     /// </summary>
     public static class PasskeyRelyingPartyResolver
     {
+        /// <summary>Domyślnie (decyzja właściciela) tylko passkeys związane z urządzeniem; wyłącza to jawne <c>Passkeys:RequireDeviceBound=false</c>.</summary>
+        public static bool DeviceBoundOnly(IConfiguration configuration) =>
+            !string.Equals(configuration?["Passkeys:RequireDeviceBound"]?.Trim(), "false", StringComparison.OrdinalIgnoreCase);
+
         public static PasskeyRelyingParty Resolve(IConfiguration configuration, HttpRequest request)
         {
             string rpId = configuration?["Passkeys:RpId"];
@@ -46,7 +50,7 @@ namespace Huherko.FakeSmtp.Server.Identity
             }
 
             string name = configuration?["Passkeys:RpName"];
-            bool deviceBound = string.Equals(configuration?["Passkeys:RequireDeviceBound"], "true", StringComparison.OrdinalIgnoreCase);
+            bool deviceBound = DeviceBoundOnly(configuration);
             return new PasskeyRelyingParty(rpId.Trim(), string.IsNullOrWhiteSpace(name) ? ProductBranding.ProductName : name.Trim(),
                 origins, deviceBound);
         }
@@ -339,7 +343,7 @@ namespace Huherko.FakeSmtp.Server.Identity
                 {
                     Outcome = PasskeyOutcome.InvalidResponse,
                     Error = rp.RequireDeviceBound
-                        ? "The passkey could not be verified. This server accepts only device-bound passkeys (not synced ones)."
+                        ? "The passkey could not be verified. This server accepts only device-bound passkeys (for example Windows Hello, Microsoft Authenticator on this phone or a security key), not passkeys synced between devices (iCloud Keychain, Google Password Manager, most password managers). Choose a device-bound option and try again."
                         : "The passkey could not be verified. Try again.",
                 };
             }
@@ -349,8 +353,10 @@ namespace Huherko.FakeSmtp.Server.Identity
 
         public async Task<PasskeyChallenge> BeginLoginAsync(Guid userId, PasskeyRelyingParty rp, CancellationToken cancellationToken = default)
         {
+            // Przy trybie „tylko device-bound” dawniej zarejestrowane passkeys synchronizowane nie służą już do logowania.
+            bool boundOnly = rp.RequireDeviceBound;
             List<PublicKeyCredentialDescriptor> allowed = (await dbContext.UserPasskeys.AsNoTracking()
-                .Where(k => k.UserId == userId).Select(k => k.CredentialId).ToListAsync(cancellationToken))
+                .Where(k => k.UserId == userId && (!boundOnly || !k.IsBackupEligible)).Select(k => k.CredentialId).ToListAsync(cancellationToken))
                 .Select(id => new PublicKeyCredentialDescriptor(id)).ToList();
             if (allowed.Count == 0)
             {
@@ -390,7 +396,7 @@ namespace Huherko.FakeSmtp.Server.Identity
                     FidoModelSerializerContext.Default.AuthenticatorAssertionRawResponse);
                 byte[] rawId = response.RawId;
                 UserPasskey stored = await dbContext.UserPasskeys.SingleOrDefaultAsync(k => k.CredentialId == rawId, cancellationToken);
-                if (stored == null || stored.UserId != user.Id)
+                if (stored == null || stored.UserId != user.Id || (rp.RequireDeviceBound && stored.IsBackupEligible))
                 {
                     throw new InvalidOperationException("Unknown credential.");
                 }

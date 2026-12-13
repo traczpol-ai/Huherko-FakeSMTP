@@ -54,7 +54,7 @@ For a **local** account with the User role, **Edit** has the box **Require a pas
 
 - Administrators are never required to use a passkey and cannot register one, so they cannot be locked out. Entra ID accounts do not use it.
 - **API tokens keep working without MFA.** IMAP, POP3 and SMTP password sign-in are also unchanged.
-- Needs HTTPS (or localhost). The passkey is bound to the host name used in the browser; for several names or a reverse proxy set `Passkeys:RpId` and `Passkeys:Origins`; `Passkeys:RequireDeviceBound=true` refuses passkeys that can sync between devices. Details: the repository page `docs/passkeys.md` and ADR-076.
+- Needs HTTPS (or localhost). The passkey is bound to the host name used in the browser; for several names or a reverse proxy set `Passkeys:RpId` and `Passkeys:Origins`; Only device-bound passkeys are accepted by default (Windows Hello, Microsoft Authenticator on the phone, security keys; synced passkeys such as iCloud Keychain are refused and older ones stop working, the user registers a new one); `Passkeys:RequireDeviceBound=false` accepts synced ones too. Details: the repository page `docs/passkeys.md` and ADR-076.
 
 ### Creating and editing an account
 

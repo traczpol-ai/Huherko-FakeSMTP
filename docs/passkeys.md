@@ -13,10 +13,14 @@ signs a challenge only for the exact web address it was registered for, so a loo
 
 ## Which authenticators work
 
-Any WebAuthn authenticator: Windows Hello, Microsoft Authenticator (phone passkey), a password manager, a phone through the QR-code/Bluetooth
-"hybrid" flow, or a FIDO2 security key. The server always asks for user verification (PIN, fingerprint or face) and does not request
-attestation, so it does not care which app holds the key. Passkeys that can be synced between devices are marked **Synced** in the list,
-device-bound ones **Device-bound**. To accept device-bound passkeys only, set `Passkeys:RequireDeviceBound` to `true`.
+Any WebAuthn authenticator that **keeps the key on the device**: Windows Hello, Microsoft Authenticator (device-bound passkey on the phone), a phone through the
+QR-code/Bluetooth "hybrid" flow when the phone key is device-bound, or a FIDO2 security key. The server always asks for user verification (PIN, fingerprint
+or face) and does not request attestation.
+
+**Device-bound only (default).** Passkeys that the provider can sync between devices or to the cloud (iCloud Keychain, Google Password Manager, most
+password managers) are refused when registered, with a message saying so. Set `Passkeys:RequireDeviceBound` to `false` to accept them too (they are then
+marked **Synced**). After switching to device-bound, a synced passkey registered earlier stops working and does not count: the user signs in with the
+password, is taken to the setup page, registers a device-bound passkey and removes the old one.
 
 ## For administrators
 
@@ -47,7 +51,7 @@ variables such as `Passkeys__RpId`):
 | `Passkeys:RpId` | RP ID, a registrable suffix of every host name used (for example `example.com` for `mail.example.com` and `fakesmtp.example.com`). Changing it invalidates registered passkeys. |
 | `Passkeys:Origins` | List of allowed origins, exactly `https://host[:port]`. Use it behind a reverse proxy or with several names. |
 | `Passkeys:RpName` | Name shown by the authenticator (default: product name). |
-| `Passkeys:RequireDeviceBound` | `true` refuses passkeys that can be synced between devices. |
+| `Passkeys:RequireDeviceBound` | Default `true`: refuses passkeys that can be synced between devices. `false` accepts them. |
 
 ## Audit
 

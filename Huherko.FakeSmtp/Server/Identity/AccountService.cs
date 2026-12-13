@@ -106,11 +106,13 @@ namespace Huherko.FakeSmtp.Server.Identity
         private readonly TimeProvider timeProvider;
         private readonly ILogger<AccountService> logger;
         private readonly IAuditLog audit;
+        private readonly bool deviceBoundOnly;
 
         public AccountService(FakeSmtpDbContext dbContext, IAppPasswordHasher passwordHasher, IPasswordPolicy passwordPolicy,
             LoginLockoutOptions lockoutOptions = null, TimeProvider timeProvider = null, ILogger<AccountService> logger = null,
-            IAuditLog audit = null)
+            IAuditLog audit = null, Microsoft.Extensions.Configuration.IConfiguration configuration = null)
         {
+            deviceBoundOnly = PasskeyRelyingPartyResolver.DeviceBoundOnly(configuration);
             this.audit = audit ?? NullAuditLog.Instance;
             this.dbContext = dbContext;
             this.passwordHasher = passwordHasher;
@@ -281,7 +283,9 @@ namespace Huherko.FakeSmtp.Server.Identity
         {
             if (user.PasskeyEnforced)
             {
-                user.PasskeyCount = await dbContext.UserPasskeys.CountAsync(k => k.UserId == user.Id, cancellationToken);
+                // Przy trybie „tylko device-bound” passkeys synchronizowane się nie liczą: użytkownik musi zarejestrować nowy.
+                user.PasskeyCount = await dbContext.UserPasskeys.CountAsync(
+                    k => k.UserId == user.Id && (!deviceBoundOnly || !k.IsBackupEligible), cancellationToken);
             }
         }
 
