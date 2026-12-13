@@ -1079,3 +1079,25 @@ Describe 'Sprzątanie przy odinstalowaniu (ADR-072)' {
         $text | Should -Match 'if \(-not \$KeepData\)'
     }
 }
+
+Describe 'Kreator MSI: aktualizacja ma przycisk "Zaktualizuj" zamiast "Zainstaluj"' {
+    BeforeAll {
+        $uiXml = [xml]::new()
+        $uiXml.Load((Join-Path (Split-Path -Path $PSScriptRoot -Parent) 'msi/Ui.wxs'))
+        $ns = [System.Xml.XmlNamespaceManager]::new($uiXml.NameTable)
+        $ns.AddNamespace('w', 'http://wixtoolset.org/schemas/v4/wxs')
+    }
+    It 'okno wymagań przy wykrytej starszej wersji prowadzi do UpgradeReadyDlg, nie do VerifyReadyDlg' {
+        $upgradeEvents = @($uiXml.SelectNodes("//w:Control[@Id='Next']/w:Publish[contains(@Condition,'WIX_UPGRADE_DETECTED') and not(contains(@Condition,'NOT WIX_UPGRADE_DETECTED')) and @Event='NewDialog']", $ns))
+        $upgradeEvents.Count | Should -BeGreaterThan 0
+        foreach ($e in $upgradeEvents) { $e.GetAttribute('Value') | Should -Be 'UpgradeReadyDlg' }
+    }
+    It 'UpgradeReadyDlg ma przycisk Zaktualizuj kończący kreator i nie ma przycisku Zainstaluj' {
+        $dialog = $uiXml.SelectSingleNode("//w:Dialog[@Id='UpgradeReadyDlg']", $ns)
+        $dialog | Should -Not -BeNullOrEmpty
+        $update = $dialog.SelectSingleNode("w:Control[@Id='Update']", $ns)
+        $update.GetAttribute('Text') | Should -Match 'Zaktualizuj'
+        @($update.SelectNodes("w:Publish[@Event='EndDialog' and @Value='Return']", $ns)).Count | Should -BeGreaterThan 0
+        $dialog.InnerXml | Should -Not -Match 'Zainstaluj'
+    }
+}

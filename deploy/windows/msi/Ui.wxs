@@ -6,7 +6,7 @@
     Powitanie -> Wymagane komponenty (blokuje Dalej, "Sprawdź ponownie") -> Licencja -> Katalog instalacji ->
     Protokoły i porty -> Sieć i zapora -> Certyfikat TLS (opcjonalny plik PFX) -> Administrator -> Podsumowanie -> Gotowy do instalacji -> Postęp -> Koniec
   Aktualizacja (nowsza wersja MSI):
-    Powitanie -> Wymagane komponenty -> Gotowy do aktualizacji (ustawienia i dane zostają) -> Postęp -> Koniec
+    Powitanie -> Wymagane komponenty -> Gotowy do aktualizacji (przycisk "Zaktualizuj"; ustawienia i dane zostają) -> Postęp -> Koniec
   Konserwacja (zainstalowany produkt): naprawa albo usunięcie (okno "Usuwanie": domyślnie usuwa także dane, odznaczenie pola "Usuń także wszystkie dane" je zostawia).
 
   Każdy przycisk Dalej na stronach ustawień wywołuje FakeSmtpValidateUi (te same reguły co cicha instalacja)
@@ -53,6 +53,9 @@
       <DialogRef Id="LicenseAgreementDlg" />
       <DialogRef Id="InstallDirDlg" />
       <DialogRef Id="VerifyReadyDlg" />
+      <DialogRef Id="OutOfRbDiskDlg" />
+      <DialogRef Id="OutOfDiskDlg" />
+      <DialogRef Id="CancelDlg" />
       <DialogRef Id="MaintenanceWelcomeDlg" />
       <DialogRef Id="MaintenanceTypeDlg" />
       <DialogRef Id="ExitDialog" />
@@ -123,7 +126,7 @@
         <Control Id="Next" Type="PushButton" X="236" Y="243" Width="56" Height="17" Default="yes" Text="!(loc.WixUINext)"
                  DisableCondition="FAKESMTP_PRQ_OK&lt;&gt;&quot;1&quot;" EnableCondition="FAKESMTP_PRQ_OK=&quot;1&quot;">
           <Publish Event="NewDialog" Value="LicenseAgreementDlg" Order="1" Condition="FAKESMTP_PRQ_OK=&quot;1&quot; AND NOT WIX_UPGRADE_DETECTED" />
-          <Publish Event="NewDialog" Value="VerifyReadyDlg" Order="2" Condition="FAKESMTP_PRQ_OK=&quot;1&quot; AND WIX_UPGRADE_DETECTED" />
+          <Publish Event="NewDialog" Value="UpgradeReadyDlg" Order="2" Condition="FAKESMTP_PRQ_OK=&quot;1&quot; AND WIX_UPGRADE_DETECTED" />
         </Control>
         <Control Id="Cancel" Type="PushButton" X="304" Y="243" Width="56" Height="17" Cancel="yes" Text="!(loc.WixUICancel)">
           <Publish Event="SpawnDialog" Value="CancelDlg" />
@@ -358,6 +361,32 @@
           <Publish Property="KEEP_DATA" Value="{}" Order="1" Condition="REMOVE_DATA_UI" />
           <Publish Property="KEEP_DATA" Value="1" Order="2" Condition="NOT REMOVE_DATA_UI" />
           <Publish Event="NewDialog" Value="VerifyReadyDlg" Order="3" />
+        </Control>
+        <Control Id="Cancel" Type="PushButton" X="304" Y="243" Width="56" Height="17" Cancel="yes" Text="!(loc.WixUICancel)">
+          <Publish Event="SpawnDialog" Value="CancelDlg" />
+        </Control>
+      </Dialog>
+
+      <!-- ================================================================================================= -->
+      <!-- Aktualizacja: starsza wersja wykryta, przycisk "Zaktualizuj" zamiast "Zainstaluj"                  -->
+      <!-- ================================================================================================= -->
+      <Dialog Id="UpgradeReadyDlg" Width="370" Height="270" Title="[ProductName] - aktualizacja" TrackDiskSpace="yes">
+        <Control Id="BannerBitmap" Type="Bitmap" X="0" Y="0" Width="370" Height="44" TabSkip="no" Text="WixUI_Bmp_Banner" />
+        <Control Id="BannerLine" Type="Line" X="0" Y="44" Width="370" Height="0" />
+        <Control Id="Title" Type="Text" X="15" Y="6" Width="290" Height="15" Transparent="yes" NoPrefix="yes" Text="{\WixUI_Font_Title}Gotowy do aktualizacji" />
+        <Control Id="Description" Type="Text" X="25" Y="23" Width="300" Height="15" Transparent="yes" NoPrefix="yes" Text="Wykryto starszą wersję programu [ProductName]." />
+        <Control Id="Info" Type="Text" X="25" Y="60" Width="320" Height="80" NoPrefix="yes"
+                 Text="Kliknij Zaktualizuj, aby zastąpić starszą wersję nową. Dane, konta, wiadomości, ustawienia i branding zostają. Usługa zostanie na chwilę zatrzymana." />
+        <Control Id="BottomLine" Type="Line" X="0" Y="234" Width="370" Height="0" />
+        <Control Id="Back" Type="PushButton" X="180" Y="243" Width="56" Height="17" Text="!(loc.WixUIBack)">
+          <Publish Event="NewDialog" Value="PrereqDlg" />
+        </Control>
+        <Control Id="Update" Type="PushButton" ElevationShield="yes" X="236" Y="243" Width="56" Height="17" Default="yes" Text="&amp;Zaktualizuj">
+          <Publish Event="EndDialog" Value="Return" Condition="OutOfDiskSpace &lt;&gt; 1" />
+          <Publish Event="SpawnDialog" Value="OutOfRbDiskDlg" Condition="OutOfDiskSpace = 1 AND OutOfNoRbDiskSpace = 0 AND (PROMPTROLLBACKCOST=&quot;P&quot; OR NOT PROMPTROLLBACKCOST)" />
+          <Publish Event="EndDialog" Value="Return" Condition="OutOfDiskSpace = 1 AND OutOfNoRbDiskSpace = 0 AND PROMPTROLLBACKCOST=&quot;D&quot;" />
+          <Publish Event="EnableRollback" Value="False" Condition="OutOfDiskSpace = 1 AND OutOfNoRbDiskSpace = 0 AND PROMPTROLLBACKCOST=&quot;D&quot;" />
+          <Publish Event="SpawnDialog" Value="OutOfDiskDlg" Condition="(OutOfDiskSpace = 1 AND OutOfNoRbDiskSpace = 1) OR (OutOfDiskSpace = 1 AND PROMPTROLLBACKCOST=&quot;F&quot;)" />
         </Control>
         <Control Id="Cancel" Type="PushButton" X="304" Y="243" Width="56" Height="17" Cancel="yes" Text="!(loc.WixUICancel)">
           <Publish Event="SpawnDialog" Value="CancelDlg" />

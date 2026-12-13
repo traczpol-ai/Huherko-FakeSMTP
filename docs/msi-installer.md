@@ -232,7 +232,7 @@ run the installation again after fixing the cause.
 
 ## Upgrade and uninstall
 
-- **Upgrade** (major upgrade): run the newer MSI version, without properties. The old version is removed, the new one
+- **Upgrade** (major upgrade): run the newer MSI version, without properties. When the wizard finds an older installed version, the final page is titled *Ready to update* and its button reads *Zaktualizuj* (Update) instead of *Zainstaluj* (Install). The old version is removed, the new one
   installed; the data directory, accounts, messages, settings (also those changed in the panel), service account, data directory
   and firewall scope stay. Properties given on upgrade change the corresponding settings (for example
   `ENABLE_POP3=1`). An older version cannot be installed over a newer one.
