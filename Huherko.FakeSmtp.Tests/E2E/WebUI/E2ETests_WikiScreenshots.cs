@@ -75,7 +75,7 @@ namespace Huherko.FakeSmtp.Tests.E2E.WebUI
 
                 // --- dane demo ---
                 var request = page.APIRequest;
-                string xsrf = (await page.Context.CookiesAsync()).Find(c => c.Name == "XSRF-TOKEN")?.Value ?? "";
+                string xsrf = System.Linq.Enumerable.FirstOrDefault(await page.Context.CookiesAsync(), c => c.Name == "XSRF-TOKEN")?.Value ?? "";
                 var xsrfHeaders = new Dictionary<string, string> { ["X-XSRF-TOKEN"] = xsrf };
                 string root = E2EAuthHelper.Combine(baseUrl, "").ToString();
                 async Task Post(string url, object body)
