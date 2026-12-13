@@ -9,6 +9,7 @@ using System.Text.Json;
 using System.Threading.Tasks;
 using AwesomeAssertions;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Huherko.FakeSmtp.DbModel;
 using Huherko.FakeSmtp.Server.Audit;
@@ -433,7 +434,7 @@ namespace Huherko.FakeSmtp.Tests.Identity
             rp.Origins.Should().Equal("https://mail.example.test:5443");
             rp.RequireDeviceBound.Should().BeFalse();
 
-            var config = new Microsoft.Extensions.Configuration.ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string>
+            var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string>
             {
                 ["Passkeys:RpId"] = "example.test",
                 ["Passkeys:Origins:0"] = "https://a.example.test",
