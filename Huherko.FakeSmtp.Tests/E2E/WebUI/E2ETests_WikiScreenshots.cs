@@ -154,7 +154,7 @@ namespace Huherko.FakeSmtp.Tests.E2E.WebUI
                 await Step("messages", async () =>
                 {
                     await Go("/messages", "#maintabs");
-                    await page.Locator(".el-table__row, .messagelist tr, [class*='messagelist'] tr").Nth(2).ClickAsync();
+                    await page.Locator("tr.el-table__row:visible").Nth(2).ClickAsync();
                     await page.Locator(".el-loading-mask").First.WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Hidden, Timeout = 5000 }).ContinueWith(_ => { });
                     await page.WaitForTimeoutAsync(1500);
                     await Shot("messages.png");
@@ -234,7 +234,7 @@ namespace Huherko.FakeSmtp.Tests.E2E.WebUI
                     await page.Locator("#ua-displayname").FillAsync("Emma Jones");
                     await page.Locator("label.el-radio", new PageLocatorOptions { HasTextString = "Microsoft Entra ID" }).ClickAsync();
                     await page.Locator(".el-select", new PageLocatorOptions { Has = page.Locator("#ua-entratenant") }).ClickAsync();
-                    await page.Locator(".el-select-dropdown__item").First.ClickAsync();
+                    await page.Locator(".el-select-dropdown__item:visible", new PageLocatorOptions { HasTextString = "Contoso" }).First.ClickAsync();
                     await page.Locator("#ua-entraupn").FillAsync("emma.jones@contoso.example");
                     await Shot("new-user-entra.png");
                 });
