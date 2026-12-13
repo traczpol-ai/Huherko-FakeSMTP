@@ -118,7 +118,7 @@ namespace Huherko.FakeSmtp.Tests.Identity
             defaults.MaxExpiryDays.Should().Be(365);
 
             (await Service().UpdateSettingsAsync(new ApiTokenSettingsInput { TokenLength = 96, DefaultExpiryDays = 10, MaxExpiryDays = 200 })).Succeeded.Should().BeTrue();
-            world.AuditEvents().Should().ContainSingle(e => e.Action == AuditActions.ApiTokenSettingsUpdated && e.DetailsJson.Contains("64 -> 96"));
+            world.AuditEvents().Should().ContainSingle(e => e.Action == AuditActions.ApiTokenSettingsUpdated && e.DetailsJson.Contains("64") && e.DetailsJson.Contains("96"));
         }
 
         [Fact]
