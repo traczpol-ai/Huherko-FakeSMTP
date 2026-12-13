@@ -67,7 +67,7 @@
                             <el-input-number :min=1 controls-position="right" v-model="server.numberOfSessionsToKeep" :disabled="server.lockedSettings.numberOfSessionsToKeep" />
                         </el-form-item>
 
-                        <el-form-item label="Require Authentication (web, API)" prop="server.webAuthenticationRequired" :rules="{validator: checkWebAuthHasUsers}">
+                        <el-form-item label="Require Authentication (web, API)" prop="server.webAuthenticationRequired">
                             <el-icon v-if="server.lockedSettings.webAuthenticationRequired" :title="`Locked: ${server.lockedSettings.webAuthenticationRequired}`"><Lock /></el-icon>
 
                             <el-switch v-model="server.webAuthenticationRequired" :disabled="server.lockedSettings.webAuthenticationRequired" />
@@ -196,7 +196,7 @@
                             </el-select>
                         </el-form-item>
 
-                        <el-form-item label="Allow Any Credentials (off = see 'Users')" prop="server.smtpAllowAnyCredentials">
+                        <el-form-item label="Allow Any Credentials (off = accounts from Access > Users)" prop="server.smtpAllowAnyCredentials">
                             <el-icon v-if="server.lockedSettings.smtpAllowAnyCredentials" :title="`Locked: ${server.lockedSettings.smtpAllowAnyCredentials}`"><Lock /></el-icon>
 
                             <el-switch v-model="server.smtpAllowAnyCredentials" :disabled="server.lockedSettings.smtpAllowAnyCredentials" />
@@ -396,49 +396,6 @@
                                   title="Which messages are relayed, and where, is decided only by relay rules (Settings > Relay rules). Without rules nothing leaves, even when relay is allowed." />
 
                     </el-tab-pane>
-                    <el-tab-pane label="Users">
-
-                        <el-form-item>
-                            SMTP, IMAP, POP3 Users (Web UI accounts: Users tab):       <el-icon v-if="server.lockedSettings.users" :title="`Locked: ${server.lockedSettings.users}`"><Lock /></el-icon>
-
-                        </el-form-item>
-
-                        <div v-for="(user, index) in server.users" :key="index">
-                            <el-form-item :prop="'server.users[' + index + ']'" :rules="{validator: checkUsernameUnique}">
-                                <el-form-item label="Username" :prop="'server.users[' + index + '].username'" :rules="{required: true, message: 'Required'}">
-                                    <el-input v-model="user.username" :disabled="server.lockedSettings.users">
-                                    </el-input>
-                                </el-form-item>
-                                <el-form-item label="Password" :prop="'server.users[' + index + '].password'">
-                                    <el-input v-model="user.password" show-password :disabled="server.lockedSettings.users" placeholder="Leave blank to keep current password">
-
-                                    </el-input>
-                                </el-form-item>
-                                <el-form-item label="Default Mailbox" :prop="'server.users[' + index + '].defaultMailbox'" :rules="{required: true, message: 'Required'}">
-                                    <el-select v-model="user.defaultMailbox" style="width: 150px;" :disabled="server.lockedSettings.defaultMailbox">
-                                        <el-option v-for="item in [{name:'Default'}].concat(server.mailboxes)"
-                                                   :key="item.name"
-                                                   :label="item.name"
-                                                   :value="item.name" />
-
-                                        <template #prefix>
-                                            <el-icon><MessageBox /></el-icon>
-                                        </template>
-                                    </el-select>
-                                </el-form-item>
-                                <el-button title="Remove" @click="server.users.splice(index, 1)" :disabled="server.lockedSettings.users">
-                                    <el-icon><Close /></el-icon>
-                                </el-button>
-                            </el-form-item>
-                        </div>
-                        <el-button size="small" @click="server.users.push({
-    username: '',
-    password: '',
-    defaultMailbox: ''
-})" :disabled="server.lockedSettings.users">New User</el-button>
-
-
-                    </el-tab-pane>
                     <el-tab-pane label="Mailboxes">
 
                         <el-form-item label="Deliver messages to sending user's default mailbox" prop="server.deliverMessagesToUsersDefaultMailbox">
@@ -446,6 +403,9 @@
 
                             <el-switch v-model="server.deliverMessagesToUsersDefaultMailbox" :disabled="server.lockedSettings.deliverMessagesToUsersDefaultMailbox" />
                         </el-form-item>
+                        <div class="el-form-item__hint" style="margin: -8px 0 12px; font-size: 12px; opacity: .75;">
+                            The default mailbox of each account is set in Access &gt; Users (edit account &gt; Default mailbox).
+                        </div>
 
                         <el-form-item>
                             Mailboxes:       <el-icon v-if="server.lockedSettings.mailboxes" :title="`Locked: ${server.lockedSettings.mailboxes}`"><Lock /></el-icon>
@@ -720,23 +680,6 @@
                 callback();
             }
 
-        }
-
-        checkUsernameUnique(rule: any, value: any, callback: any) {
-            if (value && this.server?.users.filter(u => u != value).find(u => u.username == value.username)) {
-                callback(new Error('Username must be unique'));
-            } else {
-                callback();
-            }
-
-        }
-
-        checkWebAuthHasUsers(rule: any, value: any, callback: any) {
-            if (value && !this.server?.users?.length) {
-                callback("You must add at least one user under 'Users' to enable this setting.")
-            } else {
-                callback();
-            }
         }
 
         @Prop()

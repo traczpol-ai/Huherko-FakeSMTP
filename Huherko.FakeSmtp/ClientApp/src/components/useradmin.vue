@@ -7,6 +7,12 @@
 
         <el-alert v-for="(e, i) in errors" :key="i" type="error" show-icon class="useradmin-error" :title="e" @close="errors = []" />
 
+        <el-alert v-if="legacy && legacy.importable.length > 0" id="useradmin-legacy" type="warning" show-icon :closable="false" class="useradmin-error"
+                  :title="`${legacy.importable.length} legacy SMTP user(s) from the settings file (ServerOptions.Users) are not accounts yet: ${legacy.importable.join(', ')}`">
+            <p class="useradmin-hint">Their passwords are stored in plain text in the settings file. Import them as database accounts (role User, passwords hashed, default mailbox kept), then remove the entries from the settings file.</p>
+            <el-button id="useradmin-legacy-import" size="small" type="warning" :loading="busy" @click="importLegacy">Import legacy SMTP users</el-button>
+        </el-alert>
+
         <el-table id="useradmin-table" :data="users" v-loading="loading" stripe class="fill" empty-text="No users">
             <el-table-column prop="userName" label="Login" min-width="140" />
             <el-table-column prop="displayName" label="Display name" min-width="140" />
@@ -99,6 +105,12 @@
                             <el-radio value="Administrator">Administrator</el-radio>
                         </el-radio-group>
                     </el-form-item>
+                    <el-form-item label="Default mailbox (SMTP)" for="ua-defaultmailbox">
+                        <el-select id="ua-defaultmailbox" v-model="form.defaultMailbox" style="width: 220px;">
+                            <el-option v-for="name in mailboxNames" :key="name" :label="name" :value="name" />
+                        </el-select>
+                        <p class="useradmin-hint">Mail sent with this account's SMTP login goes to this mailbox when "Deliver messages to sending user's default mailbox" is on (Settings &gt; Mailboxes).</p>
+                    </el-form-item>
                     <el-form-item label="Permissions (User role)">
                         <el-checkbox id="ua-canread" v-model="form.canMarkMessagesRead">Can mark messages as read</el-checkbox>
                         <el-checkbox id="ua-candelete" v-model="form.canDeleteMessages">Can delete messages</el-checkbox>
@@ -138,12 +150,13 @@
 <script lang="ts">
     import { defineComponent } from "vue";
     import { ElMessageBox, ElNotification } from "element-plus";
-    import AdminUsersController, { AdminUser } from "@/ApiClient/AdminUsersController";
+    import AdminUsersController, { AdminUser, LegacyUsersStatus } from "@/ApiClient/AdminUsersController";
     import EntraController, { EntraTenant } from "@/ApiClient/EntraController";
     import { getErrorMessages } from "@/ApiClient/AccountController";
     import { getCachedAccount } from "@/AccountState";
     import UserAccessRules from "@/components/useraccessrules.vue";
     import ApiTokens from "@/components/apitokens.vue";
+    import ServerController from "@/ApiClient/ServerController";
 
     type Mode = "create" | "edit" | "reset";
 
@@ -158,6 +171,7 @@
             canMarkMessagesRead: false,
             canDeleteMessages: false,
             canViewAllRecipients: false,
+            defaultMailbox: "Default",
             password: "",
             confirmPassword: "",
             authMethod: "Local" as "Local" | "Entra",
@@ -186,6 +200,8 @@
                 tokensVisible: false,
                 tokensUser: null as AdminUser | null,
                 entraTenants: [] as EntraTenant[],
+                mailboxNames: ["Default"] as string[],
+                legacy: null as LegacyUsersStatus | null,
             };
         },
         computed: {
@@ -215,6 +231,11 @@
                 try {
                     this.users = await this.api().list();
                     this.errors = [];
+                    try {
+                        this.legacy = await this.api().legacyUsersStatus();
+                    } catch {
+                        this.legacy = null;
+                    }
                 } catch (e: any) {
                     this.errors = getErrorMessages(e, "Nie udało się pobrać listy użytkowników.");
                 } finally {
@@ -236,8 +257,35 @@
                     this.form.canMarkMessagesRead = user.canMarkMessagesRead;
                     this.form.canDeleteMessages = user.canDeleteMessages;
                     this.form.canViewAllRecipients = user.canViewAllRecipients;
+                    this.form.defaultMailbox = user.defaultMailbox || "Default";
                 }
                 this.dialogVisible = true;
+                this.loadMailboxNames(this.form.defaultMailbox);
+            },
+            async loadMailboxNames(current: string) {
+                const names = ["Default"];
+                try {
+                    const server = await new ServerController().getServer();
+                    for (const m of server.mailboxes ?? []) {
+                        if (m.name && !names.includes(m.name)) names.push(m.name);
+                    }
+                } catch {
+                    // bez listy skrzynek zostaje tylko Default i bieżąca wartość
+                }
+                if (current && !names.includes(current)) names.push(current);
+                this.mailboxNames = names;
+            },
+            async importLegacy() {
+                this.busy = true;
+                try {
+                    const result = await this.api().importLegacyUsers();
+                    ElNotification.success({ title: "Imported", message: `Imported ${result.imported.length} account(s). Remove the entries from the settings file.` });
+                    await this.refresh();
+                } catch (e: any) {
+                    this.errors = getErrorMessages(e, "Could not import the legacy users.");
+                } finally {
+                    this.busy = false;
+                }
             },
             async openCreate() {
                 this.open("create", null);
@@ -274,6 +322,7 @@
                             canMarkMessagesRead: this.form.canMarkMessagesRead,
                             canDeleteMessages: this.form.canDeleteMessages,
                             canViewAllRecipients: this.form.canViewAllRecipients,
+                            defaultMailbox: this.form.defaultMailbox === "Default" ? "" : this.form.defaultMailbox,
                             authMethod: this.form.authMethod,
                             entraUpn: this.form.authMethod === "Entra" ? (this.form.entraUpn || null) : null,
                             entraTenantId: this.form.authMethod === "Entra" ? (this.form.entraTenantId || null) : null,
@@ -288,6 +337,7 @@
                             canMarkMessagesRead: this.form.canMarkMessagesRead,
                             canDeleteMessages: this.form.canDeleteMessages,
                             canViewAllRecipients: this.form.canViewAllRecipients,
+                            defaultMailbox: this.form.defaultMailbox === "Default" ? "" : this.form.defaultMailbox,
                             // ADR-076: dla administratora serwer ignoruje flagę, więc jej nie wysyłamy.
                             passkeyRequired: this.editing.authMethod === "Local" && this.form.role !== "Administrator" ? this.form.passkeyRequired : undefined,
                         });

@@ -301,7 +301,7 @@ namespace Huherko.FakeSmtp.Server.Diagnostics
             if (legacySmtpPasswords > 0)
             {
                 // O3 (ADR-040): hasła z ServerOptions.Users leżą jawnym tekstem w pliku ustawień.
-                warnings.Add($"{legacySmtpPasswords} legacy SMTP AUTH user(s) in ServerOptions.Users have plaintext passwords in the settings file; use database accounts (PLAIN/LOGIN) and remove these entries.");
+                warnings.Add($"{legacySmtpPasswords} legacy SMTP AUTH user(s) in ServerOptions.Users have plaintext passwords in the settings file; import them as database accounts (Access > Users > "Import legacy SMTP users") and remove these entries.");
             }
 
             if (RetentionSettings.EffectiveAuditDays(options) == 0)

@@ -59,6 +59,9 @@ namespace Huherko.FakeSmtp.Server.Identity
         public bool CanMarkMessagesRead { get; init; }
         public bool CanDeleteMessages { get; init; }
         public bool CanViewAllRecipients { get; init; }
+
+        /// <summary>ADR-078: domyślna skrzynka konta dla poczty wysłanej po SMTP AUTH (null = Default).</summary>
+        public string DefaultMailbox { get; init; }
         public bool IsLockedOut { get; init; }
         public DateTime? LockoutEnd { get; init; }
         public DateTime CreatedAt { get; init; }
@@ -98,6 +101,9 @@ namespace Huherko.FakeSmtp.Server.Identity
         public bool CanDeleteMessages { get; init; }
         public bool CanViewAllRecipients { get; init; }
 
+        /// <summary>ADR-078: domyślna skrzynka konta (null/puste = Default).</summary>
+        public string DefaultMailbox { get; init; }
+
         /// <summary>
         /// "Local" (domyślnie): hasło tymczasowe, logowanie hasłem. "Entra": konto bez hasła, wiązane z Entra ID po e-mailu/UPN
         /// przy pierwszym logowaniu (ADR-067).
@@ -123,6 +129,9 @@ namespace Huherko.FakeSmtp.Server.Identity
         public bool? CanMarkMessagesRead { get; init; }
         public bool? CanDeleteMessages { get; init; }
         public bool? CanViewAllRecipients { get; init; }
+
+        /// <summary>ADR-078: domyślna skrzynka; null = bez zmiany, pusty ciąg = Default.</summary>
+        public string DefaultMailbox { get; init; }
 
         /// <summary>ADR-076: wymaganie passkey (tylko konta lokalne z rolą User).</summary>
         public bool? PasskeyRequired { get; init; }
@@ -338,6 +347,7 @@ namespace Huherko.FakeSmtp.Server.Identity
                 CanMarkMessagesRead = command.CanMarkMessagesRead,
                 CanDeleteMessages = command.CanDeleteMessages,
                 CanViewAllRecipients = command.CanViewAllRecipients,
+                DefaultMailbox = string.IsNullOrWhiteSpace(command.DefaultMailbox) ? null : command.DefaultMailbox.Trim(),
                 CreatedAt = UtcNow,
             };
             dbContext.AppUsers.Add(user);
@@ -506,6 +516,17 @@ namespace Huherko.FakeSmtp.Server.Identity
                     securityRelevant = true;
                 }
 
+                if (command.DefaultMailbox != null)
+                {
+                    // ADR-078: nie wpływa na uprawnienia, więc nie unieważnia sesji.
+                    string newMailbox = string.IsNullOrWhiteSpace(command.DefaultMailbox) ? null : command.DefaultMailbox.Trim();
+                    if (newMailbox != user.DefaultMailbox)
+                    {
+                        user.DefaultMailbox = newMailbox;
+                        changed.Add(nameof(AppUser.DefaultMailbox));
+                    }
+                }
+
                 if (command.PasskeyRequired.HasValue && command.PasskeyRequired.Value != user.PasskeyRequired)
                 {
                     // ADR-076: wymaganie dotyczy tylko kont lokalnych z rolą User; administrator nigdy nie jest do niego zmuszany.
@@ -545,6 +566,7 @@ namespace Huherko.FakeSmtp.Server.Identity
                 if (changed.Contains(nameof(AppUser.CanMarkMessagesRead))) entry.With("canMarkMessagesRead", user.CanMarkMessagesRead);
                 if (changed.Contains(nameof(AppUser.CanDeleteMessages))) entry.With("canDeleteMessages", user.CanDeleteMessages);
                 if (changed.Contains(nameof(AppUser.CanViewAllRecipients))) entry.With("canViewAllRecipients", user.CanViewAllRecipients);
+                if (changed.Contains(nameof(AppUser.DefaultMailbox))) entry.With("defaultMailbox", user.DefaultMailbox ?? "Default");
                 if (changed.Contains(nameof(AppUser.PasskeyRequired))) entry.With("mfaRequired", user.PasskeyRequired);
                 if (changed.Contains(nameof(AppUser.DisplayName))) entry.With("displayName", user.DisplayName);
                 await audit.RecordAsync(entry);
@@ -755,6 +777,7 @@ namespace Huherko.FakeSmtp.Server.Identity
             CanMarkMessagesRead = user.CanMarkMessagesRead,
             CanDeleteMessages = user.CanDeleteMessages,
             CanViewAllRecipients = user.CanViewAllRecipients,
+            DefaultMailbox = user.DefaultMailbox,
             IsLockedOut = user.LockoutEnd.HasValue && user.LockoutEnd.Value > now,
             LockoutEnd = user.LockoutEnd,
             CreatedAt = user.CreatedAt,

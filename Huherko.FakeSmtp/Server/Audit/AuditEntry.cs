@@ -79,6 +79,7 @@ namespace Huherko.FakeSmtp.Server.Audit
         public const string UserUpdated = "user.updated";
         public const string UserPasswordReset = "user.password_reset";
         public const string UserUnlocked = "user.unlocked";
+        public const string UserLegacyImported = "user.legacy_imported";
 
         /// <summary>O7 (ADR-039): odzyskanie dostępu administratora z wiersza poleceń.</summary>
         public const string UserAdminRecovered = "user.admin_recovered";

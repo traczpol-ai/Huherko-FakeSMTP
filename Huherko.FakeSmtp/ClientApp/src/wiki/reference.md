@@ -215,10 +215,11 @@ All of these are **admin, session only**.
 | Request | Purpose |
 | --- | --- |
 | `GET /api/admin/users`, `GET /api/admin/users/{id}` | accounts |
-| `POST /api/admin/users` | body `{ "userName", "displayName", "role": "User" or "Administrator", "authMethod": "Local" or "Entra", "password", "confirmPassword", "entraUpn", "entraTenantId", "canMarkMessagesRead", "canDeleteMessages", "canViewAllRecipients" }`; for `Entra` no password is given, `entraUpn` defaults to the login and `entraTenantId` (a configured Tenant ID) may be left out while one tenant exists; 201 |
-| `PUT /api/admin/users/{id}` | partial update: `userName`, `displayName`, `role`, `isEnabled`, `mustChangePassword` and the three permissions |
+| `POST /api/admin/users` | body `{ "userName", "displayName", "role": "User" or "Administrator", "authMethod": "Local" or "Entra", "password", "confirmPassword", "entraUpn", "entraTenantId", "canMarkMessagesRead", "canDeleteMessages", "canViewAllRecipients", "defaultMailbox" }`; for `Entra` no password is given, `entraUpn` defaults to the login and `entraTenantId` (a configured Tenant ID) may be left out while one tenant exists; 201 |
+| `PUT /api/admin/users/{id}` | partial update: `userName`, `displayName`, `role`, `isEnabled`, `mustChangePassword`, `defaultMailbox` (empty = Default) and the three permissions |
 | `POST /api/admin/users/{id}/reset-password` | `{ "newPassword", "confirmPassword" }` (user must change it at next sign in) |
 | `POST /api/admin/users/{id}/unlock` | clears a lock-out |
+| `GET /api/admin/legacy-users`, `POST /api/admin/legacy-users/import` | entries of the old `ServerOptions.Users` list that are not accounts yet; import creates them as User accounts (passwords hashed, `defaultMailbox` kept) |
 | `DELETE /api/admin/users/{id}` | deletes (not yourself, not the last administrator) |
 | `GET /api/admin/user-groups`, `GET /api/admin/user-groups/{id}` | groups (numeric ids) |
 | `POST /api/admin/user-groups`, `PUT /api/admin/user-groups/{id}` | body `{ "name", "description", "isEnabled", "canMarkMessagesRead", "canDeleteMessages", "canViewAllRecipients", "memberIds": [guid] }` |

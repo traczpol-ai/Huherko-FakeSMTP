@@ -257,7 +257,7 @@ namespace Huherko.FakeSmtp.Server.MailAccess
             Guid userId = identity.UserId.Value;
             var user = await dbContext.AppUsers.AsNoTracking()
                 .Where(u => u.Id == userId)
-                .Select(u => new { u.UserName, u.IsEnabled, u.SecurityStamp, u.PasswordHash, u.MustChangePassword, u.CanMarkMessagesRead, u.CanDeleteMessages })
+                .Select(u => new { u.UserName, u.IsEnabled, u.SecurityStamp, u.PasswordHash, u.MustChangePassword, u.CanMarkMessagesRead, u.CanDeleteMessages, u.DefaultMailbox })
                 .SingleOrDefaultAsync(cancellationToken);
 
             if (user == null || !user.IsEnabled || string.IsNullOrEmpty(user.PasswordHash) || user.MustChangePassword
@@ -274,7 +274,7 @@ namespace Huherko.FakeSmtp.Server.MailAccess
 
             if (principal.IsAdministrator)
             {
-                return new MailView(MailViewKind.Administrator, principal, GetLegacyMailboxName(user.UserName, options), true, true, accessService);
+                return new MailView(MailViewKind.Administrator, principal, string.IsNullOrWhiteSpace(user.DefaultMailbox) ? GetLegacyMailboxName(user.UserName, options) : user.DefaultMailbox, true, true, accessService);
             }
 
             GroupGrants grants = await UserGroupPermissions.LoadAsync(dbContext, userId, cancellationToken);

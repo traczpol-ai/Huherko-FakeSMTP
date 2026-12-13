@@ -4,7 +4,7 @@ This guide covers every administration function, visible to users with the Admin
 
 ## Tabs of the administrator
 
-The administrator tabs are grouped in two drop-down menus next to **Messages**: **Access** (Users, User groups, Object groups) and **Monitoring** (Sessions, Server Log, Audit, Diagnostics). Point at the group name (or click it) and pick an entry; the group is highlighted and shows the open entry, for example *Monitoring: Audit*. Wiki and API browser stay as separate tabs. All server configuration is in one place: the **Settings** button (gear, top right). Besides the general, SMTP, IMAP, POP3, relay, users and mailbox settings it holds the tabs **Listeners**, **TLS certificate**, **Entra ID**, **Branding**, **Export access** and **Relay rules**. The old addresses (`#/listeners`, `#/relay-rules`, `#/tls-certificate`, `#/branding`) open Settings on that tab.
+The administrator tabs are grouped in two drop-down menus next to **Messages**: **Access** (Users, User groups, Object groups) and **Monitoring** (Sessions, Server Log, Audit, Diagnostics). Point at the group name (or click it) and pick an entry; the group is highlighted and shows the open entry, for example *Monitoring: Audit*. Wiki and API browser stay as separate tabs. All server configuration is in one place: the **Settings** button (gear, top right). Besides the general, SMTP, IMAP, POP3, relay and mailbox settings it holds the tabs **Listeners**, **TLS certificate**, **Entra ID**, **Branding**, **Export access** and **Relay rules**. The old addresses (`#/listeners`, `#/relay-rules`, `#/tls-certificate`, `#/branding`) open Settings on that tab.
 
 | Tab | Purpose | Section |
 | --- | --- | --- |
@@ -154,7 +154,7 @@ Administrators additionally have these message functions:
 - **Import to mailbox**: import `.eml` files into the selected mailbox and folder. The mailbox and folder must exist.
 - Administrators see all mailboxes through the mailbox selector, can turn off HTML sanitising, and can use all export formats (except exporting another user's mailbox, which needs EXPORT_OTHER_USERS).
 
-Mailboxes (upstream smtp4dev feature) decide **where** a copy of an incoming message is stored; the user's access rules decide **who** sees it. Mailboxes and their routing (by recipient, header or source) are configured in Settings, tab Mailboxes.
+Mailboxes (upstream smtp4dev feature) decide **where** a copy of an incoming message is stored; the user's access rules decide **who** sees it. Mailboxes and their routing (by recipient, header or source) are configured in Settings, tab Mailboxes. Which mailbox mail goes to when it is sent with an account's SMTP login (and which mailbox an administrator sees over IMAP and POP3) is the account's **Default mailbox**, set in Access > Users, Edit. There is no separate list of SMTP users any more: SMTP, IMAP, POP3 and the panel all use the accounts of Access > Users. If the settings file still has the old `Users` entries, Access > Users shows a warning with an **Import legacy SMTP users** button that turns them into accounts (role User, passwords hashed, default mailbox kept); remove the entries from the file afterwards.
 
 ## Relay
 
@@ -328,8 +328,7 @@ Click the server status in the header. Tabs:
 | IMAP Server | port (empty = off) |
 | POP3 Server | port, TLS mode, require secure connection |
 | Message Relay | see Relay |
-| Users | the deprecated list of SMTP-only logins (plain-text passwords in the file; prefer database accounts) |
-| Mailboxes | mailboxes and routing by header or source filters, deliver to the sending user's default mailbox |
+| Mailboxes | mailboxes and routing by header or source filters, deliver to the sending user's default mailbox (the default mailbox of each account is set in Access > Users) |
 | Desktop | Windows desktop app only |
 
 Settings supplied by environment variable or command line are locked (disabled) in the dialog. Saving is audited (`settings.updated`, secrets only as "changed"). See [Installation and configuration](#/wiki/install) for sources and priority.

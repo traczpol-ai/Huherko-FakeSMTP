@@ -45,6 +45,9 @@ namespace Huherko.FakeSmtp.Controllers
             public bool CanDeleteMessages { get; set; }
             public bool CanViewAllRecipients { get; set; }
 
+            /// <summary>ADR-078: domyślna skrzynka konta (puste = Default).</summary>
+            public string DefaultMailbox { get; set; }
+
             /// <summary>"Local" (domyślnie) albo "Entra": konto bez hasła, wiązane z Entra ID po e-mailu/UPN (ADR-067).</summary>
             public string AuthMethod { get; set; }
 
@@ -65,6 +68,9 @@ namespace Huherko.FakeSmtp.Controllers
             public bool? CanMarkMessagesRead { get; set; }
             public bool? CanDeleteMessages { get; set; }
             public bool? CanViewAllRecipients { get; set; }
+
+            /// <summary>ADR-078: domyślna skrzynka; null = bez zmiany, pusty = Default.</summary>
+            public string DefaultMailbox { get; set; }
 
             /// <summary>ADR-076: wymaganie passkey (konta lokalne z rolą User).</summary>
             public bool? PasskeyRequired { get; set; }
@@ -105,6 +111,7 @@ namespace Huherko.FakeSmtp.Controllers
                 CanMarkMessagesRead = request.CanMarkMessagesRead,
                 CanDeleteMessages = request.CanDeleteMessages,
                 CanViewAllRecipients = request.CanViewAllRecipients,
+                DefaultMailbox = request.DefaultMailbox,
                 AuthMethod = request.AuthMethod,
                 EntraUpn = request.EntraUpn,
                 EntraTenantId = request.EntraTenantId,
@@ -129,6 +136,7 @@ namespace Huherko.FakeSmtp.Controllers
                 CanMarkMessagesRead = request.CanMarkMessagesRead,
                 CanDeleteMessages = request.CanDeleteMessages,
                 CanViewAllRecipients = request.CanViewAllRecipients,
+                DefaultMailbox = request.DefaultMailbox,
                 PasskeyRequired = request.PasskeyRequired,
             }, HttpContext.RequestAborted);
 

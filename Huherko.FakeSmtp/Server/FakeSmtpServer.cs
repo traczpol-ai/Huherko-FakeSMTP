@@ -653,11 +653,32 @@ namespace Huherko.FakeSmtp.Server
             if (messageSession.Authenticated && messageSession.AuthenticationCredentials is IAuthenticationCredentialsCanValidateWithPassword credentials)
             {
                 authenticatedUsername = credentials.Username;
-                UserOptions userOptions = serverOptions.CurrentValue.Users.FirstOrDefault(u => string.Equals(u.Username, authenticatedUsername, StringComparison.OrdinalIgnoreCase));
-                
-                if (userOptions != null)
+                // ADR-078: najpierw konto z bazy (AppUser.DefaultMailbox), potem przestarzała lista ServerOptions.Users.
+                string normalizedLogin = AppUser.NormalizeUserName(authenticatedUsername);
+                bool isDatabaseAccount = false;
+                if (!string.IsNullOrEmpty(normalizedLogin))
                 {
-                    userDefaultMailbox = userOptions.DefaultMailbox;
+                    using IServiceScope accountScope = serviceScopeFactory.CreateScope();
+                    FakeSmtpDbContext accountDb = accountScope.ServiceProvider.GetRequiredService<FakeSmtpDbContext>();
+                    var account = await accountDb.AppUsers.AsNoTracking()
+                        .Where(u => u.NormalizedUserName == normalizedLogin)
+                        .Select(u => new { u.DefaultMailbox })
+                        .FirstOrDefaultAsync();
+                    if (account != null)
+                    {
+                        isDatabaseAccount = true;
+                        userDefaultMailbox = account.DefaultMailbox;
+                    }
+                }
+
+                if (!isDatabaseAccount)
+                {
+                    UserOptions userOptions = serverOptions.CurrentValue.Users.FirstOrDefault(u => string.Equals(u.Username, authenticatedUsername, StringComparison.OrdinalIgnoreCase));
+
+                    if (userOptions != null)
+                    {
+                        userDefaultMailbox = userOptions.DefaultMailbox;
+                    }
                 }
             }
             

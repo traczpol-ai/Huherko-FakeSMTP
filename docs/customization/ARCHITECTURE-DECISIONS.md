@@ -925,3 +925,20 @@ Status: accepted.
 **Flipping "minimum 64".** If a maximum length of 64 was meant instead, set `ApiTokenSettings.MinTokenLength` and `MaxTokenLength` (DbModel/ApiTokenSettings.cs) to the wanted bounds; nothing else depends on them except the tests and the numbers in the wiki.
 
 **Limits.** The C# side and the UI were not run in the authoring container (no .NET 11 SDK); they are checked by CI (xUnit for settings, validation, hint, format and old-token compatibility). No E2E for the new tab.
+
+## ADR-078: Settings > Users removed; default mailbox on the account
+
+Status: accepted (owner, 2026-12-13).
+
+**Problem.** Settings > Users edited the deprecated `ServerOptions.Users` list (login, plain-text password, default mailbox), while Access > Users manages the real accounts. SMTP AUTH, IMAP, POP3 and the panel already authenticate against database accounts (ADR-040, ADR-025, ADR-026), so the two tabs looked like duplicates. The setting "Require Authentication (web, API)" also demanded at least one entry of the old list, although the panel signs in with database accounts.
+
+**Decision.**
+- The tab is removed from the Settings dialog; the client-side uniqueness and "at least one user" validators are removed. The "Allow Any Credentials" hint points to Access > Users.
+- New nullable column `AppUsers.DefaultMailbox` (migration `AddUserDefaultMailbox`; null or "Default" = the Default mailbox). Editable in the account dialog (Access > Users), create and update API (`defaultMailbox`, empty = Default), audited as `defaultMailbox`; it does not change the `SecurityStamp`.
+- Resolution order for a login: the database account first, then the deprecated list (only for logins that are not accounts). Used for SMTP delivery ("deliver to the sending user's default mailbox"), the administrator's mailbox over IMAP/POP3 and the default mailbox shown in the panel (`ServerController`).
+- The option `ServerOptions.Users`, the CLI `--user=` and the environment variables stay (compatibility), but there is no editor. `GET api/admin/legacy-users` lists entries that are not accounts; `POST api/admin/legacy-users/import` creates them as User accounts (password hashed with the account hasher, `MustChangePassword=false` so existing SMTP scripts keep working, default mailbox kept) and skips logins that already exist and entries without password. Audit `user.legacy_imported`. Access > Users shows a warning banner with the import button while importable entries exist; the diagnostics warning mentions it. Entries are not removed from the settings file (the application does not rewrite them silently); the administrator removes them.
+- Mailboxes (routing rules) stay unchanged: they are not accounts and do not overlap with ACL.
+
+**Not changed.** The IMAP RENAME lock key (`SessionHandler.GetMailboxName`) still uses the legacy list, which only matters for an administrator whose database default mailbox differs from the list.
+
+**Limits.** The C# side was written without a .NET 11 SDK in the authoring container and is checked by CI (unit test `LegacyUsersImportTests`).

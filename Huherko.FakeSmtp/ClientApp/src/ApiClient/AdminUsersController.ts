@@ -10,6 +10,8 @@ export interface AdminUser {
     canMarkMessagesRead: boolean;
     canDeleteMessages: boolean;
     canViewAllRecipients: boolean;
+    /** ADR-078: domyślna skrzynka konta dla poczty wysłanej po SMTP AUTH; null = Default. */
+    defaultMailbox: string | null;
     isLockedOut: boolean;
     lockoutEnd: string | null;
     createdAt: string;
@@ -39,6 +41,7 @@ export interface CreateUserRequest {
     canMarkMessagesRead: boolean;
     canDeleteMessages: boolean;
     canViewAllRecipients: boolean;
+    defaultMailbox?: string | null;
     /** "Local" (domyślnie) albo "Entra": bez hasła, wiązanie po e-mailu przy pierwszym logowaniu. */
     authMethod?: "Local" | "Entra";
     /** E-mail/UPN Entra; gdy pusty, używany jest login. */
@@ -56,7 +59,21 @@ export interface UpdateUserRequest {
     canMarkMessagesRead?: boolean;
     canDeleteMessages?: boolean;
     canViewAllRecipients?: boolean;
+    /** Pusty ciąg = Default, undefined = bez zmiany. */
+    defaultMailbox?: string;
     passkeyRequired?: boolean;
+}
+
+/** ADR-078: stan przestarzałej listy ServerOptions.Users (SMTP AUTH) i jej import do kont w bazie. */
+export interface LegacyUsersStatus {
+    importable: string[];
+    alreadyAccounts: string[];
+    withoutPassword: string[];
+}
+
+export interface LegacyUsersImportResult {
+    imported: string[];
+    skipped: string[];
 }
 
 /** Klient /api/admin/users (etap 4, tylko Administrator). Hasła są wyłącznie wysyłane, API ich nie zwraca. */
@@ -86,6 +103,14 @@ export default class AdminUsersController {
     /** ADR-076: usuwa wszystkie passkeys konta (odzyskanie dostępu). */
     public async resetPasskeys(id: string): Promise<AdminUser> {
         return (await axios.delete(`${this.apiBaseUrl}/${encodeURIComponent(id)}/passkeys`)).data as AdminUser;
+    }
+
+    public async legacyUsersStatus(): Promise<LegacyUsersStatus> {
+        return (await axios.get(`api/admin/legacy-users`)).data as LegacyUsersStatus;
+    }
+
+    public async importLegacyUsers(): Promise<LegacyUsersImportResult> {
+        return (await axios.post(`api/admin/legacy-users/import`)).data as LegacyUsersImportResult;
     }
 
     public async delete(id: string): Promise<void> {

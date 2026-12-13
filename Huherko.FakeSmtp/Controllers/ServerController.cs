@@ -22,6 +22,7 @@ using Microsoft.Extensions.Configuration;
 using CommandLiners;
 using System.Text.Json.Nodes;
 using System.Dynamic;
+using Microsoft.EntityFrameworkCore;
 
 namespace Huherko.FakeSmtp.Controllers
 {
@@ -148,8 +149,19 @@ namespace Huherko.FakeSmtp.Controllers
 
             if (!string.IsNullOrEmpty(currentUserName))
             {
-                var user = serverOptions.CurrentValue.Users.FirstOrDefault(u => currentUserName.Equals(u.Username, StringComparison.CurrentCultureIgnoreCase));
-                if (user != null)
+                // ADR-078: domyślna skrzynka konta z bazy ma pierwszeństwo przed przestarzałą listą ServerOptions.Users.
+                var accountDb = HttpContext?.RequestServices?.GetService(typeof(Huherko.FakeSmtp.Data.FakeSmtpDbContext)) as Huherko.FakeSmtp.Data.FakeSmtpDbContext;
+                string normalizedName = Huherko.FakeSmtp.DbModel.AppUser.NormalizeUserName(currentUserName);
+                var account = accountDb?.AppUsers.AsNoTracking()
+                    .Where(u => u.NormalizedUserName == normalizedName)
+                    .Select(u => new { u.DefaultMailbox })
+                    .FirstOrDefault();
+                var user = account != null ? null : serverOptions.CurrentValue.Users.FirstOrDefault(u => currentUserName.Equals(u.Username, StringComparison.CurrentCultureIgnoreCase));
+                if (account != null)
+                {
+                    currentUserDefaultMailbox = string.IsNullOrWhiteSpace(account.DefaultMailbox) ? MailboxOptions.DEFAULTNAME : account.DefaultMailbox;
+                }
+                else if (user != null)
                 {
                     currentUserDefaultMailbox = user.DefaultMailbox ?? MailboxOptions.DEFAULTNAME;
                 }

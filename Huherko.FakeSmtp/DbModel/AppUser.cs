@@ -74,6 +74,14 @@ namespace Huherko.FakeSmtp.DbModel
         public bool CanViewAllRecipients { get; set; }
 
         /// <summary>
+        /// ADR-078: skrzynka (nazwa z Settings &gt; Mailboxes), do której trafia poczta wysłana po SMTP AUTH tym kontem, gdy włączone
+        /// jest "Deliver messages to sending user's default mailbox". Null lub "Default" = skrzynka domyślna.
+        /// Zastępuje pole DefaultMailbox starej listy <c>ServerOptions.Users</c>.
+        /// </summary>
+        [MaxLength(256)]
+        public string DefaultMailbox { get; set; }
+
+        /// <summary>
         /// ADR-064: formaty eksportu (flagi <c>ExportFormats</c>) nadane na koncie. Domyślnie EML i MSG, jak przed wprowadzeniem
         /// uprawnień eksportu, więc dotychczasowe pobieranie nadal działa.
         /// </summary>

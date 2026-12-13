@@ -47,7 +47,7 @@ creates rules only for `LocalSubnet` or the given addresses) and from listeners 
 | `NumberOfMessagesToKeep`, `MessageRetentionDays`, `MessageRetentionMaxStorageMb`, `MessageRetentionOverflowAction`, `AuditRetentionDays`, `RetentionCheckIntervalMinutes` | `--messagestokeep=`, `--messageretentiondays=`, `--auditretentiondays=` | see [Audit and retention](audit.md) |
 | `DisableMessageSanitisation` | `--disablemessagesanitisation` | works only for the Administrator |
 | `LockSettings` | `--locksettings` | the Settings panel is read-only |
-| `Users` | `--user=login=password` | **deprecated**, SMTP AUTH only for logins outside the database (passwords in the file in plain text, warning in diagnostics). SMTP AUTH, IMAP, POP3 and Web use accounts from the database (O3, ADR-040) |
+| `Users` | `--user=login=password` | **deprecated**, SMTP AUTH only for logins outside the database (passwords in the file in plain text, warning in diagnostics). SMTP AUTH, IMAP, POP3 and Web use accounts from the database (O3, ADR-040). Not editable in the panel since ADR-078: Access > Users offers "Import legacy SMTP users"; the per-account `DefaultMailbox` now lives on the account |
 
 | Option (`ClientOptions`) | CLI | Meaning |
 |---|---|---|
