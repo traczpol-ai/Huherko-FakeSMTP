@@ -50,7 +50,7 @@ namespace Huherko.FakeSmtp.Tests.E2E.WebUI
             RunUITestAsync(nameof(GenerateWikiScreenshots), async (page, baseUrl, smtpPort) =>
             {
                 var failures = new List<string>();
-                await page.SetViewportSizeAsync(1600, 1000);
+                await page.SetViewportSizeAsync(1920, 1080);
                 page.SetDefaultTimeout(15000);
                 var seedErrors = new List<string>();
 
@@ -143,7 +143,7 @@ namespace Huherko.FakeSmtp.Tests.E2E.WebUI
                 // --- zrzuty ---
                 await Step("login", async () =>
                 {
-                    await using var anon = await page.Context.Browser!.NewContextAsync(new BrowserNewContextOptions { ViewportSize = new ViewportSize { Width = 1600, Height = 1000 } });
+                    await using var anon = await page.Context.Browser!.NewContextAsync(new BrowserNewContextOptions { ViewportSize = new ViewportSize { Width = 1920, Height = 1080 } });
                     var p = await anon.NewPageAsync();
                     await p.GotoAsync(E2EAuthHelper.Combine(baseUrl, "#/login").ToString());
                     await p.Locator("#login-username").WaitForAsync();
@@ -227,7 +227,7 @@ namespace Huherko.FakeSmtp.Tests.E2E.WebUI
                     await page.Locator("#ua-username").FillAsync("emma.jones");
                     await page.Locator("#ua-displayname").FillAsync("Emma Jones");
                     await page.Locator("label.el-radio", new PageLocatorOptions { HasTextString = "Microsoft Entra ID" }).ClickAsync();
-                    await page.Locator("#ua-entratenant").ClickAsync();
+                    await page.Locator(".el-select", new PageLocatorOptions { Has = page.Locator("#ua-entratenant") }).ClickAsync();
                     await page.Locator(".el-select-dropdown__item").First.ClickAsync();
                     await page.Locator("#ua-entraupn").FillAsync("emma.jones@contoso.example");
                     await Shot("new-user-entra.png");
@@ -242,7 +242,7 @@ namespace Huherko.FakeSmtp.Tests.E2E.WebUI
 
                 await Step("branding-login", async () =>
                 {
-                    await using var anon = await page.Context.Browser!.NewContextAsync(new BrowserNewContextOptions { ViewportSize = new ViewportSize { Width = 1600, Height = 1000 } });
+                    await using var anon = await page.Context.Browser!.NewContextAsync(new BrowserNewContextOptions { ViewportSize = new ViewportSize { Width = 1920, Height = 1080 } });
                     var p = await anon.NewPageAsync();
                     await p.GotoAsync(E2EAuthHelper.Combine(baseUrl, "#/login").ToString());
                     await p.Locator("#login-username").WaitForAsync();
@@ -254,7 +254,6 @@ namespace Huherko.FakeSmtp.Tests.E2E.WebUI
             }, new UITestOptions
             {
                 UserSettingsDir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "wiki-shots-" + Guid.NewGuid().ToString("N")),
-                EnvironmentVariables = { ["ServerOptions__Port"] = "2525", ["ServerOptions__ImapPort"] = "1143", ["ServerOptions__Pop3Port"] = "1110" },
             });
         }
     }

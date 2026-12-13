@@ -38,7 +38,10 @@ jobs:
           --filter "FullyQualifiedName~E2ETests_WikiScreenshots" --logger "console;verbosity=detailed"
         env:
           FAKESMTP_WIKI_SCREENSHOT_DIR: ${{ github.workspace }}/out/wiki
-          SMTP4DEV_E2E_ARGS: ''
+          FAKESMTP_E2E_ARGS: |
+            --smtpport=2525
+            --imapport=1143
+            --pop3port=1110
       - uses: actions/upload-artifact@v7
         if: always()
         with:
