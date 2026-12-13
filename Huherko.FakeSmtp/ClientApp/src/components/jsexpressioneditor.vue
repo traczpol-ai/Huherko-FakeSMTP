@@ -1013,7 +1013,7 @@ export default toNative(JSExpressionEditor);
 .example pre {
     margin: 8px 0;
     padding: 8px;
-    background: #fff;
+    background: var(--el-bg-color, #fff);
     border: 1px solid #ebeef5;
     border-radius: 4px;
     font-size: 11px;
