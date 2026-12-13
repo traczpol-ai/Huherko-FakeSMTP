@@ -15,7 +15,7 @@ using Xunit;
 
 namespace Huherko.FakeSmtp.Tests.Identity
 {
-    /// <summary>ADR-078: import wpisów przestarzałej listy ServerOptions.Users do kont w bazie.</summary>
+    /// <summary>ADR-079: import wpisów przestarzałej listy ServerOptions.Users do kont w bazie.</summary>
     public class LegacyUsersImportTests : IDisposable
     {
         private readonly AclWorld world = new();

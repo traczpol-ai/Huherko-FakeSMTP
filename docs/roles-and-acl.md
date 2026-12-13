@@ -29,7 +29,7 @@ removes the message for the others who can see it too.
   active administrator.
 - Passkey requirement (ADR-076): the Edit dialog has "Require a passkey" for local User accounts (not administrators); "Reset passkeys" removes a user's
   passkeys. See [passkeys](passkeys.md). API tokens, IMAP, POP3 and SMTP are not affected.
-- Default mailbox (ADR-078): the Edit dialog sets the mailbox that receives mail sent with the account's SMTP login (when
+- Default mailbox (ADR-079): the Edit dialog sets the mailbox that receives mail sent with the account's SMTP login (when
   "Deliver messages to sending user's default mailbox" is on) and the mailbox an administrator sees over IMAP/POP3. It replaces
   the old Settings > Users list; entries still in that list can be imported with "Import legacy SMTP users".
 - Unlocking an account after 5 failed sign-ins: the "Unlock" button or waiting 15 minutes.

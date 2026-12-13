@@ -16,7 +16,7 @@ using Huherko.FakeSmtp.Server.Settings;
 namespace Huherko.FakeSmtp.Controllers
 {
     /// <summary>
-    /// ADR-078: migracja wpisów przestarzałej listy <c>ServerOptions.Users</c> (SMTP AUTH, hasła jawnym tekstem w pliku)
+    /// ADR-079: migracja wpisów przestarzałej listy <c>ServerOptions.Users</c> (SMTP AUTH, hasła jawnym tekstem w pliku)
     /// do kont w bazie. Wyłącznie Administrator w sesji przeglądarki. Hasła są tylko hashowane i nigdy zwracane.
     /// </summary>
     [Route("api/admin/legacy-users")]

@@ -653,7 +653,7 @@ namespace Huherko.FakeSmtp.Server
             if (messageSession.Authenticated && messageSession.AuthenticationCredentials is IAuthenticationCredentialsCanValidateWithPassword credentials)
             {
                 authenticatedUsername = credentials.Username;
-                // ADR-078: najpierw konto z bazy (AppUser.DefaultMailbox), potem przestarzała lista ServerOptions.Users.
+                // ADR-079: najpierw konto z bazy (AppUser.DefaultMailbox), potem przestarzała lista ServerOptions.Users.
                 string normalizedLogin = AppUser.NormalizeUserName(authenticatedUsername);
                 bool isDatabaseAccount = false;
                 if (!string.IsNullOrEmpty(normalizedLogin))

@@ -281,6 +281,7 @@ namespace Huherko.FakeSmtp.Server.Identity
         /// <summary>ADR-076: liczba passkeys potrzebna tylko wtedy, gdy konto je wymaga (claim ograniczonej sesji).</summary>
         private async Task LoadPasskeyCountAsync(AppUser user, CancellationToken cancellationToken)
         {
+            user.GlobalPasskeyRequired = await PasskeySettingsReader.IsGlobalRequiredAsync(dbContext, cancellationToken);
             if (user.PasskeyEnforced)
             {
                 // Przy trybie „tylko device-bound” passkeys synchronizowane się nie liczą: użytkownik musi zarejestrować nowy.

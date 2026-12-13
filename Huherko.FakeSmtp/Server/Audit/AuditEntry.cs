@@ -114,6 +114,9 @@ namespace Huherko.FakeSmtp.Server.Audit
         public const string PasskeyLoginSucceeded = "passkey.login.succeeded";
         public const string PasskeyLoginFailed = "passkey.login.failed";
 
+        /// <summary>ADR-078: globalne wymaganie passkey zmienione przez administratora.</summary>
+        public const string PasskeySettingsUpdated = "settings.passkeys.updated";
+
         public const string AccessRulesReplaced = "acl.rules.replaced";
 
         public const string ListenerCreated = "listener.created";

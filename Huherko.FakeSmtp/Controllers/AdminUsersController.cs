@@ -45,7 +45,7 @@ namespace Huherko.FakeSmtp.Controllers
             public bool CanDeleteMessages { get; set; }
             public bool CanViewAllRecipients { get; set; }
 
-            /// <summary>ADR-078: domyślna skrzynka konta (puste = Default).</summary>
+            /// <summary>ADR-079: domyślna skrzynka konta (puste = Default).</summary>
             public string DefaultMailbox { get; set; }
 
             /// <summary>"Local" (domyślnie) albo "Entra": konto bez hasła, wiązane z Entra ID po e-mailu/UPN (ADR-067).</summary>
@@ -69,7 +69,7 @@ namespace Huherko.FakeSmtp.Controllers
             public bool? CanDeleteMessages { get; set; }
             public bool? CanViewAllRecipients { get; set; }
 
-            /// <summary>ADR-078: domyślna skrzynka; null = bez zmiany, pusty = Default.</summary>
+            /// <summary>ADR-079: domyślna skrzynka; null = bez zmiany, pusty = Default.</summary>
             public string DefaultMailbox { get; set; }
 
             /// <summary>ADR-076: wymaganie passkey (konta lokalne z rolą User).</summary>

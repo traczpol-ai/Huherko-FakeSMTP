@@ -50,6 +50,10 @@ The **Users** tab lists accounts with login, display name, role, status, permiss
 
 ### Requiring a passkey (phishing-resistant MFA)
 
+**For everyone:** Settings (gear), tab **Passkeys**, switch **Require a passkey for all local users**. It applies to every enabled local account with the User role; the effective requirement is this switch **or** the per-user box below. Turning it on ends those users' open sessions (they sign in again with a passkey); users without a passkey see the setup page first. The tab shows read-only whether device-bound passkeys only are accepted and how many users still have no passkey. Administrators, Entra ID accounts and API tokens are exempt.
+
+**For one user:**
+
 For a **local** account with the User role, **Edit** has the box **Require a passkey (phishing-resistant MFA) at sign in**. Saving it ends the user's open sessions. At the next sign in the user types the password and then confirms with a passkey (Windows Hello, Microsoft Authenticator, a password manager, a phone or a security key; the server accepts any authenticator that verifies the user with PIN or biometrics). A user with no passkey yet lands on a setup page and can do nothing else until one is registered. The list shows **Passkey required (n)**; **Reset passkeys** removes all passkeys of an account (lost device) and ends its sessions.
 
 - Administrators are never required to use a passkey and cannot register one, so they cannot be locked out. Entra ID accounts do not use it.
@@ -280,7 +284,7 @@ The **Audit** tab lists events (administrators only, read-only; the log is appen
 | Sign-in | `auth.login.succeeded`, `auth.login.failed`, `auth.login.locked`, `auth.lockout`, `auth.logout`, `auth.password.changed`, `auth.password.change_failed`, `auth.bootstrap.admin_created` |
 | Users | `user.created`, `user.updated`, `user.password_reset`, `user.unlocked`, `user.deleted` |
 | Access rules | `acl.rules.replaced` (added and removed rules) |
-| Passkeys | `passkey.registered`, `passkey.registration_failed`, `passkey.removed`, `passkey.reset`, `passkey.login.succeeded`, `passkey.login.failed` |
+| Passkeys | `passkey.registered`, `passkey.registration_failed`, `passkey.removed`, `passkey.reset`, `passkey.login.succeeded`, `passkey.login.failed`, `settings.passkeys.updated` |
 | API tokens | `api_token.created`, `api_token.revoked`, `api_token.denied`, `api_token.reset`, `settings.api_tokens.updated` |
 | Listeners | `listener.created`, `listener.updated`, `listener.deleted` |
 | Settings | `settings.updated`, `settings.relay.enabled_changed`, `settings.relay.rules_replaced`, `settings.tls_certificate.replaced`, `settings.tls_certificate.restored` |

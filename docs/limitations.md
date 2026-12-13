@@ -28,7 +28,7 @@ State after stage 15 (2026-12-04), with later updates. Items marked **[open]** h
   The deprecated `ServerOptions.Users` list (plain-text passwords in the file) still works for logins that are not
   in the database, and diagnostics warn while it contains passwords. CRAM-MD5 works only for that list (it needs a plain-text
   password). SMTP accepts mail without authentication by default (`AuthenticationRequired=false`).
-  Since ADR-078 the list has no editor in the panel; Access > Users offers "Import legacy SMTP users" to turn the entries into accounts.
+  Since ADR-079 the list has no editor in the panel; Access > Users offers "Import legacy SMTP users" to turn the entries into accounts.
 - **[O5, warning] IMAP/POP3 without TLS:** the default IMAP and POP3 listeners have no TLS (as in upstream; enabled by default
   on ports 143 and 110 and reachable from the network because `AllowRemoteConnections=true`), so account passwords (the same as for
   the panel) travel in clear text if a client connects from the network. The defaults were not changed (changing them

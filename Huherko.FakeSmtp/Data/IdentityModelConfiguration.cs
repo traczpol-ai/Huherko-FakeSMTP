@@ -56,6 +56,11 @@ namespace Huherko.FakeSmtp.Data
                 b.Property(s => s.Id).ValueGeneratedNever();
             });
 
+            modelBuilder.Entity<PasskeySettings>(b =>
+            {
+                b.Property(s => s.Id).ValueGeneratedNever();
+            });
+
             modelBuilder.Entity<ApiToken>(b =>
             {
                 b.HasIndex(t => t.TokenHash).IsUnique();

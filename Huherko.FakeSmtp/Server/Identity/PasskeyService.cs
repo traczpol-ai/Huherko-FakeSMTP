@@ -96,6 +96,34 @@ namespace Huherko.FakeSmtp.Server.Identity
         public bool Succeeded => Outcome == PasskeyOutcome.Succeeded;
     }
 
+    /// <summary>ADR-078: odczyt globalnego wymagania passkey (brak wiersza = wyłączone).</summary>
+    public static class PasskeySettingsReader
+    {
+        public static Task<bool> IsGlobalRequiredAsync(FakeSmtpDbContext dbContext, CancellationToken cancellationToken = default) =>
+            dbContext.PasskeySettings.AsNoTracking().Where(s => s.Id == PasskeySettings.SingletonId)
+                .Select(s => s.RequireForAllLocalUsers).SingleOrDefaultAsync(cancellationToken);
+    }
+
+    public sealed class PasskeySettingsView
+    {
+        /// <summary>Passkey wymagany od wszystkich kont lokalnych z rolą User (globalnie).</summary>
+        public bool RequireForAllLocalUsers { get; init; }
+
+        /// <summary>Tylko do odczytu: serwer przyjmuje wyłącznie passkeys związane z urządzeniem (<c>Passkeys:RequireDeviceBound</c>).</summary>
+        public bool DeviceBoundOnly { get; init; }
+
+        /// <summary>Konta lokalne z rolą User (włączone), których dotyczy wymaganie globalne.</summary>
+        public int LocalUsers { get; init; }
+
+        /// <summary>Z nich konta bez żadnego używalnego passkey (zobaczą stronę rejestracji przy następnym logowaniu).</summary>
+        public int UsersWithoutPasskey { get; init; }
+
+        /// <summary>Konta z własną flagą wymagania (niezależnie od globalnej).</summary>
+        public int UsersRequiredIndividually { get; init; }
+
+        public int SessionsEnded { get; init; }
+    }
+
     /// <summary>Krótkotrwały magazyn wyzwań WebAuthn w pamięci procesu (jednorazowe, wygasają po kilku minutach).</summary>
     public sealed class PasskeyCeremonyStore
     {
@@ -164,6 +192,12 @@ namespace Huherko.FakeSmtp.Server.Identity
         /// <summary>Własne usunięcie; gdy passkey jest wymagany, ostatniego nie można usunąć.</summary>
         Task<PasskeyResult> RemoveAsync(Guid userId, Guid passkeyId, CancellationToken cancellationToken = default);
 
+        Task<PasskeySettingsView> GetSettingsAsync(bool deviceBoundOnly, CancellationToken cancellationToken = default);
+
+        /// <summary>Ustawia wymaganie globalne. Włączenie kończy sesje kont, których dotyczy (muszą zalogować się z passkey).</summary>
+        Task<PasskeySettingsView> UpdateSettingsAsync(Guid actorId, bool requireForAllLocalUsers, bool deviceBoundOnly,
+            CancellationToken cancellationToken = default);
+
         /// <summary>Administrator: usuwa wszystkie passkeys konta (odzyskanie dostępu). Zwraca liczbę usuniętych.</summary>
         Task<int> ResetAsync(Guid actorId, Guid userId, CancellationToken cancellationToken = default);
     }
@@ -209,8 +243,81 @@ namespace Huherko.FakeSmtp.Server.Identity
         private static bool Eligible(AppUser user) =>
             user != null && user.IsEnabled && !user.IsAdministrator && !string.IsNullOrEmpty(user.PasswordHash);
 
-        private async Task<AppUser> LoadUserAsync(Guid userId, CancellationToken ct) =>
-            await dbContext.AppUsers.Include(u => u.Role).SingleOrDefaultAsync(u => u.Id == userId, ct);
+        private async Task<AppUser> LoadUserAsync(Guid userId, CancellationToken ct)
+        {
+            AppUser user = await dbContext.AppUsers.Include(u => u.Role).SingleOrDefaultAsync(u => u.Id == userId, ct);
+            if (user != null)
+            {
+                user.GlobalPasskeyRequired = await PasskeySettingsReader.IsGlobalRequiredAsync(dbContext, ct);
+            }
+
+            return user;
+        }
+
+        public async Task<PasskeySettingsView> GetSettingsAsync(bool deviceBoundOnly, CancellationToken cancellationToken = default) =>
+            await BuildViewAsync(deviceBoundOnly, 0, cancellationToken);
+
+        private async Task<PasskeySettingsView> BuildViewAsync(bool deviceBoundOnly, int sessionsEnded, CancellationToken ct)
+        {
+            bool global = await PasskeySettingsReader.IsGlobalRequiredAsync(dbContext, ct);
+            var locals = dbContext.AppUsers.AsNoTracking()
+                .Where(u => u.IsEnabled && u.RoleId != Role.AdministratorId && u.PasswordHash != null && u.PasswordHash != "");
+            int total = await locals.CountAsync(ct);
+            int individual = await locals.CountAsync(u => u.PasskeyRequired, ct);
+            int without = await locals.CountAsync(u => (global || u.PasskeyRequired)
+                && !dbContext.UserPasskeys.Any(k => k.UserId == u.Id && (!deviceBoundOnly || !k.IsBackupEligible)), ct);
+            return new PasskeySettingsView
+            {
+                RequireForAllLocalUsers = global,
+                DeviceBoundOnly = deviceBoundOnly,
+                LocalUsers = total,
+                UsersRequiredIndividually = individual,
+                UsersWithoutPasskey = without,
+                SessionsEnded = sessionsEnded,
+            };
+        }
+
+        public async Task<PasskeySettingsView> UpdateSettingsAsync(Guid actorId, bool requireForAllLocalUsers, bool deviceBoundOnly,
+            CancellationToken cancellationToken = default)
+        {
+            bool before = await PasskeySettingsReader.IsGlobalRequiredAsync(dbContext, cancellationToken);
+            int ended = 0;
+            if (before != requireForAllLocalUsers)
+            {
+                PasskeySettings row = await dbContext.PasskeySettings.SingleOrDefaultAsync(s => s.Id == PasskeySettings.SingletonId, cancellationToken);
+                if (row == null)
+                {
+                    row = new PasskeySettings();
+                    dbContext.PasskeySettings.Add(row);
+                }
+
+                row.RequireForAllLocalUsers = requireForAllLocalUsers;
+                row.UpdatedAt = clock.GetUtcNow().UtcDateTime;
+                if (requireForAllLocalUsers)
+                {
+                    // Otwarte sesje powstały bez passkey, więc kończymy je; następne logowanie przejdzie przez drugi krok albo rejestrację.
+                    DateTime now = row.UpdatedAt;
+                    List<Guid> ids = await dbContext.AppUsers.Where(u => u.RoleId != Role.AdministratorId && u.PasswordHash != null && u.PasswordHash != "")
+                        .Select(u => u.Id).ToListAsync(cancellationToken);
+                    List<WebSession> sessions = await dbContext.WebSessions.Where(s => s.RevokedAt == null && ids.Contains(s.UserId)).ToListAsync(cancellationToken);
+                    foreach (WebSession s in sessions)
+                    {
+                        s.RevokedAt = now;
+                    }
+
+                    ended = sessions.Count;
+                }
+
+                await dbContext.SaveChangesAsync(cancellationToken);
+                await audit.RecordAsync(new AuditEntry(AuditActions.PasskeySettingsUpdated)
+                    .Actor(actorId == Guid.Empty ? null : actorId, null)
+                    .Target(AuditTargets.Settings, null, "Passkeys")
+                    .With("requireForAllLocalUsers", requireForAllLocalUsers)
+                    .With("sessionsEnded", ended));
+            }
+
+            return await BuildViewAsync(deviceBoundOnly, ended, cancellationToken);
+        }
 
         public async Task<bool> IsEligibleAsync(Guid userId, CancellationToken cancellationToken = default) =>
             Eligible(await LoadUserAsync(userId, cancellationToken));

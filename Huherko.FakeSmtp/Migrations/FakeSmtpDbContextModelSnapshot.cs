@@ -223,6 +223,22 @@ namespace Huherko.FakeSmtp.Migrations
                     b.ToTable("ApiTokenSettings");
                 });
 
+            modelBuilder.Entity("Huherko.FakeSmtp.DbModel.PasskeySettings", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("RequireForAllLocalUsers")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("PasskeySettings");
+                });
+
             modelBuilder.Entity("Huherko.FakeSmtp.DbModel.AppUser", b =>
                 {
                     b.Property<Guid>("Id")

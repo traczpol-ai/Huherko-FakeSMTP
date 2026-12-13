@@ -42,9 +42,13 @@ namespace Huherko.FakeSmtp.DbModel
         /// </summary>
         public bool PasskeyRequired { get; set; }
 
-        /// <summary>Faktyczne wymaganie passkey: flaga ustawiona, konto lokalne (ma hasło) i nie administrator.</summary>
+        /// <summary>ADR-078: globalne wymaganie passkey włączone (nie jest zapisywane; wczytywane razem z kontem).</summary>
         [NotMapped]
-        public bool PasskeyEnforced => PasskeyRequired && !IsAdministrator && !string.IsNullOrEmpty(PasswordHash);
+        public bool GlobalPasskeyRequired { get; set; }
+
+        /// <summary>Faktyczne wymaganie passkey: flaga konta albo globalna, konto lokalne (ma hasło) i nie administrator.</summary>
+        [NotMapped]
+        public bool PasskeyEnforced => (PasskeyRequired || GlobalPasskeyRequired) && !IsAdministrator && !string.IsNullOrEmpty(PasswordHash);
 
         /// <summary>Liczba zarejestrowanych passkeys (nie jest zapisywana; wczytywana przez <c>PasskeyService</c>).</summary>
         [NotMapped]
@@ -74,7 +78,7 @@ namespace Huherko.FakeSmtp.DbModel
         public bool CanViewAllRecipients { get; set; }
 
         /// <summary>
-        /// ADR-078: skrzynka (nazwa z Settings &gt; Mailboxes), do której trafia poczta wysłana po SMTP AUTH tym kontem, gdy włączone
+        /// ADR-079: skrzynka (nazwa z Settings &gt; Mailboxes), do której trafia poczta wysłana po SMTP AUTH tym kontem, gdy włączone
         /// jest "Deliver messages to sending user's default mailbox". Null lub "Default" = skrzynka domyślna.
         /// Zastępuje pole DefaultMailbox starej listy <c>ServerOptions.Users</c>.
         /// </summary>

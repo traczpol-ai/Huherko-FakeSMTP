@@ -6,9 +6,9 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace Huherko.FakeSmtp.Migrations;
 
-/// <summary>ADR-078: domyślna skrzynka konta (zastępuje pole DefaultMailbox starej listy ServerOptions.Users).</summary>
+/// <summary>ADR-079: domyślna skrzynka konta (zastępuje pole DefaultMailbox starej listy ServerOptions.Users).</summary>
 [DbContext(typeof(FakeSmtpDbContext))]
-[Migration("20261213140000_AddUserDefaultMailbox")]
+[Migration("20261213150000_AddUserDefaultMailbox")]
 public partial class AddUserDefaultMailbox : Migration
 {
     /// <inheritdoc />

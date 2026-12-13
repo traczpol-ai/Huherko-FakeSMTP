@@ -60,7 +60,7 @@ namespace Huherko.FakeSmtp.Server.Identity
         public bool CanDeleteMessages { get; init; }
         public bool CanViewAllRecipients { get; init; }
 
-        /// <summary>ADR-078: domyślna skrzynka konta dla poczty wysłanej po SMTP AUTH (null = Default).</summary>
+        /// <summary>ADR-079: domyślna skrzynka konta dla poczty wysłanej po SMTP AUTH (null = Default).</summary>
         public string DefaultMailbox { get; init; }
         public bool IsLockedOut { get; init; }
         public DateTime? LockoutEnd { get; init; }
@@ -88,6 +88,9 @@ namespace Huherko.FakeSmtp.Server.Identity
 
         /// <summary>ADR-076: liczba zarejestrowanych passkeys.</summary>
         public int PasskeyCount { get; init; }
+
+        /// <summary>ADR-078: wymaganie wynika z ustawienia globalnego (nie z flagi konta).</summary>
+        public bool PasskeyRequiredGlobally { get; init; }
     }
 
     public sealed class CreateUserCommand
@@ -101,7 +104,7 @@ namespace Huherko.FakeSmtp.Server.Identity
         public bool CanDeleteMessages { get; init; }
         public bool CanViewAllRecipients { get; init; }
 
-        /// <summary>ADR-078: domyślna skrzynka konta (null/puste = Default).</summary>
+        /// <summary>ADR-079: domyślna skrzynka konta (null/puste = Default).</summary>
         public string DefaultMailbox { get; init; }
 
         /// <summary>
@@ -130,7 +133,7 @@ namespace Huherko.FakeSmtp.Server.Identity
         public bool? CanDeleteMessages { get; init; }
         public bool? CanViewAllRecipients { get; init; }
 
-        /// <summary>ADR-078: domyślna skrzynka; null = bez zmiany, pusty ciąg = Default.</summary>
+        /// <summary>ADR-079: domyślna skrzynka; null = bez zmiany, pusty ciąg = Default.</summary>
         public string DefaultMailbox { get; init; }
 
         /// <summary>ADR-076: wymaganie passkey (tylko konta lokalne z rolą User).</summary>
@@ -237,8 +240,9 @@ namespace Huherko.FakeSmtp.Server.Identity
             Dictionary<Guid, int> passkeyCounts = await dbContext.UserPasskeys.AsNoTracking()
                 .GroupBy(k => k.UserId).Select(g => new { UserId = g.Key, Count = g.Count() })
                 .ToDictionaryAsync(x => x.UserId, x => x.Count, cancellationToken);
+            bool globalPasskey = await PasskeySettingsReader.IsGlobalRequiredAsync(dbContext, cancellationToken);
             return users.Select(u => ToView(u, now, ruleCounts.GetValueOrDefault(u.Id), links.GetValueOrDefault(u.Id),
-                passkeyCounts.GetValueOrDefault(u.Id))).ToList();
+                passkeyCounts.GetValueOrDefault(u.Id), globalPasskey)).ToList();
         }
 
         public async Task<AdminUserView> GetAsync(Guid id, CancellationToken cancellationToken = default)
@@ -257,7 +261,7 @@ namespace Huherko.FakeSmtp.Server.Identity
             UserExternalIdentity link = await dbContext.UserExternalIdentities.AsNoTracking()
                 .SingleOrDefaultAsync(i => i.UserId == id, cancellationToken);
             int passkeyCount = await dbContext.UserPasskeys.AsNoTracking().CountAsync(k => k.UserId == id, cancellationToken);
-            return ToView(user, UtcNow, ruleCount, link, passkeyCount);
+            return ToView(user, UtcNow, ruleCount, link, passkeyCount, await PasskeySettingsReader.IsGlobalRequiredAsync(dbContext, cancellationToken));
         }
 
         public async Task<UserAdminResult> CreateAsync(Guid actorId, CreateUserCommand command,
@@ -518,7 +522,7 @@ namespace Huherko.FakeSmtp.Server.Identity
 
                 if (command.DefaultMailbox != null)
                 {
-                    // ADR-078: nie wpływa na uprawnienia, więc nie unieważnia sesji.
+                    // ADR-079: nie wpływa na uprawnienia, więc nie unieważnia sesji.
                     string newMailbox = string.IsNullOrWhiteSpace(command.DefaultMailbox) ? null : command.DefaultMailbox.Trim();
                     if (newMailbox != user.DefaultMailbox)
                     {
@@ -760,8 +764,9 @@ namespace Huherko.FakeSmtp.Server.Identity
         private static string RoleName(int roleId) =>
             roleId == Role.AdministratorId ? Role.AdministratorName : Role.UserName;
 
-        private static AdminUserView ToView(AppUser user, DateTime now, int accessRuleCount = 0, UserExternalIdentity link = null, int passkeyCount = 0) => new()
+        private static AdminUserView ToView(AppUser user, DateTime now, int accessRuleCount = 0, UserExternalIdentity link = null, int passkeyCount = 0, bool globalPasskey = false) => new()
         {
+            PasskeyRequiredGlobally = globalPasskey,
             PasskeyRequired = user.PasskeyRequired,
             PasskeyCount = passkeyCount,
             AuthMethod = link != null && string.IsNullOrEmpty(user.PasswordHash) ? AuthMethods.Entra : AuthMethods.Local,

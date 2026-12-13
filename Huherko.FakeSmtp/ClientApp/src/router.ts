@@ -28,6 +28,7 @@ export const routes = [
     { path: '/login', component: Login },
     { path: '/change-password', component: Login },
     { path: '/passkey-setup', component: Login },
+    { path: '/passkeys', component: Home },
 ];
 
 export const router = createRouter({

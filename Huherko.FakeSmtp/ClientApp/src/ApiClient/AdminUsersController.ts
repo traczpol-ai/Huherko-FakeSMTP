@@ -10,7 +10,7 @@ export interface AdminUser {
     canMarkMessagesRead: boolean;
     canDeleteMessages: boolean;
     canViewAllRecipients: boolean;
-    /** ADR-078: domyślna skrzynka konta dla poczty wysłanej po SMTP AUTH; null = Default. */
+    /** ADR-079: domyślna skrzynka konta dla poczty wysłanej po SMTP AUTH; null = Default. */
     defaultMailbox: string | null;
     isLockedOut: boolean;
     lockoutEnd: string | null;
@@ -30,6 +30,8 @@ export interface AdminUser {
     /** ADR-076: administrator wymaga passkey na tym koncie. */
     passkeyRequired: boolean;
     passkeyCount: number;
+    /** ADR-078: wymaganie wynika z ustawienia globalnego. */
+    passkeyRequiredGlobally: boolean;
 }
 
 export interface CreateUserRequest {
@@ -64,7 +66,7 @@ export interface UpdateUserRequest {
     passkeyRequired?: boolean;
 }
 
-/** ADR-078: stan przestarzałej listy ServerOptions.Users (SMTP AUTH) i jej import do kont w bazie. */
+/** ADR-079: stan przestarzałej listy ServerOptions.Users (SMTP AUTH) i jej import do kont w bazie. */
 export interface LegacyUsersStatus {
     importable: string[];
     alreadyAccounts: string[];

@@ -149,7 +149,7 @@ namespace Huherko.FakeSmtp.Controllers
 
             if (!string.IsNullOrEmpty(currentUserName))
             {
-                // ADR-078: domyślna skrzynka konta z bazy ma pierwszeństwo przed przestarzałą listą ServerOptions.Users.
+                // ADR-079: domyślna skrzynka konta z bazy ma pierwszeństwo przed przestarzałą listą ServerOptions.Users.
                 var accountDb = HttpContext?.RequestServices?.GetService(typeof(Huherko.FakeSmtp.Data.FakeSmtpDbContext)) as Huherko.FakeSmtp.Data.FakeSmtpDbContext;
                 string normalizedName = Huherko.FakeSmtp.DbModel.AppUser.NormalizeUserName(currentUserName);
                 var account = accountDb?.AppUsers.AsNoTracking()

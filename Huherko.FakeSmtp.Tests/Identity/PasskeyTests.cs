@@ -444,6 +444,73 @@ namespace Huherko.FakeSmtp.Tests.Identity
         }
 
         [Fact]
+        public void GlobalRequirement_EnforcesLocalUsersOnly_AndCombinesWithPerUserFlag()
+        {
+            new AppUser { PasswordHash = "x", RoleId = Role.UserId, GlobalPasskeyRequired = true }.PasskeyEnforced.Should().BeTrue();
+            new AppUser { PasswordHash = "x", RoleId = Role.AdministratorId, GlobalPasskeyRequired = true }.PasskeyEnforced.Should().BeFalse("administrator jest zawsze wyłączony");
+            new AppUser { PasswordHash = null, RoleId = Role.UserId, GlobalPasskeyRequired = true }.PasskeyEnforced.Should().BeFalse("konto Entra");
+            new AppUser { PasswordHash = "x", RoleId = Role.UserId, PasskeyRequired = true, GlobalPasskeyRequired = false }.PasskeyEnforced.Should().BeTrue("flaga konta działa bez globalnej");
+            new AppUser { PasswordHash = "x", RoleId = Role.UserId }.PasskeyEnforced.Should().BeFalse();
+        }
+
+        [Fact]
+        public async Task GlobalSetting_EnablingEndsSessionsOfLocalUsersOnly_AuditsAndReportsCounts()
+        {
+            var admin = User("root", Role.AdministratorId);
+            var alice = User();
+            var bob = User("bob");
+            var sessions = new WebSessionService(world.NewContext());
+            Guid aliceSession = await sessions.CreateAsync(alice.Id, "127.0.0.1");
+            Guid adminSession = await sessions.CreateAsync(admin.Id, "127.0.0.1");
+
+            var view = await Service().UpdateSettingsAsync(admin.Id, true, true);
+
+            view.RequireForAllLocalUsers.Should().BeTrue();
+            view.LocalUsers.Should().Be(2);
+            view.UsersWithoutPasskey.Should().Be(2);
+            view.SessionsEnded.Should().Be(1);
+            (await new WebSessionService(world.NewContext()).ValidateAsync(aliceSession, alice.Id)).Should().BeFalse();
+            (await new WebSessionService(world.NewContext()).ValidateAsync(adminSession, admin.Id)).Should().BeTrue();
+            world.AuditEvents().Should().ContainSingle(e => e.Action == AuditActions.PasskeySettingsUpdated && e.ActorUserId == admin.Id);
+
+            // Bez zmiany wartości nic się nie dzieje i nie ma nowego wpisu audytu.
+            await Service().UpdateSettingsAsync(admin.Id, true, true);
+            world.AuditEvents().Count(e => e.Action == AuditActions.PasskeySettingsUpdated).Should().Be(1);
+
+            var off = await Service().UpdateSettingsAsync(admin.Id, false, true);
+            off.RequireForAllLocalUsers.Should().BeFalse();
+            off.UsersWithoutPasskey.Should().Be(0);
+            bob.Should().NotBeNull();
+        }
+
+        [Fact]
+        public async Task GlobalSetting_LimitsUsersWithoutPasskey_ButNotAdminOrApiToken()
+        {
+            var admin = User("root", Role.AdministratorId);
+            var alice = User();
+            await Service().UpdateSettingsAsync(admin.Id, true, true);
+
+            var accounts = new AccountService(world.NewContext(), new AppPasswordHasher(), new PasswordPolicy());
+            AppAuth.PasskeyEnrollmentPending(AppAuth.CreatePrincipal(await accounts.FindUserForSessionAsync(alice.Id))).Should().BeTrue();
+            AppAuth.PasskeyEnrollmentPending(AppAuth.CreatePrincipal(await accounts.FindUserForSessionAsync(admin.Id))).Should().BeFalse();
+
+            var tokens = new ApiTokenService(world.NewContext(), world.AuditLogFor(), new AccountServiceTests.ManualTimeProvider(DateTimeOffset.UtcNow));
+            var created = await tokens.CreateAsync(alice.Id, "CI", 30);
+            (await tokens.ValidateAsync(created.Secret)).Succeeded.Should().BeTrue("tokeny API są zwolnione także z wymagania globalnego");
+
+            // Po rejestracji passkey ograniczenie znika; ostatniego passkey nie można już usunąć.
+            var key = await RegisterAsync(alice, new SoftwareAuthenticator());
+            accounts = new AccountService(world.NewContext(), new AppPasswordHasher(), new PasswordPolicy());
+            AppAuth.PasskeyEnrollmentPending(AppAuth.CreatePrincipal(await accounts.FindUserForSessionAsync(alice.Id))).Should().BeFalse();
+            (await Service().RemoveAsync(alice.Id, key.Id)).Outcome.Should().Be(PasskeyOutcome.LastPasskeyRequired);
+
+            // Wyłączenie globalnego wymagania zostawia wymagania per użytkownik.
+            world.UpdateUser(alice.Id, u => u.PasskeyRequired = true);
+            await Service().UpdateSettingsAsync(admin.Id, false, true);
+            (await Service().RemoveAsync(alice.Id, key.Id)).Outcome.Should().Be(PasskeyOutcome.LastPasskeyRequired);
+        }
+
+        [Fact]
         public void CeremonyStore_ExpiresEntries()
         {
             var clock = new AccountServiceTests.ManualTimeProvider(new DateTimeOffset(2026, 12, 13, 12, 0, 0, TimeSpan.Zero));
