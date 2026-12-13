@@ -294,8 +294,7 @@ namespace Huherko.FakeSmtp.Server.Identity
                 }
 
                 CredentialCreateOptions options = CredentialCreateOptions.FromJson(pending.OptionsJson);
-                AuthenticatorAttestationRawResponse response = JsonSerializer.Deserialize(responseJson,
-                    FidoModelSerializerContext.Default.AuthenticatorAttestationRawResponse);
+                AuthenticatorAttestationRawResponse response = JsonSerializer.Deserialize<AuthenticatorAttestationRawResponse>(responseJson);
                 RegisteredPublicKeyCredential credential = await CreateFido2(rp).MakeNewCredentialAsync(new MakeNewCredentialParams
                 {
                     AttestationResponse = response,
