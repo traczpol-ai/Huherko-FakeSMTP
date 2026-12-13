@@ -22,6 +22,14 @@ password managers) are refused when registered, with a message saying so. Set `P
 marked **Synced**). After switching to device-bound, a synced passkey registered earlier stops working and does not count: the user signs in with the
 password, is taken to the setup page, registers a device-bound passkey and removes the old one.
 
+## Requiring passkeys for everyone (global switch)
+
+Settings > **Passkeys** has **Require a passkey for all local users**. The effective requirement of an account is the global switch **or** its own flag
+(Users, Edit). It covers enabled local accounts with the User role; administrators, Entra ID accounts and API tokens are exempt. Turning it on ends the
+open web sessions of those accounts; each user then signs in with the password, registers a passkey if they have no usable one and from then on confirms
+every sign-in with it. Turning it off leaves per-user requirements as they are. The tab also shows (read-only) whether only device-bound passkeys are accepted,
+and counts how many users still have no passkey. The change is audited (`settings.passkeys.updated`).
+
 ## For administrators
 
 1. Users tab, **Edit** the account, tick **Require a passkey (phishing-resistant MFA) at sign in**, Save. The user's open sessions end.
@@ -55,7 +63,7 @@ variables such as `Passkeys__RpId`):
 
 ## Audit
 
-`passkey.registered`, `passkey.registration_failed`, `passkey.removed`, `passkey.reset`, `passkey.login.succeeded`, `passkey.login.failed`; see [audit](audit.md).
+`passkey.registered`, `passkey.registration_failed`, `passkey.removed`, `passkey.reset`, `passkey.login.succeeded`, `passkey.login.failed`, `settings.passkeys.updated`; see [audit](audit.md).
 
 ## Limits
 

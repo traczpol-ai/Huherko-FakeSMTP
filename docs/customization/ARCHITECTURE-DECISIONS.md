@@ -925,3 +925,19 @@ Status: accepted.
 **Flipping "minimum 64".** If a maximum length of 64 was meant instead, set `ApiTokenSettings.MinTokenLength` and `MaxTokenLength` (DbModel/ApiTokenSettings.cs) to the wanted bounds; nothing else depends on them except the tests and the numbers in the wiki.
 
 **Limits.** The C# side and the UI were not run in the authoring container (no .NET 11 SDK); they are checked by CI (xUnit for settings, validation, hint, format and old-token compatibility). No E2E for the new tab.
+
+## ADR-078: Global passkey requirement for all local users
+
+Status: accepted (extends ADR-076).
+
+**Request.** The owner asked where the *global* MFA enforcement is; ADR-076 had only the per-user flag.
+
+**Decision.** Settings > **Passkeys** (administrator only) has the switch "Require a passkey for all local users" (`GET/PUT api/admin/passkeys/settings`,
+table `PasskeySettings`, one row, absent = off). **Effective requirement = global switch OR the per-user flag** (`AppUser.PasskeyEnforced`),
+still only for enabled local accounts with the User role: administrators, Entra accounts and API tokens are never subject to it, and IMAP/POP3/SMTP are
+unchanged. Turning the global switch off leaves the per-user flags in force. The panel shows the device-bound state read-only
+(`Passkeys:RequireDeviceBound`, ADR-076) and counts: local users, individually required, and required without a usable passkey.
+Users without a usable passkey get the limited session and the "Set up a passkey" page at the next sign-in (ADR-076). Turning the switch **on** ends the
+open web sessions of all local non-administrator accounts, because they were created without a passkey; turning it off ends nothing. A change is
+audited as `settings.passkeys.updated` (new value, number of sessions ended); a save that changes nothing is not audited. The Users list shows "Passkey required (n)"
+for globally required accounts too, and the Edit dialog explains when the requirement comes from the global switch.
