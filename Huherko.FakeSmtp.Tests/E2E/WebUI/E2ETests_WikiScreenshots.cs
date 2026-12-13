@@ -198,6 +198,12 @@ namespace Huherko.FakeSmtp.Tests.E2E.WebUI
                     await Shot("passkeys.png");
                 });
 
+                await Step("entra-settings", async () =>
+                {
+                    await Go("/entra", ".el-dialog");
+                    await Shot("entra-settings.png");
+                });
+
                 await Step("api-tokens-admin", async () =>
                 {
                     await Go("/api-tokens", ".el-dialog");

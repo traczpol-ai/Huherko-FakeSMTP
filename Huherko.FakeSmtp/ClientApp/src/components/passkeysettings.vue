@@ -99,7 +99,7 @@
 </script>
 
 <style scoped>
-    .passkeysettings { padding: 8px 12px; overflow: auto; }
+    .passkeysettings { padding: 8px 12px; overflow: auto; flex-direction: column; justify-content: flex-start; }
     .ps-alert { margin-bottom: 12px; }
     .ps-hint { margin-left: 12px; color: var(--el-text-color-secondary); font-size: 0.9em; }
     .ps-rule { color: var(--el-text-color-secondary); font-size: 0.9em; }
