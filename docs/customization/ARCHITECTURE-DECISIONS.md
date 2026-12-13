@@ -843,3 +843,22 @@ is followed by a leftover scan (service, firewall by group and by name, install 
 event source, certificate, private key file, Programs and Features, listening ports).
 
 **Not removed.** Entries already written to the Windows event log.
+
+## ADR-076: API token length and lifetime set by the administrator
+
+Status: accepted.
+
+**Request.** The administrator chooses token length and lifetime; a token must not be shorter than 64 characters and must not live longer than one year; the administrator sees all tokens created by users, not their values, but may see the first three and last three characters. (The owner confirmed "minimum 64".)
+
+**Decision.**
+- New table `ApiTokenSettings` (one row; defaults: length 64, default lifetime 90 days, maximum lifetime 365) and new nullable column `ApiTokens.Hint`; migration `AddApiTokenSettings`. Settings are read on each creation; no restart.
+- Length is the total length of the token: `fakesmtp_` + 8 hex + `_` + secret, so the secret has `length - 18` base64url characters (46 at 64, i.e. at least 276 random bits; old tokens had 43 characters = 256 bits). Allowed 64 to 128. The parser accepts secrets of 43 to 256 characters, so existing 61-character tokens keep working; changes affect new tokens only, expiry of existing tokens is not rewritten.
+- Lifetime: the maximum is 1 to 365 days (hard cap in code and API), the default is 1 to the maximum, and a user cannot request more than the maximum (400 with the limit in the message). The create form reads `GET api/account/tokens/settings`.
+- Overview for administrators: `GET api/admin/api-tokens` lists all tokens with owner, dates, status and `hint`; revoking uses the existing per-user endpoint. New tab "API tokens" in Settings (route `#/api-tokens`). Interactive administrator policy only, so tokens cannot read or change this.
+- **Hint.** Stored at creation as `first 3 + … + last 3` characters of the full token, because only the hash is kept and the value cannot be reconstructed later. The first three characters are the constant `fak`, so the hint really discloses the last three characters of the secret: 18 bits out of at least 276, leaving at least 258 bits, which is negligible. Taking the three characters from the random part instead would reveal six secret bits more and make the hint harder to recognise next to the token the user holds, so the literal reading was implemented. To change it, edit `ApiTokenFormat.MakeHint` (new tokens only; stored hints stay). Tokens created before this ADR have no hint (the prefix is shown).
+- Audit: `settings.api_tokens.updated` with old and new values; `api_token.created` now also records the hint and length.
+- API tokens still work without any second factor (none exists in the product); this change does not add one.
+
+**Flipping "minimum 64".** If a maximum length of 64 was meant instead, set `ApiTokenSettings.MinTokenLength` and `MaxTokenLength` (DbModel/ApiTokenSettings.cs) to the wanted bounds; nothing else depends on them except the tests and the numbers in the wiki.
+
+**Limits.** The C# side and the UI were not run in the authoring container (no .NET 11 SDK); they are checked by CI (xUnit for settings, validation, hint, format and old-token compatibility). No E2E for the new tab.

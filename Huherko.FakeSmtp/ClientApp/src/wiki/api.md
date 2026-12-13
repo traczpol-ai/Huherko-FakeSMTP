@@ -11,7 +11,7 @@ Every call needs authentication. There are two ways:
 | Browser session | sign in on the web page; the browser keeps the session cookie `fakesmtp.auth` | the web interface and the API browser |
 | API token | send `Authorization: Bearer fakesmtp_...` | scripts, CI, automation |
 
-Create a token under "API tokens" in the user menu (see the [User guide](#/wiki/user?section=api-tokens)). It is valid 1 to 365 days (default 90), at most 20 active per account, and it carries exactly the access of its owner.
+Create a token under "API tokens" in the user menu (see the [User guide](#/wiki/user?section=api-tokens)). It is valid 1 day up to the administrator's maximum (at most 365 days; default 90 unless changed), it is at least 64 characters long, at most 20 active per account, and it carries exactly the access of its owner.
 
 ### What a token cannot do
 

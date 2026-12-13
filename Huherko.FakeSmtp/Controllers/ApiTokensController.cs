@@ -41,6 +41,10 @@ namespace Huherko.FakeSmtp.Controllers
             public string Value { get; set; }
         }
 
+        /// <summary>ADR-076: długość i ważność ustalone przez administratora (formularz tworzenia pokazuje limity).</summary>
+        [HttpGet("settings")]
+        public async Task<ApiTokenSettingsView> GetSettings() => await tokens.GetSettingsAsync(HttpContext.RequestAborted);
+
         [HttpGet]
         public async Task<IReadOnlyList<ApiTokenView>> List()
         {
@@ -66,6 +70,40 @@ namespace Huherko.FakeSmtp.Controllers
             await tokens.RevokeAsync(UserId, tokenId, byAdministrator: false, HttpContext.RequestAborted) ? NoContent() : NotFound();
 
         private Guid UserId => AppAuth.GetUserId(User) ?? Guid.Empty;
+    }
+
+    /// <summary>
+    /// ADR-076: zestawienie tokenów wszystkich kont (bez wartości, tylko wskazówka 3 + 3 znaki) i ustawienia długości
+    /// oraz ważności. Wyłącznie administrator w sesji przeglądarki.
+    /// </summary>
+    [Route("api/admin/api-tokens")]
+    [ApiController]
+    [Authorize(Policy = AppAuth.InteractiveAdminPolicy)]
+    public class AdminApiTokenOverviewController : ControllerBase
+    {
+        private readonly IApiTokenService tokens;
+
+        public AdminApiTokenOverviewController(IApiTokenService tokens)
+        {
+            this.tokens = tokens;
+        }
+
+        [HttpGet]
+        public async Task<IReadOnlyList<AdminApiTokenView>> ListAll()
+        {
+            Response.Headers.CacheControl = "no-store";
+            return await tokens.ListAllAsync(HttpContext.RequestAborted);
+        }
+
+        [HttpGet("settings")]
+        public async Task<ApiTokenSettingsView> GetSettings() => await tokens.GetSettingsAsync(HttpContext.RequestAborted);
+
+        [HttpPut("settings")]
+        public async Task<IActionResult> PutSettings([FromBody] ApiTokenSettingsInput input)
+        {
+            ApiTokenSettingsResult result = await tokens.UpdateSettingsAsync(input, HttpContext.RequestAborted);
+            return result.Succeeded ? Ok(result.Settings) : BadRequest(new AccountController.ErrorResponse { Errors = result.Errors });
+        }
     }
 
     /// <summary>O2 (ADR-042): administrator widzi i unieważnia tokeny dowolnego konta (bez wydawania w czyimś imieniu).</summary>

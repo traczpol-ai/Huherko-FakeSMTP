@@ -14,19 +14,34 @@ using Huherko.FakeSmtp.Server.Audit;
 
 namespace Huherko.FakeSmtp.Server.Identity
 {
-    /// <summary>Format tokenu API: <c>fakesmtp_&lt;prefiks 8 hex&gt;_&lt;sekret 43 znaki base64url&gt;</c> (O2, ADR-042).</summary>
+    /// <summary>
+    /// Format tokenu API: <c>fakesmtp_&lt;prefiks 8 hex&gt;_&lt;sekret base64url&gt;</c> (O2, ADR-042). Od ADR-076 długość sekretu
+    /// wynika z ustawionej przez administratora długości całego tokenu (64–128 znaków); starsze tokeny (sekret 43 znaki) nadal są poprawne.
+    /// </summary>
     public static class ApiTokenFormat
     {
         public const string Marker = "fakesmtp_";
 
-        private static readonly Regex Shape = new("^fakesmtp_([0-9a-f]{8})_([A-Za-z0-9_-]{43})$", RegexOptions.CultureInvariant);
+        /// <summary>Długość znacznika, prefiksu i dwóch separatorów: <c>fakesmtp_</c> + 8 + <c>_</c>.</summary>
+        public const int HeaderLength = 9 + 8 + 1;
 
-        public static string Generate(out string prefix)
+        private static readonly Regex Shape = new("^fakesmtp_([0-9a-f]{8})_([A-Za-z0-9_-]{43,256})$", RegexOptions.CultureInvariant);
+
+        /// <summary>Tworzy token o podanej całkowitej długości (znaki); sekret ma wtedy <c>totalLength - 18</c> znaków base64url (&gt;= 276 bitów przy 64).</summary>
+        public static string Generate(out string prefix, int totalLength = ApiTokenSettings.MinTokenLength)
         {
             prefix = Convert.ToHexString(RandomNumberGenerator.GetBytes(4)).ToLowerInvariant();
-            string secret = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
-            return Marker + prefix + "_" + secret;
+            int secretLength = totalLength - HeaderLength;
+            string secret = Convert.ToBase64String(RandomNumberGenerator.GetBytes((secretLength * 6 + 7) / 8 + 1))
+                .TrimEnd('=').Replace('+', '-').Replace('/', '_');
+            return Marker + prefix + "_" + secret[..secretLength];
         }
+
+        /// <summary>
+        /// Wskazówka dla administratora: trzy pierwsze i trzy ostatnie znaki tokenu. Pierwsze trzy to stały początek
+        /// <c>fak</c>, więc ujawnione są tylko trzy znaki sekretu (18 bitów z co najmniej 276), co nie ułatwia odgadnięcia tokenu.
+        /// </summary>
+        public static string MakeHint(string token) => token[..3] + "…" + token[^3..];
 
         public static bool TryParse(string token, out string prefix)
         {
@@ -52,6 +67,9 @@ namespace Huherko.FakeSmtp.Server.Identity
         /// <summary>Jawny początek tokenu, np. <c>fakesmtp_1a2b3c4d_…</c>.</summary>
         public string Display { get; set; }
 
+        /// <summary>Trzy pierwsze i trzy ostatnie znaki tokenu (<c>fak…x9Q</c>) albo null dla tokenów sprzed ADR-076.</summary>
+        public string Hint { get; set; }
+
         public DateTime CreatedAt { get; set; }
 
         public DateTime? ExpiresAt { get; set; }
@@ -62,6 +80,47 @@ namespace Huherko.FakeSmtp.Server.Identity
 
         /// <summary><c>active</c>, <c>expired</c> albo <c>revoked</c>.</summary>
         public string Status { get; set; }
+    }
+
+    /// <summary>Token w zestawieniu administratora: widok tokenu z właścicielem.</summary>
+    public class AdminApiTokenView : ApiTokenView
+    {
+        public Guid UserId { get; set; }
+
+        public string UserName { get; set; }
+    }
+
+    public class ApiTokenSettingsView
+    {
+        public int TokenLength { get; set; }
+
+        public int DefaultExpiryDays { get; set; }
+
+        public int MaxExpiryDays { get; set; }
+
+        public int MinTokenLength { get; set; } = ApiTokenSettings.MinTokenLength;
+
+        public int MaxTokenLength { get; set; } = ApiTokenSettings.MaxTokenLength;
+
+        public int HardMaxExpiryDays { get; set; } = ApiTokenSettings.HardMaxExpiryDays;
+    }
+
+    public class ApiTokenSettingsInput
+    {
+        public int TokenLength { get; set; }
+
+        public int DefaultExpiryDays { get; set; }
+
+        public int MaxExpiryDays { get; set; }
+    }
+
+    public class ApiTokenSettingsResult
+    {
+        public bool Succeeded => Errors.Count == 0;
+
+        public IReadOnlyList<string> Errors { get; init; } = Array.Empty<string>();
+
+        public ApiTokenSettingsView Settings { get; init; }
     }
 
     public class ApiTokenCreateResult
@@ -91,6 +150,13 @@ namespace Huherko.FakeSmtp.Server.Identity
 
         Task<IReadOnlyList<ApiTokenView>> ListAsync(Guid userId, CancellationToken cancellationToken = default);
 
+        /// <summary>ADR-076: wszystkie tokeny wszystkich kont (bez wartości; tylko wskazówka 3 + 3 znaki).</summary>
+        Task<IReadOnlyList<AdminApiTokenView>> ListAllAsync(CancellationToken cancellationToken = default);
+
+        Task<ApiTokenSettingsView> GetSettingsAsync(CancellationToken cancellationToken = default);
+
+        Task<ApiTokenSettingsResult> UpdateSettingsAsync(ApiTokenSettingsInput input, CancellationToken cancellationToken = default);
+
         /// <summary>Unieważnia token użytkownika. <c>false</c>, gdy tokenu nie ma (albo należy do kogoś innego).</summary>
         Task<bool> RevokeAsync(Guid userId, Guid tokenId, bool byAdministrator, CancellationToken cancellationToken = default);
 
@@ -101,7 +167,7 @@ namespace Huherko.FakeSmtp.Server.Identity
     public class ApiTokenService : IApiTokenService
     {
         public const int DefaultExpiryDays = 90;
-        public const int MaxExpiryDays = 365;
+        public const int MaxExpiryDays = ApiTokenSettings.HardMaxExpiryDays;
         public const int MaxActiveTokensPerUser = 20;
         public const int MaxNameLength = 128;
 
@@ -140,10 +206,11 @@ namespace Huherko.FakeSmtp.Server.Identity
                 errors.Add($"Token name must be at most {MaxNameLength} printable characters.");
             }
 
-            int days = expiresInDays ?? DefaultExpiryDays;
-            if (days < 1 || days > MaxExpiryDays)
+            ApiTokenSettingsView settings = await GetSettingsAsync(cancellationToken);
+            int days = expiresInDays ?? Math.Min(settings.DefaultExpiryDays, settings.MaxExpiryDays);
+            if (days < 1 || days > settings.MaxExpiryDays)
             {
-                errors.Add($"Token lifetime must be between 1 and {MaxExpiryDays} days.");
+                errors.Add($"Token lifetime must be between 1 and {settings.MaxExpiryDays} days (set by the administrator).");
             }
 
             AppUser user = await dbContext.AppUsers.AsNoTracking().SingleOrDefaultAsync(u => u.Id == userId, cancellationToken);
@@ -168,12 +235,13 @@ namespace Huherko.FakeSmtp.Server.Identity
                 return new ApiTokenCreateResult { Errors = errors };
             }
 
-            string secret = ApiTokenFormat.Generate(out string prefix);
+            string secret = ApiTokenFormat.Generate(out string prefix, settings.TokenLength);
             var token = new ApiToken
             {
                 UserId = userId,
                 Name = name,
                 TokenPrefix = prefix,
+                Hint = ApiTokenFormat.MakeHint(secret),
                 TokenHash = ApiTokenFormat.Hash(secret),
                 CreatedAt = now,
                 ExpiresAt = now.AddDays(days),
@@ -186,6 +254,8 @@ namespace Huherko.FakeSmtp.Server.Identity
                 .With("userId", user.Id)
                 .With("userName", user.UserName)
                 .With("prefix", prefix)
+                .With("hint", token.Hint)
+                .With("length", secret.Length)
                 .With("expiresAt", token.ExpiresAt), cancellationToken);
 
             return new ApiTokenCreateResult { Token = ToView(token, now), Secret = secret };
@@ -197,6 +267,89 @@ namespace Huherko.FakeSmtp.Server.Identity
             List<ApiToken> rows = await dbContext.ApiTokens.AsNoTracking().Where(t => t.UserId == userId)
                 .OrderByDescending(t => t.CreatedAt).ToListAsync(cancellationToken);
             return rows.Select(t => ToView(t, now)).ToList();
+        }
+
+        public async Task<IReadOnlyList<AdminApiTokenView>> ListAllAsync(CancellationToken cancellationToken = default)
+        {
+            DateTime now = UtcNow;
+            List<ApiToken> rows = await dbContext.ApiTokens.AsNoTracking().Include(t => t.User)
+                .OrderByDescending(t => t.CreatedAt).ToListAsync(cancellationToken);
+            return rows.Select(t =>
+            {
+                ApiTokenView v = ToView(t, now);
+                return new AdminApiTokenView
+                {
+                    Id = v.Id, Name = v.Name, Display = v.Display, Hint = v.Hint, CreatedAt = v.CreatedAt, ExpiresAt = v.ExpiresAt,
+                    LastUsedAt = v.LastUsedAt, RevokedAt = v.RevokedAt, Status = v.Status,
+                    UserId = t.UserId, UserName = t.User?.UserName,
+                };
+            }).ToList();
+        }
+
+        public async Task<ApiTokenSettingsView> GetSettingsAsync(CancellationToken cancellationToken = default)
+        {
+            ApiTokenSettings row = await dbContext.ApiTokenSettings.AsNoTracking()
+                .SingleOrDefaultAsync(s => s.Id == ApiTokenSettings.SingletonId, cancellationToken) ?? new ApiTokenSettings();
+            return ToSettingsView(row);
+        }
+
+        private static ApiTokenSettingsView ToSettingsView(ApiTokenSettings s) => new()
+        {
+            TokenLength = Math.Clamp(s.TokenLength, ApiTokenSettings.MinTokenLength, ApiTokenSettings.MaxTokenLength),
+            MaxExpiryDays = Math.Clamp(s.MaxExpiryDays, 1, ApiTokenSettings.HardMaxExpiryDays),
+            DefaultExpiryDays = Math.Clamp(s.DefaultExpiryDays, 1, ApiTokenSettings.HardMaxExpiryDays),
+        };
+
+        public async Task<ApiTokenSettingsResult> UpdateSettingsAsync(ApiTokenSettingsInput input, CancellationToken cancellationToken = default)
+        {
+            var errors = new List<string>();
+            if (input == null)
+            {
+                errors.Add("Request body is required.");
+            }
+            else
+            {
+                if (input.TokenLength < ApiTokenSettings.MinTokenLength || input.TokenLength > ApiTokenSettings.MaxTokenLength)
+                {
+                    errors.Add($"Token length must be between {ApiTokenSettings.MinTokenLength} and {ApiTokenSettings.MaxTokenLength} characters.");
+                }
+
+                if (input.MaxExpiryDays < 1 || input.MaxExpiryDays > ApiTokenSettings.HardMaxExpiryDays)
+                {
+                    errors.Add($"Maximum lifetime must be between 1 and {ApiTokenSettings.HardMaxExpiryDays} days.");
+                }
+
+                if (input.DefaultExpiryDays < 1 || input.DefaultExpiryDays > input.MaxExpiryDays)
+                {
+                    errors.Add("Default lifetime must be between 1 day and the maximum lifetime.");
+                }
+            }
+
+            if (errors.Count > 0)
+            {
+                return new ApiTokenSettingsResult { Errors = errors };
+            }
+
+            ApiTokenSettings row = await dbContext.ApiTokenSettings.SingleOrDefaultAsync(s => s.Id == ApiTokenSettings.SingletonId, cancellationToken);
+            ApiTokenSettingsView before = ToSettingsView(row ?? new ApiTokenSettings());
+            if (row == null)
+            {
+                row = new ApiTokenSettings();
+                dbContext.ApiTokenSettings.Add(row);
+            }
+
+            row.TokenLength = input.TokenLength;
+            row.DefaultExpiryDays = input.DefaultExpiryDays;
+            row.MaxExpiryDays = input.MaxExpiryDays;
+            row.UpdatedAt = UtcNow;
+            await dbContext.SaveChangesAsync(cancellationToken);
+
+            await audit.RecordAsync(new AuditEntry(AuditActions.ApiTokenSettingsUpdated)
+                .Target(AuditTargets.Settings, null, "API tokens")
+                .With("tokenLength", $"{before.TokenLength} -> {row.TokenLength}")
+                .With("defaultExpiryDays", $"{before.DefaultExpiryDays} -> {row.DefaultExpiryDays}")
+                .With("maxExpiryDays", $"{before.MaxExpiryDays} -> {row.MaxExpiryDays}"), cancellationToken);
+            return new ApiTokenSettingsResult { Settings = ToSettingsView(row) };
         }
 
         public async Task<bool> RevokeAsync(Guid userId, Guid tokenId, bool byAdministrator, CancellationToken cancellationToken = default)
@@ -291,6 +444,7 @@ namespace Huherko.FakeSmtp.Server.Identity
             Id = t.Id,
             Name = t.Name,
             Display = ApiTokenFormat.Display(t.TokenPrefix),
+            Hint = t.Hint,
             CreatedAt = t.CreatedAt,
             ExpiresAt = t.ExpiresAt,
             LastUsedAt = t.LastUsedAt,

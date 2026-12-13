@@ -10,7 +10,7 @@ State after stage 15 (2026-12-04), with later updates. Items marked **[open]** h
   strip it before sending), that header is part of the message and is visible in the source, IMAP and POP3.
   Messages from before the update are backfilled at startup; until then a User sees only their own addresses.
 - **[fixed, O2] API tokens** (owner decision no. 4, ADR-042): `Authorization: Bearer fakesmtp_...`, issued
-  in the "API tokens" menu. Limitations: validity of at most 365 days (no indefinite tokens), at most 20 active per
+  in the "API tokens" menu. Limitations: validity of at most 365 days (no indefinite tokens; the administrator can lower the maximum, ADR-076), length 64 to 128 characters set by the administrator, at most 20 active per
   account, no scopes narrower than the account (token = the owner's full scope), a token does not manage accounts, ACL rules,
   tokens or the password, and does not work in IMAP/POP3/SMTP. A password change does not invalidate tokens (disabling
   the account, deleting the account or "Revoke" does).

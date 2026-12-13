@@ -40,8 +40,8 @@ namespace Huherko.FakeSmtp.Tests.Identity
             var created = await Service().CreateAsync(alice.Id, "CI", 30);
 
             created.Succeeded.Should().BeTrue();
-            created.Secret.Should().MatchRegex("^fakesmtp_[0-9a-f]{8}_[A-Za-z0-9_-]{43}$");
-            created.Token.Display.Should().StartWith("fakesmtp_").And.EndWith("_…").And.NotContain(created.Secret.Substring("fakesmtp_".Length + 9), "sekret (43 znaki po prefiksie i identyfikatorze) nie może trafić do nazwy wyświetlanej");
+            created.Secret.Should().MatchRegex("^fakesmtp_[0-9a-f]{8}_[A-Za-z0-9_-]{46}$");
+            created.Token.Display.Should().StartWith("fakesmtp_").And.EndWith("_…").And.NotContain(created.Secret.Substring("fakesmtp_".Length + 9), "sekret (46 znaków po prefiksie i identyfikatorze) nie może trafić do nazwy wyświetlanej");
             created.Token.ExpiresAt.Should().Be(clock.GetUtcNow().UtcDateTime.AddDays(30));
 
             using (var context = world.NewContext())
@@ -59,6 +59,79 @@ namespace Huherko.FakeSmtp.Tests.Identity
             var events = world.AuditEvents();
             events.Should().ContainSingle(e => e.Action == AuditActions.ApiTokenCreated);
             string.Join("|", events.Select(e => e.DetailsJson + e.TargetName)).Should().NotContain(created.Secret.Substring("fakesmtp_".Length + 9));
+        }
+
+        [Theory]
+        [InlineData(64)]
+        [InlineData(100)]
+        [InlineData(128)]
+        public async Task Create_UsesLengthFromSettings_AndRecordsThreePlusThreeHint(int length)
+        {
+            var alice = User();
+            (await Service().UpdateSettingsAsync(new ApiTokenSettingsInput { TokenLength = length, DefaultExpiryDays = 30, MaxExpiryDays = 60 })).Succeeded.Should().BeTrue();
+
+            var created = await Service().CreateAsync(alice.Id, "long", null);
+            created.Succeeded.Should().BeTrue();
+            created.Secret.Length.Should().Be(length);
+            created.Token.ExpiresAt.Should().Be(clock.GetUtcNow().UtcDateTime.AddDays(30), "the administrator's default applies");
+            created.Token.Hint.Should().Be(created.Secret[..3] + "…" + created.Secret[^3..]);
+            (await Service().ValidateAsync(created.Secret)).Succeeded.Should().BeTrue();
+
+            var all = await Service().ListAllAsync();
+            var row = all.Single();
+            row.UserName.Should().Be("alice");
+            row.Hint.Should().Be(created.Token.Hint);
+            System.Text.Json.JsonSerializer.Serialize(all).Should().NotContain(created.Secret);
+        }
+
+        [Fact]
+        public async Task Create_RejectsLifetimeAboveAdministratorMaximum_AndOldTokensKeepWorking()
+        {
+            var alice = User();
+            var oldToken = await Service().CreateAsync(alice.Id, "old", 300);
+            (await Service().UpdateSettingsAsync(new ApiTokenSettingsInput { TokenLength = 80, DefaultExpiryDays = 7, MaxExpiryDays = 30 })).Succeeded.Should().BeTrue();
+
+            (await Service().CreateAsync(alice.Id, "too long", 31)).Succeeded.Should().BeFalse();
+            (await Service().CreateAsync(alice.Id, "ok", 30)).Succeeded.Should().BeTrue();
+            (await Service().ValidateAsync(oldToken.Secret)).Succeeded.Should().BeTrue("existing tokens are not affected by new limits");
+        }
+
+        [Theory]
+        [InlineData(63, 30, 365)]
+        [InlineData(129, 30, 365)]
+        [InlineData(64, 30, 366)]
+        [InlineData(64, 0, 365)]
+        [InlineData(64, 100, 99)]
+        public async Task UpdateSettings_RejectsOutOfRangeValues(int length, int defaultDays, int maxDays)
+        {
+            var result = await Service().UpdateSettingsAsync(new ApiTokenSettingsInput { TokenLength = length, DefaultExpiryDays = defaultDays, MaxExpiryDays = maxDays });
+            result.Succeeded.Should().BeFalse();
+            (await Service().GetSettingsAsync()).TokenLength.Should().Be(64);
+            world.AuditEvents().Should().NotContain(e => e.Action == AuditActions.ApiTokenSettingsUpdated);
+        }
+
+        [Fact]
+        public async Task UpdateSettings_IsAudited_AndDefaultsAreSafe()
+        {
+            var defaults = await Service().GetSettingsAsync();
+            defaults.TokenLength.Should().Be(64);
+            defaults.MaxExpiryDays.Should().Be(365);
+
+            (await Service().UpdateSettingsAsync(new ApiTokenSettingsInput { TokenLength = 96, DefaultExpiryDays = 10, MaxExpiryDays = 200 })).Succeeded.Should().BeTrue();
+            world.AuditEvents().Should().ContainSingle(e => e.Action == AuditActions.ApiTokenSettingsUpdated && e.DetailsJson.Contains("64 -> 96"));
+        }
+
+        [Fact]
+        public void Format_GeneratesRequestedLength_AndAcceptsLegacy61CharTokens()
+        {
+            foreach (int length in new[] { 64, 65, 90, 128 })
+            {
+                string token = ApiTokenFormat.Generate(out _, length);
+                token.Length.Should().Be(length);
+                ApiTokenFormat.TryParse(token, out _).Should().BeTrue();
+            }
+
+            ApiTokenFormat.TryParse("fakesmtp_0123abcd_" + new string('A', 43), out _).Should().BeTrue("tokens issued before ADR-076 had 61 characters");
         }
 
         [Theory]

@@ -21,6 +21,11 @@ test("server settings live only in Settings, old routes map to its panels", () =
     assert.equal(settingsPanelRoutes["/tls-certificate"], "tlscertificate");
 });
 
+test("API tokens admin panel is a Settings tab with its own route", () => {
+    assert.ok(settingsPanelTabs.includes("apitokens"));
+    assert.equal(settingsPanelRoutes["/api-tokens"], "apitokens");
+});
+
 test("other tabs stay outside the groups", () => {
     for (const t of ["messages", "wiki", "apibrowser"]) assert.equal(tabGroupOf(t), undefined);
 });

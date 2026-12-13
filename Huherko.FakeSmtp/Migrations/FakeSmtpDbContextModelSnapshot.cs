@@ -161,6 +161,10 @@ namespace Huherko.FakeSmtp.Migrations
                     b.Property<DateTime?>("ExpiresAt")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("Hint")
+                        .HasMaxLength(16)
+                        .HasColumnType("TEXT");
+
                     b.Property<DateTime?>("LastUsedAt")
                         .HasColumnType("TEXT");
 
@@ -195,6 +199,28 @@ namespace Huherko.FakeSmtp.Migrations
                     b.HasIndex("UserId");
 
                     b.ToTable("ApiTokens");
+                });
+
+            modelBuilder.Entity("Huherko.FakeSmtp.DbModel.ApiTokenSettings", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("DefaultExpiryDays")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("MaxExpiryDays")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("TokenLength")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("ApiTokenSettings");
                 });
 
             modelBuilder.Entity("Huherko.FakeSmtp.DbModel.AppUser", b =>

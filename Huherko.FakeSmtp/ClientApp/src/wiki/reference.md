@@ -21,11 +21,14 @@ Access column: **user** = any signed-in user (session or token), **perm** = need
 
 | Request | Access | Purpose |
 | --- | --- | --- |
-| `GET /api/account/tokens` | user, session only | your tokens: `id`, `name`, `display` (masked), `createdAt`, `expiresAt`, last use, status |
+| `GET /api/account/tokens` | user, session only | your tokens: `id`, `name`, `display` (masked), `hint`, `createdAt`, `expiresAt`, last use, status |
 | `POST /api/account/tokens` | user, session only | body `{ "name": "CI", "expiresInDays": 90 }` (name up to 128 characters, days 1 to 365). Returns `{ "token": {...}, "value": "fakesmtp_..." }`; **the value is shown only here** |
 | `DELETE /api/account/tokens/{tokenId}` | user, session only | revoke |
 | `GET /api/admin/users/{userId}/tokens` | admin, session only | tokens of a user |
 | `DELETE /api/admin/users/{userId}/tokens/{tokenId}` | admin, session only | revoke a user's token |
+| `GET /api/account/tokens/settings` | user, session only | limits for the create form: `tokenLength`, `defaultExpiryDays`, `maxExpiryDays` |
+| `GET /api/admin/api-tokens` | admin, session only | tokens of all accounts: owner (`userId`, `userName`), name, `hint` (first 3 and last 3 characters, never the value), dates, status |
+| `GET`, `PUT /api/admin/api-tokens/settings` | admin, session only | body `{ "tokenLength": 64, "defaultExpiryDays": 90, "maxExpiryDays": 365 }`; length 64 to 128, lifetime at most 365 days; affects new tokens only |
 
 Limits: 20 active tokens per account; a token cannot be created with a token.
 

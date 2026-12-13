@@ -51,6 +51,11 @@ namespace Huherko.FakeSmtp.Data
                 b.HasData(new SystemState { Id = SystemState.SingletonId, BootstrapCompleted = false });
             });
 
+            modelBuilder.Entity<ApiTokenSettings>(b =>
+            {
+                b.Property(s => s.Id).ValueGeneratedNever();
+            });
+
             modelBuilder.Entity<ApiToken>(b =>
             {
                 b.HasIndex(t => t.TokenHash).IsUnique();

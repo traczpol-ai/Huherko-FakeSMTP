@@ -22,6 +22,7 @@ export const routes = [
     { path: '/branding', component: Home },
     { path: '/entra', component: Home },
     { path: '/export-access', component: Home },
+    { path: '/api-tokens', component: Home },
     { path: '/api-browser', component: Home },
     { path: '/wiki/:page(user|admin|clients|install|api|reference)', component: Home },
     { path: '/login', component: Login },

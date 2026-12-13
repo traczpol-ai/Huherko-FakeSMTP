@@ -82,7 +82,7 @@ through Web, IMAP, POP3 and SignalR, IDOR on every endpoint).
   `Authorization: Bearer <token>`, for example `curl -H "Authorization: Bearer $TOKEN" http://127.0.0.1:5000/api/messages`.
   A token sees the same as you (role, permissions, rules). Without a cookie no antiforgery header is needed.
   It cannot manage accounts, rules or tokens, or change the password. Revoke an unused token ("Revoke");
-  an administrator sees the tokens of every account (Users → API tokens) and can revoke them.
+  an administrator sees the tokens of every account (Settings → API tokens, or Users → API tokens per account) with only the first three and last three characters of each, and can revoke them. The administrator also sets the token length (64 to 128) and the maximum and default lifetime (at most 365 days) there (ADR-076).
 - When an administrator has granted you the delete permission, you can select many messages in the list and delete them
   at once (**Delete (N)**, `POST /api/messages/bulk/delete`). Only messages in your scope are deleted
   ([details](api-send-import-bulk.md)).

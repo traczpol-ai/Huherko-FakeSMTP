@@ -100,6 +100,9 @@ namespace Huherko.FakeSmtp.Server.Audit
         public const string ApiTokenRevoked = "api_token.revoked";
         public const string ApiTokenDenied = "api_token.denied";
 
+        /// <summary>ADR-076: administrator zmienił długość albo ważność nowych tokenów API.</summary>
+        public const string ApiTokenSettingsUpdated = "settings.api_tokens.updated";
+
         public const string AccessRulesReplaced = "acl.rules.replaced";
 
         public const string ListenerCreated = "listener.created";

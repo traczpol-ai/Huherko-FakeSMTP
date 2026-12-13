@@ -26,7 +26,7 @@
                     <el-input id="apitokens-name" v-model="name" maxlength="128" placeholder="e.g. CI pipeline" />
                 </el-form-item>
                 <el-form-item label="Expires in (days)">
-                    <el-input-number id="apitokens-days" v-model="days" :min="1" :max="365" />
+                    <el-input-number id="apitokens-days" v-model="days" :min="1" :max="maxDays" />
                 </el-form-item>
                 <el-form-item>
                     <el-button id="apitokens-create" type="primary" native-type="submit" :loading="busy" :disabled="!name.trim()">Create token</el-button>
@@ -35,7 +35,9 @@
 
             <el-table :data="tokens" size="small" class="apitokens-table" empty-text="Brak tokenów.">
                 <el-table-column prop="name" label="Name" min-width="140" />
-                <el-table-column prop="display" label="Token" min-width="170" />
+                <el-table-column label="Token" min-width="170">
+                    <template #default="scope">{{ scope.row.hint ?? scope.row.display }}</template>
+                </el-table-column>
                 <el-table-column label="Status" width="110">
                     <template #default="scope">
                         <span :class="['apitokens-status', 'apitokens-status-' + scope.row.status]">{{ scope.row.status }}</span>
@@ -64,7 +66,7 @@
 <script lang="ts">
     import { defineComponent } from "vue";
     import { ElMessageBox } from "element-plus";
-    import ApiTokensController, { ApiToken } from "@/ApiClient/ApiTokensController";
+    import ApiTokensController, { ApiToken, getTokenLimits } from "@/ApiClient/ApiTokensController";
     import { getErrorMessages } from "@/ApiClient/AccountController";
 
     /** Tokeny API (O2, ADR-042): własne (bez userId) albo konta wskazanego przez administratora. */
@@ -84,6 +86,7 @@
                 errors: [] as string[],
                 name: "",
                 days: 90,
+                maxDays: 365,
                 created: null as string | null,
             };
         },
@@ -103,6 +106,11 @@
                 this.created = null;
                 this.loading = true;
                 try {
+                    if (!this.userId) {
+                        const limits = await getTokenLimits();
+                        this.maxDays = limits.maxExpiryDays;
+                        this.days = Math.min(limits.defaultExpiryDays, limits.maxExpiryDays);
+                    }
                     this.tokens = await this.api().list();
                     this.errors = [];
                 } catch (e: any) {

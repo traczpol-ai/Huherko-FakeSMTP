@@ -259,11 +259,11 @@ At the bottom of the Options step you can save the settings as a **template** (n
 A token lets a script or a CI job call the REST API as you, without your password.
 
 1. User menu, **API tokens**.
-2. Type a **Name** (for example "CI pipeline", up to 128 characters) and **Expires in (days)**: 1 to 365, default 90.
+2. Type a **Name** (for example "CI pipeline", up to 128 characters) and **Expires in (days)**: 1 day up to the maximum the administrator allows (never more than 365; the default is also set by the administrator, 90 unless changed).
 3. Press **Create token** and **copy the token immediately**: it is shown only once and cannot be displayed again.
 4. Use it in the header `Authorization: Bearer <token>`.
 
-The list shows name, a masked token, status, expiry and last use. **Revoke** deletes a token you no longer need.
+The list shows name, a masked token (first three and last three characters), status, expiry and last use. **Revoke** deletes a token you no longer need.
 
 The **API browser** tab shows, under every request, ready-to-copy examples for curl, PowerShell, Python, JavaScript and C#. They contain this server's address and the placeholder `fakesmtp_YOUR_API_TOKEN`: replace it with your token. Bodies of account, password, token, login and Entra requests are left out of the examples.
 

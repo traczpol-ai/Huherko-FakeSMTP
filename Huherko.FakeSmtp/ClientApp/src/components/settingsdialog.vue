@@ -604,6 +604,9 @@
                     <el-tab-pane label="Export access" name="exportaccess" id="settings-exportaccess-tab" lazy>
                         <div class="settings-panel"><exportpermissions v-if="activeTab === 'exportaccess'" class="fill" /></div>
                     </el-tab-pane>
+                    <el-tab-pane label="API tokens" name="apitokens" id="settings-apitokens-tab" lazy>
+                        <div class="settings-panel"><apitokenadmin v-if="activeTab === 'apitokens'" class="fill" /></div>
+                    </el-tab-pane>
                     <el-tab-pane label="Relay rules" name="relayrules" id="settings-relayrules-tab" lazy>
                         <div class="settings-panel"><relayrules v-if="activeTab === 'relayrules'" class="fill" /></div>
                     </el-tab-pane>
@@ -637,6 +640,7 @@
     import BrandingSettings from "./brandingsettings.vue";
     import ExportPermissions from "./exportpermissions.vue";
     import RelayRules from "./relayrules.vue";
+    import ApiTokenAdmin from "./apitokenadmin.vue";
     import { settingsPanelTabs } from "./utils/tabGroups";
 
     @Component({
@@ -647,7 +651,8 @@
             entrasettings: EntraSettings,
             brandingsettings: BrandingSettings,
             exportpermissions: ExportPermissions,
-            relayrules: RelayRules
+            relayrules: RelayRules,
+            apitokenadmin: ApiTokenAdmin
         }
     })
     class SettingsDialog extends Vue {

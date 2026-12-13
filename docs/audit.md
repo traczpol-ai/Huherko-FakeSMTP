@@ -14,7 +14,7 @@ Every entry: UTC time, category, action, result (`Success`/`Failure`/`Denied`), 
 | Sign-in | `auth.login.succeeded`, `auth.login.failed`, `auth.login.locked`, `auth.lockout`, `auth.logout`, `auth.password.changed`, `auth.password.change_failed`, `auth.bootstrap.admin_created` |
 | Users | `user.created`, `user.updated`, `user.password_reset`, `user.unlocked`, `user.deleted` (denials too) |
 | ACL | `acl.rules.replaced` (added/removed `TYPE=value`) |
-| API tokens | `api_token.created`, `api_token.revoked`, `api_token.denied` (reason; known token only, at most once an hour) |
+| API tokens | `api_token.created`, `api_token.revoked`, `api_token.denied` (reason; known token only, at most once an hour), `settings.api_tokens.updated` (length and lifetime limits) |
 | Listeners | `listener.created`, `listener.updated`, `listener.deleted` (failed starts too) |
 | Settings | `settings.updated` (values only from an allow-list, secrets as "changed"), `settings.relay.enabled_changed`, `settings.tls_certificate.replaced` / `.restored` (subject, thumbprint, validity; no PFX password) |
 | Messages | `message.deleted` (Web, IMAP, POP3), `message.deleted_all`, `message.folder_deleted`, `message.relayed`, `message.imported`, `message.retention_purged`, `message.storage_limit_exceeded` |
