@@ -58,6 +58,7 @@ public partial class AddUserPasskeys : Migration
     protected override void Down(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.DropTable(name: "UserPasskeys");
-        migrationBuilder.DropColumn(name: "PasskeyRequired", table: "AppUsers");
+        // Migracja bez modelu docelowego (Designer): EF nie umie przebudować tabeli w SQLite, więc kolumnę usuwa SQL (SQLite 3.35+).
+        migrationBuilder.Sql("ALTER TABLE \"AppUsers\" DROP COLUMN \"PasskeyRequired\";");
     }
 }
