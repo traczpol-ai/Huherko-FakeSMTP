@@ -133,6 +133,14 @@ namespace Huherko.FakeSmtp.Controllers
             return Ok(await tokens.ListAsync(userId, HttpContext.RequestAborted));
         }
 
+        /// <summary>ADR-076: reset, unieważnia wszystkie aktywne tokeny konta (każdy wpis w audycie osobno plus wpis zbiorczy).</summary>
+        [HttpDelete]
+        public async Task<IActionResult> RevokeAll(Guid userId)
+        {
+            int? count = await tokens.RevokeAllAsync(userId, HttpContext.RequestAborted);
+            return count == null ? NotFound() : Ok(new { revoked = count.Value });
+        }
+
         [HttpDelete("{tokenId:guid}")]
         public async Task<IActionResult> Revoke(Guid userId, Guid tokenId) =>
             await tokens.RevokeAsync(userId, tokenId, byAdministrator: true, HttpContext.RequestAborted) ? NoContent() : NotFound();

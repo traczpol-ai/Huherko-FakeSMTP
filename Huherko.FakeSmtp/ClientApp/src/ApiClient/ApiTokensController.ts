@@ -77,4 +77,9 @@ export class AdminApiTokensController {
     public async revoke(userId: string, tokenId: string): Promise<void> {
         await axios.delete(`api/admin/users/${encodeURIComponent(userId)}/tokens/${encodeURIComponent(tokenId)}`);
     }
+
+    /** Reset: revokes every active token of the account; returns how many. */
+    public async revokeAll(userId: string): Promise<number> {
+        return ((await axios.delete(`api/admin/users/${encodeURIComponent(userId)}/tokens`)).data as { revoked: number }).revoked;
+    }
 }

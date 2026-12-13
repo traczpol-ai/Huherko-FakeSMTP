@@ -17,6 +17,7 @@
             </el-form-item>
             <el-form-item>
                 <el-button id="apitokenadmin-save" type="primary" native-type="submit" :loading="busy">Save</el-button>
+                <el-button id="apitokenadmin-defaults" @click="form = { tokenLength: settings.minTokenLength, defaultExpiryDays: 90, maxExpiryDays: settings.hardMaxExpiryDays }">Restore defaults</el-button>
                 <span class="apitokenadmin-limits">Length {{ settings.minTokenLength }}–{{ settings.maxTokenLength }}; lifetime at most {{ settings.hardMaxExpiryDays }} days (one year).</span>
             </el-form-item>
         </el-form>
@@ -36,10 +37,12 @@
             <el-table-column label="Created" width="160"><template #default="scope">{{ formatDate(scope.row.createdAt) }}</template></el-table-column>
             <el-table-column label="Expires" width="160"><template #default="scope">{{ formatDate(scope.row.expiresAt) }}</template></el-table-column>
             <el-table-column label="Last used" width="160"><template #default="scope">{{ formatDate(scope.row.lastUsedAt) }}</template></el-table-column>
-            <el-table-column width="90">
+            <el-table-column width="190">
                 <template #default="scope">
                     <el-button v-if="scope.row.status === 'active'" size="small" type="danger" class="apitokenadmin-revoke"
                                @click="revoke(scope.row)">Revoke</el-button>
+                    <el-button v-if="activeCount(scope.row.userId) > 0" size="small" class="apitokenadmin-reset"
+                               @click="resetUser(scope.row)">Reset all of user</el-button>
                 </template>
             </el-table-column>
         </el-table>
@@ -96,6 +99,24 @@
                     this.errors = getErrorMessages(e, "Could not save the settings.");
                 } finally {
                     this.busy = false;
+                }
+            },
+            activeCount(userId: string): number {
+                return this.tokens.filter(t => t.userId === userId && t.status === "active").length;
+            },
+            async resetUser(token: AdminApiToken) {
+                try {
+                    await ElMessageBox.confirm(`Revoke all ${this.activeCount(token.userId)} active tokens of ${token.userName}? Their scripts will stop working; the user can create new tokens.`, "Reset tokens",
+                        { type: "warning", confirmButtonText: "Revoke all" });
+                } catch {
+                    return;
+                }
+                try {
+                    await this.api.revokeAll(token.userId);
+                    this.tokens = await this.api.listAll();
+                    this.errors = [];
+                } catch (e: any) {
+                    this.errors = getErrorMessages(e, "Could not reset the tokens.");
                 }
             },
             async revoke(token: AdminApiToken) {

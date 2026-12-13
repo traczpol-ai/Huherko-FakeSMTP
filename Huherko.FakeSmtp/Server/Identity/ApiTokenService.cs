@@ -153,6 +153,9 @@ namespace Huherko.FakeSmtp.Server.Identity
         /// <summary>ADR-076: wszystkie tokeny wszystkich kont (bez wartości; tylko wskazówka 3 + 3 znaki).</summary>
         Task<IReadOnlyList<AdminApiTokenView>> ListAllAsync(CancellationToken cancellationToken = default);
 
+        /// <summary>ADR-076: administrator unieważnia wszystkie aktywne tokeny konta (reset). Zwraca liczbę unieważnionych; null, gdy konta nie ma.</summary>
+        Task<int?> RevokeAllAsync(Guid userId, CancellationToken cancellationToken = default);
+
         Task<ApiTokenSettingsView> GetSettingsAsync(CancellationToken cancellationToken = default);
 
         Task<ApiTokenSettingsResult> UpdateSettingsAsync(ApiTokenSettingsInput input, CancellationToken cancellationToken = default);
@@ -350,6 +353,39 @@ namespace Huherko.FakeSmtp.Server.Identity
                 .With("defaultDays", $"{before.DefaultExpiryDays} -> {row.DefaultExpiryDays}")
                 .With("maxDays", $"{before.MaxExpiryDays} -> {row.MaxExpiryDays}"), cancellationToken);
             return new ApiTokenSettingsResult { Settings = ToSettingsView(row) };
+        }
+
+        public async Task<int?> RevokeAllAsync(Guid userId, CancellationToken cancellationToken = default)
+        {
+            AppUser user = await dbContext.AppUsers.AsNoTracking().SingleOrDefaultAsync(u => u.Id == userId, cancellationToken);
+            if (user == null)
+            {
+                return null;
+            }
+
+            DateTime now = UtcNow;
+            List<ApiToken> active = await dbContext.ApiTokens.Where(t => t.UserId == userId && t.RevokedAt == null).ToListAsync(cancellationToken);
+            foreach (ApiToken t in active)
+            {
+                t.RevokedAt = now;
+            }
+
+            await dbContext.SaveChangesAsync(cancellationToken);
+            foreach (ApiToken t in active)
+            {
+                await audit.RecordAsync(new AuditEntry(AuditActions.ApiTokenRevoked)
+                    .Target(AuditTargets.ApiToken, t.Id, t.Name)
+                    .With("userId", userId)
+                    .With("userName", user.UserName)
+                    .With("prefix", t.TokenPrefix)
+                    .With("byAdministrator", true)
+                    .With("reset", true), cancellationToken);
+            }
+
+            await audit.RecordAsync(new AuditEntry(AuditActions.ApiTokenReset)
+                .Target(AuditTargets.User, userId, user.UserName)
+                .With("count", active.Count), cancellationToken);
+            return active.Count;
         }
 
         public async Task<bool> RevokeAsync(Guid userId, Guid tokenId, bool byAdministrator, CancellationToken cancellationToken = default)

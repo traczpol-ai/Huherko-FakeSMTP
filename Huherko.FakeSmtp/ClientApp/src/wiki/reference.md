@@ -28,6 +28,7 @@ Access column: **user** = any signed-in user (session or token), **perm** = need
 | `DELETE /api/admin/users/{userId}/tokens/{tokenId}` | admin, session only | revoke a user's token |
 | `GET /api/account/tokens/settings` | user, session only | limits for the create form: `tokenLength`, `defaultExpiryDays`, `maxExpiryDays` |
 | `GET /api/admin/api-tokens` | admin, session only | tokens of all accounts: owner (`userId`, `userName`), name, `hint` (first 3 and last 3 characters, never the value), dates, status |
+| `DELETE /api/admin/users/{userId}/tokens` | admin, session only | reset: revoke all active tokens of the account, returns `{ "revoked": n }` |
 | `GET`, `PUT /api/admin/api-tokens/settings` | admin, session only | body `{ "tokenLength": 64, "defaultExpiryDays": 90, "maxExpiryDays": 365 }`; length 64 to 128, lifetime at most 365 days; affects new tokens only |
 
 Limits: 20 active tokens per account; a token cannot be created with a token.

@@ -111,6 +111,27 @@ namespace Huherko.FakeSmtp.Tests.Identity
         }
 
         [Fact]
+        public async Task RevokeAll_ResetsOnlyThatUsersActiveTokens_AndIsAudited()
+        {
+            var alice = User();
+            var bob = User("bob");
+            var a1 = await Service().CreateAsync(alice.Id, "a1", 30);
+            var a2 = await Service().CreateAsync(alice.Id, "a2", 30);
+            var b1 = await Service().CreateAsync(bob.Id, "b1", 30);
+            await Service().RevokeAsync(alice.Id, a2.Token.Id, true);
+
+            (await Service().RevokeAllAsync(alice.Id)).Should().Be(1, "a2 was already revoked");
+            (await Service().ValidateAsync(a1.Secret)).Succeeded.Should().BeFalse();
+            (await Service().ValidateAsync(b1.Secret)).Succeeded.Should().BeTrue();
+            (await Service().RevokeAllAsync(Guid.NewGuid())).Should().BeNull();
+            (await Service().CreateAsync(alice.Id, "fresh", 30)).Succeeded.Should().BeTrue("a reset does not block new tokens");
+
+            var events = world.AuditEvents();
+            events.Should().ContainSingle(e => e.Action == AuditActions.ApiTokenReset);
+            events.Count(e => e.Action == AuditActions.ApiTokenRevoked).Should().Be(2);
+        }
+
+        [Fact]
         public async Task UpdateSettings_IsAudited_AndDefaultsAreSafe()
         {
             var defaults = await Service().GetSettingsAsync();

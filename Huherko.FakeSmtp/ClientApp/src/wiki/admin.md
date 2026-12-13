@@ -272,7 +272,7 @@ The **Audit** tab lists events (administrators only, read-only; the log is appen
 | Sign-in | `auth.login.succeeded`, `auth.login.failed`, `auth.login.locked`, `auth.lockout`, `auth.logout`, `auth.password.changed`, `auth.password.change_failed`, `auth.bootstrap.admin_created` |
 | Users | `user.created`, `user.updated`, `user.password_reset`, `user.unlocked`, `user.deleted` |
 | Access rules | `acl.rules.replaced` (added and removed rules) |
-| API tokens | `api_token.created`, `api_token.revoked`, `api_token.denied`, `settings.api_tokens.updated` |
+| API tokens | `api_token.created`, `api_token.revoked`, `api_token.denied`, `api_token.reset`, `settings.api_tokens.updated` |
 | Listeners | `listener.created`, `listener.updated`, `listener.deleted` |
 | Settings | `settings.updated`, `settings.relay.enabled_changed`, `settings.relay.rules_replaced`, `settings.tls_certificate.replaced`, `settings.tls_certificate.restored` |
 | Messages | `message.deleted`, `message.deleted_all`, `message.folder_deleted`, `message.relayed`, `message.imported`, `message.retention_purged`, `message.storage_limit_exceeded` |
@@ -337,7 +337,7 @@ The **API tokens** tab in Settings controls the tokens users create for scripts 
 
 - **Token length** is the total number of characters of new tokens: 64 (the minimum and the default) to 128. **Maximum lifetime** is how long a token may live: 1 to 365 days (one year is the hard limit). **Default lifetime** is used when a user does not choose one and cannot exceed the maximum. Users see the limits in their own "API tokens" dialog. Changes affect new tokens only; existing tokens keep working until they expire or are revoked.
 - The list shows every token of every account: owner, name, status, created, expires, last used and a hint with the **first three and last three characters** (for example `fak…x9Q`). The token value is never shown to anyone after creation, not even to administrators: only its SHA-256 hash is stored. The first three characters are always `fak`, so the hint reveals three characters of the secret part, which is negligible against at least 276 random bits. Tokens created before this feature have no hint and show only their prefix.
-- **Revoke** ends a token at once (audited as `api_token.revoked` with `byAdministrator`). Saving the settings is audited as `settings.api_tokens.updated` (old and new values).
+- **Revoke** ends one token at once; **Reset all of user** revokes every active token of that account (the user can create new ones; a user may hold up to 20 active tokens). Both are audited (`api_token.revoked` per token with `byAdministrator`, and `api_token.reset` with the count). **Revoke** ends a token at once (audited as `api_token.revoked` with `byAdministrator`). Saving the settings is audited as `settings.api_tokens.updated` (old and new values).
 - API tokens work without a second factor, by design (they are for automation), and cannot open this tab: it is for administrators in a browser session.
 
 ## Security checklist
