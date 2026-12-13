@@ -51,6 +51,7 @@ namespace Huherko.FakeSmtp.Tests.E2E.WebUI
             {
                 var failures = new List<string>();
                 await page.SetViewportSizeAsync(1440, 900);
+                page.SetDefaultTimeout(15000);
                 var seedErrors = new List<string>();
 
                 async Task Step(string name, Func<Task> body)
@@ -74,16 +75,18 @@ namespace Huherko.FakeSmtp.Tests.E2E.WebUI
 
                 // --- dane demo ---
                 var request = page.APIRequest;
+                string xsrf = (await page.Context.CookiesAsync()).Find(c => c.Name == "XSRF-TOKEN")?.Value ?? "";
+                var xsrfHeaders = new Dictionary<string, string> { ["X-XSRF-TOKEN"] = xsrf };
                 string root = E2EAuthHelper.Combine(baseUrl, "").ToString();
                 async Task Post(string url, object body)
                 {
-                    var r = await request.PostAsync(root + url, new APIRequestContextOptions { DataObject = body });
+                    var r = await request.PostAsync(root + url, new APIRequestContextOptions { DataObject = body, Headers = xsrfHeaders });
                     if (!r.Ok) seedErrors.Add($"POST {url}: {r.Status} {await r.TextAsync()}");
                 }
 
                 async Task Put(string url, object body)
                 {
-                    var r = await request.PutAsync(root + url, new APIRequestContextOptions { DataObject = body });
+                    var r = await request.PutAsync(root + url, new APIRequestContextOptions { DataObject = body, Headers = xsrfHeaders });
                     if (!r.Ok) seedErrors.Add($"PUT {url}: {r.Status} {await r.TextAsync()}");
                 }
 
@@ -202,7 +205,7 @@ namespace Huherko.FakeSmtp.Tests.E2E.WebUI
                 await Step("menu-access", async () =>
                 {
                     await Go("/messages", "#maintabs");
-                    await page.Locator("#group-access-tab").HoverAsync();
+                    await page.Locator(".group-label", new PageLocatorOptions { HasTextString = "Access" }).HoverAsync();
                     await page.Locator("#menu-users").WaitForAsync();
                     await Shot("menu-access.png");
                 });
@@ -210,7 +213,7 @@ namespace Huherko.FakeSmtp.Tests.E2E.WebUI
                 await Step("menu-monitoring", async () =>
                 {
                     await Go("/messages", "#maintabs");
-                    await page.Locator("#group-monitoring-tab").HoverAsync();
+                    await page.Locator(".group-label", new PageLocatorOptions { HasTextString = "Monitoring" }).HoverAsync();
                     await page.Locator("#menu-sessions").WaitForAsync();
                     await Shot("menu-monitoring.png");
                 });

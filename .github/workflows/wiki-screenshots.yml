@@ -10,7 +10,7 @@ on:
       - claude/project-thread-82ohpi # TEMP: usunac po dopracowaniu generatora
 
 permissions:
-  contents: read
+  contents: write
 
 env:
   DOTNET_NOLOGO: 'true'
@@ -45,3 +45,17 @@ jobs:
           name: wiki-screenshots
           path: out/wiki
           if-no-files-found: warn
+      # PNG trafiaja tez na galaz claude/wiki-screenshots-out (do przegladu bez pobierania artefaktu).
+      - name: Publish PNG to review branch
+        if: always()
+        run: |
+          set -e
+          [ -d out/wiki ] || exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout --orphan wiki-out
+          git rm -rf --quiet . || true
+          cp out/wiki/*.png . 2>/dev/null || true
+          git add *.png
+          git commit -qm "Wiki screenshots from ${{ github.sha }}"
+          git push -f origin HEAD:refs/heads/claude/wiki-screenshots-out
