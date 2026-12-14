@@ -49,7 +49,7 @@ namespace Huherko.FakeSmtp.Tests.Identity
             var (code, output) = await Run("admin2", Password + "\n" + Password + "\n");
 
             code.Should().Be(AdminBootstrapCli.ExitClosed);
-            output.Should().Contain("zamknięty");
+            output.Should().Contain("closed");
             await using var context = NewContext();
             (await context.AppUsers.CountAsync()).Should().Be(1);
         }

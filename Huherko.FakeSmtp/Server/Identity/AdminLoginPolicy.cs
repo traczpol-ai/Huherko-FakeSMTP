@@ -27,12 +27,12 @@ namespace Huherko.FakeSmtp.Server.Identity
             {
                 if (trimmed.Length > MaxLoginLength)
                 {
-                    errors.Add($"Login może mieć najwyżej {MaxLoginLength} znaków.");
+                    errors.Add($"The login can have at most {MaxLoginLength} characters.");
                 }
 
                 if (!LoginPattern.IsMatch(trimmed))
                 {
-                    errors.Add("Login może zawierać tylko litery, cyfry oraz znaki . _ - @ (bez spacji).");
+                    errors.Add("The login can contain only letters, digits and the characters . _ - @ (no spaces).");
                 }
             }
 

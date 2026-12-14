@@ -48,7 +48,7 @@ namespace Huherko.FakeSmtp
                 };
                 psi.Environment["NO_COLOR"] = "1";
 
-                process = Process.Start(psi) ?? throw new InvalidOperationException("Nie udało się uruchomić npm run dev");
+                process = Process.Start(psi) ?? throw new InvalidOperationException("Failed to start npm run dev");
                 process.OutputDataReceived += (_, e) =>
                 {
                     if (e.Data == null) return;
@@ -66,7 +66,7 @@ namespace Huherko.FakeSmtp
                 var finished = await Task.WhenAny(ready.Task, process.WaitForExitAsync(), Task.Delay(TimeSpan.FromSeconds(120)));
                 if (finished != ready.Task)
                 {
-                    throw new TimeoutException("Serwer Vite nie wystartował (npm run dev). Sprawdź log [vite].");
+                    throw new TimeoutException("The Vite server did not start (npm run dev). Check the [vite] log.");
                 }
 
                 return uri;

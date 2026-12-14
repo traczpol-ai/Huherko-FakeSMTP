@@ -143,7 +143,7 @@
                 if (data?.errors) {
                     return Object.values(data.errors).flat().join(" ");
                 }
-                return data?.title || e?.message || "Nie udało się pobrać audit logu.";
+                return data?.title || e?.message || "Failed to load the audit log.";
             },
         },
     });

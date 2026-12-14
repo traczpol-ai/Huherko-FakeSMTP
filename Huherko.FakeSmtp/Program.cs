@@ -313,7 +313,7 @@ namespace Huherko.FakeSmtp
             if (args.Any(a => a.StartsWith("--admin-pass", StringComparison.OrdinalIgnoreCase)
                               || a.StartsWith("--password", StringComparison.OrdinalIgnoreCase)))
             {
-                Console.Error.WriteLine("Hasło nie może być podawane w argumentach (trafiłoby do historii poleceń). Podaj je na stdin.");
+                Console.Error.WriteLine("The password cannot be passed as an argument (it would end up in the command history). Provide it on stdin.");
                 return AdminBootstrapCli.ExitUsage;
             }
 
@@ -333,7 +333,7 @@ namespace Huherko.FakeSmtp
                 var serverOptions = host.Services.GetRequiredService<IOptions<ServerOptions>>().Value;
                 if (string.IsNullOrEmpty(serverOptions.Database))
                 {
-                    Console.Error.WriteLine("Bootstrap z CLI wymaga trwałej bazy (ServerOptions:Database); baza w pamięci zniknęłaby po wyjściu.");
+                    Console.Error.WriteLine("CLI bootstrap requires a persistent database (ServerOptions:Database); an in-memory database would vanish on exit.");
                     return AdminBootstrapCli.ExitUsage;
                 }
 
@@ -345,7 +345,7 @@ namespace Huherko.FakeSmtp
                         Console.IsInputRedirected ? null : AdminBootstrapCli.ReadHiddenLineFromConsole);
                     if (recoveryExit == AdminBootstrapCli.ExitOk)
                     {
-                        _log.Information("Odzyskano dostęp administratora przez CLI");
+                        _log.Information("Administrator access recovered via CLI");
                     }
 
                     return recoveryExit;
@@ -358,7 +358,7 @@ namespace Huherko.FakeSmtp
                 if (exitCode == AdminBootstrapCli.ExitOk)
                 {
                     host.Services.GetRequiredService<IBootstrapTokenStore>().Invalidate();
-                    _log.Information("Utworzono pierwszego administratora przez CLI; bootstrap zamknięty");
+                    _log.Information("First administrator created via CLI; bootstrap closed");
                 }
 
                 return exitCode;

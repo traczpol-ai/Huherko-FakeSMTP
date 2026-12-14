@@ -18,7 +18,7 @@ namespace Huherko.FakeSmtp.Data
 
         /// <summary>SQL: <c>value &gt;= start AND value &lt;= end</c>. <c>NULL</c> nie należy do żadnego zakresu.</summary>
         public static bool BytesBetween(byte[] value, byte[] start, byte[] end) =>
-            throw new InvalidOperationException("AclDbFunctions.BytesBetween działa tylko w zapytaniach tłumaczonych na SQL.");
+            throw new InvalidOperationException("AclDbFunctions.BytesBetween works only in queries translated to SQL.");
 
         internal static void Register(ModelBuilder modelBuilder)
         {

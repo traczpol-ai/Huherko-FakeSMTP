@@ -151,7 +151,7 @@ namespace Huherko.FakeSmtp.Controllers
 
             if (page < 1)
             {
-                errors["page"] = new[] { "Numer strony zaczyna się od 1." };
+                errors["page"] = new[] { "The page number starts at 1." };
             }
 
             if (pageSize < 1 || pageSize > MaxPageSize)

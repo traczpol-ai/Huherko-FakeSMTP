@@ -37,7 +37,7 @@ namespace Huherko.FakeSmtp.Server.Identity
             {
                 context.Result = new BadRequestObjectResult(new
                 {
-                    errors = new[] { "Brak lub nieprawidłowy token antiforgery. Odśwież stronę i spróbuj ponownie." },
+                    errors = new[] { "Missing or invalid antiforgery token. Refresh the page and try again." },
                 });
             }
         }

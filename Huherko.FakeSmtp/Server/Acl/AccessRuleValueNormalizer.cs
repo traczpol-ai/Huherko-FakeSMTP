@@ -26,7 +26,7 @@ namespace Huherko.FakeSmtp.Server.Acl
 
             if (string.IsNullOrWhiteSpace(raw))
             {
-                error = "Wartość reguły nie może być pusta.";
+                error = "The rule value cannot be empty.";
                 return false;
             }
 
@@ -59,7 +59,7 @@ namespace Huherko.FakeSmtp.Server.Acl
                     NormalizedAddress address = AclAddressNormalizer.Normalize(value);
                     if (address == null || address.Domain == null)
                     {
-                        error = "Wartość musi być pojedynczym adresem e-mail z domeną.";
+                        error = "The value must be a single email address with a domain.";
                         return false;
                     }
 
@@ -72,14 +72,14 @@ namespace Huherko.FakeSmtp.Server.Acl
                     string domain = value.StartsWith('@') ? value.Substring(1) : value;
                     if (domain.Length == 0 || domain.Length > 255 || domain.Contains('@') || HasInvalidChars(domain))
                     {
-                        error = "Wartość musi być nazwą domeny (np. example.com).";
+                        error = "The value must be a domain name (e.g. example.com).";
                         return false;
                     }
 
                     normalized = AclAddressNormalizer.NormalizeDomain(domain);
                     if (normalized == null)
                     {
-                        error = "Wartość musi być nazwą domeny (np. example.com).";
+                        error = "The value must be a domain name (e.g. example.com).";
                         return false;
                     }
 
@@ -91,7 +91,7 @@ namespace Huherko.FakeSmtp.Server.Acl
                     IPAddress ip = value.Contains('/') ? null : AclAddressNormalizer.ParseIp(value);
                     if (ip == null)
                     {
-                        error = "Wartość musi być adresem IPv4 lub IPv6 (zakres: typ SOURCE_IP_SUBNET).";
+                        error = "The value must be an IPv4 or IPv6 address (for a range use type SOURCE_IP_SUBNET).";
                         return false;
                     }
 
@@ -106,7 +106,7 @@ namespace Huherko.FakeSmtp.Server.Acl
                 {
                     if (!TryParseListener(value, out SmtpListenerValue listener))
                     {
-                        error = "Wartość musi mieć postać port (np. 2525) albo adres:port (np. 10.0.0.5:2525, [::1]:2525).";
+                        error = "The value must be a port (e.g. 2525) or address:port (e.g. 10.0.0.5:2525, [::1]:2525).";
                         return false;
                     }
 
@@ -115,7 +115,7 @@ namespace Huherko.FakeSmtp.Server.Acl
                 }
 
                 default:
-                    error = "Nieznany typ reguły.";
+                    error = "Unknown rule type.";
                     return false;
             }
         }
@@ -131,7 +131,7 @@ namespace Huherko.FakeSmtp.Server.Acl
         private static bool TryNormalizeSubnet(string value, out string normalized, out string error)
         {
             normalized = null;
-            error = "Wartość musi być podsiecią CIDR (np. 10.0.0.0/8 albo 2001:db8::/32).";
+            error = "The value must be a CIDR subnet (e.g. 10.0.0.0/8 or 2001:db8::/32).";
 
             int slash = value.IndexOf('/');
             if (slash <= 0 || slash != value.LastIndexOf('/'))
@@ -158,7 +158,7 @@ namespace Huherko.FakeSmtp.Server.Acl
             var networkIp = new IPAddress(network);
             if (!network.AsSpan().SequenceEqual(bytes))
             {
-                error = $"Adres ma ustawione bity hosta; podsieć to {networkIp}/{prefix}.";
+                error = $"The address has host bits set; the subnet is {networkIp}/{prefix}.";
                 return false;
             }
 

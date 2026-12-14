@@ -64,13 +64,13 @@ namespace Huherko.FakeSmtp.Controllers
             if (!await antiforgery.IsRequestValidAsync(HttpContext))
             {
                 return Page(StatusCodes.Status400BadRequest, login,
-                    new[] { "Formularz wygasł albo pochodzi z innej strony. Odśwież stronę i spróbuj ponownie." });
+                    new[] { "The form has expired or comes from another site. Refresh the page and try again." });
             }
 
             if (!IsLocalRequest(HttpContext) && !tokenStore.Validate(token))
             {
                 return Page(StatusCodes.Status403Forbidden, login,
-                    new[] { $"Z innego komputera konto można utworzyć tylko z poprawnym jednorazowym tokenem z pliku {tokenStore.FilePath} na serwerze." });
+                    new[] { $"From another computer the account can only be created with a valid one-time token from the file {tokenStore.FilePath} on the server." });
             }
 
             var result = await bootstrapService.CreateFirstAdministratorAsync(login, password, confirmPassword, "web",
@@ -81,8 +81,8 @@ namespace Huherko.FakeSmtp.Controllers
                 case BootstrapOutcome.Created:
                     return Html(StatusCodes.Status200OK,
                         "<h1>Administrator utworzony</h1>" +
-                        $"<p>Konto <strong>{Encode(login.Trim())}</strong> ma rolę Administrator. Bootstrap został trwale zamknięty, ta strona nie będzie już dostępna.</p>" +
-                        "<p><a href=\"./\">Przejdź do logowania</a></p>");
+                        $"<p>Account <strong>{Encode(login.Trim())}</strong> has the Administrator role. Bootstrap has been closed permanently; this page will no longer be available.</p>" +
+                        "<p><a href=\"./\">Go to sign-in</a></p>");
                 case BootstrapOutcome.Closed:
                     return NotFound();
                 default:
@@ -138,7 +138,7 @@ namespace Huherko.FakeSmtp.Controllers
 
             var sb = new StringBuilder();
             sb.Append("<h1>Utworzenie pierwszego administratora</h1>");
-            sb.Append($"<p>Hasło: co najmniej {PasswordPolicy.MinimumLength} znaków, nie może być trywialne ani zawierać loginu.</p>");
+            sb.Append($"<p>Password: at least {PasswordPolicy.MinimumLength} characters; it cannot be trivial or contain the login.</p>");
 
             var errorList = errors?.ToList();
             if (errorList is { Count: > 0 })
@@ -158,7 +158,7 @@ namespace Huherko.FakeSmtp.Controllers
             {
                 sb.Append("<label for=\"token\">Bootstrap Token</label>");
                 sb.Append("<input id=\"token\" name=\"token\" type=\"password\" required autocomplete=\"off\">");
-                sb.Append($"<p class=\"hint\">Połączenie zdalne: wklej token z pliku <code>{Encode(tokenStore.FilePath)}</code> na serwerze.</p>");
+                sb.Append($"<p class=\"hint\">Remote connection: paste the token from the file <code>{Encode(tokenStore.FilePath)}</code> on the server.</p>");
             }
 
             sb.Append("<label for=\"login\">Administrator Login</label>");
@@ -167,7 +167,7 @@ namespace Huherko.FakeSmtp.Controllers
             sb.Append($"<input id=\"password\" name=\"password\" type=\"password\" required minlength=\"{PasswordPolicy.MinimumLength}\" maxlength=\"{PasswordPolicy.MaximumLength}\" autocomplete=\"new-password\">");
             sb.Append("<label for=\"confirmPassword\">Confirm Password</label>");
             sb.Append($"<input id=\"confirmPassword\" name=\"confirmPassword\" type=\"password\" required minlength=\"{PasswordPolicy.MinimumLength}\" maxlength=\"{PasswordPolicy.MaximumLength}\" autocomplete=\"new-password\">");
-            sb.Append("<button type=\"submit\">Utwórz administratora</button>");
+            sb.Append("<button type=\"submit\">Create administrator</button>");
             sb.Append("</form>");
 
             return Html(statusCode, sb.ToString());

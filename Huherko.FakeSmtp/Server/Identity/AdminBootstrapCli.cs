@@ -36,13 +36,13 @@ namespace Huherko.FakeSmtp.Server.Identity
                     await output.WriteLineAsync(e);
                 }
 
-                await output.WriteLineAsync("Użycie: Huherko.FakeSmtp --bootstrap-admin --admin-user <login>   (hasło podaj na stdin)");
+                await output.WriteLineAsync("Usage: Huherko.FakeSmtp --bootstrap-admin --admin-user <login>   (provide the password on stdin)");
                 return ExitUsage;
             }
 
             if (!await service.IsBootstrapOpenAsync(cancellationToken))
             {
-                await output.WriteLineAsync("Bootstrap administratora jest zamknięty: administrator już istnieje. Nic nie zmieniono.");
+                await output.WriteLineAsync("Administrator bootstrap is closed: an administrator already exists. Nothing was changed.");
                 return ExitClosed;
             }
 
@@ -50,7 +50,7 @@ namespace Huherko.FakeSmtp.Server.Identity
             string confirm;
             if (readHiddenLine != null)
             {
-                await output.WriteAsync($"Password ({PasswordPolicy.MinimumLength}+ znaków): ");
+                await output.WriteAsync($"Password ({PasswordPolicy.MinimumLength}+ characters): ");
                 password = readHiddenLine();
                 await output.WriteAsync("Confirm Password: ");
                 confirm = readHiddenLine();
@@ -63,7 +63,7 @@ namespace Huherko.FakeSmtp.Server.Identity
 
             if (password == null || confirm == null)
             {
-                await output.WriteLineAsync("Na stdin oczekiwano dwóch linii: hasło i potwierdzenie hasła.");
+                await output.WriteLineAsync("Two lines were expected on stdin: the password and its confirmation.");
                 return ExitInvalid;
             }
 
@@ -71,7 +71,7 @@ namespace Huherko.FakeSmtp.Server.Identity
             switch (result.Outcome)
             {
                 case BootstrapOutcome.Created:
-                    await output.WriteLineAsync($"Utworzono administratora '{login.Trim()}'. Bootstrap został trwale zamknięty.");
+                    await output.WriteLineAsync($"Administrator '{login.Trim()}' created. Bootstrap has been closed permanently.");
                     return ExitOk;
                 case BootstrapOutcome.Closed:
                     await output.WriteLineAsync(string.Join(Environment.NewLine, result.Errors));

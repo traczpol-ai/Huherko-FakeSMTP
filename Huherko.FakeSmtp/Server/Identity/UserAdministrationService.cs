@@ -170,10 +170,10 @@ namespace Huherko.FakeSmtp.Server.Identity
         public const int MaxDisplayNameLength = 128;
 
         public const string LastAdminError =
-            "Operacja niedozwolona: w systemie musi pozostać co najmniej jeden aktywny administrator.";
+            "Operation not allowed: at least one active administrator must remain in the system.";
 
         public const string SelfError =
-            "Operacja niedozwolona: nie możesz odebrać sobie roli administratora, wyłączyć ani usunąć własnego konta.";
+            "Operation not allowed: you cannot remove your own administrator role, disable or delete your own account.";
 
         private static readonly Regex UserNamePattern = new("^[A-Za-z0-9][A-Za-z0-9._@-]*$", RegexOptions.Compiled);
 
@@ -269,7 +269,7 @@ namespace Huherko.FakeSmtp.Server.Identity
         {
             if (command == null)
             {
-                return Invalid("Brak danych użytkownika.");
+                return Invalid("No user data.");
             }
 
             var errors = new List<string>();
@@ -456,7 +456,7 @@ namespace Huherko.FakeSmtp.Server.Identity
                     if (normalizedNew != user.NormalizedUserName
                         && await dbContext.AppUsers.AnyAsync(u => u.NormalizedUserName == normalizedNew && u.Id != user.Id, cancellationToken))
                     {
-                        return new UserAdminResult { Outcome = UserAdminOutcome.DuplicateUserName, Errors = new[] { "Użytkownik o tym loginie już istnieje." } };
+                        return new UserAdminResult { Outcome = UserAdminOutcome.DuplicateUserName, Errors = new[] { "A user with this login already exists." } };
                     }
 
                     // Uprawnienia (rola, flagi, reguły) są związane z identyfikatorem konta, nie z loginem, więc zmiana nie odbiera niczego.
@@ -490,7 +490,7 @@ namespace Huherko.FakeSmtp.Server.Identity
                 {
                     if (user.Id == actorId && command.MustChangePassword.Value)
                     {
-                        return Invalid("Własne hasło zmień w menu „Change password”.");
+                        return Invalid("Change your own password in the “Change password” menu.");
                     }
 
                     user.MustChangePassword = command.MustChangePassword.Value;
@@ -587,7 +587,7 @@ namespace Huherko.FakeSmtp.Server.Identity
         {
             if (id == actorId)
             {
-                return Invalid("Własne hasło zmień w menu „Change password”.");
+                return Invalid("Change your own password in the “Change password” menu.");
             }
 
             AppUser user = await dbContext.AppUsers.SingleOrDefaultAsync(u => u.Id == id, cancellationToken);
@@ -687,11 +687,11 @@ namespace Huherko.FakeSmtp.Server.Identity
             }
             else if (userName.Length > MaxUserNameLength)
             {
-                errors.Add($"Login może mieć najwyżej {MaxUserNameLength} znaki.");
+                errors.Add($"The login can have at most {MaxUserNameLength} characters.");
             }
             else if (!UserNamePattern.IsMatch(userName))
             {
-                errors.Add("Login może zawierać tylko litery, cyfry oraz znaki . _ @ - i musi zaczynać się literą lub cyfrą.");
+                errors.Add("The login can contain only letters, digits and the characters . _ @ - and must start with a letter or a digit.");
             }
         }
 
@@ -705,12 +705,12 @@ namespace Huherko.FakeSmtp.Server.Identity
 
             if (value.Length > MaxDisplayNameLength)
             {
-                errors.Add($"Nazwa wyświetlana może mieć najwyżej {MaxDisplayNameLength} znaków.");
+                errors.Add($"The display name can have at most {MaxDisplayNameLength} characters.");
             }
 
             if (value.Any(char.IsControl))
             {
-                errors.Add("Nazwa wyświetlana nie może zawierać znaków sterujących.");
+                errors.Add("The display name cannot contain control characters.");
             }
 
             return value;
@@ -751,7 +751,7 @@ namespace Huherko.FakeSmtp.Server.Identity
         {
             if (!string.Equals(password, confirmPassword, StringComparison.Ordinal))
             {
-                errors.Add("Hasło i potwierdzenie różnią się.");
+                errors.Add("The password and its confirmation do not match.");
             }
 
             errors.AddRange(passwordPolicy.Validate(password, userName));
@@ -795,13 +795,13 @@ namespace Huherko.FakeSmtp.Server.Identity
             new() { Outcome = UserAdminOutcome.Succeeded, User = user, SessionsRevoked = sessionsRevoked };
 
         private static UserAdminResult NotFound() =>
-            new() { Outcome = UserAdminOutcome.NotFound, Errors = new[] { "Użytkownik nie istnieje." } };
+            new() { Outcome = UserAdminOutcome.NotFound, Errors = new[] { "The user does not exist." } };
 
         private static UserAdminResult Invalid(string error) =>
             new() { Outcome = UserAdminOutcome.Invalid, Errors = new[] { error } };
 
         private static UserAdminResult Duplicate() =>
-            new() { Outcome = UserAdminOutcome.DuplicateUserName, Errors = new[] { "Użytkownik o tym loginie już istnieje." } };
+            new() { Outcome = UserAdminOutcome.DuplicateUserName, Errors = new[] { "A user with this login already exists." } };
 
         private static UserAdminResult Forbidden(string error) =>
             new() { Outcome = UserAdminOutcome.Forbidden, Errors = new[] { error } };

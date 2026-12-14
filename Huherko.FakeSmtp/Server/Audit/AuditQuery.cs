@@ -44,7 +44,7 @@ namespace Huherko.FakeSmtp.Server.Audit
             var errors = new Dictionary<string, string[]>();
             if (Page < 1)
             {
-                errors["page"] = new[] { "Numer strony zaczyna się od 1." };
+                errors["page"] = new[] { "The page number starts at 1." };
             }
 
             if (PageSize < 1 || PageSize > MaxPageSize)
@@ -54,7 +54,7 @@ namespace Huherko.FakeSmtp.Server.Audit
 
             if (From.HasValue && To.HasValue && From > To)
             {
-                errors["from"] = new[] { "Początek zakresu jest późniejszy niż koniec." };
+                errors["from"] = new[] { "The start of the range is later than its end." };
             }
 
             if (!string.IsNullOrEmpty(Category) && !AuditActions.Categories.Contains(Category))
@@ -76,7 +76,7 @@ namespace Huherko.FakeSmtp.Server.Audit
             {
                 if (value?.Length > 200)
                 {
-                    errors[name] = new[] { "Wartość może mieć najwyżej 200 znaków." };
+                    errors[name] = new[] { "The value can have at most 200 characters." };
                 }
             }
 

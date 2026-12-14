@@ -20,7 +20,7 @@ The user menu contains:
 | API browser | opens the API browser tab, the built-in tool to try the REST API ([API guide](#/wiki/api)) |
 | Wiki (user guide) | opens the Wiki tab on this guide (administrators also get the administrator guide) |
 | Help | opens the project help page |
-| Zgłoś problem | opens the page for reporting a problem |
+| Report a problem | opens the page for reporting a problem |
 | About | version and licence information |
 | Change password | change your own password |
 | API tokens | create tokens for scripts |

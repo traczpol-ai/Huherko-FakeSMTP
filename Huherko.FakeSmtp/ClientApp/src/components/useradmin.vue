@@ -137,7 +137,7 @@
                     <el-form-item label="Confirm password" for="ua-confirm">
                         <el-input id="ua-confirm" v-model="form.confirmPassword" type="password" autocomplete="new-password" show-password />
                     </el-form-item>
-                    <p class="useradmin-hint">Użytkownik musi zmienić to hasło przy pierwszym logowaniu. Hasło nie jest nigdzie wyświetlane ani zapisywane w logach.</p>
+                    <p class="useradmin-hint">The user must change this password at first sign-in. The password is never displayed or written to logs.</p>
                 </template>
                 <div class="useradmin-buttons">
                     <el-button id="ua-submit" type="primary" native-type="submit" :loading="busy">Save</el-button>
@@ -238,7 +238,7 @@
                         this.legacy = null;
                     }
                 } catch (e: any) {
-                    this.errors = getErrorMessages(e, "Nie udało się pobrać listy użytkowników.");
+                    this.errors = getErrorMessages(e, "Failed to load the user list.");
                 } finally {
                     this.loading = false;
                 }
@@ -352,7 +352,7 @@
                     ElNotification.success({ title: "Saved", message: "Zmiany zapisane." });
                     await this.refresh();
                 } catch (e: any) {
-                    this.dialogErrors = getErrorMessages(e, "Nie udało się zapisać zmian.");
+                    this.dialogErrors = getErrorMessages(e, "Failed to save the changes.");
                 } finally {
                     this.busy = false;
                 }
@@ -376,12 +376,12 @@
                     await this.api().unlock(user.id);
                     await this.refresh();
                 } catch (e: any) {
-                    this.errors = getErrorMessages(e, "Nie udało się odblokować konta.");
+                    this.errors = getErrorMessages(e, "Failed to unlock the account.");
                 }
             },
             async remove(user: AdminUser) {
                 try {
-                    await ElMessageBox.confirm(`Usunąć użytkownika '${user.userName}'? Tej operacji nie można cofnąć.`, "Delete user",
+                    await ElMessageBox.confirm(`Delete user '${user.userName}'? This cannot be undone.`, "Delete user",
                         { type: "warning", confirmButtonText: "Delete" });
                 } catch {
                     return;
@@ -390,7 +390,7 @@
                     await this.api().delete(user.id);
                     await this.refresh();
                 } catch (e: any) {
-                    this.errors = getErrorMessages(e, "Nie udało się usunąć użytkownika.");
+                    this.errors = getErrorMessages(e, "Failed to delete the user.");
                 }
             },
         },

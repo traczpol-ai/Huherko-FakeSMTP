@@ -23,7 +23,7 @@ namespace Huherko.FakeSmtp.Server.Relay
 
             if (string.IsNullOrWhiteSpace(raw))
             {
-                error = "Wartość warunku nie może być pusta.";
+                error = "The condition value cannot be empty.";
                 return false;
             }
 
@@ -37,12 +37,12 @@ namespace Huherko.FakeSmtp.Server.Relay
                 case RelayRuleConditionType.SENDER_DOMAIN:
                 case RelayRuleConditionType.RECIPIENT_DOMAIN:
                     return TryNormalizeDomainPattern(value.StartsWith('@') ? value.Substring(1) : value,
-                        "Wartość musi być domeną (np. example.com) albo wzorcem poddomen (*.example.com).", out normalized, out error);
+                        "The value must be a domain (e.g. example.com) or a subdomain pattern (*.example.com).", out normalized, out error);
 
                 case RelayRuleConditionType.SOURCE_HOST:
                 case RelayRuleConditionType.RELAY_HOST:
                     return TryNormalizeDomainPattern(value,
-                        "Wartość musi być nazwą serwera (np. mail.example.com) albo wzorcem (*.example.com).", out normalized, out error);
+                        "The value must be a server name (e.g. mail.example.com) or a pattern (*.example.com).", out normalized, out error);
 
                 case RelayRuleConditionType.SOURCE_IP:
                 case RelayRuleConditionType.RELAY_IP:
@@ -55,7 +55,7 @@ namespace Huherko.FakeSmtp.Server.Relay
 
                     if (aclType == AccessRuleType.SOURCE_IP)
                     {
-                        error = "Wartość musi być adresem IPv4/IPv6 (np. 192.0.2.10) albo podsiecią CIDR (np. 10.0.0.0/8).";
+                        error = "The value must be an IPv4/IPv6 address (e.g. 192.0.2.10) or a CIDR subnet (e.g. 10.0.0.0/8).";
                     }
 
                     return false;
@@ -101,7 +101,7 @@ namespace Huherko.FakeSmtp.Server.Relay
         public static bool TryNormalizeTargetHost(string raw, out string normalized, out string error)
         {
             normalized = null;
-            error = "Serwer docelowy musi być adresem IP (np. 192.0.2.25) albo nazwą DNS (np. smtp.example.com).";
+            error = "The target server must be an IP address (e.g. 192.0.2.25) or a DNS name (e.g. smtp.example.com).";
             if (string.IsNullOrWhiteSpace(raw))
             {
                 return false;

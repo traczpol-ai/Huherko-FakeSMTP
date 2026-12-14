@@ -31,7 +31,7 @@ namespace Huherko.FakeSmtp.Server.Identity
             ArgumentNullException.ThrowIfNull(user);
             if (string.IsNullOrEmpty(password))
             {
-                throw new ArgumentException("Hasło nie może być puste.", nameof(password));
+                throw new ArgumentException("The password cannot be empty.", nameof(password));
             }
 
             user.PasswordHash = inner.HashPassword(user, password);

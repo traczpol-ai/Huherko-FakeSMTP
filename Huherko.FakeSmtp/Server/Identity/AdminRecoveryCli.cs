@@ -24,7 +24,7 @@ namespace Huherko.FakeSmtp.Server.Identity
                     await output.WriteLineAsync(e);
                 }
 
-                await output.WriteLineAsync("Użycie: Huherko.FakeSmtp --reset-admin-password --admin-user <login>   (hasło podaj na stdin)");
+                await output.WriteLineAsync("Usage: Huherko.FakeSmtp --reset-admin-password --admin-user <login>   (provide the password on stdin)");
                 return AdminBootstrapCli.ExitUsage;
             }
 
@@ -32,7 +32,7 @@ namespace Huherko.FakeSmtp.Server.Identity
             string confirm;
             if (readHiddenLine != null)
             {
-                await output.WriteAsync($"Nowe hasło dla '{login.Trim()}' ({PasswordPolicy.MinimumLength}+ znaków): ");
+                await output.WriteAsync($"New password for '{login.Trim()}' ({PasswordPolicy.MinimumLength}+ characters): ");
                 password = readHiddenLine();
                 await output.WriteAsync("Confirm Password: ");
                 confirm = readHiddenLine();
@@ -45,7 +45,7 @@ namespace Huherko.FakeSmtp.Server.Identity
 
             if (password == null || confirm == null)
             {
-                await output.WriteLineAsync("Na stdin oczekiwano dwóch linii: hasło i potwierdzenie hasła.");
+                await output.WriteLineAsync("Two lines were expected on stdin: the password and its confirmation.");
                 return AdminBootstrapCli.ExitInvalid;
             }
 
@@ -53,8 +53,8 @@ namespace Huherko.FakeSmtp.Server.Identity
             switch (result.Outcome)
             {
                 case AdminRecoveryOutcome.Recovered:
-                    await output.WriteLineAsync($"Konto '{login.Trim()}' jest aktywnym administratorem z nowym hasłem "
-                        + $"(odblokowane, unieważnione sesje Web: {result.RevokedSessions}). Zdarzenie zapisano w audycie.");
+                    await output.WriteLineAsync($"Account '{login.Trim()}' is an active administrator with a new password "
+                        + $"(unlocked, revoked Web sessions: {result.RevokedSessions}). The event was recorded in the audit log.");
                     return AdminBootstrapCli.ExitOk;
                 case AdminRecoveryOutcome.Created:
                     await output.WriteLineAsync($"Utworzono administratora '{login.Trim()}'. Zdarzenie zapisano w audycie.");

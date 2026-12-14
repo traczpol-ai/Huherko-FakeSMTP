@@ -245,7 +245,7 @@ namespace Huherko.FakeSmtp.Server.Acl
                         Outcome = AccessRulesOutcome.Conflict,
                         Errors = new Dictionary<string, string[]>
                         {
-                            ["expectedVersion"] = new[] { "Reguły zmieniły się od odczytu. Odśwież je i zapisz ponownie." },
+                            ["expectedVersion"] = new[] { "The rules have changed since they were read. Refresh them and save again." },
                         },
                         Rules = ToView(user, existing),
                     };
@@ -626,7 +626,7 @@ namespace Huherko.FakeSmtp.Server.Acl
             var result = new ParseResult();
             if (input == null)
             {
-                result.Add("body", "Brak danych reguł.");
+                result.Add("body", "No rule data.");
             }
             else if (input.Rules != null && input.Groups != null)
             {
@@ -657,12 +657,12 @@ namespace Huherko.FakeSmtp.Server.Acl
 
             if (result.RuleCount > MaxRules)
             {
-                result.Add("rules", $"Użytkownik może mieć najwyżej {MaxRules} reguł.");
+                result.Add("rules", $"A user can have at most {MaxRules} rules.");
             }
 
             if (result.GroupCount > MaxGroups)
             {
-                result.Add("groups", $"Użytkownik może mieć najwyżej {MaxGroups} grup.");
+                result.Add("groups", $"A user can have at most {MaxGroups} groups.");
             }
 
             return (result.Groups, result.Errors, result.RuleCount, result.GroupCount);
@@ -673,13 +673,13 @@ namespace Huherko.FakeSmtp.Server.Acl
             result.GroupCount++;
             if (input == null)
             {
-                result.Add(path, "Grupa nie może być pusta (null).");
+                result.Add(path, "A group cannot be empty (null).");
                 return null;
             }
 
             if (depth > MaxDepth)
             {
-                result.Add(path, $"Grupy można zagnieżdżać najwyżej na {MaxDepth} poziomy.");
+                result.Add(path, $"Groups can be nested at most {MaxDepth} levels deep.");
                 return null;
             }
 
@@ -691,7 +691,7 @@ namespace Huherko.FakeSmtp.Server.Acl
             }
             else if (!string.IsNullOrEmpty(opText) && !string.Equals(opText, "OR", StringComparison.OrdinalIgnoreCase))
             {
-                result.Add($"{path}.operator", "Operator musi mieć wartość OR albo AND.");
+                result.Add($"{path}.operator", "The operator must be OR or AND.");
             }
 
             var rules = ParseRules(input.Rules ?? new List<AccessRuleInput>(), $"{path}.rules", result);
@@ -720,19 +720,19 @@ namespace Huherko.FakeSmtp.Server.Acl
                 AccessRuleInput input = inputs[i];
                 if (input == null)
                 {
-                    result.Add(rulePath, "Reguła nie może być pusta (null).");
+                    result.Add(rulePath, "A rule cannot be empty (null).");
                     continue;
                 }
 
                 if (!TryParseType(input.Type, out AccessRuleType type))
                 {
-                    result.Add($"{rulePath}.type", $"Nieznany typ reguły. Dozwolone: {string.Join(", ", RuleTypeNames)}.");
+                    result.Add($"{rulePath}.type", $"Unknown rule type. Allowed: {string.Join(", ", RuleTypeNames)}.");
                     continue;
                 }
 
                 if (input.Value != null && input.Value.Length > MaxValueLength)
                 {
-                    result.Add($"{rulePath}.value", $"Wartość może mieć najwyżej {MaxValueLength} znaków.");
+                    result.Add($"{rulePath}.value", $"The value can have at most {MaxValueLength} characters.");
                     continue;
                 }
 
@@ -744,7 +744,7 @@ namespace Huherko.FakeSmtp.Server.Acl
 
                 if (!seen.Add((type, normalized)))
                 {
-                    result.Add($"{rulePath}.value", "Ta sama reguła występuje w grupie więcej niż raz.");
+                    result.Add($"{rulePath}.value", "The same rule appears in the group more than once.");
                     continue;
                 }
 

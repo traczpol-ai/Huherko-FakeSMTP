@@ -23,7 +23,7 @@ namespace Huherko.FakeSmtp.Controllers
     public class AccountController : ControllerBase
     {
         public const string GenericLoginError =
-            "Nieprawidłowy login lub hasło albo konto jest tymczasowo zablokowane.";
+            "Invalid login or password, or the account is temporarily locked.";
 
         private readonly IAccountService accountService;
         private readonly IAdminBootstrapService bootstrapService;
@@ -42,7 +42,7 @@ namespace Huherko.FakeSmtp.Controllers
             this.passkeys = passkeys;
             this.configuration = configuration;
             this.entra = entra;
-            this.sessions = sessions ?? throw new ArgumentNullException(nameof(sessions), "O8: sesje Web po stronie serwera są wymagane.");
+            this.sessions = sessions ?? throw new ArgumentNullException(nameof(sessions), "O8: server-side Web sessions are required.");
             this.audit = audit ?? Huherko.FakeSmtp.Server.Audit.NullAuditLog.Instance;
             this.accountService = accountService;
             this.bootstrapService = bootstrapService;
@@ -348,7 +348,7 @@ namespace Huherko.FakeSmtp.Controllers
         private IActionResult AntiforgeryFailed() =>
             BadRequest(new ErrorResponse
             {
-                Errors = new[] { "Brak lub nieprawidłowy token antiforgery. Odśwież stronę i spróbuj ponownie." },
+                Errors = new[] { "Missing or invalid antiforgery token. Refresh the page and try again." },
             });
 
         private void NoStore()

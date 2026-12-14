@@ -67,11 +67,11 @@ namespace Huherko.FakeSmtp.Controllers
             switch (result.Outcome)
             {
                 case RelayRulesOutcome.NotFound:
-                    return NotFound(new AccountController.ErrorResponse { Errors = new[] { "Wiadomość nie istnieje." } });
+                    return NotFound(new AccountController.ErrorResponse { Errors = new[] { "The message does not exist." } });
                 case RelayRulesOutcome.Conflict:
-                    return Conflict(new ValidationProblemDetails(result.Errors) { Title = "Reguły relay zmieniły się od odczytu.", Status = 409 });
+                    return Conflict(new ValidationProblemDetails(result.Errors) { Title = "The relay rules have changed since they were read.", Status = 409 });
                 default:
-                    return BadRequest(new ValidationProblemDetails(result.Errors) { Title = "Niepoprawne reguły relay.", Status = 400 });
+                    return BadRequest(new ValidationProblemDetails(result.Errors) { Title = "Invalid relay rules.", Status = 400 });
             }
         }
 

@@ -38,7 +38,7 @@ namespace Huherko.FakeSmtp.Server.Acl
                 return new MessageAclBackfillResult(0, 0, 0);
             }
 
-            Log.Information("Uzupełnianie pól ACL dla {count} istniejących wiadomości", total);
+            Log.Information("Backfilling ACL fields for {count} existing messages", total);
 
             int processed = 0, complete = 0, withGaps = 0;
             while (true)
@@ -66,7 +66,7 @@ namespace Huherko.FakeSmtp.Server.Acl
                     catch (Exception ex)
                     {
                         // Jedna uszkodzona wiadomość nie może zatrzymać startu ani pętlić backfillu.
-                        Log.Warning(ex, "Nie udało się uzupełnić pól ACL. MessageId: {messageId}", message.Id);
+                        Log.Warning(ex, "Failed to backfill ACL fields. MessageId: {messageId}", message.Id);
                         MessageAclDataBuilder.Populate(message, new MessageAclInput { Source = MessageAclDataSource.Backfilled });
                     }
 
@@ -86,7 +86,7 @@ namespace Huherko.FakeSmtp.Server.Acl
                 Log.Information("Pola ACL: {processed}/{total}", processed, total);
             }
 
-            Log.Information("Uzupełniono pola ACL. Wiadomości: {processed}, z brakami: {withGaps}", processed, withGaps);
+            Log.Information("ACL fields backfilled. Messages: {processed}, with gaps: {withGaps}", processed, withGaps);
             return new MessageAclBackfillResult(processed, complete, withGaps);
         }
 

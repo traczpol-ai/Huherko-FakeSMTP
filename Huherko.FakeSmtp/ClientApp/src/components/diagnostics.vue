@@ -112,7 +112,7 @@
                 try {
                     this.report = await new DiagnosticsController().get();
                 } catch (e: any) {
-                    this.error = e?.response?.data?.title || e?.message || "Nie udało się pobrać diagnostyki.";
+                    this.error = e?.response?.data?.title || e?.message || "Failed to load diagnostics.";
                 } finally {
                     this.loading = false;
                 }
@@ -131,7 +131,7 @@
                     }
                     await this.refresh();
                 } catch (e: any) {
-                    this.error = e?.response?.data?.title || e?.message || "Nie udało się uruchomić retencji.";
+                    this.error = e?.response?.data?.title || e?.message || "Failed to run retention.";
                 } finally {
                     this.runningRetention = false;
                 }
@@ -141,7 +141,7 @@
                 try {
                     this.integrity = await new DiagnosticsController().integrityCheck();
                 } catch (e: any) {
-                    this.error = e?.response?.data?.title || e?.message || "Nie udało się sprawdzić bazy.";
+                    this.error = e?.response?.data?.title || e?.message || "Failed to check the database.";
                 } finally {
                     this.checking = false;
                 }

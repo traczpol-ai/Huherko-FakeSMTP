@@ -70,7 +70,7 @@ namespace Huherko.FakeSmtp.Server.Identity
             var errors = new List<string>(AdminBootstrapService.ValidateLogin(login));
             if (!string.Equals(password, confirmPassword, StringComparison.Ordinal))
             {
-                errors.Add("Hasło i potwierdzenie hasła różnią się.");
+                errors.Add("The password and its confirmation do not match.");
             }
 
             errors.AddRange(passwordPolicy.Validate(password, login));

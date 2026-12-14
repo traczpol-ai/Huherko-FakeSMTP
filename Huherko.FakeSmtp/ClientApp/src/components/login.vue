@@ -38,13 +38,13 @@
             </template>
 
             <el-alert v-if="isChangePassword && forced" type="warning" :closable="false" show-icon class="login-alert"
-                      title="Musisz zmienić hasło przed dalszą pracą." />
+                      title="You must change your password before continuing." />
 
             <el-alert v-if="setupRequired && !isChangePassword" type="info" :closable="false" show-icon class="login-alert"
-                      title="Nie ma jeszcze administratora.">
+                      title="There is no administrator yet.">
                 <template #default>
-                    Utwórz pierwsze konto na stronie <a id="setup-link" href="setup">setup</a>
-                    (z tego komputera przez localhost albo z tokenem z pliku na serwerze).
+                    Create the first account on the <a id="setup-link" href="setup">setup</a> page
+                    (from this computer via localhost, or with the token from the file on the server).
                 </template>
             </el-alert>
 
@@ -166,7 +166,7 @@
                     this.forced = account.mustChangePassword;
                     this.entra = await new EntraController().status();
                 } catch (e) {
-                    this.errors = getErrorMessages(e, "Nie udało się połączyć z serwerem.");
+                    this.errors = getErrorMessages(e, "Failed to connect to the server.");
                 }
             },
             async submitLogin() {
@@ -186,7 +186,7 @@
                     this.finishSignIn(account);
                 } catch (e) {
                     this.password = "";
-                    this.errors = getErrorMessages(e, "Logowanie nie powiodło się.");
+                    this.errors = getErrorMessages(e, "Sign-in failed.");
                     await this.refresh();
                 } finally {
                     this.busy = false;
@@ -263,7 +263,7 @@
                         window.location.reload();
                         return;
                     }
-                    this.errors = getErrorMessages(e, "Zmiana hasła nie powiodła się.");
+                    this.errors = getErrorMessages(e, "Password change failed.");
                     await this.refresh();
                 } finally {
                     this.busy = false;

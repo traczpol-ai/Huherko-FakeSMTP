@@ -7,8 +7,8 @@
 
         <el-alert v-for="(e, i) in errors" :key="i" type="error" show-icon class="listeners-error" :title="e" @close="errors = []" />
         <p class="listeners-hint">
-            Listenery domyślne SMTP/IMAP/POP3 pochodzą z ustawień (Settings, linia poleceń albo zmienne środowiskowe) i zmienia się je tam.
-            Dodatkowe porty dodaje się tutaj. Każda zmiana jest najpierw sprawdzana i uruchamiana; jeśli port nie wstanie, poprzednia konfiguracja działa dalej.
+            The default SMTP/IMAP/POP3 listeners come from the settings (Settings, command line or environment variables) and are changed there.
+            Additional ports are added here. Every change is validated and started first; if the port does not come up, the previous configuration keeps running.
         </p>
 
         <el-table id="listeners-table" :data="listeners" v-loading="loading" stripe class="fill" empty-text="No listeners" row-key="id">
@@ -144,7 +144,7 @@
                     this.listeners = await this.api().list();
                     this.errors = [];
                 } catch (e: any) {
-                    this.errors = [toListenerError(e, "Nie udało się pobrać listenerów.").message];
+                    this.errors = [toListenerError(e, "Failed to load listeners.").message];
                 } finally {
                     this.loading = false;
                 }
@@ -187,15 +187,15 @@
                 this.fieldErrors = error.fieldErrors;
                 this.dialogError = error.message;
                 this.rolledBackInfo = error.rolledBack === true && this.editing
-                    ? "Poprzednia konfiguracja tego listenera nadal działa (zmiana wycofana)."
-                    : error.rolledBack === false ? "Nie udało się przywrócić poprzedniej konfiguracji; sprawdź stan listenera." : "";
+                    ? "The previous configuration of this listener is still running (change rolled back)."
+                    : error.rolledBack === false ? "Failed to restore the previous configuration; check the listener state." : "";
             },
             async validate() {
                 this.validating = true;
                 this.resetMessages();
                 try {
                     await this.api().validate(this.input(), this.editing?.id);
-                    this.validateOk = "OK: konfiguracja poprawna, port można zbindować.";
+                    this.validateOk = "OK: the configuration is valid and the port can be bound.";
                 } catch (e: any) {
                     this.showError(e, "Konfiguracja jest niepoprawna.");
                 } finally {
@@ -215,7 +215,7 @@
                     ElNotification.success({ title: "Saved", message: "Listener zapisany i uruchomiony." });
                     await this.refresh();
                 } catch (e: any) {
-                    this.showError(e, "Nie udało się zapisać listenera.");
+                    this.showError(e, "Failed to save the listener.");
                     if (e?.response?.status === 409) {
                         await this.refresh();
                     }
@@ -225,7 +225,7 @@
             },
             async remove(listener: ListenerState) {
                 try {
-                    await ElMessageBox.confirm(`Usunąć listener '${listener.name}' (${listener.protocol} ${listener.bindAddress}:${listener.port})? Port zostanie zamknięty.`,
+                    await ElMessageBox.confirm(`Delete listener '${listener.name}' (${listener.protocol} ${listener.bindAddress}:${listener.port})? The port will be closed.`,
                         "Delete listener", { type: "warning", confirmButtonText: "Delete" });
                 } catch {
                     return;
@@ -234,7 +234,7 @@
                     await this.api().delete(listener.id, listener.version);
                     await this.refresh();
                 } catch (e: any) {
-                    this.errors = [toListenerError(e, "Nie udało się usunąć listenera.").message];
+                    this.errors = [toListenerError(e, "Failed to delete the listener.").message];
                     await this.refresh();
                 }
             },

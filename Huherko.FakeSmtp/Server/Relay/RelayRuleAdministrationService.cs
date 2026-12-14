@@ -252,7 +252,7 @@ namespace Huherko.FakeSmtp.Server.Relay
                         Outcome = RelayRulesOutcome.Conflict,
                         Errors = new Dictionary<string, string[]>
                         {
-                            ["expectedVersion"] = new[] { "Reguły relay zmieniły się od odczytu. Odśwież je i zapisz ponownie." },
+                            ["expectedVersion"] = new[] { "The relay rules have changed since they were read. Refresh them and save again." },
                         },
                         Rules = ToView(existing),
                     };
@@ -298,7 +298,7 @@ namespace Huherko.FakeSmtp.Server.Relay
             RelayMode mode = RelayMode.Automatic;
             if (!string.IsNullOrWhiteSpace(input.Mode) && (!Enum.TryParse(input.Mode.Trim(), true, out mode) || !Enum.IsDefined(mode) || int.TryParse(input.Mode, out _)))
             {
-                errors["mode"] = new[] { "Tryb musi być AUTOMATIC albo MANUAL." };
+                errors["mode"] = new[] { "The mode must be AUTOMATIC or MANUAL." };
             }
 
             List<RelayRule> source = input.Rules != null
@@ -319,7 +319,7 @@ namespace Huherko.FakeSmtp.Server.Relay
             List<string> recipients = (input.Recipients ?? new List<string>()).Where(r => !string.IsNullOrWhiteSpace(r)).Select(r => r.Trim()).ToList();
             if (recipients.Count > MaxTestRecipients)
             {
-                errors["recipients"] = new[] { $"Najwyżej {MaxTestRecipients} odbiorców." };
+                errors["recipients"] = new[] { $"At most {MaxTestRecipients} recipients." };
             }
 
             if (input.MessageId.HasValue)
@@ -353,7 +353,7 @@ namespace Huherko.FakeSmtp.Server.Relay
 
             if (recipients.Count == 0)
             {
-                errors["recipients"] = new[] { "Podaj co najmniej jednego odbiorcę." };
+                errors["recipients"] = new[] { "Provide at least one recipient." };
                 return new RelayRulesResult { Outcome = RelayRulesOutcome.Invalid, Errors = errors };
             }
 
@@ -418,7 +418,7 @@ namespace Huherko.FakeSmtp.Server.Relay
             RelayMessageFacts composed = RelayMessageFacts.ForComposedMessage(input.Sender);
             if (!string.IsNullOrWhiteSpace(input.Sender) && composed.SenderDomains.Count == 0)
             {
-                errors["sender"] = new[] { "Nadawca musi być adresem e-mail." };
+                errors["sender"] = new[] { "The sender must be an email address." };
             }
 
             byte[] clientIp = null;
@@ -427,7 +427,7 @@ namespace Huherko.FakeSmtp.Server.Relay
                 clientIp = AclAddressNormalizer.IpToBytes(AclAddressNormalizer.ParseIp(input.ClientIp));
                 if (clientIp == null)
                 {
-                    errors["clientIp"] = new[] { "Adres IP serwera musi być adresem IPv4 albo IPv6." };
+                    errors["clientIp"] = new[] { "The server IP address must be an IPv4 or IPv6 address." };
                 }
             }
 
@@ -437,7 +437,7 @@ namespace Huherko.FakeSmtp.Server.Relay
                 clientName = RelayMessageFacts.NormalizeHost(input.ClientName);
                 if (clientName == null)
                 {
-                    errors["clientName"] = new[] { "Nazwa serwera musi być nazwą domenową." };
+                    errors["clientName"] = new[] { "The server name must be a domain name." };
                 }
             }
 
@@ -471,13 +471,13 @@ namespace Huherko.FakeSmtp.Server.Relay
             var result = new List<RelayRule>();
             if (rules == null)
             {
-                errors[prefix] = new[] { "Lista reguł jest wymagana (pusta lista = brak reguł, nic nie wychodzi)." };
+                errors[prefix] = new[] { "The rule list is required (an empty list = no rules, nothing goes out)." };
                 return result;
             }
 
             if (rules.Count > MaxRules)
             {
-                errors[prefix] = new[] { $"Najwyżej {MaxRules} reguł." };
+                errors[prefix] = new[] { $"At most {MaxRules} rules." };
                 return result;
             }
 
@@ -488,32 +488,32 @@ namespace Huherko.FakeSmtp.Server.Relay
                 RelayRuleInput input = rules[i];
                 if (input == null)
                 {
-                    errors[path] = new[] { "Reguła nie może być pusta." };
+                    errors[path] = new[] { "A rule cannot be empty." };
                     continue;
                 }
 
                 string name = input.Name?.Trim();
                 if (string.IsNullOrEmpty(name))
                 {
-                    errors[path + ".name"] = new[] { "Nazwa reguły jest wymagana." };
+                    errors[path + ".name"] = new[] { "The rule name is required." };
                 }
                 else if (name.Length > RelayRuleModelConfiguration.NameMaxLength || name.Any(char.IsControl))
                 {
-                    errors[path + ".name"] = new[] { $"Nazwa: najwyżej {RelayRuleModelConfiguration.NameMaxLength} znaków, bez znaków sterujących." };
+                    errors[path + ".name"] = new[] { $"Name: at most {RelayRuleModelConfiguration.NameMaxLength} characters, no control characters." };
                 }
 
                 RelayRuleAction action = RelayRuleAction.FORWARD;
                 if (!string.IsNullOrWhiteSpace(input.Action) &&
                     (!Enum.TryParse(input.Action.Trim(), true, out action) || !Enum.IsDefined(action) || int.TryParse(input.Action, out _)))
                 {
-                    errors[path + ".action"] = new[] { "Akcja musi być FORWARD, REDIRECT albo BLOCK." };
+                    errors[path + ".action"] = new[] { "The action must be FORWARD, REDIRECT or BLOCK." };
                 }
 
                 RelayRuleScope scope = RelayRuleScope.AUTOMATIC;
                 if (!string.IsNullOrWhiteSpace(input.Scope) &&
                     (!Enum.TryParse(input.Scope.Trim(), true, out scope) || !Enum.IsDefined(scope) || int.TryParse(input.Scope, out _)))
                 {
-                    errors[path + ".scope"] = new[] { "Zakres musi być AUTOMATIC, MANUAL albo BOTH." };
+                    errors[path + ".scope"] = new[] { "The scope must be AUTOMATIC, MANUAL or BOTH." };
                 }
 
                 var redirect = new List<string>();
@@ -522,7 +522,7 @@ namespace Huherko.FakeSmtp.Server.Relay
                 {
                     if (redirectInput.Count == 0 || redirectInput.Count > MaxRedirectTargets)
                     {
-                        errors[path + ".redirectTo"] = new[] { $"Przekierowanie wymaga od 1 do {MaxRedirectTargets} adresów docelowych." };
+                        errors[path + ".redirectTo"] = new[] { $"Redirect requires 1 to {MaxRedirectTargets} target addresses." };
                     }
 
                     for (int t = 0; t < redirectInput.Count; t++)
@@ -530,7 +530,7 @@ namespace Huherko.FakeSmtp.Server.Relay
                         NormalizedAddress target = RelayRuleEngine.NormalizeRecipient(redirectInput[t]);
                         if (target?.Domain == null)
                         {
-                            errors[$"{path}.redirectTo[{t}]"] = new[] { "Adres docelowy musi być adresem e-mail z domeną." };
+                            errors[$"{path}.redirectTo[{t}]"] = new[] { "The target address must be an email address with a domain." };
                         }
                         else if (!redirect.Contains(target.Address, StringComparer.Ordinal))
                         {
@@ -540,12 +540,12 @@ namespace Huherko.FakeSmtp.Server.Relay
 
                     if (string.Join(",", redirect).Length > RelayRuleModelConfiguration.RedirectToMaxLength)
                     {
-                        errors[path + ".redirectTo"] = new[] { "Lista adresów docelowych jest za długa." };
+                        errors[path + ".redirectTo"] = new[] { "The target address list is too long." };
                     }
                 }
                 else if (redirectInput.Count > 0)
                 {
-                    errors[path + ".redirectTo"] = new[] { "Adresy docelowe podaje się tylko dla akcji REDIRECT." };
+                    errors[path + ".redirectTo"] = new[] { "Target addresses are allowed only for the REDIRECT action." };
                 }
 
                 string targetHost = null;
@@ -554,13 +554,13 @@ namespace Huherko.FakeSmtp.Server.Relay
                 bool hasTargetInput = !string.IsNullOrWhiteSpace(input.TargetHost) || input.TargetPort.HasValue || !string.IsNullOrWhiteSpace(input.TargetTlsMode);
                 if (hasTargetInput && action == RelayRuleAction.BLOCK)
                 {
-                    errors[path + ".targetHost"] = new[] { "Reguła blokująca nie ma serwera docelowego." };
+                    errors[path + ".targetHost"] = new[] { "A blocking rule has no target server." };
                 }
                 else if (hasTargetInput)
                 {
                     if (string.IsNullOrWhiteSpace(input.TargetHost))
                     {
-                        errors[path + ".targetHost"] = new[] { "Podaj serwer docelowy (IP albo nazwę DNS) albo usuń port i tryb TLS, żeby użyć serwera z ustawień." };
+                        errors[path + ".targetHost"] = new[] { "Provide a target server (IP or DNS name), or remove the port and TLS mode to use the server from the settings." };
                     }
                     else if (!RelayRuleValueNormalizer.TryNormalizeTargetHost(input.TargetHost, out targetHost, out string hostError))
                     {
@@ -570,7 +570,7 @@ namespace Huherko.FakeSmtp.Server.Relay
                     targetPort = input.TargetPort ?? RelayRuleValueNormalizer.DefaultTargetPort;
                     if (targetPort < 1 || targetPort > 65535)
                     {
-                        errors[path + ".targetPort"] = new[] { "Port musi być z zakresu 1–65535." };
+                        errors[path + ".targetPort"] = new[] { "The port must be in the range 1–65535." };
                     }
 
                     targetTls = nameof(MailKit.Security.SecureSocketOptions.Auto);
@@ -579,7 +579,7 @@ namespace Huherko.FakeSmtp.Server.Relay
                         if (int.TryParse(input.TargetTlsMode, out _)
                             || !Enum.TryParse(input.TargetTlsMode.Trim(), true, out MailKit.Security.SecureSocketOptions tls) || !Enum.IsDefined(tls))
                         {
-                            errors[path + ".targetTlsMode"] = new[] { "Tryb TLS musi być None, Auto, SslOnConnect, StartTls albo StartTlsWhenAvailable." };
+                            errors[path + ".targetTlsMode"] = new[] { "The TLS mode must be None, Auto, SslOnConnect, StartTls or StartTlsWhenAvailable." };
                         }
                         else
                         {
@@ -595,7 +595,7 @@ namespace Huherko.FakeSmtp.Server.Relay
                 {
                     if (conditionInputs.Count > 0)
                     {
-                        errors[path + ".expression"] = new[] { "Podaj wyrażenie albo listę warunków, nie oba naraz." };
+                        errors[path + ".expression"] = new[] { "Provide an expression or a list of conditions, not both." };
                     }
                     else
                     {
@@ -612,11 +612,11 @@ namespace Huherko.FakeSmtp.Server.Relay
                 }
                 else if (conditionInputs.Count == 0)
                 {
-                    errors[path + ".conditions"] = new[] { "Reguła musi mieć co najmniej jeden warunek (reguła bez warunków nie pasowałaby do niczego)." };
+                    errors[path + ".conditions"] = new[] { "A rule must have at least one condition (a rule without conditions would match nothing)." };
                 }
                 else if (conditionInputs.Count > MaxConditionsPerRule)
                 {
-                    errors[path + ".conditions"] = new[] { $"Najwyżej {MaxConditionsPerRule} warunków w regule." };
+                    errors[path + ".conditions"] = new[] { $"At most {MaxConditionsPerRule} conditions per rule." };
                 }
 
                 for (int c = 0; c < conditionInputs.Count && c < MaxConditionsPerRule; c++)

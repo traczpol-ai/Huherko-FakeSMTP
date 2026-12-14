@@ -257,7 +257,7 @@ namespace Huherko.FakeSmtp.Server.Acl
             string value = AclObjects.IsReference(rule.Value) ? null : AccessRuleValueNormalizer.NormalizeOrNull(rule.Type, rule.Value);
             if (value == null)
             {
-                log.Warning("Reguła ACL typu {type} ma niepoprawną wartość i nie dopasowuje żadnej wiadomości", rule.Type);
+                log.Warning("The ACL rule of type {type} has an invalid value and matches no message", rule.Type);
                 return null;
             }
 

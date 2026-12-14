@@ -39,14 +39,14 @@ namespace Huherko.FakeSmtp.Server.Identity
             {
                 tokenStore.Generate();
                 log.Warning(
-                    "Brak administratora. Utwórz go poleceniem `Huherko.FakeSmtp --bootstrap-admin --admin-user <login>` (hasło ze stdin) " +
+                    "No administrator exists. Create one with the command `Huherko.FakeSmtp --bootstrap-admin --admin-user <login>` (password from stdin) " +
                     "albo na stronie /setup otwartej z tego komputera (localhost). Zdalnie /setup wymaga jednorazowego tokenu z pliku {tokenFile}",
                     tokenStore.FilePath);
             }
             catch (Exception ex)
             {
-                log.Warning("Nie udało się zapisać tokenu bootstrapu ({error}). Zdalny /setup jest wyłączony; " +
-                            "użyj CLI `--bootstrap-admin` albo /setup z localhost.", ex.Message);
+                log.Warning("Failed to save the bootstrap token ({error}). Remote /setup is disabled; " +
+                            "use the `--bootstrap-admin` CLI or /setup from localhost.", ex.Message);
             }
         }
 

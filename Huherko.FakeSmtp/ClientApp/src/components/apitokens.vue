@@ -5,16 +5,16 @@
             <el-alert v-for="(e, i) in errors" :key="'e' + i" type="error" show-icon :closable="false" class="apitokens-alert apitokens-error" :title="e" />
 
             <p class="apitokens-hint" v-if="!userId">
-                Token działa w API w Twoim imieniu (ta sama rola, uprawnienia i zakres wiadomości), w nagłówku
-                <code>Authorization: Bearer &lt;token&gt;</code>. Nie daje dostępu do zarządzania kontami, regułami dostępu ani tokenami.
-                Token jest pokazywany tylko raz.
+                The token works in the API on your behalf (same role, permissions and message scope), in the header
+                <code>Authorization: Bearer &lt;token&gt;</code>. It does not allow managing accounts, access rules or tokens.
+                The token is shown only once.
             </p>
             <p class="apitokens-hint" v-else>
-                Tokeny API konta <b>{{ userName }}</b>. Administrator może je unieważnić, ale nie wydaje tokenów w czyimś imieniu.
+                API tokens of account <b>{{ userName }}</b>. An administrator can revoke them but does not issue tokens on someone else's behalf.
             </p>
 
             <el-alert v-if="created" type="success" show-icon :closable="false" class="apitokens-alert" id="apitokens-created"
-                      title="Skopiuj token teraz. Po zamknięciu nie będzie można go zobaczyć ponownie.">
+                      title="Copy the token now. It cannot be shown again after you close this.">
                 <div class="apitokens-secret">
                     <el-input id="apitokens-value" :model-value="created" readonly size="small" />
                     <el-button size="small" icon="DocumentCopy" @click="copy">Copy</el-button>
@@ -33,7 +33,7 @@
                 </el-form-item>
             </el-form>
 
-            <el-table :data="tokens" size="small" class="apitokens-table" empty-text="Brak tokenów.">
+            <el-table :data="tokens" size="small" class="apitokens-table" empty-text="No tokens.">
                 <el-table-column prop="name" label="Name" min-width="140" />
                 <el-table-column label="Token" min-width="170">
                     <template #default="scope">{{ scope.row.hint ?? scope.row.display }}</template>
@@ -114,7 +114,7 @@
                     this.tokens = await this.api().list();
                     this.errors = [];
                 } catch (e: any) {
-                    this.errors = getErrorMessages(e, "Nie udało się pobrać tokenów.");
+                    this.errors = getErrorMessages(e, "Failed to load tokens.");
                 } finally {
                     this.loading = false;
                 }
@@ -128,14 +128,14 @@
                     this.tokens = await this.api().list();
                     this.errors = [];
                 } catch (e: any) {
-                    this.errors = getErrorMessages(e, "Nie udało się utworzyć tokenu.");
+                    this.errors = getErrorMessages(e, "Failed to create the token.");
                 } finally {
                     this.busy = false;
                 }
             },
             async revoke(token: ApiToken) {
                 try {
-                    await ElMessageBox.confirm(`Unieważnić token „${token.name}”? Skrypty, które go używają, przestaną działać.`, "Revoke token",
+                    await ElMessageBox.confirm(`Revoke token “${token.name}”? Scripts that use it will stop working.`, "Revoke token",
                         { type: "warning", confirmButtonText: "Revoke" });
                 } catch {
                     return;
@@ -145,7 +145,7 @@
                     this.tokens = await this.api().list();
                     this.errors = [];
                 } catch (e: any) {
-                    this.errors = getErrorMessages(e, "Nie udało się unieważnić tokenu.");
+                    this.errors = getErrorMessages(e, "Failed to revoke the token.");
                 }
             },
             async copy() {

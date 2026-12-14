@@ -2,7 +2,7 @@
     <el-container class="fill hfillpanel">
         <el-header height="35" style="display:flex; flex-wrap:wrap; align-items: end; column-gap: 12px;">
             <div style="flex: 0 0 content">
-                <a :href="homeUrl" id="logo-home-link" :title="`${branding.productName}: strona główna tej instancji`">
+                <a :href="homeUrl" id="logo-home-link" :title="`${branding.productName}: home page of this instance`">
 
                     <UseDark v-slot="{ isDark }">
                         <brandlogo :height="35" :dark="isDark" />
@@ -29,7 +29,7 @@
                         <el-dropdown-item icon="Notebook" command="wiki" id="wiki-menuitem">Wiki (user guide)</el-dropdown-item>
                         <el-dropdown-item v-if="isAdministrator" icon="Notebook" command="wikiadmin" id="wikiadmin-menuitem">Wiki (administrator guide)</el-dropdown-item>
                         <el-dropdown-item icon="QuestionFilled" command="help">Help</el-dropdown-item>
-                        <el-dropdown-item icon="Service" command="issues" id="report-problem-menuitem">Zgłoś problem</el-dropdown-item>
+                        <el-dropdown-item icon="Service" command="issues" id="report-problem-menuitem">Report a problem</el-dropdown-item>
                         <el-dropdown-item icon="InfoFilled" command="about" id="about-menuitem">About</el-dropdown-item>
                         <el-dropdown-item v-if="accountName" icon="Lock" command="changepassword" divided>Change password</el-dropdown-item>
                         <el-dropdown-item v-if="accountName && !isAdministrator" icon="Lock" command="passkeys" id="passkeys-menuitem">Passkeys</el-dropdown-item>

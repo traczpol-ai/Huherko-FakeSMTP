@@ -42,7 +42,7 @@ namespace Huherko.FakeSmtp.Server.Identity
         {
             if (string.IsNullOrEmpty(filePath))
             {
-                throw new ArgumentException("Ścieżka pliku tokenu jest wymagana.", nameof(filePath));
+                throw new ArgumentException("The token file path is required.", nameof(filePath));
             }
 
             FilePath = Path.GetFullPath(filePath);

@@ -126,20 +126,20 @@ namespace Huherko.FakeSmtp.Controllers
                 case AccessRulesOutcome.Conflict:
                     return Conflict(new ValidationProblemDetails(result.Errors)
                     {
-                        Title = "Reguły zmieniły się od odczytu.",
+                        Title = "The rules have changed since they were read.",
                         Status = 409,
                     });
                 default:
                     return BadRequest(new ValidationProblemDetails(result.Errors)
                     {
-                        Title = "Niepoprawne reguły dostępu.",
+                        Title = "Invalid access rules.",
                         Status = 400,
                     });
             }
         }
 
         private NotFoundObjectResult NotFoundUser() =>
-            NotFound(new AccountController.ErrorResponse { Errors = new[] { "Użytkownik nie istnieje." } });
+            NotFound(new AccountController.ErrorResponse { Errors = new[] { "The user does not exist." } });
 
         private void NoStore()
         {

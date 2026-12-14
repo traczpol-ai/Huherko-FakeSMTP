@@ -41,7 +41,7 @@ namespace Huherko.FakeSmtp.Server.Acl
                     }
                     catch (Exception ex)
                     {
-                        Log.Warning(ex, "Nie udało się odczytać nagłówków To/Cc. MessageId: {messageId}", message.Id);
+                        Log.Warning(ex, "Failed to read the To/Cc headers. MessageId: {messageId}", message.Id);
                         message.HeaderRecipients = string.Empty;
                     }
                 }
@@ -53,7 +53,7 @@ namespace Huherko.FakeSmtp.Server.Acl
 
             if (processed > 0)
             {
-                Log.Information("Uzupełniono adresy nagłówków To/Cc dla {count} wiadomości", processed);
+                Log.Information("Backfilled To/Cc header addresses for {count} messages", processed);
             }
 
             return processed;

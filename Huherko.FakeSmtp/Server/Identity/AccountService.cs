@@ -320,7 +320,7 @@ namespace Huherko.FakeSmtp.Server.Identity
                 return new ChangePasswordResult
                 {
                     Outcome = ChangePasswordOutcome.WrongCurrentPassword,
-                    Errors = new[] { "Konto jest tymczasowo zablokowane po zbyt wielu nieudanych próbach. Spróbuj później." },
+                    Errors = new[] { "The account is temporarily locked after too many failed attempts. Try again later." },
                 };
             }
 
@@ -341,21 +341,21 @@ namespace Huherko.FakeSmtp.Server.Identity
                 return new ChangePasswordResult
                 {
                     Outcome = ChangePasswordOutcome.WrongCurrentPassword,
-                    Errors = new[] { "Obecne hasło jest nieprawidłowe." },
+                    Errors = new[] { "The current password is incorrect." },
                 };
             }
 
             var errors = new List<string>();
             if (!string.Equals(newPassword, confirmPassword, StringComparison.Ordinal))
             {
-                errors.Add("Nowe hasło i potwierdzenie różnią się.");
+                errors.Add("The new password and its confirmation do not match.");
             }
 
             errors.AddRange(passwordPolicy.Validate(newPassword, user.UserName));
 
             if (errors.Count == 0 && string.Equals(newPassword, currentPassword, StringComparison.Ordinal))
             {
-                errors.Add("Nowe hasło musi różnić się od obecnego.");
+                errors.Add("The new password must differ from the current one.");
             }
 
             if (errors.Count > 0)

@@ -54,48 +54,48 @@ namespace Huherko.FakeSmtp.Server.Identity
 
             if (string.IsNullOrEmpty(password))
             {
-                errors.Add("Hasło jest wymagane.");
+                errors.Add("The password is required.");
                 return errors;
             }
 
             if (password.Length < MinimumLength)
             {
-                errors.Add($"Hasło musi mieć co najmniej {MinimumLength} znaków.");
+                errors.Add($"The password must have at least {MinimumLength} characters.");
             }
 
             if (password.Length > MaximumLength)
             {
-                errors.Add($"Hasło może mieć najwyżej {MaximumLength} znaków.");
+                errors.Add($"The password can have at most {MaximumLength} characters.");
             }
 
             if (string.IsNullOrWhiteSpace(password) || password.Trim().Length != password.Length)
             {
-                errors.Add("Hasło nie może zaczynać się ani kończyć spacją.");
+                errors.Add("The password cannot start or end with a space.");
             }
 
             if (password.Any(char.IsControl))
             {
-                errors.Add("Hasło nie może zawierać znaków sterujących.");
+                errors.Add("The password cannot contain control characters.");
             }
 
             if (TrivialPasswords.Contains(password))
             {
-                errors.Add("Hasło jest na liście haseł trywialnych.");
+                errors.Add("The password is on the list of trivial passwords.");
             }
             else if (password.Distinct().Count() <= 2)
             {
-                errors.Add("Hasło nie może składać się z jednego lub dwóch powtarzanych znaków.");
+                errors.Add("The password cannot consist of one or two repeated characters.");
             }
             else if (Sequences.Any(s => s.Contains(password, StringComparison.OrdinalIgnoreCase)))
             {
-                errors.Add("Hasło nie może być prostą sekwencją znaków.");
+                errors.Add("The password cannot be a simple character sequence.");
             }
 
             string trimmedUser = userName?.Trim();
             if (!string.IsNullOrEmpty(trimmedUser) && trimmedUser.Length >= 3
                 && password.Contains(trimmedUser, StringComparison.OrdinalIgnoreCase))
             {
-                errors.Add("Hasło nie może zawierać loginu.");
+                errors.Add("The password cannot contain the login.");
             }
 
             return errors;

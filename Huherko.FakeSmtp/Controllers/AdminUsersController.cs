@@ -165,7 +165,7 @@ namespace Huherko.FakeSmtp.Controllers
             NoStore();
             if (await users.GetAsync(id, HttpContext.RequestAborted) == null)
             {
-                return NotFound(new AccountController.ErrorResponse { Errors = new[] { "Użytkownik nie istnieje." } });
+                return NotFound(new AccountController.ErrorResponse { Errors = new[] { "The user does not exist." } });
             }
 
             await passkeys.ResetAsync(ActorId, id, HttpContext.RequestAborted);

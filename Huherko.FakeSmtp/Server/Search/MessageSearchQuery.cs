@@ -102,7 +102,7 @@ namespace Huherko.FakeSmtp.Server.Search
                 string term = value.Trim();
                 if (term.Length > MaxTermLength)
                 {
-                    Error(field, $"Maksymalnie {MaxTermLength} znaków.");
+                    Error(field, $"At most {MaxTermLength} characters.");
                     return null;
                 }
 
@@ -136,7 +136,7 @@ namespace Huherko.FakeSmtp.Server.Search
                 string messageId = MessageId.Trim().Trim('<', '>').Trim();
                 if (messageId.Length == 0 || messageId.Length > 998)
                 {
-                    Error("messageId", "Podaj wartość nagłówka Message-ID (do 998 znaków).");
+                    Error("messageId", "Provide the Message-ID header value (up to 998 characters).");
                 }
                 else
                 {
@@ -152,7 +152,7 @@ namespace Huherko.FakeSmtp.Server.Search
 
             if (ReceivedFrom != null && ReceivedTo != null && ReceivedFrom > ReceivedTo)
             {
-                Error("receivedTo", "Koniec zakresu dat jest wcześniejszy niż początek.");
+                Error("receivedTo", "The end of the date range is earlier than its start.");
             }
             else
             {
@@ -178,7 +178,7 @@ namespace Huherko.FakeSmtp.Server.Search
                 }
                 else
                 {
-                    Error("sourceIp", type == AccessRuleType.SOURCE_IP_SUBNET ? error : "Podaj adres IPv4/IPv6 albo podsieć CIDR (np. 10.0.0.0/8).");
+                    Error("sourceIp", type == AccessRuleType.SOURCE_IP_SUBNET ? error : "Provide an IPv4/IPv6 address or a CIDR subnet (e.g. 10.0.0.0/8).");
                 }
             }
 

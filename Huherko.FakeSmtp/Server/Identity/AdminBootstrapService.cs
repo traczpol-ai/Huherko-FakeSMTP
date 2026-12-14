@@ -87,7 +87,7 @@ namespace Huherko.FakeSmtp.Server.Identity
             var errors = new List<string>(ValidateLogin(login));
             if (!string.Equals(password, confirmPassword, StringComparison.Ordinal))
             {
-                errors.Add("Hasło i potwierdzenie hasła różnią się.");
+                errors.Add("The password and its confirmation do not match.");
             }
 
             errors.AddRange(passwordPolicy.Validate(password, login));
@@ -163,7 +163,7 @@ namespace Huherko.FakeSmtp.Server.Identity
             return new BootstrapResult
             {
                 Outcome = BootstrapOutcome.Closed,
-                Errors = new[] { "Bootstrap administratora jest zamknięty: administrator już istnieje." },
+                Errors = new[] { "Administrator bootstrap is closed: an administrator already exists." },
             };
         }
     }

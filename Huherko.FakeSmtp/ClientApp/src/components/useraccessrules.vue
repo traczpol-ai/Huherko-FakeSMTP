@@ -4,22 +4,22 @@
         <div v-loading="loading">
             <el-alert v-for="(e, i) in errors" :key="'e' + i" type="error" show-icon :closable="false" class="acl-alert acl-error" :title="e" />
             <el-alert v-if="conflict" type="warning" show-icon :closable="false" class="acl-alert"
-                      title="Reguły zmienił w międzyczasie inny administrator.">
+                      title="Another administrator changed the rules in the meantime.">
                 <el-button size="small" @click="load">Reload</el-button>
             </el-alert>
 
             <template v-if="rules">
                 <el-alert v-if="!rules.rulesApply" type="info" show-icon :closable="false" class="acl-alert"
-                          title="Administrator widzi wszystkie wiadomości; reguły działają tylko dla roli User." />
+                          title="An administrator sees all messages; rules apply only to the User role." />
                 <el-alert v-if="!rules.isEnabled" type="warning" show-icon :closable="false" class="acl-alert"
-                          title="Konto jest wyłączone: użytkownik nie widzi żadnych wiadomości niezależnie od reguł." />
+                          title="The account is disabled: the user sees no messages regardless of the rules." />
                 <p class="acl-hint">
-                    Użytkownik widzi wiadomość, gdy pasuje do <b>co najmniej jednej</b> włączonej reguły (OR). Brak reguł = brak dostępu.
-                    Dopasowanie jest dokładne i bez rozróżniania wielkości liter; bez wildcardów. Zmiana działa od następnego żądania w Web, IMAP i POP3.
+                    A user sees a message when it matches <b>at least one</b> enabled rule (OR). No rules = no access.
+                    Matching is exact and case-insensitive; no wildcards. A change takes effect from the next request in Web, IMAP and POP3.
                 </p>
 
                 <template v-if="rules.isSimple">
-                    <el-table :data="rows" class="acl-rules-table" empty-text="Brak reguł: użytkownik nie widzi żadnych wiadomości." size="small">
+                    <el-table :data="rows" class="acl-rules-table" empty-text="No rules: the user sees no messages." size="small">
                         <el-table-column label="Type" width="300">
                             <template #default="scope">
                                 <el-select v-model="scope.row.type" class="acl-rule-type" size="small" @change="dirty">
@@ -55,7 +55,7 @@
                 </template>
                 <template v-else>
                     <el-alert type="warning" show-icon :closable="false" class="acl-alert"
-                              title="Reguły tego użytkownika używają grup AND lub zagnieżdżonych. Edytor pokazuje je tylko do odczytu; zmieniaj je przez API (PUT api/admin/users/{id}/access-rules)." />
+                              title="This user's rules use AND or nested groups. The editor shows them read-only; change them through the API (PUT api/admin/users/{id}/access-rules)." />
                     <ul class="acl-tree">
                         <li v-for="(line, i) in treeLines" :key="i" :style="{ paddingLeft: line.depth * 18 + 'px' }" :class="{ 'acl-off': !line.enabled }">
                             {{ line.text }}
@@ -75,11 +75,11 @@
 
                 <div v-if="previewResult" id="acl-preview-result" class="acl-preview">
                     <div class="acl-preview-summary">
-                        <span v-if="previewResult.access === 'All'">Administrator: widzi wszystkie wiadomości (<b id="acl-preview-total">{{ previewResult.total }}</b>).</span>
+                        <span v-if="previewResult.access === 'All'">Administrator: sees all messages (<b id="acl-preview-total">{{ previewResult.total }}</b>).</span>
                         <span v-else>
-                            {{ previewIsDraft ? "Z regułami z formularza (niezapisanymi) użytkownik widziałby" : "Użytkownik widzi" }}
-                            <b id="acl-preview-total">{{ previewResult.total }}</b> wiadomości ({{ previewResult.unread }} nieprzeczytanych)<span v-if="previewResult.mailboxes.length">
-                                w mailboxach: {{ previewResult.mailboxes.map(m => `${m.name} (${m.total})`).join(", ") }}</span>.
+                            {{ previewIsDraft ? "With the rules from the form (unsaved) the user would see" : "The user sees" }}
+                            <b id="acl-preview-total">{{ previewResult.total }}</b> messages ({{ previewResult.unread }} unread)<span v-if="previewResult.mailboxes.length">
+                                in mailboxes: {{ previewResult.mailboxes.map(m => `${m.name} (${m.total})`).join(", ") }}</span>.
                         </span>
                     </div>
                     <el-table v-if="previewResult.recent.length" :data="previewResult.recent" size="small" class="acl-preview-table">
@@ -143,9 +143,9 @@
                 const walk = (groups: AccessRuleGroup[], depth: number, parentEnabled: boolean) => {
                     for (const g of groups) {
                         const enabled = parentEnabled && g.isEnabled;
-                        lines.push({ depth, text: `Grupa ${g.operator}${g.isEnabled ? "" : " (wyłączona)"}`, enabled });
+                        lines.push({ depth, text: `Group ${g.operator}${g.isEnabled ? "" : " (disabled)"}`, enabled });
                         for (const r of g.rules) {
-                            lines.push({ depth: depth + 1, text: `${r.type} = ${r.value}${r.isEnabled ? "" : " (wyłączona)"}`, enabled: enabled && r.isEnabled });
+                            lines.push({ depth: depth + 1, text: `${r.type} = ${r.value}${r.isEnabled ? "" : " (disabled)"}`, enabled: enabled && r.isEnabled });
                         }
                         walk(g.groups, depth + 1, enabled);
                     }
@@ -224,7 +224,7 @@
                         ? group.rules.map(r => ({ type: r.type, value: r.value, isEnabled: r.isEnabled }))
                         : [];
                 } catch (e: any) {
-                    this.errors = getFieldErrors(e, "Nie udało się pobrać reguł.").general;
+                    this.errors = getFieldErrors(e, "Failed to load the rules.").general;
                 } finally {
                     this.loading = false;
                 }
@@ -240,7 +240,7 @@
                     this.previewIsDraft = this.rules.isSimple;
                     this.previewResult = await this.api().preview(this.user.id, this.rules.isSimple ? this.input() : undefined);
                 } catch (e: any) {
-                    const parsed = getFieldErrors(e, "Nie udało się policzyć podglądu.");
+                    const parsed = getFieldErrors(e, "Failed to calculate the preview.");
                     this.fieldErrors = parsed.fields;
                     this.errors = parsed.general;
                     this.previewResult = null;
@@ -260,7 +260,7 @@
                     this.rules = await this.api().replace(this.user.id, this.input());
                     const group = this.rules.groups[0];
                     this.rows = group ? group.rules.map(r => ({ type: r.type, value: r.value, isEnabled: r.isEnabled })) : [];
-                    ElNotification.success({ title: "Saved", message: "Reguły zapisane; działają od następnego żądania użytkownika." });
+                    ElNotification.success({ title: "Saved", message: "Rules saved; they apply from the user's next request." });
                     this.$emit("saved");
                     this.previewIsDraft = false;
                     this.previewResult = await this.api().preview(this.user.id);
@@ -268,7 +268,7 @@
                     if (e?.response?.status === 409) {
                         this.conflict = true;
                     } else {
-                        const parsed = getFieldErrors(e, "Nie udało się zapisać reguł.");
+                        const parsed = getFieldErrors(e, "Failed to save the rules.");
                         this.fieldErrors = parsed.fields;
                         this.errors = parsed.general;
                     }
