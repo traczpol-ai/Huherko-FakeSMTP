@@ -61,6 +61,10 @@ function applyPreviewInvert(invert: boolean | undefined | null) {
     document.documentElement.classList.toggle('no-preview-invert', invert === false);
 }
 
+function applyLightTheme(theme: string | undefined | null) {
+    document.documentElement.classList.toggle('theme-white', theme === 'white');
+}
+
 // Apply any locally stored setting immediately to avoid flicker on load
 try {
     const stored = ClientSettingsManager.getStoredSettings();
@@ -68,6 +72,7 @@ try {
         applyDarkMode(stored.darkMode);
     }
     applyPreviewInvert(stored?.invertPreviewInDarkMode);
+    applyLightTheme(stored?.lightTheme);
 } catch (e) {
     console.warn('Failed to read stored client settings for dark mode:', e);
 }
@@ -76,12 +81,14 @@ try {
 ClientSettingsManager.getClientSettings().then(s => {
     if (s && s.darkMode) applyDarkMode(s.darkMode);
     if (s) applyPreviewInvert(s.invertPreviewInDarkMode);
+    if (s) applyLightTheme(s.lightTheme);
 }).catch(e => console.warn('Failed to load client settings for dark mode:', e));
 
 // Listen for live changes to client settings (e.g., via settings dialog save)
 ClientSettingsManager.onSettingsChanged((oldSettings, newSettings) => {
     try {
         applyDarkMode(newSettings.darkMode);
+        applyLightTheme(newSettings.lightTheme);
         // Brak wartości w lokalnym zapisie = domyślna serwera, którą stosuje getClientSettings().
         if (newSettings.invertPreviewInDarkMode !== undefined) applyPreviewInvert(newSettings.invertPreviewInDarkMode);
     } catch (e) {

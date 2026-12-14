@@ -1,6 +1,6 @@
 /* ADR-081: kremowa paleta jasnego motywu, zdefiniowana centralnie (zmienne --hfs-* i nadpisania Element Plus).
-   Motyw ciemny (html.dark) pozostaje bez zmian. */
-html:not(.dark) {
+   Motyw ciemny (html.dark) pozostaje bez zmian; klasa theme-white na <html> wyłącza kremową paletę (biały jasny motyw). */
+html:not(.dark):not(.theme-white) {
     --hfs-cream-page: #f7f1e1;      /* tło strony, paski */
     --hfs-cream-surface: #fbf7ec;   /* panele, karty, dialogi, pola */
     --hfs-cream-raised: #fffdf6;    /* wyniesione: menu, popovery */
@@ -20,7 +20,7 @@ html:not(.dark) {
 }
 
 /* Podgląd wiadomości HTML renderuje się „tak jak wysłano”: biała kartka, bez kremowego zabarwienia. */
-html:not(.dark) .htmlview, html:not(.dark) .plaintextview, html:not(.dark) .textview {
+html:not(.dark):not(.theme-white) .htmlview, html:not(.dark):not(.theme-white) .plaintextview, html:not(.dark):not(.theme-white) .textview {
     background: #fff;
 }
 
