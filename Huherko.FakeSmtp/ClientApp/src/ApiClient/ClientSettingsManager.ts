@@ -7,6 +7,8 @@ export interface ClientSettingsData {
     darkMode: string;
     /** ADR-049: brak w starszych zapisach = wartość domyślna serwera. */
     invertPreviewInDarkMode?: boolean;
+    /** "cream" (domyślnie) lub "white"; brak w starszych zapisach = cream. */
+    lightTheme?: string;
 }
 
 type SettingsChangeCallback = (oldSettings: ClientSettingsData | null, newSettings: ClientSettingsData) => void;
@@ -43,7 +45,8 @@ export default class ClientSettingsManager {
             storedSettings?.pageSize ?? serverSettings.pageSize,
             storedSettings?.autoViewNewMessages ?? serverSettings.autoViewNewMessages,
             storedSettings?.darkMode ?? serverSettings.darkMode,
-            storedSettings?.invertPreviewInDarkMode ?? serverSettings.invertPreviewInDarkMode ?? true
+            storedSettings?.invertPreviewInDarkMode ?? serverSettings.invertPreviewInDarkMode ?? true,
+            storedSettings?.lightTheme === "white" ? "white" : "cream"
         );
     }
 
@@ -56,7 +59,8 @@ export default class ClientSettingsManager {
             pageSize: settings.pageSize,
             autoViewNewMessages: settings.autoViewNewMessages,
             darkMode: settings.darkMode,
-            invertPreviewInDarkMode: settings.invertPreviewInDarkMode
+            invertPreviewInDarkMode: settings.invertPreviewInDarkMode,
+            lightTheme: settings.lightTheme
         };
         localStorage.setItem(this.STORAGE_KEY, JSON.stringify(settingsToStore));
         this.emitSettingsChange(oldSettings, settingsToStore);

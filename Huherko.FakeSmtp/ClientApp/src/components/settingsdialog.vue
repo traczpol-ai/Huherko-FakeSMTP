@@ -148,6 +148,13 @@
                             </el-select>
                         </el-form-item>
 
+                        <el-form-item label="Light theme">
+                            <el-select v-model="clientSettings.lightTheme" class="lightthemesetting" style="width: 100%;">
+                                <el-option key="cream" label="Cream" value="cream"></el-option>
+                                <el-option key="white" label="White" value="white"></el-option>
+                            </el-select>
+                        </el-form-item>
+
                         <el-form-item label="Invert message preview colours in dark mode">
                             <el-switch v-model="clientSettings.invertPreviewInDarkMode" class="invertpreviewsetting" />
                         </el-form-item>
@@ -830,7 +837,8 @@
                             pageSize: this.clientSettings.pageSize,
                             autoViewNewMessages: this.clientSettings.autoViewNewMessages,
                             darkMode: this.clientSettings.darkMode,
-                            invertPreviewInDarkMode: this.clientSettings.invertPreviewInDarkMode
+                            invertPreviewInDarkMode: this.clientSettings.invertPreviewInDarkMode,
+                            lightTheme: this.clientSettings.lightTheme
                         });
                     }
 
