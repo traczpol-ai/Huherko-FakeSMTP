@@ -15,6 +15,11 @@
 
             </el-select>
 
+            <el-select v-model="selectedPreviewColorScheme" style="flex: 0 0 170px;" aria-label="Preview colour scheme" data-testid="preview-color-scheme">
+                <el-option v-for="item in previewColorSchemes" :key="item.value" :label="item.label" :value="item.value" />
+            </el-select>
+            <span v-if="darkModeForcedNow" class="preview-dark-mode-forced">Colours inverted</span>
+
             <el-switch v-model="viewportRotate" v-if="!selectedViewportSize.fill" active-text="Rotate" size="medium" />
 
             <el-select style="flex: 0 0 100px;" v-model="selectedZoomLevelName">
@@ -58,6 +63,8 @@
     import { getCachedAccount } from "@/AccountState";
     import { deviceSizes, Brand } from 'device-sizes'
     import * as csstree from 'css-tree';
+    import { PREVIEW_COLOR_SCHEMES, previewIsDark, previewFrameClasses, darkModeForced } from './utils/previewColorScheme';
+    import type { PreviewColorScheme } from './utils/previewColorScheme';
 
     type ViewPortSize = {
         name: string
@@ -96,6 +103,9 @@
         })));
         selectedViewportSizeName = "Normal";
         viewportRotate = false;
+        previewColorScheme: PreviewColorScheme = "auto";
+        previewColorSchemeMessageId: string | null = null;
+        previewColorSchemes = PREVIEW_COLOR_SCHEMES;
 
         availableZoomLevels: ZoomLevel[] = [{ name: "150%", scale: 1.5 }, { name: "125%", scale: 1.25 }, { name: "100%", scale: 1 }, { name: "75%", scale: 0.75 }, { name: "50%", scale: 0.5 }]
         selectedZoomLevelName = "100%";
@@ -124,10 +134,29 @@
             };
         }
 
+        // ADR-085: the choice belongs to the message it was made for; another message starts on "auto" again.
+        get selectedPreviewColorScheme(): PreviewColorScheme {
+            return this.previewColorSchemeMessageId === (this.message?.id ?? null) ? this.previewColorScheme : "auto";
+        }
+
+        set selectedPreviewColorScheme(value: PreviewColorScheme) {
+            this.previewColorScheme = value;
+            this.previewColorSchemeMessageId = this.message?.id ?? null;
+        }
+
+        get previewIsDarkNow(): boolean {
+            return previewIsDark(this.selectedPreviewColorScheme, this.isDark);
+        }
+
+        get darkModeForcedNow(): boolean {
+            return darkModeForced(this.selectedPreviewColorScheme, this.isDark, this.emailSupportsDarkMode);
+        }
+
         get htmlFrameClasses() {
             return {
                 'htmlview': true,
-                'supports-dark-mode': this.emailSupportsDarkMode
+                'supports-dark-mode': this.emailSupportsDarkMode,
+                ...previewFrameClasses(this.selectedPreviewColorScheme, this.isDark)
             };
         }
 
@@ -146,6 +175,11 @@
 
         @Watch("html")
         async onHtmlChanged(value: string) {
+            this.updateIframe();
+        }
+
+        @Watch("selectedPreviewColorScheme")
+        onPreviewColorSchemeChanged() {
             this.updateIframe();
         }
 
@@ -233,7 +267,7 @@
                 const doc = parser.parseFromString(html, 'text/html');
 
                 // Determine the desired color scheme order based on UI dark mode state
-                const colorSchemeContent = this.isDark ? 'dark light' : 'light dark';
+                const colorSchemeContent = this.previewIsDarkNow ? 'dark light' : 'light dark';
 
                 // Look for existing color-scheme meta tag
                 let colorSchemeMeta = doc.querySelector('meta[name="color-scheme"]');

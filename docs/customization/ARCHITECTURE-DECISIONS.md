@@ -1005,3 +1005,16 @@ Status: accepted (owner request, 2026-12-13).
 **#2157, punycode labels (already fixed here).** `PunyCodeReplacer` already matched whole labels with hyphens, case-insensitively and only at a label start (stage 5a), and `ApiModel.Message.From` is decoded. `AclAddressNormalizer` and `MessageAclDataBuilder` do not use the replacer, so stored ACL data needs no migration. Two negative test cases were added (`foo-xn--bar`, `xn--.`).
 
 **Not ported.** The certificate refactor (6290af8, 4901270, 36dc9d5) changes no behaviour and conflicts with ADR-052; the e-mail preview colour modes are a new feature that collides with the Cream/White theme (ADR-081).
+
+## ADR-085: Per-message colour scheme of the HTML preview
+
+**Context.** Upstream added a colour scheme selector to the HTML preview (commits bcbc394 ... e0ea216, 887094a). We already had the global option "Invert colours" for dark mode (ADR-049, class `no-preview-invert`) and the Cream/White light theme (ADR-081), so the feature was written from scratch on top of them rather than copied.
+
+**Decision.** A select in the HTML preview toolbar with four values, kept only for the message it was chosen on (another message starts on Auto again; nothing is stored):
+- **Auto**: follow the UI theme; a message without its own dark mode is inverted in dark mode only if the global option allows it (unchanged behaviour).
+- **Auto (force dark)**: follow the UI theme; always invert such a message in dark mode.
+- **Light**: show the message as sent, never inverted, `color-scheme: light`.
+- **Dark**: dark colours even in a light UI; a message without dark mode is inverted.
+A message that declares its own dark mode (`supports-dark-mode`) is never inverted; its `color-scheme` meta follows the chosen scheme. A "Colours inverted" label is shown while inversion is active. Logic is in `components/utils/previewColorScheme.ts` (pure, covered by `tests/previewcolorscheme.test.ts` in the CI unit job); CSS classes `preview-auto` and `preview-force-invert` in `css/site.css`. The Cream/White theme rules, the sanitised iframe (sandbox, CSP) and the white preview background are untouched; plain-text preview still follows the global option.
+
+**Not ported from upstream.** Certificate refactor (no behaviour change, conflicts with ADR-052), reply-to fix #2173 (our reply addressing is `utils/replyAddressing.ts`), #2167 (our server API never returns the relay password), dependency bumps.
