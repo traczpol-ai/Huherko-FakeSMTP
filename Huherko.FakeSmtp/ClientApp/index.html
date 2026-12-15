@@ -25,15 +25,17 @@
                 }
         </style>
         <script type="text/javascript">
-            const override = window.localStorage.getItem("vueuse-color-scheme");
-
-            if (override !== "auto") {
-                document.documentElement.classList.add(override);
-            } else {
-                if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)')) {
-                    document.documentElement.classList.add("dark");
-                }
-            }
+            // Same storage key and semantics as ClientSettingsManager (darkMode: dark | light | follow, lightTheme: cream | white).
+            (function () {
+                var root = document.documentElement;
+                var stored = null;
+                try { stored = JSON.parse(window.localStorage.getItem("fakesmtp-client-settings")); } catch (e) { }
+                var mode = (stored && stored.darkMode) || "follow";
+                var dark = mode === "dark" ||
+                    (mode !== "light" && !!window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+                if (dark) root.classList.add("dark");
+                if (stored && stored.lightTheme === "white") root.classList.add("theme-white");
+            })();
         </script>
 
         <div style="font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; height: 100%; width: 100%; display: flex; align-items: center; justify-content: center; flex-direction: column;">
