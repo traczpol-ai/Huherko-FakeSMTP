@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using AwesomeAssertions;
+using MailKit;
 using MailKit.Security;
 using MimeKit;
 using Xunit;
