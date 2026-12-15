@@ -1031,14 +1031,13 @@ A message that declares its own dark mode (`supports-dark-mode`) is never invert
 
 **Skipped by the owner's decision:** OpenTelemetry (#1915), update notifications (#1900), winget (#2105, #2107), third-party listings (#2169).
 
-## ADR-087: Preview toolbar fixes: persistent colour scheme, force light, device list, plain text, scroll, splitter
+## ADR-087: Preview toolbar fixes: persistent colour scheme (Auto/Light/Dark), device list, plain text, scroll, splitter
 
 **Context.** Owner feedback on the message preview (ADR-085). Several things were wrong or missing.
 
 **Decisions.**
 - **Colour scheme is remembered.** The choice is stored in the client settings (`previewColorScheme`, browser local storage, like dark mode) and is no longer reset when another message is selected. This replaces the "kept only for the message" rule of ADR-085.
-- **New mode "Auto (force light)":** follows the UI but always shows the message in light colours (no inversion, `color-scheme: light`), also for messages with their own dark mode.
-- **"Auto (force dark)" did nothing** for messages that merely declare `color-scheme: light dark` (they were treated as dark-capable and never inverted) and, in a light UI, it still follows the UI. In a dark UI it now inverts every message (class `preview-force-all`): the message is rendered with `color-scheme: light` and then inverted. In a light UI it is intentionally the same as Auto; choose Dark to get dark colours there.
+- **Only three modes remain: Auto, Light, Dark** (the "Auto (force dark)" mode of ADR-085 is dropped by the owner's decision; a stored old value falls back to Auto). Light and Dark now really work for HTML and plain text: Dark inverts a message without its own dark mode, Light never inverts, and both set `color-scheme` on the iframe element, which makes `prefers-color-scheme` inside the message follow the choice, so messages with their own dark mode switch too, also against the UI theme.
 - **Device sizes** are CSS viewport sizes. `device-sizes` gives physical pixels divided by scale, which is wrong for several models (iPhone 6 to 8 Plus, Pixel 7, Galaxy S22 Ultra, A53, Redmi Note 9 Pro, vivo X90 Pro+); these are corrected by name in `components/utils/viewportPresets.ts`, and iPhone 16/17 series, recent iPads, Pixel 4a to 10, Galaxy S20 to S25 / A-series and two Galaxy Tabs were added. Values for new entries are the commonly published viewport sizes and approximate. Names show `W×H`.
 - **Zoom and rotate:** the iframe now has the real viewport size and is scaled by a transform inside a box of the scaled size (before, the size was also multiplied, so zoom distorted the viewport). The box is centred with `margin: auto` instead of `align-self: center`, and the area scrolls (`overflow: auto`), so the horizontal scrollbar reaches the whole frame when rotated.
 - **Plain text** messages use the same component (`plainText` prop): same toolbar, colour modes, device size and zoom; `messageviewplaintext.vue` was removed.

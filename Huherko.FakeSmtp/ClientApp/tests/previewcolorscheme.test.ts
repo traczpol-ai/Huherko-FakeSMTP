@@ -2,35 +2,27 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
-    previewIsDark, previewFrameClasses, previewMetaScheme, darkModeForced,
+    previewIsDark, previewFrameClasses, previewFrameColorScheme, PREVIEW_COLOR_SCHEMES, darkModeForced,
 } from "../src/components/utils/previewColorScheme.ts";
 
 test("preview darkness follows the UI except for light and dark", () => {
     assert.equal(previewIsDark("auto", true), true);
     assert.equal(previewIsDark("auto", false), false);
-    assert.equal(previewIsDark("auto-force", true), true);
     assert.equal(previewIsDark("light", true), false);
     assert.equal(previewIsDark("dark", false), true);
 });
 
-test("frame classes: auto keeps the global switch, force and dark invert regardless", () => {
-    const c = (auto: boolean, inv: boolean, all: boolean) => ({ "preview-auto": auto, "preview-force-invert": inv, "preview-force-all": all });
-    assert.deepEqual(previewFrameClasses("auto", true), c(true, false, false));
-    assert.deepEqual(previewFrameClasses("auto-force", true), c(false, true, true));
-    assert.deepEqual(previewFrameClasses("auto-force", false), c(false, false, false));
-    assert.deepEqual(previewFrameClasses("auto-force-light", true), c(false, false, false));
-    assert.deepEqual(previewFrameClasses("light", true), c(false, false, false));
-    assert.deepEqual(previewFrameClasses("dark", false), c(false, true, false));
+test("frame classes: Auto keeps the global switch, Dark inverts regardless, Light never", () => {
+    assert.deepEqual(previewFrameClasses("auto", true), { "preview-auto": true, "preview-force-invert": false });
+    assert.deepEqual(previewFrameClasses("light", true), { "preview-auto": false, "preview-force-invert": false });
+    assert.deepEqual(previewFrameClasses("dark", false), { "preview-auto": false, "preview-force-invert": true });
 });
 
-test("force light is light in both themes; forced dark is rendered light and inverted", () => {
-    assert.equal(previewIsDark("auto-force-light", true), false);
-    assert.equal(previewMetaScheme("auto-force-light", true), "light");
-    assert.equal(previewMetaScheme("auto-force", true), "light");
-    assert.equal(previewMetaScheme("auto", true), "dark light");
-    assert.equal(previewMetaScheme("auto", false), "light dark");
-    assert.equal(darkModeForced("auto-force", true, true), true);
-    assert.equal(darkModeForced("auto-force-light", true, false), false);
+test("Light and Dark set the colour scheme of the iframe, Auto leaves it to the UI; only three modes exist", () => {
+    assert.equal(previewFrameColorScheme("auto"), undefined);
+    assert.equal(previewFrameColorScheme("light"), "light");
+    assert.equal(previewFrameColorScheme("dark"), "dark");
+    assert.deepEqual(PREVIEW_COLOR_SCHEMES.map(s => s.value), ["auto", "light", "dark"]);
 });
 
 test("inversion is reported only for messages without their own dark mode", () => {

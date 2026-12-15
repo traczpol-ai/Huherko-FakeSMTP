@@ -51,8 +51,8 @@ html.dark:not(.no-preview-invert) .htmlview.preview-auto:not(.supports-dark-mode
     filter: invert();
 }
 
-/* ADR-085: wybrany w podglądzie schemat "Auto (force dark)" / "Dark" odwraca kolory niezależnie od ustawienia globalnego. */
-html .htmlview.preview-force-invert:not(.supports-dark-mode), html .htmlview.preview-force-all {
+/* ADR-085: wybrany w podglądzie schemat "Dark" odwraca kolory niezależnie od ustawienia globalnego. */
+html .htmlview.preview-force-invert:not(.supports-dark-mode) {
     filter: invert();
 }
 

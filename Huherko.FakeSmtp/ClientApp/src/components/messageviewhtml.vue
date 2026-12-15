@@ -65,7 +65,7 @@
     import { getCachedAccount } from "@/AccountState";
     import { deviceSizes, Brand } from 'device-sizes'
     import * as csstree from 'css-tree';
-    import { PREVIEW_COLOR_SCHEMES, previewIsDark, previewFrameClasses, previewMetaScheme, darkModeForced } from './utils/previewColorScheme';
+    import { PREVIEW_COLOR_SCHEMES, previewIsDark, previewFrameClasses, previewFrameColorScheme, darkModeForced } from './utils/previewColorScheme';
     import { buildViewportPresets } from './utils/viewportPresets';
     import ClientSettingsManager from "@/ApiClient/ClientSettingsManager";
     import type { PreviewColorScheme } from './utils/previewColorScheme';
@@ -154,10 +154,13 @@
 
         get htmlFrameStyles() {
             const vp = this.frameViewport;
+            const cs = previewFrameColorScheme(this.selectedPreviewColorScheme);
+            const scheme = cs ? { 'color-scheme': cs } : {};
             if (!vp) {
-                return { border: '0', 'align-self': 'stretch', 'flex-grow': 1, 'flex-shrink': 0, width: '100%' };
+                return { ...scheme, border: '0', 'align-self': 'stretch', 'flex-grow': 1, 'flex-shrink': 0, width: '100%' };
             }
             return {
+                ...scheme,
                 border: '5px solid black',
                 width: `${vp.width}px`,
                 height: `${vp.height}px`,
@@ -284,7 +287,7 @@
         private updateDarkMode() {
             // If the email supports dark mode, override the meta color-scheme tag
             // to match the UI dark mode state
-            if ((this.emailSupportsDarkMode || this.selectedPreviewColorScheme === "auto-force-light" || this.selectedPreviewColorScheme === "auto-force") && this.sanitizedHtml) {
+            if (this.emailSupportsDarkMode && this.sanitizedHtml) {
                 console.log('🎨 Overriding meta color-scheme for email with dark mode support');
                 this.sanitizedHtml = this.overrideColorScheme(this.sanitizedHtml);
             }
@@ -299,7 +302,7 @@
                 const doc = parser.parseFromString(html, 'text/html');
 
                 // Determine the desired color scheme order based on UI dark mode state
-                const colorSchemeContent = previewMetaScheme(this.selectedPreviewColorScheme, this.isDark);
+                const colorSchemeContent = this.selectedPreviewColorScheme === 'light' ? 'light' : (this.previewIsDarkNow ? 'dark light' : 'light dark');
 
                 // Look for existing color-scheme meta tag
                 let colorSchemeMeta = doc.querySelector('meta[name="color-scheme"]');
