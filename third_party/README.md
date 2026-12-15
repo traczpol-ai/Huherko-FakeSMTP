@@ -93,3 +93,15 @@ this repository's `.gitignore` would skip, such as `build/` folders and test `.m
 4. let CI rebuild WiX and run the MSI tests.
 
 If a patch no longer applies, update it in a clone of the new tag and replace the file in `wix-patches/`.
+
+### Automatic updates
+
+The workflow [`wix-update.yml`](../.github/workflows/wix-update.yml) runs every Monday (and on demand, optionally with a
+`tag` input). It looks for a newer stable `vX.Y.Z` tag of `wixtoolset/wix` within the current major series (a new major
+series is only reported in an issue), runs `deploy/windows/msi/update-wix-source.ps1` (which also checks that the patches
+in `wix-patches/` still apply and bumps the `WixToolset.Dtf.*` versions), pushes the result to the branch
+`wix-update/<tag>` and starts the full CI there (WiX built from source, MSI build, install/upgrade/uninstall test on
+Windows). Green CI opens a pull request with the upstream diff summary; a patch that no longer applies or red CI opens
+an issue with the log. Nothing is pushed to `master` and nothing is merged automatically.
+
+Requires **Settings > Actions > General > "Allow GitHub Actions to create and approve pull requests"**.

@@ -17,7 +17,7 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
     <!--
-      Pakiety WixToolset.Dtf.* 7.0.1 pochodzą z WiX zbudowanego z third_party/wix (build-msi.ps1 -WixPackageSource,
+      Pakiety WixToolset.Dtf.* (wersja = third_party/wix-source.json, podbijana przez update-wix-source.ps1) pochodzą z WiX zbudowanego z third_party/wix (build-msi.ps1 -WixPackageSource,
       ADR-051): bez blokady WIX7015, więc bez AcceptEula. Pakiety z nuget.org (OSMF EULA) nie są używane.
     -->
   </PropertyGroup>

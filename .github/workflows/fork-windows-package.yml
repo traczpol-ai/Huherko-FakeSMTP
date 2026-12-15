@@ -7,7 +7,7 @@
 #   smoke    - instalacja uslugi z paczki (install-service.ps1, domyslnie bez IMAP/POP3), aktualizacja z -EnableImap,
 #              verify-installation.ps1, poczta SMTP -> IMAP administratora, restart uslugi, aktualizacja zapory, deinstalacja z usunieciem danych.
 #   wix      - WiX Toolset 7 zbudowany z kopii kodu third_party/wix (windows-2022, wynik w cache),
-#   msi      - testy akcji MSI, budowa MSI (WiX 7.0.1 z third_party/wix) + SHA256, druga kompilacja z wyzsza wersja do testu aktualizacji,
+#   msi      - testy akcji MSI, budowa MSI (WiX z third_party/wix) + SHA256, druga kompilacja z wyzsza wersja do testu aktualizacji,
 #   msi-test - ciche instalacje msiexec /qn z parametrami i bledne parametry, aktualizacja, odinstalowanie (KEEP_DATA=1 oraz domyslne, bez pozostalosci).
 #   release  - tylko dla tagu fork-v* (ubuntu-latest): wydanie GitHub z paczka zip, MSI i plikami .sha256.
 name: fork - Windows package (win-x64)
@@ -513,13 +513,14 @@ jobs:
           path: out/wix-feed
 
       # Narzedzie wix tylko z feedu zbudowanego z third_party/wix (konfiguracja NuGet bez nuget.org), bez "wix eula accept".
-      - name: WiX Toolset 7.0.1 z kopii zrodel (bez akceptacji EULA)
+      - name: WiX Toolset z kopii zrodel (bez akceptacji EULA)
         shell: pwsh
         run: |
           $feed = (Resolve-Path out/wix-feed).Path
           $config = Join-Path $env:RUNNER_TEMP 'nuget.wix-feed.config'
           "<?xml version=`"1.0`" encoding=`"utf-8`"?><configuration><packageSources><clear /><add key=`"wix-source`" value=`"$feed`" /></packageSources></configuration>" | Set-Content $config
-          dotnet tool install --global wix --version 7.0.1 --configfile $config
+          $wixVersion = (Get-Content third_party/wix-source.json -Raw | ConvertFrom-Json).version
+          dotnet tool install --global wix --version $wixVersion --configfile $config
           if ($LASTEXITCODE -ne 0) { throw 'dotnet tool install wix' }
           $dll = Get-ChildItem "$HOME/.dotnet/tools/.store/wix" -Recurse -Filter wix.dll | Select-Object -First 1
           Write-Host "$($dll.FullName): $($dll.VersionInfo.CompanyName) $($dll.VersionInfo.FileVersion)"
