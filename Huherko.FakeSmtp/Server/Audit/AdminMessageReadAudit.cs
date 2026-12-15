@@ -36,8 +36,16 @@ namespace Huherko.FakeSmtp.Server.Audit
         /// własnym zakresem. Każdy błąd jest połykany (audyt nie może zepsuć odczytu), a wywołujący nie dostaje żadnej
         /// informacji zwrotnej.
         /// </summary>
+        /// <param name="access">Serwis zakresu wiadomości.</param>
+        /// <param name="audit">Dziennik audytu.</param>
+        /// <param name="principal">Principal wywołującego; dla nie-administratora nic się nie dzieje.</param>
+        /// <param name="ids">Identyfikatory odczytanych wiadomości.</param>
         /// <param name="kind">Jedna z <see cref="Kinds"/>.</param>
         /// <param name="groupKey">Dla listy: klucz zbiorczy (skrzynka/folder); dla pozostałych null.</param>
+        /// <param name="cancellationToken">Anulowanie.</param>
+        /// <param name="actorId">Jawny aktor (zadania w tle); domyślnie z żądania HTTP.</param>
+        /// <param name="actorName">Nazwa jawnego aktora.</param>
+        /// <param name="channel">Jawny kanał (zadania w tle); domyślnie z żądania HTTP.</param>
         public static async Task RecordAsync(IMessageAccessService access, IAuditLog audit, AccessPrincipal principal,
             IReadOnlyCollection<Guid> ids, string kind, string groupKey = null, CancellationToken cancellationToken = default,
             Guid? actorId = null, string actorName = null, string channel = null)
