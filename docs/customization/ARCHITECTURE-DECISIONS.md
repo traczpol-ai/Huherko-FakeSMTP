@@ -970,3 +970,14 @@ Status: accepted (owner request, 2026-12-13).
 **Message preview.** The HTML and plain-text preview frames keep a white background so messages render as sent, without a cream tint.
 
 **Not changed.** Wiki screenshots in `docs/` still show the white theme.
+
+## ADR-082: Audit of administrator reads of other people's messages; API tokens act as their owner
+
+**Context.** An administrator sees all messages through the `*InScope` methods (`IsAdministrator` = every message), and the audit only recorded the scope kind of deletes and exports. Reading someone else's mail by an administrator left no trace. The owner also required that an API token works only within the user who generated it.
+
+**Decision (audit).** New action `message.admin_read` (`AdminMessageReadAudit`). A message is "someone else's" when the administrator would not see it as a User: `IMessageAccessService.GetAdminOnlyMessagesAsync` builds the administrator's own scope (own rules, user groups and explicit `MessageAccessGrant` accesses, role treated as User) and returns the requested messages outside it. Hooks: `MessagesController.GetDbMessage` (all single-message reads: details, HTML, plain text, source, parts, attachments), the list and new-messages endpoints, `.eml`/`.msg` export and export jobs in the administrator's own scope. Throttling: in-memory window of 10 minutes per administrator and message for `view`, per administrator and folder for `list`; exports are never throttled. The entry has metadata only (mailbox, folder, date, envelope sender, subject, count), never content. A failure of the audit write is logged and never breaks the read.
+
+**Decision (tokens).** An API token has no scope of its own. `ApiTokenService.ValidateAsync` loads the owner with the current role on every request (revoked, expired, disabled or locked owner = 401), and `GetPrincipalAsync` builds the ACL principal from the database on every request. So a demoted owner, changed rules or groups apply to the next request with the same token, a disabled owner stops all tokens and re-enabling resumes them. Covered by `ApiTokenOwnerScopeTests`.
+
+**Not covered.** IMAP and POP3 sessions of an administrator are not audited by `message.admin_read`. Exports run in another user's scope (`scopeUserId`) are audited by the export events.
+

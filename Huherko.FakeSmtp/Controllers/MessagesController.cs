@@ -82,7 +82,7 @@ namespace Huherko.FakeSmtp.Controllers
         public async Task<MessageSummary[]> GetNewSummaries(Guid? lastSeenMessageId, string mailboxName = MailboxOptions.DEFAULTNAME, int pageSize = 50)
         {
             AccessPrincipal principal = await GetAccessPrincipal();
-            return messagesRepository.GetMessageSummariesInScope(principal, mailboxName, MailboxFolder.INBOX)
+            MessageSummary[] summaries = messagesRepository.GetMessageSummariesInScope(principal, mailboxName, MailboxFolder.INBOX)
                 .OrderByDescending(m => m.ReceivedDate)
                 .ThenByDescending(m => m.Id)
                 .AsEnumerable()
@@ -90,6 +90,8 @@ namespace Huherko.FakeSmtp.Controllers
                 .Select(m => RecipientVisibility.Apply(new MessageSummary(m), principal, m.HeaderRecipients))
                 .Take(pageSize)
                 .ToArray();
+            await AuditAdminListAsync(principal, summaries.Select(m => m.Id), mailboxName, MailboxFolder.INBOX);
+            return summaries;
         }
 
         /// <summary>
@@ -225,11 +227,20 @@ namespace Huherko.FakeSmtp.Controllers
             query = query.OrderBy(sortProperty + (sortIsDescending ? " DESC" : "") + ", Id" + (sortIsDescending ? " DESC" : ""));
 
             // O1 (ADR-037): adresy koperty niewidoczne dla User bez uprawnienia są usuwane z To i DeliveredTo.
-            return query
+            var paged = query
                 .AsEnumerable()
                 .Select(m => RecipientVisibility.Apply(new MessageSummary(m), principal, m.HeaderRecipients))
                 .GetPaged(page, pageSize);
+            await AuditAdminListAsync(principal, paged.Results.Select(m => m.Id), mailboxName, folderName);
+            return paged;
         }
+
+        /// <summary>ADR-082: lista zwrócona administratorowi to jeden wpis zbiorczy na folder w oknie czasowym, nie wpis na pozycję.</summary>
+        private Task AuditAdminListAsync(AccessPrincipal principal, IEnumerable<Guid> ids, string mailboxName, string folderName) =>
+            principal.IsAdministrator
+                ? Huherko.FakeSmtp.Server.Audit.AdminMessageReadAudit.RecordAsync(accessService, audit, principal, ids.ToArray(),
+                    Huherko.FakeSmtp.Server.Audit.AdminMessageReadAudit.Kinds.List, $"{mailboxName}|{folderName}")
+                : Task.CompletedTask;
 
         /// <summary>
         /// Liczniki wiadomości (wszystkie i nieprzeczytane) per mailbox i folder, liczone wyłącznie w zakresie ACL
@@ -252,8 +263,14 @@ namespace Huherko.FakeSmtp.Controllers
         private async Task<Message> GetDbMessage(Guid id, bool tracked)
         {
             // Brak wiadomości i wiadomość spoza zakresu dają tę samą odpowiedź 404 (ADR-005).
-            return (await this.messagesRepository.TryGetMessageInScope(id, await GetAccessPrincipal(), tracked)) ??
+            AccessPrincipal principal = await GetAccessPrincipal();
+            Message found = (await this.messagesRepository.TryGetMessageInScope(id, principal, tracked)) ??
                    throw new FileNotFoundException($"Message with id {id} was not found.");
+
+            // ADR-082: odczyt cudzej wiadomości przez administratora zostawia ślad w audycie (z oknem anty-spamowym).
+            await Huherko.FakeSmtp.Server.Audit.AdminMessageReadAudit.RecordAsync(accessService, audit, principal, new[] { id },
+                Huherko.FakeSmtp.Server.Audit.AdminMessageReadAudit.Kinds.View);
+            return found;
         }
 
         /// <summary>

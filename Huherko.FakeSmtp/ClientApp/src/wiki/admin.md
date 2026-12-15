@@ -296,11 +296,11 @@ The **Audit** tab lists events (administrators only, read-only; the log is appen
 | API tokens | `api_token.created`, `api_token.revoked`, `api_token.denied`, `api_token.reset`, `settings.api_tokens.updated` |
 | Listeners | `listener.created`, `listener.updated`, `listener.deleted` |
 | Settings | `settings.updated`, `settings.relay.enabled_changed`, `settings.relay.rules_replaced`, `settings.tls_certificate.replaced`, `settings.tls_certificate.restored` |
-| Messages | `message.deleted`, `message.deleted_all`, `message.folder_deleted`, `message.relayed`, `message.imported`, `message.retention_purged`, `message.storage_limit_exceeded` |
+| Messages | `message.deleted`, `message.deleted_all`, `message.folder_deleted`, `message.relayed`, `message.imported`, `message.exported`, `message.admin_read`, `message.retention_purged`, `message.storage_limit_exceeded` |
 | Export | export jobs (user, time, format, scope, count, result) |
 | Audit | `audit.retention_purged`, `audit.exported` |
 
-Channels are Web, API (token), IMAP, POP3, SMTP, CLI and System. Secrets never reach the log (keys that look like secrets are rejected in code). Reading a message is not audited. Database triggers block update and delete of entries except the retention purge; this protects against application errors, not against a person with access to the database file (no hash chain). If a write fails the operation continues and the failure is counted in Diagnostics.
+Channels are Web, API (token), IMAP, POP3, SMTP, CLI and System. Secrets never reach the log (keys that look like secrets are rejected in code). Reading a message is not audited, with one exception: when an **administrator** reads messages that are outside their own scope (the access rules, groups and explicit accesses of their own account), the log gets `message.admin_read` (kind `view`, `list` or `export`, with mailbox, folder, sender and subject, never the content). Opening one message produces one entry per 10 minutes, a message list one aggregated entry per folder per 10 minutes, and every export its own entry. Database triggers block update and delete of entries except the retention purge; this protects against application errors, not against a person with access to the database file (no hash chain). If a write fails the operation continues and the failure is counted in Diagnostics.
 
 ## Diagnostics
 

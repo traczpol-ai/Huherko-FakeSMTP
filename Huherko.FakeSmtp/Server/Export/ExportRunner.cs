@@ -167,6 +167,13 @@ namespace Huherko.FakeSmtp.Server.Export
                 throw new ExportAbortException("The export would contain " + items.Count + " messages; the limit is " + max + ". Narrow the scope or the date range.");
             }
 
+            if (principal.IsAdministrator && job.ScopeUserId == job.UserId)
+            {
+                string actorName = await db.AppUsers.AsNoTracking().Where(u => u.Id == job.UserId).Select(u => u.UserName).SingleOrDefaultAsync(ct);
+                await AdminMessageReadAudit.RecordAsync(access, audit, principal, items.Select(i => i.Id).ToArray(), AdminMessageReadAudit.Kinds.Export,
+                    cancellationToken: ct, actorId: job.UserId, actorName: actorName, channel: AuditChannels.Web);
+            }
+
             job.TotalCount = items.Count;
             await db.SaveChangesAsync(ct);
 

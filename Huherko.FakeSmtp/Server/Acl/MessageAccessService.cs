@@ -41,7 +41,17 @@ namespace Huherko.FakeSmtp.Server.Acl
         /// (<c>null</c> → 404), więc wywołujący nie ujawnia istnienia cudzej wiadomości.
         /// </summary>
         Task<Message> GetAuthorizedMessageAsync(Guid id, AccessPrincipal principal, bool tracked = false, CancellationToken cancellationToken = default);
+
+        /// <summary>
+        /// ADR-082: z podanych identyfikatorów zwraca wiadomości, które administrator widzi wyłącznie dzięki roli, czyli
+        /// poza zakresem, jaki miałby jako zwykły użytkownik (jego reguły, grupy i jawne dostępy). Dla principala
+        /// niebędącego administratorem zawsze pusta lista.
+        /// </summary>
+        Task<IReadOnlyList<AdminOnlyMessage>> GetAdminOnlyMessagesAsync(AccessPrincipal principal, IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken = default);
     }
+
+    /// <summary>Opis wiadomości widocznej tylko dzięki roli administratora (bez treści i nagłówków).</summary>
+    public sealed record AdminOnlyMessage(Guid Id, string Mailbox, string Folder, DateTime ReceivedDate, string From, string Subject);
 
     /// <summary>
     /// Implementacja <see cref="IMessageAccessService"/> (etap 5c, ADR-022). Zasady:
@@ -63,7 +73,33 @@ namespace Huherko.FakeSmtp.Server.Acl
             this.dbContext = dbContext;
         }
 
-        public async Task<AccessPrincipal> GetPrincipalAsync(Guid userId, CancellationToken cancellationToken = default)
+        public Task<AccessPrincipal> GetPrincipalAsync(Guid userId, CancellationToken cancellationToken = default) =>
+            BuildPrincipalAsync(userId, treatAdministratorAsUser: false, cancellationToken);
+
+        public async Task<IReadOnlyList<AdminOnlyMessage>> GetAdminOnlyMessagesAsync(AccessPrincipal principal, IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken = default)
+        {
+            if (principal == null || !principal.IsAdministrator || principal.UserId == null || ids == null || ids.Count == 0)
+            {
+                return Array.Empty<AdminOnlyMessage>();
+            }
+
+            // Zakres „własny” administratora: te same reguły co dla User (reguły, grupy, jawne dostępy), bez uprawnień roli.
+            AccessPrincipal own = await BuildPrincipalAsync(principal.UserId.Value, treatAdministratorAsUser: true, cancellationToken);
+            var rows = new List<AdminOnlyMessage>();
+            var ownIds = new HashSet<Guid>();
+            foreach (Guid[] chunk in ids.Distinct().Chunk(500))
+            {
+                rows.AddRange(await dbContext.Messages.AsNoTracking().Where(m => chunk.Contains(m.Id))
+                    .Select(m => new AdminOnlyMessage(m.Id, m.Mailbox.Name, m.MailboxFolder.Name, m.ReceivedDate, m.From, m.Subject))
+                    .ToListAsync(cancellationToken));
+                ownIds.UnionWith(await ApplyScope(dbContext.Messages.AsNoTracking().Where(m => chunk.Contains(m.Id)), own)
+                    .Select(m => m.Id).ToListAsync(cancellationToken));
+            }
+
+            return rows.Where(r => !ownIds.Contains(r.Id)).ToList();
+        }
+
+        private async Task<AccessPrincipal> BuildPrincipalAsync(Guid userId, bool treatAdministratorAsUser, CancellationToken cancellationToken)
         {
             var user = await dbContext.AppUsers.AsNoTracking()
                 .Where(u => u.Id == userId)
@@ -75,12 +111,12 @@ namespace Huherko.FakeSmtp.Server.Acl
                 return AccessPrincipal.None;
             }
 
-            if (user.RoleId == Role.AdministratorId)
+            if (user.RoleId == Role.AdministratorId && !treatAdministratorAsUser)
             {
                 return AccessPrincipal.Administrator(user.Id);
             }
 
-            if (user.RoleId != Role.UserId)
+            if (user.RoleId != Role.UserId && !(treatAdministratorAsUser && user.RoleId == Role.AdministratorId))
             {
                 return AccessPrincipal.None;
             }

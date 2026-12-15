@@ -29,6 +29,9 @@ namespace Huherko.FakeSmtp.Tests.TestHelpers
 
         public IQueryable<Message> ApplyScope(IQueryable<Message> query, AccessPrincipal p) => p?.IsAdministrator == true ? query : query.Where(m => false);
 
+        public Task<System.Collections.Generic.IReadOnlyList<AdminOnlyMessage>> GetAdminOnlyMessagesAsync(AccessPrincipal p, System.Collections.Generic.IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken = default) =>
+            Task.FromResult<System.Collections.Generic.IReadOnlyList<AdminOnlyMessage>>(Array.Empty<AdminOnlyMessage>());
+
         public Task<Message> GetAuthorizedMessageAsync(Guid id, AccessPrincipal p, bool tracked = false, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
     }
