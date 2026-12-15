@@ -5,6 +5,7 @@ using Rnwood.SmtpServer;
 using System;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Text;
 using System.Threading.Tasks;
 using AngleSharp.Io;
@@ -58,6 +59,37 @@ namespace Huherko.FakeSmtp.Tests.Controllers
             //All parts have a unique Id
             Assert.Equal(allParts.Count, allParts.Select(p => p.Id).Distinct().Count());
 
+        }
+
+        // ADR-084 (upstream #2165): treść wiadomości nigdy w cache, ani współdzielonym, ani przeglądarki
+        // (wcześniej ResponseCacheLocation.Client na rok, co przy ACL zostawiało cudze wiadomości w przeglądarce).
+        [Theory]
+        [InlineData(nameof(MessagesController.DownloadMessage))]
+        [InlineData(nameof(MessagesController.GetPartContent))]
+        [InlineData(nameof(MessagesController.GetPartSource))]
+        [InlineData(nameof(MessagesController.GetPartSourceRaw))]
+        [InlineData(nameof(MessagesController.GetMessageSourceRaw))]
+        [InlineData(nameof(MessagesController.GetMessageSource))]
+        [InlineData(nameof(MessagesController.GetMessagePlainText))]
+        [InlineData(nameof(MessagesController.GetMessageHtml))]
+        public void MessageContentEndpoints_AreNotCached(string actionName)
+        {
+            var action = typeof(MessagesController).GetMethod(actionName);
+            Assert.NotNull(action);
+
+            var responseCache = action.GetCustomAttribute<ResponseCacheAttribute>();
+            Assert.NotNull(responseCache);
+            Assert.Equal(ResponseCacheLocation.None, responseCache.Location);
+            Assert.True(responseCache.NoStore);
+        }
+
+        [Fact]
+        public void NoMessagesControllerAction_AllowsClientOrSharedCaching()
+        {
+            var cached = typeof(MessagesController).GetMethods()
+                .Select(m => m.GetCustomAttribute<ResponseCacheAttribute>())
+                .Where(a => a != null && (a.Duration > 0 || a.Location != ResponseCacheLocation.None || !a.NoStore));
+            Assert.Empty(cached);
         }
 
         private const string QPMESSAGE_BODY = "Homines in indicaverunt nam purus quáestionem sentiri unum.";

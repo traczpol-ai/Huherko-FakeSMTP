@@ -81,7 +81,7 @@ namespace Huherko.FakeSmtp.Tests.Controllers
             headers["X-Content-Type-Options"].ToString().Should().Be("nosniff");
             headers[ContentSecurityHeaders.SanitizedHeader].ToString().Should().Be("true");
             headers[ContentSecurityHeaders.ModifiedHeader].ToString().Should().Be("true");
-            headers["Cache-Control"].ToString().Should().Contain("no-cache");
+            headers["Cache-Control"].ToString().Should().Be("no-store");
         }
 
         [Fact]

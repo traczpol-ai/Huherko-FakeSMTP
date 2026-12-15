@@ -30,6 +30,8 @@ namespace Huherko.FakeSmtp.Tests.Server
         [InlineData("a@xn--zdjcie-y4a.pl, b@xn--mnchen-3ya.de", "a@zdjęcie.pl, b@münchen.de")]
         [InlineData("brak-punycode.example", "brak-punycode.example")]
         [InlineData("axn--abc.example", "axn--abc.example")]
+        [InlineData("user@foo-xn--bar.example", "user@foo-xn--bar.example")]
+        [InlineData("user@xn--.example", "user@xn--.example")]
         public void PunyCodeReplacer_DecodesWholeLabels(string input, string expected)
         {
             PunyCodeReplacer.DecodePunycode(input).Should().Be(expected);
