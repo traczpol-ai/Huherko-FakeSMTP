@@ -39,7 +39,7 @@
         </script>
 
         <div style="font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; height: 100%; width: 100%; display: flex; align-items: center; justify-content: center; flex-direction: column;">
-            <div>
+            <div id="splashlogos">
                 <img class="splashlogolight" src="./logo.svg" alt="Huherko FakeSMTP" />
                 <img class="splashlogodark" src="./logo-dark.svg" alt="Huherko FakeSMTP" />
             </div>
@@ -52,6 +52,31 @@
             </div>
         </div>
     </div>
+    <script type="text/javascript">
+        // Branding z poprzedniej wizyty (klucz jak w brandingRules.ts): własna nazwa/logo od pierwszej klatki, bez mignięcia nazwy domyślnej.
+        (function () {
+            var b = null;
+            try { b = JSON.parse(window.localStorage.getItem("fakesmtp-branding")); } catch (e) { }
+            if (!b || typeof b.productName !== "string" || !b.productName.trim()) return;
+            document.title = b.productName;
+            var logos = document.getElementById("splashlogos");
+            if (!logos) return;
+            if (b.logoUrl && typeof b.logoUrl === "string") {
+                var img = document.createElement("img");
+                img.src = b.logoUrl;
+                img.alt = b.productName;
+                img.style.maxHeight = "80px";
+                logos.innerHTML = "";
+                logos.appendChild(img);
+            } else if (b.isCustomName) {
+                var name = document.createElement("div");
+                name.textContent = b.productName;
+                name.style.cssText = "font-size: 28px; font-weight: 600;";
+                logos.innerHTML = "";
+                logos.appendChild(name);
+            }
+        })();
+    </script>
     <script type="module" src="/src/main.ts"></script>
 </body>
 </html>
