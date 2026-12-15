@@ -46,10 +46,12 @@
             <el-button v-if="isAdministrator" type="danger" size="small" v-on:click="disableSanitization">Disable (DANGER!)</el-button>
         </el-alert>
 
-        <div class="fill" style="display: flex; flex-direction: column;">
+        <div class="fill" style="display: flex; flex-direction: column; overflow: auto;">
            <!-- Etap 10c (ADR-011, ADR-029): niezaufany HTML w sandbox bez allow-scripts i allow-same-origin.
                 allow-popups* tylko po to, by linki (target=_blank) otwierały się w nowej karcie po kliknięciu. -->
-           <iframe :class="htmlFrameClasses" :style="htmlFrameStyles" sandbox="allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer" ref="htmlframe"></iframe>
+           <div :style="frameBoxStyles">
+               <iframe :class="htmlFrameClasses" :style="htmlFrameStyles" sandbox="allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer" ref="htmlframe"></iframe>
+           </div>
         </div>
     </div>
 </template>
@@ -63,7 +65,9 @@
     import { getCachedAccount } from "@/AccountState";
     import { deviceSizes, Brand } from 'device-sizes'
     import * as csstree from 'css-tree';
-    import { PREVIEW_COLOR_SCHEMES, previewIsDark, previewFrameClasses, darkModeForced } from './utils/previewColorScheme';
+    import { PREVIEW_COLOR_SCHEMES, previewIsDark, previewFrameClasses, previewMetaScheme, darkModeForced } from './utils/previewColorScheme';
+    import { buildViewportPresets } from './utils/viewportPresets';
+    import ClientSettingsManager from "@/ApiClient/ClientSettingsManager";
     import type { PreviewColorScheme } from './utils/previewColorScheme';
 
     type ViewPortSize = {
@@ -86,6 +90,10 @@
 
         @Prop({ default: null })
         message: Message | null | undefined;
+
+        /** Show the text/plain body (escaped, in a <pre>) with the same toolbar: device size, colour scheme and zoom. */
+        @Prop({ default: false })
+        plainText: boolean = false;
         html: string | null = null;
         /** Czy prosić serwer o sanitizację. Dla użytkownika bez roli Administrator zawsze true (serwer i tak to wymusza). */
         enableSanitization = true;
@@ -98,13 +106,13 @@
         @Prop()
         isDark = false;
 
-        availableViewportSizes: ViewPortSize[] = [{ name: "Normal", fill: true }].concat(Object.values(deviceSizes).map(d => ({
-            name: `${Brand[d.brand]} ${d.name} (${d.size}")`, fill: false, width: d.width / d.scale, height: d.height / d.scale
+        availableViewportSizes: ViewPortSize[] = buildViewportPresets(Object.values(deviceSizes).map(d => ({
+            brand: Brand[d.brand], name: d.name, width: d.width, height: d.height, scale: d.scale
         })));
         selectedViewportSizeName = "Normal";
         viewportRotate = false;
-        previewColorScheme: PreviewColorScheme = "auto";
-        previewColorSchemeMessageId: string | null = null;
+        // The chosen scheme is stored in the client settings (browser) and kept when another message is selected.
+        previewColorScheme: PreviewColorScheme = this.loadStoredScheme();
         previewColorSchemes = PREVIEW_COLOR_SCHEMES;
 
         availableZoomLevels: ZoomLevel[] = [{ name: "150%", scale: 1.5 }, { name: "125%", scale: 1.25 }, { name: "100%", scale: 1 }, { name: "75%", scale: 0.75 }, { name: "50%", scale: 0.5 }]
@@ -118,30 +126,54 @@
             return this.availableZoomLevels.find(s => s.name == this.selectedZoomLevelName) ?? this.availableZoomLevels[0];
         }
 
-        get htmlFrameStyles() {
-            const height = this.viewportRotate ? this.selectedViewportSize.width : this.selectedViewportSize.height;
-            const width = this.viewportRotate ? this.selectedViewportSize.height : this.selectedViewportSize.width;
+        private loadStoredScheme(): PreviewColorScheme {
+            const stored = ClientSettingsManager.getStoredSettings()?.previewColorScheme;
+            return PREVIEW_COLOR_SCHEMES.some(s => s.value === stored) ? stored as PreviewColorScheme : "auto";
+        }
 
+        /** Viewport (CSS px) of the framed device, rotation applied; undefined for "Normal". */
+        get frameViewport(): { width: number, height: number } | null {
+            const v = this.selectedViewportSize;
+            if (v.fill) return null;
+            const w = v.width ?? 0, h = v.height ?? 0;
+            return this.viewportRotate ? { width: h, height: w } : { width: w, height: h };
+        }
+
+        /** Zoom is applied with a transform on the iframe; this box has the scaled size so that the scroll area is exact. */
+        get frameBoxStyles() {
+            const vp = this.frameViewport;
+            if (!vp) return { display: 'flex', flexDirection: 'column', flex: '1 1 auto', minHeight: 0 };
+            const border = 10, k = this.selectedZoomLevel.scale;
             return {
-                border: (this.selectedViewportSize.fill ? '0' : '5px solid black'),
-                'align-self': (this.selectedViewportSize.fill ? 'stretch' : 'center'),
-                'flex-grow': `${this.selectedViewportSize.fill ? 1 : 0}`,
-                'flex-shrink': 0,
-                'height': `${(height ?? 0) * this.selectedZoomLevel.scale}px`,
-                width: (this.selectedViewportSize.fill ? '100%' : ((width ?? 0) * this.selectedZoomLevel.scale) + 'px'),
-                'transform-origin': "top left",
-                transform: `scale(${this.selectedZoomLevel.scale})`
+                width: `${(vp.width + border) * k}px`,
+                height: `${(vp.height + border) * k}px`,
+                flex: '0 0 auto',
+                margin: '0 auto', // not align-self:center: centring a wider box makes its left part unreachable by scrolling
             };
         }
 
-        // ADR-085: the choice belongs to the message it was made for; another message starts on "auto" again.
+        get htmlFrameStyles() {
+            const vp = this.frameViewport;
+            if (!vp) {
+                return { border: '0', 'align-self': 'stretch', 'flex-grow': 1, 'flex-shrink': 0, width: '100%' };
+            }
+            return {
+                border: '5px solid black',
+                width: `${vp.width}px`,
+                height: `${vp.height}px`,
+                'flex-shrink': 0,
+                'transform-origin': 'top left',
+                transform: `scale(${this.selectedZoomLevel.scale})`,
+            };
+        }
+
         get selectedPreviewColorScheme(): PreviewColorScheme {
-            return this.previewColorSchemeMessageId === (this.message?.id ?? null) ? this.previewColorScheme : "auto";
+            return this.previewColorScheme;
         }
 
         set selectedPreviewColorScheme(value: PreviewColorScheme) {
             this.previewColorScheme = value;
-            this.previewColorSchemeMessageId = this.message?.id ?? null;
+            ClientSettingsManager.updateClientSettings({ previewColorScheme: value });
         }
 
         get previewIsDarkNow(): boolean {
@@ -252,7 +284,7 @@
         private updateDarkMode() {
             // If the email supports dark mode, override the meta color-scheme tag
             // to match the UI dark mode state
-            if (this.emailSupportsDarkMode && this.sanitizedHtml) {
+            if ((this.emailSupportsDarkMode || this.selectedPreviewColorScheme === "auto-force-light" || this.selectedPreviewColorScheme === "auto-force") && this.sanitizedHtml) {
                 console.log('🎨 Overriding meta color-scheme for email with dark mode support');
                 this.sanitizedHtml = this.overrideColorScheme(this.sanitizedHtml);
             }
@@ -267,7 +299,7 @@
                 const doc = parser.parseFromString(html, 'text/html');
 
                 // Determine the desired color scheme order based on UI dark mode state
-                const colorSchemeContent = this.previewIsDarkNow ? 'dark light' : 'light dark';
+                const colorSchemeContent = previewMetaScheme(this.selectedPreviewColorScheme, this.isDark);
 
                 // Look for existing color-scheme meta tag
                 let colorSchemeMeta = doc.querySelector('meta[name="color-scheme"]');
@@ -468,6 +500,13 @@
 
             try {
                 if (this.message != null) {
+                    if (this.plainText) {
+                        const text = await new MessagesController().getMessagePlainText(this.message.id);
+                        const escaped = text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+                        this.htmlIsSanitized = true;
+                        this.html = `<!DOCTYPE html><html><head><meta charset="utf-8"></head><body><pre style="white-space: pre-wrap; margin: 8px;">${escaped}</pre></body></html>`;
+                        return;
+                    }
                     const result = await new MessagesController().getMessageHtmlForDisplay(this.message.id, this.enableSanitization);
                     this.htmlIsSanitized = result.sanitized;
                     this.wasSanitized = result.sanitized && result.modified;

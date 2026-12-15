@@ -118,7 +118,9 @@
                     <UseDark v-slot="{isDark}">
                         <messageview-html v-if="message && message.hasHtmlBody && !message.hasPlainTextBody" :isDark="isDark" :connection="connection" :message="message" class="fill messagepreview"></messageview-html>
                     </UseDark>
-                    <messageview-plaintext v-if="message && !message.hasHtmlBody && message.hasPlainTextBody" :message="message" class="fill messageplaintext"></messageview-plaintext>
+                    <UseDark v-slot="{isDark}">
+                        <messageview-html v-if="message && !message.hasHtmlBody && message.hasPlainTextBody" :plainText="true" :isDark="isDark" :connection="connection" :message="message" class="fill messagepreview"></messageview-html>
+                    </UseDark>
                     <div v-if="message && !message.hasHtmlBody && !message.hasPlainTextBody">This MIME message has no HTML or plain text body.</div>
 
                     <el-tabs v-if="message && message.hasPlainTextBody && message.hasHtmlBody" value="html" style="height: 100%; width:100%" class="fill">
@@ -128,7 +130,9 @@
                             </UseDark>
                         </el-tab-pane>
                         <el-tab-pane id="plaintext" label="Plain text" class="hfillpanel">
-                            <messageview-plaintext :message="message" class="fill messageplaintext"></messageview-plaintext>
+                            <UseDark v-slot="{isDark}">
+                                <messageview-html :plainText="true" :isDark="isDark" :connection="connection" :message="message" class="fill messagepreview"></messageview-html>
+                            </UseDark>
                         </el-tab-pane>
                     </el-tabs>
                 </el-tab-pane>
@@ -264,7 +268,6 @@
     import MessageHtmlValidation from "@/components/messagehtmlvalidation.vue";
     import { ElMessageBox, ElNotification } from 'element-plus';
     import ServerController from '../ApiClient/ServerController';
-    import MessageViewPlainText from "./messageviewplaintext.vue";
     import MessageCompose from "@/components/messagecompose.vue";
     import MessagePartPreview from "@/components/messagepartpreview.vue";
     import UseDark from '@/components/appdark';
@@ -275,7 +278,6 @@
         components: {
             headers: Headers,
             "messageview-html": MessageViewHtml,
-            "messageview-plaintext": MessageViewPlainText,
             messageviewattachments: MessageviewAttachments,
             messagepartsource: MessagePartsSource,
             messagesource: MessageSource,

@@ -52,8 +52,20 @@ html.dark:not(.no-preview-invert) .htmlview.preview-auto:not(.supports-dark-mode
 }
 
 /* ADR-085: wybrany w podglądzie schemat "Auto (force dark)" / "Dark" odwraca kolory niezależnie od ustawienia globalnego. */
-html .htmlview.preview-force-invert:not(.supports-dark-mode) {
+html .htmlview.preview-force-invert:not(.supports-dark-mode), html .htmlview.preview-force-all {
     filter: invert();
+}
+
+/* The splitter must be grabbable along its whole length: above table headers and other positioned content, wider hit area. */
+.splitpanes.default-theme > .splitpanes__splitter {
+    position: relative;
+    z-index: 20;
+}
+.splitpanes.default-theme.splitpanes--vertical > .splitpanes__splitter {
+    width: 9px;
+}
+.splitpanes.default-theme.splitpanes--horizontal > .splitpanes__splitter {
+    height: 9px;
 }
 
 html.dark .splitpanes__splitter {
