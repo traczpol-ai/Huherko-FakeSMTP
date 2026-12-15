@@ -257,5 +257,41 @@ namespace Huherko.FakeSmtp.Tests.Identity
 
             context.Result.Should().BeOfType<BadRequestObjectResult>();
         }
+
+        /// <summary>ADR-086 (upstream #2163): no state-changing action may opt out of the global CSRF filter, except the sign-in and setup forms.</summary>
+        [Fact]
+        public void OnlySetupAndAccountControllers_OptOutOfGlobalCsrfFilter()
+        {
+            var unsafeVerbs = new[] { typeof(HttpPostAttribute), typeof(HttpPutAttribute), typeof(HttpDeleteAttribute), typeof(HttpPatchAttribute) };
+            var allowed = new[] { typeof(SetupController), typeof(AccountController) };
+
+            var offenders = typeof(AccountController).Assembly.GetTypes()
+                .Where(t => typeof(ControllerBase).IsAssignableFrom(t) && !t.IsAbstract && !allowed.Contains(t))
+                .SelectMany(t => t.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
+                    .Where(m => unsafeVerbs.Any(v => m.GetCustomAttributes(v, true).Length > 0))
+                    .Where(m => m.GetCustomAttribute<IgnoreAntiforgeryTokenAttribute>(true) != null
+                                || t.GetCustomAttribute<IgnoreAntiforgeryTokenAttribute>(true) != null)
+                    .Select(m => t.Name + "." + m.Name))
+                .ToList();
+
+            offenders.Should().BeEmpty("every cookie-authenticated state-changing action must be covered by CookieAntiforgeryFilter");
+        }
+
+        [Fact]
+        public void SendReplyRelayAndImportActions_AreUnsafeMethodsCoveredByCsrfFilter()
+        {
+            var messages = typeof(MessagesController);
+            foreach (string name in new[] { nameof(MessagesController.Send), nameof(MessagesController.SendRaw), nameof(MessagesController.ImportMessage), nameof(MessagesController.Reply), nameof(MessagesController.RelayMessage), nameof(MessagesController.BulkRelay) })
+            {
+                var method = messages.GetMethod(name);
+                method.Should().NotBeNull(name);
+                method.GetCustomAttribute<IgnoreAntiforgeryTokenAttribute>(true).Should().BeNull(name);
+                (method.GetCustomAttributes(typeof(HttpPostAttribute), true).Length + method.GetCustomAttributes(typeof(HttpPutAttribute), true).Length)
+                    .Should().Be(1, name + " must be POST or PUT, so the filter validates it");
+            }
+
+            var context = FilterContext("POST", AppAuth.CreatePrincipal(NewUser(Role.AdministratorId)));
+            CookieAntiforgeryFilter.ShouldValidate(context).Should().BeTrue("text/html and message/rfc822 bodies are CORS-simple or cross-site form targets");
+        }
     }
 }

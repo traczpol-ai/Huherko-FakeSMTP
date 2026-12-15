@@ -1018,3 +1018,15 @@ Status: accepted (owner request, 2026-12-13).
 A message that declares its own dark mode (`supports-dark-mode`) is never inverted; its `color-scheme` meta follows the chosen scheme. A "Colours inverted" label is shown while inversion is active. Logic is in `components/utils/previewColorScheme.ts` (pure, covered by `tests/previewcolorscheme.test.ts` in the CI unit job); CSS classes `preview-auto` and `preview-force-invert` in `css/site.css`. The Cream/White theme rules, the sanitised iframe (sandbox, CSP) and the white preview background are untouched; plain-text preview still follows the global option.
 
 **Not ported from upstream.** Certificate refactor (no behaviour change, conflicts with ADR-052), reply-to fix #2173 (our reply addressing is `utils/replyAddressing.ts`), #2167 (our server API never returns the relay password), dependency bumps.
+
+## ADR-086: Upstream triage (#2163, #2101, #2102): CSRF regression tests; header and folder import already covered
+
+**Context.** The owner asked to adopt only what is worthwhile from open rnwood/smtp4dev issues. Each item was checked against this fork first.
+
+**#2163, CSRF on sending (already protected here).** Since ADR-019 a global MVC filter (`CookieAntiforgeryFilter`) rejects every non-safe request authenticated by the session cookie unless it carries a valid `X-XSRF-TOKEN`; only the sign-in and setup forms (`AccountController`, `SetupController`) opt out and validate the token themselves. This also covers the CORS-simple content types used by send (`text/html`), raw send (`message/rfc822`), import (`PUT`, `message/rfc822`), reply, relay and bulk relay. Since ADR-083 external clients can only use API tokens (no cookie, so no CSRF surface). No code change; regression tests were added: a reflection test that no other controller action opts out (`OnlySetupAndAccountControllers_OptOutOfGlobalCsrfFilter`), a test that send, send/raw, import, reply and relay actions are POST/PUT and validated, and E2E requests without the token to send, send/raw, import and reply (all `400`).
+
+**#2101, custom headers in send (already implemented, ADR-049).** `POST /api/messages/send` accepts repeated `header=Name: value` query parameters, validated by `OutgoingHeaderPolicy` (no CRLF injection, reserved sender, recipient and MIME headers refused with `400`, count and size limits), admin only, documented in Swagger and the API Browser.
+
+**#2102, import into Sent (already implemented, ADR-049).** `PUT /api/messages?mailboxName=&folderName=` imports into any existing folder (default INBOX, `Sent` allowed, imported Sent mail is marked read); missing mailbox or folder gives `400`; import is admin only and audited.
+
+**Skipped by the owner's decision:** OpenTelemetry (#1915), update notifications (#1900), winget (#2105, #2107), third-party listings (#2169).

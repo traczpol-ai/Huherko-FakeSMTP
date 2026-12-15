@@ -51,6 +51,7 @@ and ADR-001...035; it was not an external penetration test.
 - **TLS certificate from the panel (ADR-047):** Administrator only, the PFX password is neither stored nor logged, the file has no
   password in a data directory protected by an ACL (Linux `0600`), a 256 KB limit, validation of the key, dates and purpose,
   changes and rejected attempts are audited.
+- **CSRF on sending (ADR-086):** covered by the global cookie antiforgery filter; regression tests added.
 - **Features from upstream (ADR-049):** bulk delete with the same permission and ACL scope as a single one (limit
   500), bulk relay and raw EML only for the Administrator and through the relay rules; with raw EML every sender
   (envelope, From, Sender) must pass the rules, and `Received` from the file does not open intermediate-server rules; custom

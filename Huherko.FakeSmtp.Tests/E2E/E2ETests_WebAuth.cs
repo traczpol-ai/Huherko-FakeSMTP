@@ -90,6 +90,33 @@ namespace Huherko.FakeSmtp.Tests.E2E
 
                     // CSRF: żądanie zmieniające stan z samym cookie (bez nagłówka) jest odrzucane.
                     (await client.DeleteAsync("api/messages/*")).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+
+                    // ADR-086 (upstream #2163): sending and importing are refused for a cookie session without the token,
+                    // including the simple cross-site content types (text/html, message/rfc822).
+                    var noTokenSend = new HttpRequestMessage(HttpMethod.Post, "api/messages/send?to=a@example.com&from=b@example.com&subject=x")
+                    {
+                        Content = new StringContent("<p>hi</p>", System.Text.Encoding.UTF8, "text/html"),
+                    };
+                    (await client.SendAsync(noTokenSend)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+
+                    var noTokenRaw = new HttpRequestMessage(HttpMethod.Post, "api/messages/send/raw")
+                    {
+                        Content = new StringContent("From: b@example.com\r\nTo: a@example.com\r\n\r\nhi", System.Text.Encoding.UTF8, "message/rfc822"),
+                    };
+                    (await client.SendAsync(noTokenRaw)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+
+                    var noTokenImport = new HttpRequestMessage(HttpMethod.Put, "api/messages")
+                    {
+                        Content = new StringContent("From: b@example.com\r\nTo: a@example.com\r\n\r\nhi", System.Text.Encoding.UTF8, "message/rfc822"),
+                    };
+                    (await client.SendAsync(noTokenImport)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+
+                    var noTokenReply = new HttpRequestMessage(HttpMethod.Post, "api/messages/" + Guid.NewGuid() + "/reply")
+                    {
+                        Content = new StringContent("{}", System.Text.Encoding.UTF8, "application/json"),
+                    };
+                    (await client.SendAsync(noTokenReply)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+
                     var withToken = new HttpRequestMessage(HttpMethod.Delete, "api/messages/*");
                     withToken.Headers.Add("X-XSRF-TOKEN", xsrf);
                     (await client.SendAsync(withToken)).StatusCode.Should().Be(HttpStatusCode.OK);
