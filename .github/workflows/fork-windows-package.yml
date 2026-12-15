@@ -343,10 +343,11 @@ jobs:
           $null = Invoke-WebRequest "${web}api/account/me" -SessionVariable ws -SkipHttpErrorCheck
           function Get-Xsrf { ($ws.Cookies.GetCookies([Uri] $web) | Where-Object Name -eq 'XSRF-TOKEN').Value }
           $null = Invoke-WebRequest "${web}api/account/login" -Method Post -WebSession $ws -ContentType 'application/json' `
-            -Body (@{ userName = 'admin'; password = $pw } | ConvertTo-Json) -Headers @{ 'X-XSRF-TOKEN' = (Get-Xsrf) }
-          $hdr = @{ 'X-XSRF-TOKEN' = (Get-Xsrf) }
+            -Body (@{ userName = 'admin'; password = $pw } | ConvertTo-Json) -Headers @{ 'X-XSRF-TOKEN' = (Get-Xsrf); 'Sec-Fetch-Site' = 'same-origin' }
+          # ADR-083: sesja cookie jest przyjmowana w /api tylko z panelu w przegladarce (Sec-Fetch-Site); ten krok odtwarza panel.
+          $hdr = @{ 'X-XSRF-TOKEN' = (Get-Xsrf); 'Sec-Fetch-Site' = 'same-origin' }
           # STARTTLS dla SMTP przez API ustawien (domyslnie TLS wylaczony).
-          $server = Invoke-RestMethod "${web}api/server" -WebSession $ws
+          $server = Invoke-RestMethod "${web}api/server" -WebSession $ws -Headers @{ 'Sec-Fetch-Site' = 'same-origin' }
           $server.tlsMode = 'StartTls'
           $null = Invoke-WebRequest "${web}api/server" -Method Post -WebSession $ws -Headers $hdr -ContentType 'application/json' -Body ($server | ConvertTo-Json -Depth 20)
 
