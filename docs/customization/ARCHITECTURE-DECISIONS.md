@@ -993,3 +993,15 @@ Status: accepted (owner request, 2026-12-13).
 
 **Tests.** `Identity/ExternalApiAccessTests` (rule matrix, 401 challenge, template matching, per-role OpenAPI filtering), E2E `E2ETests_ExternalApiAccess` (cookie 401 vs panel header vs token) and `E2ETests_WebUI_ExternalApiGate` (real browser works, the same session as an external client gets 401); token-as-owner tests from ADR-082.
 
+
+## ADR-084: Upstream fixes ported: no caching of message content, bounded SMTP DATA, punycode
+
+**Context.** Three fixes from rnwood/smtp4dev after our base commit were checked against this fork (the code has diverged: multi-user, ACL, rename), each with a reproducing test before the change.
+
+**#2165, shared caching of message content (affected).** The message controller used `ResponseCacheLocation.Client` with a one-year duration for download, parts, raw/source and plain text, and the HTML endpoint set `private, no-cache`. With ACL and shared browsers a message stayed readable after the user lost access or signed out. Now every message content action has `[ResponseCache(Location = None, NoStore = true)]` (`Cache-Control: no-store`), the HTML endpoint sends `no-store`, and a middleware in `Startup` adds `Cache-Control: no-store` to every `/api/*` response that has no `Cache-Control` of its own (lists, details, attachments list, counts). Tests: `MessageContentEndpoints_AreNotCached`, `NoMessagesControllerAction_AllowsClientOrSharedCaching`, the HTML security test, E2E `E2ETests_ApiCacheHeaders`.
+
+**#2168, bounded SMTP DATA (affected).** `SmtpStreamReader` accumulated a line without limit, `DataVerb` checked the message size only after reading the whole body, and a rejected message kept its buffer and file. Now: a line longer than 64 KiB throws `InvalidDataException` (the session ends as an unexpected error and the connection is closed), the size limit is checked as lines arrive (reply `552`, the connection is always closed afterwards, even if the reply cannot be written), `AbortMessage` disposes the builder and `FileMessageBuilder` disposes its file message, and DATA lines are no longer kept in the in-memory session log (one placeholder line `[message data omitted]`). Consequence: the session log shows no message body any more. Tests are the ones from upstream in `ConnectionTests`, `SmtpStreamReaderTests`, `DataVerbTests`.
+
+**#2157, punycode labels (already fixed here).** `PunyCodeReplacer` already matched whole labels with hyphens, case-insensitively and only at a label start (stage 5a), and `ApiModel.Message.From` is decoded. `AclAddressNormalizer` and `MessageAclDataBuilder` do not use the replacer, so stored ACL data needs no migration. Two negative test cases were added (`foo-xn--bar`, `xn--.`).
+
+**Not ported.** The certificate refactor (6290af8, 4901270, 36dc9d5) changes no behaviour and conflicts with ADR-052; the e-mail preview colour modes are a new feature that collides with the Cream/White theme (ADR-081).

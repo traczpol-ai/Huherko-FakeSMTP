@@ -63,7 +63,6 @@ namespace Huherko.FakeSmtp.Controllers
         private async Task<AccessPrincipal> GetAccessPrincipal() =>
             accessPrincipal ??= await accessService.GetPrincipalAsync(User);
 
-        private const int CACHE_DURATION = 31556926;
         private const long MaxEmbeddedCidImageBytes = 5 * 1024 * 1024;
         private const long MaxEmbeddedCidImagesTotalBytes = 20 * 1024 * 1024;
         private readonly IMessagesRepository messagesRepository;
@@ -714,7 +713,7 @@ namespace Huherko.FakeSmtp.Controllers
         [HttpGet("{id}/download")]
         [SwaggerResponse(System.Net.HttpStatusCode.OK, typeof(FileStreamResult), Description = "")]
         [SwaggerResponse(System.Net.HttpStatusCode.NotFound, typeof(void), Description = "If the message does not exist")]
-        [ResponseCache(Location = ResponseCacheLocation.Client, Duration = CACHE_DURATION)]
+        [ResponseCache(Location = ResponseCacheLocation.None, NoStore = true)]
 
         public async Task<FileStreamResult> DownloadMessage(Guid id)
         {
@@ -919,7 +918,7 @@ namespace Huherko.FakeSmtp.Controllers
         [HttpGet("{id}/part/{partid}/content")]
         [SwaggerResponse(System.Net.HttpStatusCode.OK, typeof(string), Description = "")]
         [SwaggerResponse(System.Net.HttpStatusCode.NotFound, typeof(void), Description = "If the message or part does not exist")]
-        [ResponseCache(Location = ResponseCacheLocation.Client, Duration = CACHE_DURATION)]
+        [ResponseCache(Location = ResponseCacheLocation.None, NoStore = true)]
         public async Task<FileStreamResult> GetPartContent(Guid id, string partid, bool download=false)
         {
             var result = ApiModel.Message.GetPartContent(await GetMessage(id), partid, download);
@@ -972,7 +971,7 @@ namespace Huherko.FakeSmtp.Controllers
         [HttpGet("{id}/part/{partid}/source")]
         [SwaggerResponse(System.Net.HttpStatusCode.OK, typeof(string), Description = "")]
         [SwaggerResponse(System.Net.HttpStatusCode.NotFound, typeof(void), Description = "If the message or part does not exist")]
-        [ResponseCache(Location = ResponseCacheLocation.Client, Duration = CACHE_DURATION)]
+        [ResponseCache(Location = ResponseCacheLocation.None, NoStore = true)]
         public async Task<string> GetPartSource(Guid id, string partid)
         {
             return ApiModel.Message.GetPartContentAsText(await GetMessage(id), partid);
@@ -988,7 +987,7 @@ namespace Huherko.FakeSmtp.Controllers
         [HttpGet("{id}/part/{partid}/raw")]
         [SwaggerResponse(System.Net.HttpStatusCode.OK, typeof(string), Description = "")]
         [SwaggerResponse(System.Net.HttpStatusCode.NotFound, typeof(void), Description = "If the message or part does not exist")]
-        [ResponseCache(Location = ResponseCacheLocation.Client, Duration = CACHE_DURATION)]
+        [ResponseCache(Location = ResponseCacheLocation.None, NoStore = true)]
         public async Task<string> GetPartSourceRaw(Guid id, string partid)
         {
             return ApiModel.Message.GetPartSource(await GetMessage(id), partid);
@@ -1001,7 +1000,7 @@ namespace Huherko.FakeSmtp.Controllers
         /// <param name="id">Message ID</param>
         /// <returns></returns>
         [HttpGet("{id}/raw")]
-        [ResponseCache(Location = ResponseCacheLocation.Client, Duration = CACHE_DURATION)]
+        [ResponseCache(Location = ResponseCacheLocation.None, NoStore = true)]
         [SwaggerResponse(System.Net.HttpStatusCode.OK, typeof(string), Description = "")]
         [SwaggerResponse(System.Net.HttpStatusCode.NotFound, typeof(void), Description = "If the message does not exist")]
         public async Task<string> GetMessageSourceRaw(Guid id)
@@ -1019,7 +1018,7 @@ namespace Huherko.FakeSmtp.Controllers
         [HttpGet("{id}/source")]
         [SwaggerResponse(System.Net.HttpStatusCode.OK, typeof(string), Description = "")]
         [SwaggerResponse(System.Net.HttpStatusCode.NotFound, typeof(void), Description = "If the message does not exist")]
-        [ResponseCache(Location = ResponseCacheLocation.Client, Duration = CACHE_DURATION)]
+        [ResponseCache(Location = ResponseCacheLocation.None, NoStore = true)]
         public async Task<string> GetMessageSource(Guid id)
         {
             ApiModel.Message message = await GetMessage(id);
@@ -1035,7 +1034,7 @@ namespace Huherko.FakeSmtp.Controllers
         [HttpGet("{id}/plaintext")]
         [SwaggerResponse(System.Net.HttpStatusCode.OK, typeof(string), Description = "")]
         [SwaggerResponse(System.Net.HttpStatusCode.NotFound, typeof(void), Description = "If the message or part does not exist")]
-        [ResponseCache(Location = ResponseCacheLocation.Client, Duration = CACHE_DURATION)]
+        [ResponseCache(Location = ResponseCacheLocation.None, NoStore = true)]
         public async Task<ActionResult<string>> GetMessagePlainText(Guid id)
         {
             ApiModel.Message message = await GetMessage(id);
@@ -1062,6 +1061,7 @@ namespace Huherko.FakeSmtp.Controllers
         /// <returns></returns>
 
         [HttpGet("{id}/html")]
+        [ResponseCache(Location = ResponseCacheLocation.None, NoStore = true)]
 
         [SwaggerResponse(System.Net.HttpStatusCode.OK, typeof(string), Description = "")]
         [SwaggerResponse(System.Net.HttpStatusCode.NotFound, typeof(void), Description = "If the message or part does not exist")]
@@ -1139,8 +1139,8 @@ namespace Huherko.FakeSmtp.Controllers
             {
                 response.Headers[Huherko.FakeSmtp.Server.Html.ContentSecurityHeaders.SanitizedHeader] = applySanitisation ? "true" : "false";
                 response.Headers[Huherko.FakeSmtp.Server.Html.ContentSecurityHeaders.ModifiedHeader] = modified ? "true" : "false";
-                // Wynik zależy od roli i ustawienia, nie tylko od adresu, więc bez rocznego cache przeglądarki.
-                response.Headers["Cache-Control"] = "private, no-cache";
+                // Wynik zależy od roli i ustawienia, nie tylko od adresu, a treść wiadomości nie może trafić do żadnego cache (ADR-084).
+                response.Headers["Cache-Control"] = "no-store";
             }
 
             return result;

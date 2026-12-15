@@ -464,6 +464,27 @@ namespace Huherko.FakeSmtp
                 return next(context);
             });
 
+            // ADR-084: odpowiedzi API (treści wiadomości, listy, uprawnienia) nie trafiają do żadnej pamięci podręcznej,
+            // ani współdzielonej, ani przeglądarki. Cache-Control ustawione wprost przez akcję (np. no-store z
+            // ResponseCache) zostaje bez zmian.
+            app.Use((context, next) =>
+            {
+                if (context.Request.Path.StartsWithSegments("/api"))
+                {
+                    context.Response.OnStarting(() =>
+                    {
+                        if (!context.Response.Headers.ContainsKey("Cache-Control"))
+                        {
+                            context.Response.Headers.CacheControl = "no-store";
+                        }
+
+                        return System.Threading.Tasks.Task.CompletedTask;
+                    });
+                }
+
+                return next(context);
+            });
+
             app.UseRouting();
 
             Action<IApplicationBuilder> configure = subdir =>
