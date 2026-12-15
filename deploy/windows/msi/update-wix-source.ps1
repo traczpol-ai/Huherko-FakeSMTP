@@ -69,6 +69,13 @@ try {
     $source.repository = $Repository
     ($source | ConvertTo-Json) + "`n" | Set-Content -LiteralPath $sourceFile -Encoding utf8NoBOM -NoNewline
 
+    # The WixToolset.Dtf.* packages the custom actions reference come from the self-built feed and must match the copy.
+    $csproj = Join-Path $repoRoot 'deploy/windows/msi/CustomActions/HuherkoFakeSmtp.MsiActions.csproj'
+    $xml = Get-Content -LiteralPath $csproj -Raw
+    $xml = [regex]::Replace($xml, '(Include="WixToolset\.Dtf\.\w+" Version=")[\d.]+(")', "`${1}$($source.version)`$2")
+    Set-Content -LiteralPath $csproj -Value $xml -Encoding utf8NoBOM -NoNewline
+    Invoke-Native 'git' @('-C', $repoRoot, 'add', '--', 'deploy/windows/msi/CustomActions/HuherkoFakeSmtp.MsiActions.csproj')
+
     Invoke-Native 'git' @('-C', $repoRoot, 'add', '-f', '-A', '--', 'third_party/wix')
     Invoke-Native 'git' @('-C', $repoRoot, 'add', '--', 'third_party/wix-source.json')
     Write-Host "third_party/wix is now WiX $Tag ($commit). Review: git diff --cached --stat -- third_party/wix"
