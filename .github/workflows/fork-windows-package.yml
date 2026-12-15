@@ -610,6 +610,13 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/fork-v')
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    # A tag push and the "release published" event both run this workflow, and their release jobs started within seconds of each
+    # other: one created the release while the other uploaded the same assets, so the upload failed with HTTP 422
+    # "ReleaseAsset.name already exists" and the MSI was left out of fork-v1.0.13. One shared group per tag (no event name)
+    # makes the second job wait; it then finds the release and re-uploads with --clobber.
+    concurrency:
+      group: fork-release-publish-${{ github.ref_name }}
+      cancel-in-progress: false
     permissions:
       contents: write
     steps:
