@@ -10,7 +10,7 @@
     3. wywołuje "wix build" (x64, kultura pl-PL, rozszerzenie WixToolset.UI.wixext),
     4. sprawdza pakiet ICE ("wix msi validate") i zapisuje sumę SHA256 obok pliku MSI.
 
-    Wymaga: .NET SDK (11.x) i WiX 7.0.1 zbudowanego z third_party/wix (build-wix-from-source.ps1, ADR-051):
+    Wymaga: .NET SDK (11.x) i WiX (wersja z third_party/wix-source.json) zbudowanego z third_party/wix (build-wix-from-source.ps1, ADR-051):
     narzędzie wix zainstalowane z tego feedu i parametr -WixPackageSource. Szczegóły: third_party/README.md.
     Bez -WixPackageSource skrypt użyje pakietów WiX z nuget.org, które wymagają akceptacji OSMF EULA.
 
@@ -33,7 +33,7 @@ param(
     [Parameter(Mandatory)] [string] $AppPath,
     [Parameter(Mandatory)] [ValidatePattern('^\d{1,3}\.\d{1,3}\.\d{1,5}$')] [string] $Version,
     [string] $OutputPath = (Join-Path (Get-Location) 'out'),
-    [string] $WixExtensionVersion = '7.0.1',
+    [string] $WixExtensionVersion = (Get-Content -LiteralPath (Join-Path $PSScriptRoot '../../../third_party/wix-source.json') -Raw | ConvertFrom-Json).version,
     [string] $WixPackageSource,
     [switch] $SkipValidation
 )
