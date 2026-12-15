@@ -68,6 +68,10 @@ jobs:
           --logger "console;verbosity=minimal" --logger "trx;LogFileName=unit.trx" --results-directory out/test-results
         env:
           PST_SAMPLE_DIR: ${{ github.workspace }}/out/pst-samples
+      - name: Luki NuGet (dotnet list package --vulnerable)
+        run: |
+          dotnet list Huherko.FakeSmtp.Tests/Huherko.FakeSmtp.Tests.csproj package --vulnerable --include-transitive 2>&1 | tee out/vulnerable.log
+          if grep -q '^ *> ' out/vulnerable.log; then echo '::error::Znaleziono podatne pakiety NuGet'; exit 1; fi
       - name: Odczyt plikow PST czytnikiem libpff (niezalezna weryfikacja eksportu PST)
         run: |
           python3 -m venv out/pstvenv
