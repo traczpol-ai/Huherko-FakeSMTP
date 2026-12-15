@@ -180,6 +180,7 @@ Unchanged on purpose because this is a mail-capturing server: SMTP accepts mail 
 | `NumberOfMessagesToKeep`, `MessageRetentionDays`, `AuditRetentionDays` and more | `--messagestokeep=`, `--messageretentiondays=`, `--auditretentiondays=` | see Retention in the Administrator guide |
 | `ExportRetentionHours`, `ExportMaxMessages`, `ExportMaxConcurrentJobs` | none | export limits (24, 100000, 2) |
 | `DisableMessageSanitisation` | `--disablemessagesanitisation` | effective for administrators only |
+| `RequireApiTokenForExternalClients` | none (`ServerOptions__RequireApiTokenForExternalClients`) | default `true`: outside the web panel the API accepts only API tokens; set `false` only for migrating old scripts that use a session cookie (ADR-083) |
 | `LockSettings` | `--locksettings` | read-only Settings dialog |
 | `RelayOptions:Enabled` | `--relayenabled` | consent for any sending to the outside |
 | `RelayOptions:SmtpServer` and related | `--relaysmtpserver=` and so on | relay server for rules without their own |

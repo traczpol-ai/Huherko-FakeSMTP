@@ -102,6 +102,14 @@ namespace Huherko.FakeSmtp.Server.Settings
         public UserOptions[] Users { get; set; } = [];
 
         public bool WebAuthenticationRequired { get; set; } = false;
+
+        /// <summary>
+        /// ADR-083: dostęp zewnętrzny do <c>/api/*</c> tylko z tokenem API. Żądanie uwierzytelnione cookie sesji jest
+        /// przyjmowane wyłącznie z panelu w przeglądarce (nagłówek <c>Sec-Fetch-Site</c>: <c>same-origin</c> albo
+        /// <c>none</c>), co obejmuje API Browser. Domyślnie włączone; wyłączenie (<c>false</c>) przywraca upstreamowy
+        /// dostęp skryptów przez cookie i służy wyłącznie testom i migracji starych integracji.
+        /// </summary>
+        public bool RequireApiTokenForExternalClients { get; set; } = true;
         
         /// <summary>
         /// DEPRECATED: Use mailbox configuration with AuthenticatedUsers property instead for better flexibility.

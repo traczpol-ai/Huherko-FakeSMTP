@@ -475,7 +475,9 @@ namespace Huherko.FakeSmtp
                 subdir.UseSpaStaticFiles();
                 subdir.UseRouting();
                 subdir.UseAuthentication();
+                subdir.UseMiddleware<Huherko.FakeSmtp.Server.Identity.ExternalApiAccessMiddleware>(); // ADR-083
                 subdir.UseAuthorization();
+                subdir.UseMiddleware<Huherko.FakeSmtp.Server.Identity.OpenApiAccessFilterMiddleware>(); // ADR-083
                 subdir.UseOpenApi(c =>
                 {
                     c.Path = "/api/{documentName}/swagger.json";

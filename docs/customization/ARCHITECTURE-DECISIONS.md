@@ -981,3 +981,15 @@ Status: accepted (owner request, 2026-12-13).
 
 **Not covered.** IMAP and POP3 sessions of an administrator are not audited by `message.admin_read`. Exports run in another user's scope (`scopeUserId`) are audited by the export events.
 
+## ADR-083: External API clients use tokens only; the API shows and does only what its user may
+
+**Context.** The owner's decisions (2026-12-15): the API for external clients works only on generated API tokens, the built-in API Browser excepted (it runs in the panel on the signed-in session); both the API browser and the token API display and do only what the user has rights and access to.
+
+**Decision.**
+- `ExternalApiAccessMiddleware` (after authentication, before authorization): a request to `/api/*` authenticated with the **cookie** session must carry `Sec-Fetch-Site: same-origin` or `none`, which browsers add by themselves and page scripts cannot change. Otherwise `401` with `WWW-Authenticate: Bearer` and a message about API tokens. Tokens, anonymous requests (the normal 401 follows), SignalR (`/hubs`) and non-API paths are untouched. `ServerOptions.RequireApiTokenForExternalClients` (default `true`) turns the rule off for migration of old cookie scripts; the E2E suite runs with it off (HttpClient and the Playwright API send no browser headers) and `E2ETests_ExternalApiAccess` plus `E2ETests_WebUI_ExternalApiGate` run with it on.
+- This is an access rule, not a security boundary against someone who knows the password (they can drive a browser); its value is that automation has one supported path with expiry, revocation and the `API` audit channel, and that cross-site requests are refused as an extra CSRF layer.
+- `OpenApiAccessFilterMiddleware`: `/api/*/swagger.json` is filtered per caller. Every operation is matched to its endpoint (HTTP method + normalized route template) and kept only when the endpoint's authorization (`[Authorize]` policies, `[AllowAnonymous]`, fallback policy) succeeds for the caller's principal (role, permissions such as delete or mark read, pending password change). Operations without a matching endpoint stay. The server still enforces every call; the filter only hides what cannot be used, so the API Browser (and Swagger UI) list what the user may do.
+- Data visibility was already scoped by ACL (ADR-005/023): out-of-scope messages are `404`, `GET /api/mailboxes` and folder lists are scoped, `GET /api/server` hides accounts, relay credentials and scripts from non-administrators. Not changed: `GET /api/version` and `GET /api/clientsettings` (public UI defaults, no user data); folder paths are per user (ADR-058), so `GET /api/messages/folders` returns the caller's own folders for any `mailboxName`.
+
+**Tests.** `Identity/ExternalApiAccessTests` (rule matrix, 401 challenge, template matching, per-role OpenAPI filtering), E2E `E2ETests_ExternalApiAccess` (cookie 401 vs panel header vs token) and `E2ETests_WebUI_ExternalApiGate` (real browser works, the same session as an external client gets 401); token-as-owner tests from ADR-082.
+

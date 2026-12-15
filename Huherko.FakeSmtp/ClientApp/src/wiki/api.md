@@ -17,6 +17,14 @@ Create a token under "API tokens" in the user menu (see the [User guide](#/wiki/
 
 Endpoints that manage accounts and security accept **browser sessions only** (marked "session only" in the reference): users, user groups, access rules, object groups, relay rules, Entra settings, export permissions, API tokens and password change. A token also does not work for IMAP, POP3 or SMTP.
 
+### External clients use tokens only
+
+Outside the web panel the API accepts **only API tokens**. A browser session (cookie) works for `/api/*` only when the request comes from the panel in a browser, which proves itself with the header `Sec-Fetch-Site` (the [API browser](#/wiki/api?section=api-browser) is part of the panel, so it works on your session). A script or HTTP library that sends the session cookie gets `401` with `WWW-Authenticate: Bearer`. This is an access rule, not a cryptographic barrier: a token has an expiry, can be revoked at any time and is audited with the channel `API`.
+
+### What you see and can do
+
+The API, with a token or in the panel, shows and does only what its user may: messages in the user's access scope (anything else is `404`), operations needing a role or permission answer `403`, and the description of the API (`api/v1/swagger.json`, used by the API browser) lists only the operations that the signed-in user may call. Settings endpoints return a reduced view to users who are not administrators (no accounts, relay credentials or validation scripts).
+
 ### Sessions and anti-forgery
 
 Requests that change data and use the session cookie must send the anti-forgery token: the server sets a cookie `XSRF-TOKEN` and expects its value in the header `X-XSRF-TOKEN`; otherwise it answers 400. Calls with a bearer token need no such header. Sign in from a script like this (the first call fetches the cookie):

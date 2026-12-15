@@ -284,6 +284,14 @@ namespace Huherko.FakeSmtp.Tests.E2E
             
             options ??= new E2ETestOptions();
 
+            // ADR-083: produkcyjnie sesja cookie jest przyjmowana w /api tylko z panelu w przeglądarce (Sec-Fetch-Site).
+            // Testy używają HttpClient i API Playwrighta bez tego nagłówka, więc domyślnie wyłączamy bramkę;
+            // E2ETests_ExternalApiAccess i test WebUI ustawiają "true".
+            if (!options.EnvironmentVariables.ContainsKey("ServerOptions__RequireApiTokenForExternalClients"))
+            {
+                options.EnvironmentVariables["ServerOptions__RequireApiTokenForExternalClients"] = "false";
+            }
+
             string workingDir = Environment.GetEnvironmentVariable("FAKESMTP_E2E_WORKINGDIR");
             string binary = Environment.GetEnvironmentVariable("FAKESMTP_E2E_BINARY");
             bool useDefaultDBPath = Environment.GetEnvironmentVariable("FAKESMTP_E2E_USEDEFAULTDBPATH") == "1";
