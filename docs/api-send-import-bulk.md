@@ -82,10 +82,12 @@ and `RELAY_IP` conditions apply only to received mail). Responses: `200`, `400` 
 bad address), `403` (not an administrator), `409` (relay off or blocked by rules). Every attempt is
 in the audit log (`message.relayed`, `kind` = `raw`).
 
-## Importing `.eml` into a chosen folder
+## Importing `.eml` and `.msg` into a chosen folder
 
 The **Import** button imports files into the mailbox and folder selected in the list (for example **Sent**). In the API:
-`PUT /api/messages?mailboxName=Default&folderName=Sent` with a `message/rfc822` body (administrator only).
+`PUT /api/messages?mailboxName=Default&folderName=Sent` with a `message/rfc822` body (administrator only). An Outlook `.msg` file is accepted the same way
+(`Content-Type: application/vnd.ms-outlook`; detected by its signature). Users import `.eml`/`.msg` files into their own folders with
+`POST /api/messages/import` (multipart, `files` plus `folder`, e.g. `Sent` or `Projects/Alpha`).
 
 - The mailbox and folder must exist (`INBOX` case-insensitively). Otherwise `400`; a mailbox with no folders is no longer created,
   as used to happen with a typo in the name.

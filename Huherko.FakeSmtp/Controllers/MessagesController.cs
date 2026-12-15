@@ -1170,14 +1170,14 @@ namespace Huherko.FakeSmtp.Controllers
         }
 
         /// <summary>
-        /// Imports a single EML file as a new message.
+        /// Imports a single message file (EML, or Outlook MSG detected by its signature) as a new message.
         /// </summary>
         /// <param name="mailboxName">Mailbox name to import the message into. The mailbox must exist.</param>
         /// <param name="folderName">Folder to import into (e.g. "Sent"). Defaults to INBOX. The folder must exist in the mailbox (ADR-049).</param>
         /// <returns>The ID of the imported message</returns>
         [HttpPut]
         [Microsoft.AspNetCore.Authorization.Authorize(Policy = Huherko.FakeSmtp.Server.Identity.AppAuth.AdminOnlyPolicy)] // etap 4
-        [Consumes("message/rfc822")]
+        [Consumes("message/rfc822", "application/vnd.ms-outlook", "application/octet-stream")]
         [SwaggerResponse(System.Net.HttpStatusCode.OK, typeof(Guid), Description = "ID of the imported message")]
         [SwaggerResponse(System.Net.HttpStatusCode.BadRequest, typeof(void), Description = "If the EML content is invalid, or the mailbox or folder does not exist")]
         public async Task<ActionResult<Guid>> ImportMessage(string mailboxName = MailboxOptions.DEFAULTNAME, string folderName = MailboxFolder.INBOX)
@@ -1221,9 +1221,20 @@ namespace Huherko.FakeSmtp.Controllers
                     return BadRequest("EML content is empty");
                 }
 
-                // Parse EML file using MimeKit to extract basic info  
-                using var emlStream = new MemoryStream(emlData);
-                var mimeMessage = await MimeMessage.LoadAsync(emlStream);
+                // ADR-086: ten sam import przyjmuje każdy obsługiwany format; Outlook .msg rozpoznajemy po sygnaturze pliku.
+                MimeMessage mimeMessage;
+                if (Huherko.FakeSmtp.Server.Transfer.MsgConverter.IsMsg(emlData))
+                {
+                    mimeMessage = Huherko.FakeSmtp.Server.Transfer.MsgConverter.ToMime(emlData);
+                    using var converted = new MemoryStream();
+                    mimeMessage.WriteTo(converted);
+                    emlData = converted.ToArray();
+                }
+                else
+                {
+                    using var emlStream = new MemoryStream(emlData);
+                    mimeMessage = await MimeMessage.LoadAsync(emlStream);
+                }
                 
                 // Create ImportedMessage instance
                 var importedMessage = new ImportedMessage(emlData);

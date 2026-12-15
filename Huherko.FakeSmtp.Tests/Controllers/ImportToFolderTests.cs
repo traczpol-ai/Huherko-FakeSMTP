@@ -58,6 +58,22 @@ namespace Huherko.FakeSmtp.Tests.Controllers
             }).Single();
         }
 
+        /// <summary>ADR-086 (upstream #2102): the folder choice applies to every supported import format, not only EML.</summary>
+        [Fact]
+        public async Task Import_OutlookMsg_ToSentFolder()
+        {
+            var mime = MimeKit.MimeMessage.Load(new MemoryStream(Encoding.UTF8.GetBytes(Eml)));
+            byte[] msg = Huherko.FakeSmtp.Server.Transfer.MsgConverter.FromMime(mime);
+            MessagesController controller = world.MessagesControllerFor(admin);
+            controller.HttpContext.Request.Body = new MemoryStream(msg);
+
+            Guid id = (await controller.ImportMessage("Default", "Sent")).Result.Should().BeOfType<OkObjectResult>().Which.Value.As<Guid>();
+
+            Message message = Load(id);
+            message.MailboxFolder.Name.Should().Be("Sent");
+            message.IsUnread.Should().BeFalse();
+        }
+
         [Fact]
         public async Task Import_WithoutFolder_GoesToInbox_Unread()
         {
