@@ -267,7 +267,7 @@
     import MessageViewPlainText from "./messageviewplaintext.vue";
     import MessageCompose from "@/components/messagecompose.vue";
     import MessagePartPreview from "@/components/messagepartpreview.vue";
-    import { UseDark } from '@vueuse/components';
+    import UseDark from '@/components/appdark';
     import { getCachedAccount } from "@/AccountState";
     import ClientSettingsManager from "@/ApiClient/ClientSettingsManager";
 

@@ -197,7 +197,7 @@
 <script lang="ts">
 
 
-    import { UseDark } from '@vueuse/components'
+    import UseDark from '@/components/appdark'
 
     import { loadPaneSize, savePaneSize } from '../utils/paneSize';
     import { Component, Vue, toNative } from "vue-facing-decorator";
