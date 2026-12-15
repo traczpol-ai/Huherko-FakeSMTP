@@ -54,7 +54,7 @@ namespace Huherko.FakeSmtp.Server.Audit
                 Guid admin = principal.UserId.Value;
                 bool isList = kind == Kinds.List;
                 var fresh = isList
-                    ? (WasSeenRecently($"{admin:N}|list|{groupKey}", now) ? new List<(Guid id, string key)>() : ids.Select(id => (id, $"{admin:N}|list|{groupKey}")).ToList())
+                    ? (WasSeenRecently($"{admin:N}|list|{groupKey}", now) ? new List<(Guid id, string key)>() : ids.Select(id => (id, key: $"{admin:N}|list|{groupKey}")).ToList())
                     : kind == Kinds.Export
                         ? ids.Select(id => (id, key: (string)null)).ToList() // eksport to świadoma akcja: zawsze wpis, bez okna
                         : ids.Select(id => (id, key: $"{admin:N}|{kind}|{id:N}")).Where(p => !WasSeenRecently(p.key, now)).ToList();
