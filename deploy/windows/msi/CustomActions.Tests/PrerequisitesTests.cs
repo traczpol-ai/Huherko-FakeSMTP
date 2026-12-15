@@ -25,6 +25,10 @@ namespace Huherko.FakeSmtp.MsiActions.Tests
             public string GetServiceImagePath(string serviceName) => ImagePath;
 
             public bool IsTcpPortListening(int port) => Busy.Contains(port);
+
+            public Dictionary<int, PortOwner> Owners { get; } = new();
+
+            public PortOwner GetTcpPortOwner(int port) => Owners.TryGetValue(port, out var o) ? o : null;
         }
 
         private static InstallerConfig Config(Dictionary<string, string> props = null) => InstallerConfigTests.Parse(props ?? new(), out _);
@@ -74,6 +78,57 @@ namespace Huherko.FakeSmtp.MsiActions.Tests
             Assert.True(Prerequisites.AllBlockingOk(Prerequisites.Check(probe, Config(), true, true, upgradeOrMaintenance: true)));
             Assert.True(Prerequisites.AllBlockingOk(Prerequisites.Check(probe, Config(new() { ["SKIP_PORT_CHECK"] = "1" }), true, true, false)));
             Assert.True(Prerequisites.AllBlockingOk(Prerequisites.Check(probe, Config(new() { ["SMTP_PORT"] = "2525" }), true, true, false)));
+        }
+
+        [Fact]
+        public void BusyPort_MessageNamesTheProcess_AndHowToFreeIt()
+        {
+            var probe = new FakeProbe();
+            probe.Busy.Add(25);
+            probe.Owners[25] = new PortOwner { Pid = 7, Path = @"C:\Windows\System32\inetsrv\inetinfo.exe", ProcessName = "inetinfo" };
+            var r = Assert.Single(Prerequisites.Check(probe, Config(), true, true, false), x => !x.Ok);
+            Assert.Contains(@"SMTP 25 (C:\Windows\System32\inetsrv\inetinfo.exe, PID 7)", r.Detail);
+            Assert.Contains("SKIP_PORT_CHECK=1", r.Detail);
+            Assert.Contains("SMTP_PORT", r.Detail);
+            Assert.DoesNotContain("Huherko.FakeSmtp.exe", r.Detail);
+        }
+
+        [Fact]
+        public void BusyPort_HeldByOurOwnExe_SaysSoButStillBlocks()
+        {
+            var probe = new FakeProbe();
+            probe.Busy.Add(25);
+            probe.Owners[25] = new PortOwner { Pid = 4242, Path = @"D:\Stara\Huherko.FakeSmtp.exe", ProcessName = "Huherko.FakeSmtp" };
+            var results = Prerequisites.Check(probe, Config(), true, true, false);
+            Assert.False(Prerequisites.AllBlockingOk(results));
+            Assert.Contains("Huherko.FakeSmtp.exe - prawdopodobnie", Prerequisites.ToText(results));
+        }
+
+        [Fact]
+        public void BusyPort_UnknownOwner_StillListsThePort()
+        {
+            var probe = new FakeProbe();
+            probe.Busy.Add(25);
+            var r = Assert.Single(Prerequisites.Check(probe, Config(), true, true, false), x => !x.Ok);
+            Assert.Contains("SMTP 25", r.Detail);
+        }
+
+        [Fact]
+        public void PortWithUnknownOwner_Blocks()
+        {
+            var probe = new FakeProbe();
+            probe.Busy.Add(110);
+            probe.Owners[110] = new PortOwner { Pid = 4, Path = null, ProcessName = "System" };
+            Assert.False(Prerequisites.AllBlockingOk(Prerequisites.Check(probe, Config(new() { ["ENABLE_POP3"] = "1" }), true, true, false)));
+        }
+
+        [Fact]
+        public void MissingPowerShell_MessageExplainsWhatWasChecked()
+        {
+            var r = Assert.Single(Prerequisites.Check(new FakeProbe { Pwsh = null }, Config(), true, true, false), x => !x.Ok);
+            Assert.Contains("nie znaleziono", r.Detail);
+            Assert.Contains("PowerShell 5.1", r.Detail);
+            Assert.Contains("Sprawdź ponownie", r.Detail);
         }
 
         [Fact]

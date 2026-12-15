@@ -21,6 +21,19 @@ namespace Huherko.FakeSmtp.MsiActions
         string GetServiceImagePath(string serviceName);
 
         bool IsTcpPortListening(int port);
+
+        /// <summary>Program nasłuchujący na porcie TCP (PID, ścieżka pliku exe, nazwa procesu) albo null, gdy nie da się ustalić.</summary>
+        PortOwner GetTcpPortOwner(int port);
+    }
+
+    public sealed class PortOwner
+    {
+        public int Pid { get; set; }
+
+        /// <summary>Pełna ścieżka pliku exe (może być pusta, gdy brak uprawnień do procesu).</summary>
+        public string Path { get; set; }
+
+        public string ProcessName { get; set; }
     }
 
     public sealed class PrerequisiteResult
@@ -48,6 +61,8 @@ namespace Huherko.FakeSmtp.MsiActions
     public static class Prerequisites
     {
         public const string ServiceName = "HuherkoFakeSMTP";
+        /// <summary>Plik programu usługi: proces o tej nazwie na porcie to nasza własna (starsza) instalacja.</summary>
+        public const string ServiceExeName = "Huherko.FakeSmtp.exe";
         public static readonly Version MinimumPowerShell = new Version(7, 4);
         public const int MinimumWindowsBuild = 17763; // Windows 10 1809 / Windows Server 2019
         public const string PowerShellDownloadUrl = "https://aka.ms/powershell-release?tag=lts";
@@ -83,7 +98,7 @@ namespace Huherko.FakeSmtp.MsiActions
                 Ok = pwshOk,
                 Detail = pwsh.HasValue
                     ? $"wersja {pwsh.Value.Version} w {pwsh.Value.Path}{(pwshOk ? string.Empty : " - za stara")}"
-                    : "nie znaleziono; zainstaluj PowerShell 7 LTS (MSI x64) ze strony " + PowerShellDownloadUrl,
+                    : "nie znaleziono na tym komputerze (sprawdzono rejestr, C:\\Program Files\\PowerShell\\* i PATH; Windows PowerShell 5.1 nie wystarcza). Zainstaluj PowerShell 7 LTS (MSI x64) ze strony " + PowerShellDownloadUrl + " i kliknij Sprawdź ponownie",
                 ErrorCode = InstallerErrors.MissingPowerShell,
                 DownloadUrl = PowerShellDownloadUrl,
             });
@@ -105,15 +120,20 @@ namespace Huherko.FakeSmtp.MsiActions
             }
 
             // Porty sprawdzamy tylko, gdy nie ma jeszcze usługi: przy aktualizacji zajmuje je sama usługa.
+            // Komunikat podaje, KTÓRY program zajmuje port (PID i ścieżka), o ile da się to odczytać.
             if (config != null && imagePath == null && !upgradeOrMaintenance && !config.SkipPortCheck)
             {
-                var busy = config.GetListeningPorts(firstInstall: true).Where(p => probe.IsTcpPortListening(p.Port)).ToList();
+                var ports = config.GetListeningPorts(firstInstall: true);
+                var busy = ports.Where(p => probe.IsTcpPortListening(p.Port))
+                    .Select(p => { var o = probe.GetTcpPortOwner(p.Port); return new { p.Name, p.Port, Text = o == null ? $"{p.Name} {p.Port}" : $"{p.Name} {p.Port} ({Describe(o)})", Own = IsOwnProcess(o, config.InstallDir) }; })
+                    .ToList();
                 results.Add(new PrerequisiteResult
                 {
-                    Name = "Wolne porty (" + string.Join(", ", config.GetListeningPorts(true).Select(p => $"{p.Name} {p.Port}")) + ")",
+                    Name = "Wolne porty (" + string.Join(", ", ports.Select(p => $"{p.Name} {p.Port}")) + ")",
                     Ok = busy.Count == 0,
-                    Detail = busy.Count == 0 ? "wolne" : "zajęte: " + string.Join(", ", busy.Select(p => $"{p.Name} {p.Port}")) +
-                        " - zatrzymaj program, który ich używa, albo wybierz inne porty (SKIP_PORT_CHECK=1 pomija sprawdzenie)" +
+                    Detail = busy.Count == 0 ? "wolne" : "zajęte przez: " + string.Join("; ", busy.Select(p => p.Text)) +
+                        ". Zatrzymaj ten program lub usługę (usługi: services.msc; port 25 zajmuje często IIS SMTP albo Exchange), wybierz inne porty w kreatorze (SMTP_PORT, IMAP_PORT, POP3_PORT, WEB_URLS) albo użyj SKIP_PORT_CHECK=1, aby pominąć sprawdzenie" +
+                        (busy.Any(p => p.Own) ? ". Uwaga: port zajmuje " + ServiceExeName + " - prawdopodobnie ta aplikacja jest już zainstalowana lub uruchomiona ręcznie" : string.Empty) +
                         (busy.Any(p => p.Port == 443) ? ". Port 443 (HTTPS panelu) zwykle zajmuje IIS albo inny serwer WWW: zatrzymaj go, ustaw WEB_HTTPS=0 albo podaj WEB_URLS z innym portem https" : string.Empty),
                     ErrorCode = InstallerErrors.PortInUse,
                 });
@@ -121,6 +141,17 @@ namespace Huherko.FakeSmtp.MsiActions
 
             return results;
         }
+
+        /// <summary>Czy proces na porcie to nasz program (tylko do podpowiedzi w komunikacie, nie zmienia wyniku sprawdzenia).</summary>
+        public static bool IsOwnProcess(PortOwner owner, string installDir)
+        {
+            if (owner == null || string.IsNullOrWhiteSpace(owner.Path)) return false;
+            if (string.Equals(System.IO.Path.GetFileName(owner.Path), ServiceExeName, StringComparison.OrdinalIgnoreCase)) return true;
+            return !string.IsNullOrEmpty(installDir) && owner.Path.StartsWith(installDir.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static string Describe(PortOwner o) =>
+            string.IsNullOrEmpty(o.Path) ? $"{o.ProcessName ?? "proces"}, PID {o.Pid}" : $"{o.Path}, PID {o.Pid}";
 
         public static bool AllBlockingOk(IEnumerable<PrerequisiteResult> results) => results.All(r => r.Ok || !r.Blocking);
 

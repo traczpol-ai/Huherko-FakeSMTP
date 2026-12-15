@@ -39,6 +39,19 @@ namespace Huherko.FakeSmtp.MsiActions
 
             string programFiles = Environment.GetEnvironmentVariable("ProgramW6432") ?? Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
             candidates.Add(Path.Combine(programFiles, "PowerShell", "7", "pwsh.exe"));
+            // Typowa ścieżka poza PATH: także 7-preview i inne podkatalogi (np. wersja instalowana bez wpisu w PATH).
+            try
+            {
+                string psRoot = Path.Combine(programFiles, "PowerShell");
+                if (Directory.Exists(psRoot))
+                {
+                    foreach (string dir in Directory.GetDirectories(psRoot)) candidates.Add(Path.Combine(dir, "pwsh.exe"));
+                }
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
+                log($"pwsh: {ex.Message}");
+            }
             foreach (string dir in (Environment.GetEnvironmentVariable("PATH") ?? string.Empty).Split(';'))
             {
                 if (dir.Trim().Length > 0) candidates.Add(Path.Combine(dir.Trim(), "pwsh.exe"));
@@ -88,6 +101,26 @@ namespace Huherko.FakeSmtp.MsiActions
 
         public bool IsTcpPortListening(int port) =>
             IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners().Any(e => e.Port == port);
+
+        public PortOwner GetTcpPortOwner(int port)
+        {
+            try
+            {
+                int pid = NativePorts.FindListenerPid(port);
+                if (pid <= 0) return null;
+                string path = NativePorts.GetProcessPath(pid);
+                string name = null;
+                try { using (var p = Process.GetProcessById(pid)) name = p.ProcessName; }
+                catch (Exception ex) when (ex is ArgumentException || ex is InvalidOperationException) { }
+                log($"port {port}: PID {pid}, {path ?? name}");
+                return new PortOwner { Pid = pid, Path = path, ProcessName = name };
+            }
+            catch (Exception ex) when (ex is System.ComponentModel.Win32Exception || ex is DllNotFoundException || ex is EntryPointNotFoundException)
+            {
+                log($"port {port}: nie ustalono właściciela: {ex.Message}");
+                return null;
+            }
+        }
 
         private static RegistryKey OpenLocalMachine64(string path)
         {
