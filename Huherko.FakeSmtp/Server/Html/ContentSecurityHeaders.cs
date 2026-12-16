@@ -44,6 +44,39 @@ namespace Huherko.FakeSmtp.Server.Html
         public static bool NeedsContentPolicy(string mimeType) =>
             !string.Equals(mimeType?.Trim(), "application/pdf", StringComparison.OrdinalIgnoreCase);
 
+        /// <summary>
+        /// Security audit 2026-12: the attachment name comes from the sender. Path separators, control characters and characters
+        /// that are illegal in Windows file names are removed so that a name such as <c>..\..\evil.exe</c> cannot be saved
+        /// outside the download folder by a client that trusts the header.
+        /// </summary>
+        public static string SafeDownloadName(string name, string fallback)
+        {
+            if (string.IsNullOrWhiteSpace(name))
+            {
+                return fallback;
+            }
+
+            int cut = name.LastIndexOfAny(new[] { '/', '\\' });
+            if (cut >= 0)
+            {
+                name = name.Substring(cut + 1);
+            }
+
+            var sb = new System.Text.StringBuilder(name.Length);
+            foreach (char c in name)
+            {
+                sb.Append(char.IsControl(c) || c == '"' || c == ':' || c == '<' || c == '>' || c == '|' || c == '*' || c == '?' ? '_' : c);
+            }
+
+            string result = sb.ToString().Trim().TrimEnd('.', ' ');
+            if (result.Length > 200)
+            {
+                result = result.Substring(0, 200);
+            }
+
+            return result.Length == 0 || result.Trim('.').Length == 0 ? fallback : result;
+        }
+
         public static void ApplyNoSniff(HttpResponse response)
         {
             if (response != null)

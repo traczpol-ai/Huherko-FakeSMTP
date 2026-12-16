@@ -179,8 +179,8 @@ namespace Huherko.FakeSmtp.ApiModel
                 // (Content-Disposition: attachment), także przy download=false.
                 if (download || !Huherko.FakeSmtp.Server.Html.ContentSecurityHeaders.MayBeShownInline(mimeType))
                 {
-                    fileDownloadName = mimePart.FileName ??
-                                       ((contentEntity.ContentId ?? "content") + (MimeTypes.TryGetExtension(mimePart.ContentType.MimeType, out string extn) ? extn : ""));
+                    fileDownloadName = Huherko.FakeSmtp.Server.Html.ContentSecurityHeaders.SafeDownloadName(mimePart.FileName,
+                        (contentEntity.ContentId ?? "content") + (MimeTypes.TryGetExtension(mimePart.ContentType.MimeType, out string extn) ? extn : ""));
                 }
 
 
