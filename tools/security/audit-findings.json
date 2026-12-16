@@ -1,0 +1,89 @@
+{
+  "note": "Findings from the manual code review of the audit (2026-12-16). Retest = the automated check that guards the fix.",
+  "findings": [
+    {
+      "id": "SA-001",
+      "severity": "Medium",
+      "classification": "confirmed",
+      "title": "Developer exception page enabled in every environment",
+      "location": "Huherko.FakeSmtp/Startup.cs (Configure, UseDeveloperExceptionPage)",
+      "description": "An unhandled exception returned the ASP.NET developer page: stack trace, source paths, request headers and cookies. Anyone who could trigger a 500 (a signed-in user, or an anonymous request on setup/static paths) saw internals.",
+      "cwe": "CWE-209",
+      "owasp": "A05:2021 Security Misconfiguration",
+      "cvss": "",
+      "cve": "",
+      "status": "fixed",
+      "retest": "BaselineResponsePolicyTests (3 unit tests) + pentest ERR-DISCLOSURE / MALFORMED-JSON / ID-TAMPER (no stack trace in any response)"
+    },
+    {
+      "id": "SA-002",
+      "severity": "Medium",
+      "classification": "confirmed",
+      "title": "No anti-clickjacking / referrer headers on the panel",
+      "location": "Huherko.FakeSmtp/Startup.cs (response headers)",
+      "description": "Only X-Content-Type-Options was set globally. The panel could be framed by another origin (clickjacking on admin actions) and sent the full URL as Referer. The message preview iframe is same-origin, so SAMEORIGIN is used instead of DENY.",
+      "cwe": "CWE-1021",
+      "owasp": "A05:2021 Security Misconfiguration",
+      "cvss": "",
+      "cve": "",
+      "status": "fixed",
+      "retest": "BaselineResponsePolicyTests + pentest HDR-FRAME / HDR-REFERRER"
+    },
+    {
+      "id": "SA-003",
+      "severity": "Low",
+      "classification": "confirmed",
+      "title": "Missing-file exception message written to the response",
+      "location": "Huherko.FakeSmtp/Startup.cs (FileNotFoundException handler)",
+      "description": "The handler returned ex.Message, which for FileNotFoundException contains the absolute server path.",
+      "cwe": "CWE-209",
+      "owasp": "A05:2021 Security Misconfiguration",
+      "cvss": "",
+      "cve": "",
+      "status": "fixed",
+      "retest": "BaselineResponsePolicyTests.Startup_UsesDeveloperExceptionPage_OnlyInDevelopment (guards the source)"
+    },
+    {
+      "id": "SA-004",
+      "severity": "Medium",
+      "classification": "potential",
+      "title": "No cap on concurrent SMTP connections or recipients per message",
+      "location": "smtpserver/Rnwood.SmtpServer (SmtpServer, ServerOptions)",
+      "description": "Review found limits for message size (50 MB default), line length (64 KB), 30 s receive timeout and 10 consecutive bad commands, but no limit on concurrent sessions or recipients per message. A host that can reach the SMTP port can hold many sessions. Not dynamically reproduced. Mitigation today: listener bound to loopback / LocalSubnet firewall rule by default in the installer.",
+      "cwe": "CWE-770",
+      "owasp": "A04:2021 Insecure Design",
+      "cvss": "",
+      "cve": "",
+      "status": "open (accepted risk, documented)",
+      "retest": "pentest SMTP-LONG-LINE / SMTP-BAD-COMMANDS / SMTP-LIVENESS cover the existing limits only"
+    },
+    {
+      "id": "SA-005",
+      "severity": "Informational",
+      "classification": "potential",
+      "title": "HSTS not sent",
+      "location": "Huherko.FakeSmtp/Startup.cs",
+      "description": "The panel can run on plain HTTP or on a self-signed/PFX HTTPS listener; sending HSTS from a local tool could lock the operator out of the HTTP fallback. Left to the reverse proxy in front of the panel.",
+      "cwe": "CWE-319",
+      "owasp": "A02:2021 Cryptographic Failures",
+      "cvss": "",
+      "cve": "",
+      "status": "open (by design)",
+      "retest": ""
+    },
+    {
+      "id": "SA-006",
+      "severity": "Low",
+      "classification": "potential",
+      "title": "css-what (via @jsx-email/doiuse-email) - parser stack exhaustion advisories",
+      "location": "Huherko.FakeSmtp/ClientApp (htmlCompatibilityWorker.ts)",
+      "description": "npm audit reports 2 moderate advisories with no fix available upstream. The library runs in a Web Worker for the email-compatibility check, so a crafted message can at most stop that check in the viewer's browser tab; it does not reach the server.",
+      "cwe": "CWE-674",
+      "owasp": "A06:2021 Vulnerable and Outdated Components",
+      "cvss": "",
+      "cve": "",
+      "status": "open (no upstream fix)",
+      "retest": "npm audit in the dependencies job"
+    }
+  ]
+}

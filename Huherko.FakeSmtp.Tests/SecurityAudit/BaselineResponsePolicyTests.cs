@@ -1,0 +1,71 @@
+using System.IO;
+using System.Text;
+using System.Threading.Tasks;
+using AwesomeAssertions;
+using Microsoft.AspNetCore.Http;
+using Huherko.FakeSmtp.Server.Html;
+using Xunit;
+
+namespace Huherko.FakeSmtp.Tests.SecurityAudit
+{
+    /// <summary>Security audit 2026-12 (finding SA-001, SA-002): no stack traces outside Development, anti-clickjacking headers.</summary>
+    public class BaselineResponsePolicyTests
+    {
+        [Fact]
+        public void BaselineHeaders_BlockForeignFraming_AndDisableReferrer()
+        {
+            var context = new DefaultHttpContext();
+
+            BaselineResponsePolicy.ApplyBaselineHeaders(context.Response);
+
+            context.Response.Headers["X-Frame-Options"].ToString().Should().Be("SAMEORIGIN");
+            context.Response.Headers["Referrer-Policy"].ToString().Should().Be("no-referrer");
+            context.Response.Headers["Permissions-Policy"].ToString().Should().Contain("camera=()");
+        }
+
+        [Fact]
+        public async Task GenericError_ContainsNoExceptionDetails()
+        {
+            var context = new DefaultHttpContext();
+            context.Response.Body = new MemoryStream();
+
+            await BaselineResponsePolicy.WriteGenericErrorAsync(context);
+
+            context.Response.StatusCode.Should().Be(500);
+            context.Response.ContentType.Should().Be("application/problem+json");
+            context.Response.Body.Position = 0;
+            string body = new StreamReader(context.Response.Body, Encoding.UTF8).ReadToEnd();
+            body.Should().Be(BaselineResponsePolicy.GenericErrorBody);
+            body.Should().NotContain("Exception").And.NotContain("at ").And.NotContain("\\");
+        }
+
+        [Fact]
+        public void Startup_UsesDeveloperExceptionPage_OnlyInDevelopment()
+        {
+            string startup = File.ReadAllText(FindRepoFile("Huherko.FakeSmtp/Startup.cs"));
+            int call = startup.IndexOf("UseDeveloperExceptionPage()", System.StringComparison.Ordinal);
+            call.Should().BeGreaterThan(0);
+            string before = startup.Substring(System.Math.Max(0, call - 120), System.Math.Min(120, call));
+            before.Should().Contain("env.IsDevelopment()", "the developer exception page leaks stack traces, paths and cookies");
+            startup.Should().Contain("UseExceptionHandler(");
+            startup.Should().NotContain("WriteAsync(ex.Message)", "the exception message of a missing file contains a server path");
+        }
+
+        private static string FindRepoFile(string relative)
+        {
+            string dir = System.AppContext.BaseDirectory;
+            while (dir != null)
+            {
+                string candidate = Path.Combine(dir, relative);
+                if (File.Exists(candidate))
+                {
+                    return candidate;
+                }
+
+                dir = Path.GetDirectoryName(dir);
+            }
+
+            throw new FileNotFoundException(relative);
+        }
+    }
+}

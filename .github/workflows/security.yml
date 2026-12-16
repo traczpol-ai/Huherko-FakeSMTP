@@ -1,0 +1,283 @@
+# Security checks (audit 2026-12): SAST (CodeQL, Semgrep), dependency scanning (OSV-Scanner, npm audit, dotnet list package),
+# secret scanning (Gitleaks), DAST (OWASP ZAP baseline) and automated API/SMTP penetration tests against a LOCAL isolated instance,
+# then one consolidated report (security-report.html / .json / .md) as an artifact.
+# Rules: read-only GITHUB_TOKEN, third-party actions pinned to full commit SHAs, downloaded binaries verified by SHA-256,
+# no secrets, no pull_request_target, no code or report sent to third-party services. Details: docs/security-testing.md.
+# Gate: an open Critical/High finding or a scanner that did not run (INCOMPLETE) fails the "report" job.
+name: security
+
+on:
+  pull_request:
+  push:
+    branches:
+      - master
+      - 'claude/**'
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  DOTNET_NOLOGO: 'true'
+  DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
+
+jobs:
+  codeql:
+    name: codeql (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      security-events: write
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - language: csharp
+            build-mode: manual
+          - language: javascript-typescript
+            build-mode: none
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        if: matrix.language == 'csharp'
+        with:
+          dotnet-version: '11.0.x'
+      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: ${{ matrix.build-mode }}
+          queries: security-extended
+      - name: Build (C# only)
+        if: matrix.language == 'csharp'
+        run: dotnet build Huherko.FakeSmtp/Huherko.FakeSmtp.csproj -c Release -p:SkipClientApp=true
+      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4
+        with:
+          category: /language:${{ matrix.language }}
+          output: sarif-results
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: security-codeql-${{ matrix.language }}
+          path: sarif-results/*.sarif
+          retention-days: 30
+          if-no-files-found: warn
+
+  semgrep:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Semgrep (rules are downloaded, source is analysed locally, metrics off)
+        run: |
+          mkdir -p out
+          python3 -m venv out/venv
+          out/venv/bin/pip install --quiet semgrep==1.189.0
+          out/venv/bin/semgrep scan --config p/security-audit --config p/csharp --config p/typescript --metrics=off --quiet \
+            --exclude third_party --exclude node_modules --exclude 'Huherko.FakeSmtp.Tests' --exclude 'smtpserver/*.Tests' --exclude '*.min.js' \
+            --json --output out/semgrep.json .
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: security-semgrep
+          path: out/semgrep.json
+          retention-days: 30
+          if-no-files-found: warn
+
+  dependencies:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          dotnet-version: '11.0.x'
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '26'
+      - name: OSV-Scanner (binary verified by SHA-256)
+        run: |
+          mkdir -p out
+          curl -sSfL -o out/osv-scanner https://github.com/google/osv-scanner/releases/download/v2.7.1/osv-scanner_linux_amd64
+          echo "fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8  out/osv-scanner" | sha256sum -c -
+          chmod +x out/osv-scanner
+          # exit 0 = clean, 1 = vulnerabilities found (both mean the scan ran); anything else is a scanner failure.
+          rc=0; out/osv-scanner scan source -r --format json --output-file out/osv.json . || rc=$?
+          if [ "$rc" -ne 0 ] && [ "$rc" -ne 1 ]; then echo "::error::OSV-Scanner failed with exit code $rc"; exit 1; fi
+      - name: npm audit (ClientApp and root package)
+        run: |
+          (cd Huherko.FakeSmtp/ClientApp && npm audit --json > ../../out/npm-audit-clientapp.json || true)
+          (npm audit --json > out/npm-audit-root.json || true)
+      - name: NuGet vulnerabilities (dotnet list package --vulnerable)
+        run: |
+          dotnet restore HuherkoFakeSmtp.sln -p:SkipClientApp=true > out/restore.log 2>&1 || { cat out/restore.log; exit 1; }
+          dotnet list HuherkoFakeSmtp.sln package --vulnerable --include-transitive 2>&1 | tee out/nuget-vulnerable.log
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: security-dependencies
+          path: |
+            out/osv.json
+            out/npm-audit-*.json
+            out/nuget-vulnerable.log
+          retention-days: 30
+          if-no-files-found: warn
+
+  secrets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Gitleaks (binary verified by SHA-256, findings redacted)
+        run: |
+          mkdir -p out
+          curl -sSfL -o out/gitleaks.tgz https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  out/gitleaks.tgz" | sha256sum -c -
+          tar -xzf out/gitleaks.tgz -C out gitleaks
+          # exit 0 = no leaks, 1 = leaks found (both mean the scan ran).
+          rc=0; out/gitleaks detect --source . --redact --no-banner --report-format json --report-path out/gitleaks.json || rc=$?
+          if [ "$rc" -ne 0 ] && [ "$rc" -ne 1 ]; then echo "::error::Gitleaks failed with exit code $rc"; exit 1; fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: security-secrets
+          path: out/gitleaks.json
+          retention-days: 30
+          if-no-files-found: warn
+
+  trivy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Trivy misconfiguration scan of the Dockerfiles
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: config
+          scan-ref: .
+          format: json
+          output: trivy.json
+          skip-dirs: third_party,node_modules
+          exit-code: '0'
+        env:
+          TRIVY_SKIP_VERSION_CHECK: 'true'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: security-trivy
+          path: trivy.json
+          retention-days: 30
+          if-no-files-found: warn
+
+  dast:
+    name: dast (ZAP + API/SMTP tests on a local instance)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          dotnet-version: '11.0.x'
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '26'
+      - name: Publish the application (framework-dependent, with the web client)
+        run: dotnet publish Huherko.FakeSmtp/Huherko.FakeSmtp.csproj -c Release -o out/app
+      - name: Create the first administrator and start the instance (loopback only, temporary data directory, synthetic data)
+        run: |
+          set -euo pipefail
+          DATA="$RUNNER_TEMP/secdata"; mkdir -p "$DATA" out/zap; chmod 777 out/zap
+          PW="Sec-$(openssl rand -hex 12)-Aa1!"
+          echo "::add-mask::$PW"
+          echo "SEC_ADMIN_PW=$PW" >> "$GITHUB_ENV"
+          printf '%s\n%s\n' "$PW" "$PW" | dotnet out/app/Huherko.FakeSmtp.dll --bootstrap-admin --admin-user secadmin \
+            --baseappdatapath="$DATA" --db="$DATA/app.db" --hostname=localhost
+          nohup dotnet out/app/Huherko.FakeSmtp.dll --baseappdatapath="$DATA" --db="$DATA/app.db" --urls=http://127.0.0.1:5099 \
+            --smtpport=2525 --imapport=0 --pop3port=0 --hostname=localhost --maxmessagesize=2097152 > out/server.log 2>&1 &
+          echo $! > out/server.pid
+      - name: Automated penetration tests (tools/security/pentest.py)
+        run: |
+          rc=0
+          python3 tools/security/pentest.py --base http://127.0.0.1:5099 --smtp-port 2525 --max-message-size 2097152 \
+            --admin secadmin --admin-password "$SEC_ADMIN_PW" --out out/pentest.json || rc=$?
+          echo "pentest exit code: $rc"
+          # 1 = vulnerabilities found, 2 = incomplete; both are evaluated by the report job, the artifact must still be uploaded.
+          [ -s out/pentest.json ] || { echo "::error::pentest produced no result file"; exit 1; }
+      - name: OWASP ZAP baseline (passive, unauthenticated surface, official image pinned by digest)
+        run: |
+          rc=0
+          docker run --rm --network host -v "$PWD/out/zap:/zap/wrk:rw" \
+            ghcr.io/zaproxy/zaproxy@sha256:9624669db72f54d86c4b46a7064518bd9bf79d8c61a4c31befa9923489f328af \
+            zap-baseline.py -t http://127.0.0.1:5099 -J zap.json -I -m 3 || rc=$?
+          echo "zap exit code: $rc"
+          [ -s out/zap/zap.json ] || { echo "::error::ZAP produced no result file"; exit 1; }
+      - name: Stop the instance
+        if: always()
+        run: kill "$(cat out/server.pid)" 2>/dev/null || true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: security-dast
+          path: |
+            out/pentest.json
+            out/zap/zap.json
+            out/server.log
+          retention-days: 30
+          if-no-files-found: warn
+
+  report:
+    needs: [codeql, semgrep, dependencies, secrets, trivy, dast]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        continue-on-error: true
+        with:
+          pattern: security-*
+          path: artifacts
+      - name: Build the report and apply the gate
+        env:
+          JOBS: ${{ toJSON(needs) }}
+        run: |
+          jobs=$(python3 -c 'import json,os;d=json.loads(os.environ["JOBS"]);print(json.dumps({k:v["result"] for k,v in d.items()}))')
+          # the CodeQL matrix is reported as one result
+          jobs=$(echo "$jobs" | python3 -c 'import json,sys;d=json.load(sys.stdin);d["codeql_all"]=d.pop("codeql");print(json.dumps(d))')
+          mkdir -p out
+          rc=0
+          python3 tools/security/report.py --artifacts artifacts --jobs "$jobs" --audit tools/security/audit-findings.json \
+            --triage tools/security/triage.json --out out --meta "{\"sha\":\"$GITHUB_SHA\",\"event\":\"$GITHUB_EVENT_NAME\"}" || rc=$?
+          cat out/security-report.md >> "$GITHUB_STEP_SUMMARY"
+          exit $rc
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: security-report
+          path: |
+            out/security-report.html
+            out/security-report.json
+            out/security-report.md
+          retention-days: 90

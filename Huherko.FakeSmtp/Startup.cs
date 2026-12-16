@@ -462,6 +462,7 @@ namespace Huherko.FakeSmtp
             app.Use((context, next) =>
             {
                 context.Response.Headers["X-Content-Type-Options"] = "nosniff";
+                Huherko.FakeSmtp.Server.Html.BaselineResponsePolicy.ApplyBaselineHeaders(context.Response);
                 return next(context);
             });
 
@@ -510,7 +511,16 @@ namespace Huherko.FakeSmtp
                     c.DocumentPath = "/api/{documentName}/swagger.json";
                     c.DocumentTitle = ProductBranding.ProductName + " API";
                 });
-                subdir.UseDeveloperExceptionPage();
+                if (env.IsDevelopment())
+                {
+                    subdir.UseDeveloperExceptionPage();
+                }
+                else
+                {
+                    // Security audit: no stack traces, paths or request details outside Development.
+                    subdir.UseExceptionHandler(errorApp => errorApp.Run(Huherko.FakeSmtp.Server.Html.BaselineResponsePolicy.WriteGenericErrorAsync));
+                }
+
                 subdir.UseRequestLocalization();
 
                 subdir.UseWebSockets();
@@ -525,10 +535,10 @@ namespace Huherko.FakeSmtp
                          {
                              await next(context);
                          }
-                         catch (FileNotFoundException ex)
+                         catch (FileNotFoundException)
                          {
                              context.Response.StatusCode = 404;
-                             await context.Response.WriteAsync(ex.Message);
+                             await context.Response.WriteAsync("Not found."); // no file path in the response
 
                          }
                      });
