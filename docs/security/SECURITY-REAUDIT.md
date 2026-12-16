@@ -51,9 +51,9 @@ All scanners ran (verified per job: no skipped steps except the C# build step in
 ## 6. Penetration test results
 
 - Before: 145/145 passed (master cd9d90f6)
-- After adding the re-audit checks: 165 checks: 160 passed, 5 failed (RA-001, RA-002, RA-003, RA-004 and a false positive of the new sanitiser check that was corrected in the test, see below), 0 errors
+- After adding the re-audit checks: 165 checks: 161 passed, 4 failed (exactly RA-001, RA-002, RA-003, RA-004), 0 errors (run 49923675858)
 - The sanitiser check initially flagged vectors 0 and 14. Reading the output showed vector 0 produced <p title="</noscript><img src=x onerror=alert(1)>"> (the payload is inside a quoted attribute value, inert) and vector 14 only carries text inside textarea/title. The check was a false positive (it did not decode the JSON string and did not ignore attribute values and RCDATA text) and was corrected; no sanitiser bypass was found among the 18 vectors.
-- New checks that passed: BCC-VIEW, BCC-SEARCH, IDOR-RULES, IDOR-FOLDERS, TOKEN-SCOPE, TOKEN-IDOR, TOKEN-REVOKE, SETUP-CLOSED, SETUP-POST-CLOSED, SWAGGER-ANON, HOST-HEADER, RELAY-DEFAULT-OFF, SMTP-OPEN-RELAY-PROBE, ERR-DISCLOSURE-AUTH
+- New checks that passed: XSS-SANITIZER-VECTORS, BCC-VIEW, BCC-SEARCH, IDOR-RULES, IDOR-FOLDERS, TOKEN-SCOPE, TOKEN-IDOR, TOKEN-REVOKE, SETUP-CLOSED, SETUP-POST-CLOSED, SWAGGER-ANON, HOST-HEADER, RELAY-DEFAULT-OFF, SMTP-OPEN-RELAY-PROBE, ERR-DISCLOSURE-AUTH
 
 ## 7. Confirmed vulnerabilities and 8. Potential vulnerabilities
 
