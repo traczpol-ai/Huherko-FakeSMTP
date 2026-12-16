@@ -48,7 +48,17 @@ namespace Huherko.FakeSmtp.Server.Acl
         /// niebędącego administratorem zawsze pusta lista.
         /// </summary>
         Task<IReadOnlyList<AdminOnlyMessage>> GetAdminOnlyMessagesAsync(AccessPrincipal principal, IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken = default);
+
+        /// <summary>
+        /// ADR-088: metadane wiadomości do wpisu audytu odczytu, dla każdego identyfikatora, który istnieje. Wywołujący już
+        /// sprawdził dostęp. <see cref="ReadAuditMessage.AdminOnly"/> jest prawdą tylko dla administratora z kontem, gdy
+        /// wiadomość leży poza jego własnym zakresem (jak w <see cref="GetAdminOnlyMessagesAsync"/>).
+        /// </summary>
+        Task<IReadOnlyList<ReadAuditMessage>> GetReadAuditInfoAsync(AccessPrincipal principal, IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken = default);
     }
+
+    /// <summary>Wiadomość odczytana, z informacją, czy administrator widział ją tylko dzięki roli.</summary>
+    public sealed record ReadAuditMessage(AdminOnlyMessage Info, bool AdminOnly);
 
     /// <summary>Opis wiadomości widocznej tylko dzięki roli administratora (bez treści i nagłówków).</summary>
     public sealed record AdminOnlyMessage(Guid Id, string Mailbox, string Folder, DateTime ReceivedDate, string From, string Subject);
@@ -97,6 +107,26 @@ namespace Huherko.FakeSmtp.Server.Acl
             }
 
             return rows.Where(r => !ownIds.Contains(r.Id)).ToList();
+        }
+
+        public async Task<IReadOnlyList<ReadAuditMessage>> GetReadAuditInfoAsync(AccessPrincipal principal, IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken = default)
+        {
+            if (principal == null || ids == null || ids.Count == 0)
+            {
+                return Array.Empty<ReadAuditMessage>();
+            }
+
+            var adminOnly = (await GetAdminOnlyMessagesAsync(principal, ids, cancellationToken)).ToDictionary(m => m.Id);
+            var result = new List<ReadAuditMessage>();
+            foreach (Guid[] chunk in ids.Distinct().Chunk(500))
+            {
+                var rows = await dbContext.Messages.AsNoTracking().Where(m => chunk.Contains(m.Id))
+                    .Select(m => new AdminOnlyMessage(m.Id, m.Mailbox.Name, m.MailboxFolder.Name, m.ReceivedDate, m.From, m.Subject))
+                    .ToListAsync(cancellationToken);
+                result.AddRange(rows.Select(r => new ReadAuditMessage(adminOnly.TryGetValue(r.Id, out var a) ? a : r, adminOnly.ContainsKey(r.Id))));
+            }
+
+            return result;
         }
 
         private async Task<AccessPrincipal> BuildPrincipalAsync(Guid userId, bool treatAdministratorAsUser, CancellationToken cancellationToken)

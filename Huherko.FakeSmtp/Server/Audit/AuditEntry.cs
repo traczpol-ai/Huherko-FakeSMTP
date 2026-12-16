@@ -160,6 +160,9 @@ namespace Huherko.FakeSmtp.Server.Audit
 
         /// <summary>ADR-082: administrator odczytał wiadomości spoza swojego zakresu (widoczne tylko dzięki roli). Bez treści.</summary>
         public const string MessageAdminRead = "message.admin_read";
+
+        /// <summary>ADR-088: odczyt wiadomości przez dowolne konto (User, Administrator we własnym zakresie, IMAP/POP3, API, eksport). Bez treści.</summary>
+        public const string MessageRead = "message.read";
         public const string MessagesPurgedByRetention = "message.retention_purged";
         /// <summary>Zajętość przekroczyła limit miejsca (zapisywane przy przejściu w stan przekroczenia).</summary>
         public const string StorageLimitExceeded = "message.storage_limit_exceeded";

@@ -167,8 +167,8 @@ namespace Huherko.FakeSmtp.Controllers
             }
 
             var files = result.Files.Select(f => (f.Name, f.Content)).ToList();
-            await AdminMessageReadAudit.RecordAsync(accessService, audit, principal, result.Files.Select(f => f.Id).ToArray(),
-                AdminMessageReadAudit.Kinds.Export, cancellationToken: HttpContext.RequestAborted);
+            await MessageReadAudit.RecordAsync(accessService, audit, principal, result.Files.Select(f => f.Id).ToArray(),
+                MessageReadAudit.Kinds.Export, cancellationToken: HttpContext.RequestAborted);
             await audit.RecordAsync(new AuditEntry(AuditActions.MessageExported)
                 .Target(AuditTargets.Message, result.Files.Count == 1 ? (object)result.Files[0].Id : null, result.Files.Count == 1 ? result.Files[0].Subject : null)
                 .With("format", format)

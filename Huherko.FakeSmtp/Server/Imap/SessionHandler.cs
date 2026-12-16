@@ -1041,6 +1041,16 @@ namespace Huherko.FakeSmtp.Server
                         .Where(m => ids.Contains(m.Id))
                         .ToDictionary(m => m.Id.ToString());
 
+                    if (visible.Count > 0)
+                    {
+                        // ADR-088: FETCH to odczyt wiadomości; jeden wpis zbiorczy na polecenie (metadane, bez treści).
+                        Huherko.FakeSmtp.Server.Audit.MessageReadAudit.RecordAsync(command.Access, command.Audit, command.View.Principal,
+                            visible.Values.Select(m => m.Id).ToArray(), Huherko.FakeSmtp.Server.Audit.MessageReadAudit.Kinds.Fetch,
+                            actorId: this.identity?.UserId, actorName: this.identity?.UserName,
+                            channel: Huherko.FakeSmtp.Server.Audit.AuditChannels.Imap,
+                            sourceIp: Huherko.FakeSmtp.Server.Audit.AuditLog.FormatIp(session.RemoteEndPoint)).GetAwaiter().GetResult();
+                    }
+
                     foreach (var msgInfo in e.MessagesInfo)
                     {
                         if (visible.TryGetValue(msgInfo.ID, out var dbMessage))

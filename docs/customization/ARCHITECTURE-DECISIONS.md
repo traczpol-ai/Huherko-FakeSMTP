@@ -1049,3 +1049,17 @@ A message that declares its own dark mode (`supports-dark-mode`) is never invert
 - **Light/Dark for HTML messages** (fix): measured in Chromium, the `color-scheme` of the iframe element does not change `prefers-color-scheme` inside the frame (it follows the OS), so an email with its own dark styles stayed dark in a dark OS although Light was chosen. `pinColorSchemeQueries` now rewrites the message's `(prefers-color-scheme: dark|light)` queries before display: the queries of the shown scheme always match, the others never. This also makes Auto follow the application theme instead of the OS. The earlier claim in this ADR that the element's `color-scheme` drives the media query is withdrawn.
 
 Sanitised HTML, sandbox, CSP and the Cream/White theme are unchanged. Tests: `tests/previewcolorscheme.test.ts`, `tests/viewportpresets.test.ts`.
+
+## ADR-088: Audit of every message read by every account
+
+**Context.** ADR-082 audited only administrator reads of messages outside the administrator's own scope. The owner wants the reading of every message by every account audited (User, Administrator, API token, IMAP, POP3, export, download, attachments, UI preview), without flooding the log.
+
+**Decision.** `AdminMessageReadAudit` became `MessageReadAudit` (same hooks, same in-memory window) and records for all callers:
+- New action `message.read` (category `message`, so it appears in the audit filters automatically). `message.admin_read` stays for an administrator reading outside their own scope; for one read exactly one of the two is written (`IMessageAccessService.GetReadAuditInfoAsync` returns each message with an `AdminOnly` flag; messages are split into two entries when a batch mixes them).
+- Hooks: `MessagesController.GetDbMessage` (every single-message action), message lists and the new-messages poll, `.eml`/`.msg` export and export jobs (also for Users and in another account's scope, then with `scopeUserId`), IMAP `FETCH` (`Session_Fetch`) and POP3 `RETR`/`TOP` (`Pop3Transaction.AuditReadAsync`) with channel `IMAP`/`POP3` and the client address. Anonymous IMAP/POP3 is audited without an actor.
+- Volume control: kind `view` and `fetch` is one entry per account, message and kind per 10 minutes; `list` is one aggregated entry (count, mailboxes, up to 50 ids) per account and folder per 10 minutes and an empty list writes nothing; one `FETCH` of many messages is one aggregated entry; `export` is never throttled. The window is in memory (bounded to 20,000 keys, stale keys purged), so after a restart the first read of each message is logged again. Existing audit retention (`AuditRetentionDays`) bounds the size. The entry has metadata only, never content; a failed audit write is logged and never breaks the read; out-of-scope and missing messages (404) leave no read entry.
+- No new setting: the 10 minute window is a constant. A setting to switch the read audit off was not added (the owner asked for full audit).
+
+**Rejected.** One entry per HTTP request or per list row (thousands of rows per day per user), and a database table separate from `AuditEvents` (would need a second viewer, export and retention).
+
+**Tests.** `Acl/MessageReadAuditTests` (user view, dedupe window, no double entry for admins, out-of-scope, aggregated lists, empty list, export for User and admin, IMAP/POP3-style fetch with channel and IP, capped id list, filter value), plus the unchanged `AdminReadAuditTests`. Docs: `docs/audit.md`, `docs/limitations.md`, Wiki admin page.

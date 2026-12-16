@@ -34,6 +34,7 @@ namespace Huherko.FakeSmtp.Server.Pop3.CommandHandlers
 				return;
 			}
 
+			await Pop3Transaction.AuditReadAsync(context, command, entry.Id, cancellationToken);
 			await context.WriteLineAsync("+OK top of message follows");
 			await Huherko.FakeSmtp.Server.Pop3ProtocolHelper.WriteDotStuffedMessageAsync(context.Stream, Cut(data, lines), cancellationToken);
 		}

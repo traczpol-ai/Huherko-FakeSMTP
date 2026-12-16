@@ -22,6 +22,7 @@ namespace Huherko.FakeSmtp.Server.Pop3.CommandHandlers
 				return;
 			}
 
+			await Pop3Transaction.AuditReadAsync(context, command, entry.Id, cancellationToken);
 			await context.WriteLineAsync($"+OK {data.LongLength} octets");
 			await Huherko.FakeSmtp.Server.Pop3ProtocolHelper.WriteDotStuffedMessageAsync(context.Stream, data, cancellationToken);
 		}

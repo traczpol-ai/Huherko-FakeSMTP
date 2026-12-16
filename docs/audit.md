@@ -18,7 +18,7 @@ Every entry: UTC time, category, action, result (`Success`/`Failure`/`Denied`), 
 | API tokens | `api_token.created`, `api_token.revoked`, `api_token.denied` (reason; known token only, at most once an hour), `api_token.reset`, `settings.api_tokens.updated` (length and lifetime limits) |
 | Listeners | `listener.created`, `listener.updated`, `listener.deleted` (failed starts too) |
 | Settings | `settings.updated` (values only from an allow-list, secrets as "changed"), `settings.relay.enabled_changed`, `settings.tls_certificate.replaced` / `.restored` (subject, thumbprint, validity; no PFX password) |
-| Messages | `message.deleted` (Web, IMAP, POP3), `message.deleted_all`, `message.folder_deleted`, `message.relayed`, `message.imported`, `message.exported`, `message.admin_read`, `message.retention_purged`, `message.storage_limit_exceeded` |
+| Messages | `message.deleted` (Web, IMAP, POP3), `message.deleted_all`, `message.folder_deleted`, `message.relayed`, `message.imported`, `message.exported`, `message.read`, `message.admin_read`, `message.retention_purged`, `message.storage_limit_exceeded` |
 | Audit | `audit.retention_purged`, `audit.exported` |
 
 **No secrets:** details with keys that look like a secret (`pass`, `secret`, `token`, `hash`, `key`, `cookie`...)
@@ -28,7 +28,16 @@ are rejected in the code itself; passwords never reach the audit log.
 an entry). This protects against mistakes and against application code, **not** against someone with access to the database file; there is no hash chain.
 An audit write failure does not abort the operation; it is counted and visible in Diagnostics.
 
-Reading messages is not audited (deliberately: volume; visibility is controlled by the ACL).
+### Message reads (`message.read`, ADR-088)
+
+Every read of a message by any account is audited: a User, an administrator inside their own scope, an API token, an IMAP or POP3 client, a message export and the preview in the UI. Filter the **Audit** tab by the event `message.read` (category `message`), by actor, by channel or by target. The entry carries metadata only (mailbox, folder, received date, envelope sender, subject) and never the content. `kind`:
+
+- `view`: opening a message in the UI or API (details, HTML, plain text, source, parts, attachments, `.eml` download). One entry per account and message per 10 minutes, because one preview is several requests.
+- `list`: a message list or the new-messages poll. One aggregated entry (count, mailboxes, up to 50 ids) per account and folder per 10 minutes. An empty list leaves no entry.
+- `fetch`: IMAP `FETCH` and POP3 `RETR`/`TOP`. One entry per account and message per 10 minutes; one `FETCH` of many messages is one aggregated entry. Channel `IMAP` or `POP3` and the client address are recorded. Anonymous IMAP/POP3 (when enabled) is audited without an actor.
+- `export`: `.eml`/`.msg` download or an export job. Always one entry per export (never throttled); an export run in another user's scope carries `scopeUserId`.
+
+A message that is not in the caller's scope returns 404 and is not audited as a read. Reads cost one small row per window, so the log stays small; the existing audit retention (`AuditRetentionDays`, default 365) applies. Read-state changes (marking read) are not reads.
 
 ### Administrator reads of other people's messages (`message.admin_read`)
 
@@ -38,7 +47,7 @@ An administrator sees every message because of the role. Every read of a message
 - `kind` = `list`: a message list or the new-messages poll. One aggregated entry (count, mailboxes) per administrator and folder per 10 minutes, not one per row.
 - `kind` = `export`: `.eml`/`.msg` download or an export job in the administrator's own scope. Always one entry per export.
 
-The entry carries metadata only (mailbox, folder, received date, envelope sender, subject; for several messages the count, mailboxes and up to 50 ids) and never the content. Reads of the administrator's own messages are not audited. The channel is Web or API, so a read through an API token shows up under the token's channel. Exporting in another user's scope (`scopeUserId`) is audited by the export events. Not covered: IMAP and POP3 sessions of an administrator.
+The entry carries metadata only (mailbox, folder, received date, envelope sender, subject; for several messages the count, mailboxes and up to 50 ids) and never the content. Reads of the administrator's own messages (inside their own scope) are recorded as `message.read`, not as `message.admin_read`; one read never produces both for the same message. The channel is Web or API, so a read through an API token shows up under the token's channel. Exporting in another user's scope (`scopeUserId`) is audited by the export events. IMAP and POP3 sessions of an administrator are audited the same way (kind `fetch`).
 
 ## Retention
 

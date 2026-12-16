@@ -93,6 +93,14 @@ namespace Huherko.FakeSmtp.Server.Pop3
     {
         public const string NoSuchMessage = "-ERR No such message";
 
+        /// <summary>ADR-088: RETR i TOP to odczyt wiadomości; wpis audytu (metadane, bez treści; okno 10 minut na wiadomość i konto).</summary>
+        public static Task AuditReadAsync(Pop3SessionContext context, Pop3Command command, Guid id, CancellationToken cancellationToken) =>
+            Huherko.FakeSmtp.Server.Audit.MessageReadAudit.RecordAsync(
+                command.Scope.ServiceProvider.GetService<IMessageAccessService>() ?? new MessageAccessService(command.DbContext),
+                command.Audit, command.View.Principal, new[] { id }, Huherko.FakeSmtp.Server.Audit.MessageReadAudit.Kinds.Fetch,
+                cancellationToken: cancellationToken, actorId: context.Identity?.UserId, actorName: context.Identity?.UserName,
+                channel: Huherko.FakeSmtp.Server.Audit.AuditChannels.Pop3, sourceIp: context.RemoteAddress);
+
         /// <summary>
         /// Otwiera polecenie w stanie TRANSACTION. Null = brak logowania (odpowiedź już wysłana). Jeśli konto straciło
         /// dostęp (wyłączone, zmienione hasło/rola/uprawnienia), sesja jest kończona bez usuwania wiadomości.

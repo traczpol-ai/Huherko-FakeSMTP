@@ -234,12 +234,10 @@ namespace Huherko.FakeSmtp.Controllers
             return paged;
         }
 
-        /// <summary>ADR-082: lista zwrócona administratorowi to jeden wpis zbiorczy na folder w oknie czasowym, nie wpis na pozycję.</summary>
+        /// <summary>ADR-082, ADR-088: lista zwrócona dowolnemu kontu to jeden wpis zbiorczy na folder w oknie czasowym, nie wpis na pozycję.</summary>
         private Task AuditAdminListAsync(AccessPrincipal principal, IEnumerable<Guid> ids, string mailboxName, string folderName) =>
-            principal.IsAdministrator
-                ? Huherko.FakeSmtp.Server.Audit.AdminMessageReadAudit.RecordAsync(accessService, audit, principal, ids.ToArray(),
-                    Huherko.FakeSmtp.Server.Audit.AdminMessageReadAudit.Kinds.List, $"{mailboxName}|{folderName}")
-                : Task.CompletedTask;
+            Huherko.FakeSmtp.Server.Audit.MessageReadAudit.RecordAsync(accessService, audit, principal, ids.ToArray(),
+                Huherko.FakeSmtp.Server.Audit.MessageReadAudit.Kinds.List, $"{mailboxName}|{folderName}");
 
         /// <summary>
         /// Liczniki wiadomości (wszystkie i nieprzeczytane) per mailbox i folder, liczone wyłącznie w zakresie ACL
@@ -266,9 +264,9 @@ namespace Huherko.FakeSmtp.Controllers
             Message found = (await this.messagesRepository.TryGetMessageInScope(id, principal, tracked)) ??
                    throw new FileNotFoundException($"Message with id {id} was not found.");
 
-            // ADR-082: odczyt cudzej wiadomości przez administratora zostawia ślad w audycie (z oknem anty-spamowym).
-            await Huherko.FakeSmtp.Server.Audit.AdminMessageReadAudit.RecordAsync(accessService, audit, principal, new[] { id },
-                Huherko.FakeSmtp.Server.Audit.AdminMessageReadAudit.Kinds.View);
+            // ADR-082, ADR-088: każdy odczyt wiadomości zostawia ślad w audycie (z oknem anty-spamowym).
+            await Huherko.FakeSmtp.Server.Audit.MessageReadAudit.RecordAsync(accessService, audit, principal, new[] { id },
+                Huherko.FakeSmtp.Server.Audit.MessageReadAudit.Kinds.View);
             return found;
         }
 

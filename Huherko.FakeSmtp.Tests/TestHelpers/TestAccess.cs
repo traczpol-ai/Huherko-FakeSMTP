@@ -32,6 +32,9 @@ namespace Huherko.FakeSmtp.Tests.TestHelpers
         public Task<System.Collections.Generic.IReadOnlyList<AdminOnlyMessage>> GetAdminOnlyMessagesAsync(AccessPrincipal p, System.Collections.Generic.IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken = default) =>
             Task.FromResult<System.Collections.Generic.IReadOnlyList<AdminOnlyMessage>>(Array.Empty<AdminOnlyMessage>());
 
+        public Task<System.Collections.Generic.IReadOnlyList<ReadAuditMessage>> GetReadAuditInfoAsync(AccessPrincipal p, System.Collections.Generic.IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken = default) =>
+            Task.FromResult<System.Collections.Generic.IReadOnlyList<ReadAuditMessage>>(Array.Empty<ReadAuditMessage>());
+
         public Task<Message> GetAuthorizedMessageAsync(Guid id, AccessPrincipal p, bool tracked = false, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
     }
