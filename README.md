@@ -27,6 +27,14 @@ Base features kept: multiple mailboxes with assignment rules, MIME view, HTML co
 log, TLS (STARTTLS and implicit, automatic certificate), scripts that simulate errors, dark mode, Swagger
 (`/api`) and a terminal mode (TUI).
 
+## Downloads
+
+Installers are published in [GitHub Releases](https://github.com/traczpol-ai/huherko-fakesmtp/releases):
+
+- [Latest release](https://github.com/traczpol-ai/huherko-fakesmtp/releases/latest): Windows x64 MSI installer (`HuherkoFakeSMTP-<version>-x64.msi`) and a self-contained ZIP package (`huherko-fakesmtp-win-x64-<version>.zip`), each with a `.sha256` checksum file.
+- [All releases](https://github.com/traczpol-ai/huherko-fakesmtp/releases): every published version.
+- [CHANGELOG.md](CHANGELOG.md): what changed in each version.
+
 ## Quick start
 
 Install as a Windows service (PowerShell 7+ as administrator, from the unpacked package):
