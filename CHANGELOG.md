@@ -1,0 +1,221 @@
+# Changelog
+
+All notable changes to Huherko FakeSMTP (the `fork-v*` releases) are listed here, newest first.
+Sections: **Breaking changes**, **Added**, **Changed**, **Fixed**, **Upgrade notes**.
+This file is maintained with every release (see [docs/releasing.md](docs/releasing.md)).
+
+Requirements (unchanged since 1.0.8): Windows 10 1809 / Server 2019+, x64, PowerShell 7.4+. Since 1.0.5 the package and MSI are self-contained.
+
+## [1.0.18] - 2026-12-16
+
+### Added
+- Separate admin-only **Read log** (ADR-088): an audit record (`message.read`) of every message read by every account via the web panel, API and tokens, IMAP FETCH and POP3 RETR/TOP. Filters, CSV export and retention settings. The general audit log stays write-only.
+
+### Changed
+- Preview device list is sorted alphabetically.
+
+### Upgrade notes
+- A database migration (read log table) runs automatically at first start.
+
+## [1.0.17] - 2026-12-16
+
+### Added
+- Many more preview device sizes: Xiaomi/Redmi/POCO, Oppo, Huawei, Motorola, OnePlus, Realme, Honor, Nothing, Vivo, Sony, HMD, Fairphone, Lenovo, ZTE, TCL, Tecno, Infinix, Asus, Pixel Fold and other foldables.
+- The selected preview device is remembered across page refresh (other messages open with Normal).
+
+### Fixed
+- Light mode applies immediately in the dark theme for plain-text and HTML messages, without reload; `prefers-color-scheme` queries in HTML messages are pinned so Light and Dark behave as selected.
+
+## [1.0.16] - 2026-12-15
+
+### Added
+- Message preview (ADR-087): colour scheme modes Auto / Light / Dark (remembered), device sizes list, zoom and rotate (scroll position kept).
+
+### Changed
+- Plain-text messages use the same preview with a simplified toolbar; the separate plain-text view was removed.
+- Wider splitter hit area between message list and preview.
+
+### Fixed
+- Forced dark mode in the preview now really works.
+
+## [1.0.15] - 2026-12-15
+
+### Added
+- `PUT /api/messages` accepts Outlook `.msg` files in addition to `.eml` and lets you choose the target folder (ADR-086). See `docs/api-send-import-bulk.md`.
+
+### Changed
+- CSRF regression tests for send and import endpoints (no behaviour change); documentation updates.
+
+## [1.0.14] - 2026-12-15
+
+### Added
+- HTML preview colour modes per message: Auto, Auto (force dark), Light, Dark.
+- CI checks for vulnerable NuGet packages.
+
+### Changed
+- MSI wizard prerequisites page names the program and PID holding a busy port; PowerShell 7 (`pwsh`) detection is more reliable.
+- Dependency updates: MailKit/MimeKit 5.1.0, EF Core and ASP.NET 11.0.1, other NuGet and npm packages.
+- Ported from upstream smtp4dev: `no-store` cache headers for message content and `/api`, limits on SMTP line length and DATA size, more punycode tests.
+
+### Fixed
+- The theme no longer flips between reloads (stored once in client settings).
+
+## [1.0.13] - 2026-12-15
+
+### Breaking changes
+- **External API access requires API tokens.** Scripts and integrations calling the API with a login cookie now get `401`. Non-browser clients must send an API token (created in the panel under API tokens). `ServerOptions:RequireApiTokenForExternalClients` is `true` by default; set it to `false` only as a temporary compatibility measure. The panel (browser sessions) is not affected. Switch automation to tokens before upgrading.
+
+### Added
+- An API token acts within its owner's scope; OpenAPI/Swagger and the API Browser are filtered per user.
+- Audit event `message.admin_read` when an administrator reads another user's message.
+
+### Fixed
+- No flash of the default app name on refresh (branding is cached in the browser).
+
+## [1.0.12] - 2026-12-15
+
+### Fixed
+- The chosen theme (Cream, White or dark) is honoured by the start-up splash script, so reload no longer flashes black.
+
+## [1.0.11] - 2026-12-14
+
+### Added
+- Settings dialog with grouped side navigation, a select on narrow screens (ADR-080).
+- Cream light theme, default; *Cream* or *White* selectable in *Settings > Client* (ADR-081).
+- Refreshed Wiki screenshots generated from the real application.
+
+### Changed
+- Remaining Polish UI, API and CLI messages translated to English.
+
+### Fixed
+- Passkeys settings panel layout.
+
+## [1.0.10] - 2026-12-13
+
+### Added
+- Global passkey requirement (ADR-078): *Settings > Passkeys* switch for all local users with the User role (global switch **or** per-account flag). Turning it on ends open web sessions of local non-administrators. Administrators, Entra accounts, API tokens and IMAP/POP3/SMTP are never subject to it.
+- Default mailbox is a field of the account (ADR-079). Legacy `ServerOptions.Users` entries can be listed and imported as User accounts (`GET api/admin/legacy-users`, `POST api/admin/legacy-users/import`).
+
+### Changed
+- *Settings > Users* tab removed (duplicated *Access > Users*). `ServerOptions.Users`, `--user=` and environment variables still work. *Require Authentication* no longer needs an entry of the old list.
+
+### Fixed
+- Quotes in a diagnostics warning text.
+
+### Upgrade notes
+- Migration adds the `DefaultMailbox` column and the passkey settings table.
+
+## [1.0.9] - 2026-12-13
+
+### Added
+- Passkey (WebAuthn) second factor for local non-administrator accounts (ADR-076). Device-bound passkeys only by default (`Passkeys:RequireDeviceBound`); administrators can reset passkeys. Needs HTTPS or `localhost`; pin with `Passkeys:RpId` / `Passkeys:Origins`.
+- API token settings (ADR-077): token length 64-128 (default 64), expiry default and maximum capped at 365 days; administrators see, revoke and reset tokens of all users (audited).
+
+### Changed
+- Settings consolidated (ADR-075): Listeners, TLS certificate, Entra ID, Branding, Export access and Relay rules are tabs of Settings; *Access* and *Monitoring* menus open on hover.
+- Pane widths are remembered per user.
+
+### Fixed
+- CI: tag and release runs no longer cancel each other.
+
+## [1.0.8] - 2026-12-13
+
+### Breaking changes
+- **Uninstall removes everything by default** (ADR-072): service, firewall rules, event source, registry key, program and data directories (database, accounts, messages, settings, branding, uploaded certificate) and the TLS certificate imported from the PFX with its private key. Irreversible. Keep data with `msiexec /x ... /qn KEEP_DATA=1`, by unticking *Remove all data, branding and certificates* in the Remove wizard, or `uninstall-service.ps1 -KeepData`. `REMOVE_DATA` / `-RemoveData` are deprecated no-ops. Upgrades never remove data.
+
+### Added
+- Several Microsoft Entra ID tenants (ADR-073); see `docs/entra-id.md`.
+- Administrator tabs grouped in three drop-down menus.
+- MSI wizard shows "Zaktualizuj" (Update) instead of "Zainstaluj" when an older version is installed.
+
+### Changed
+- Message preview pane defaults to 50% of window width.
+
+### Fixed
+- False "Settings are locked" (HTTP 409) caused by a transient sharing violation.
+
+## [1.0.7] - 2026-12-12
+
+### Added
+- Instance branding: custom name and logo in the admin panel (ADR-069).
+- IMAP `AUTHENTICATE PLAIN` and `ImapTlsMode` (STARTTLS/implicit TLS) for the default IMAP listener; bad credentials are rejected with `NO`.
+- API Browser: copy-ready snippets with an API token placeholder; User groups and Object groups as own admin tabs.
+- Wiki describing every function, clients, install and REST reference, with whole-wiki search.
+
+### Changed
+- Web panel HTTPS defaults to port 443; the MSI checks that 443 is free (ADR-068).
+
+## [1.0.6] - 2026-12-12
+
+### Changed
+- The first administrator's login is fixed to `admin` and read-only in the installer wizard (ADR-067).
+
+### Fixed
+- Flaky PDF export test; regression test for PDF stream stripping.
+
+## [1.0.5] - 2026-12-12
+
+### Fixed
+- Windows package and MSI are published self-contained, fixing error FAKESMTP-25023 on machines without a matching .NET 11 patch.
+
+## [1.0.4] - 2026-12-12
+
+First feature-complete multi-user release after 1.0.3.
+
+### Added
+- Web panel served over HTTPS on the server TLS certificate, with HTTP-to-HTTPS redirect (ADR-052).
+- User groups with effective permissions (ADR-053); access rules owned by user groups (ADR-056); object groups of IPs, CIDRs, e-mails and domains (ADR-055); text expression rules with sample-data test (ADR-054); relay conditions as expressions with object groups (ADR-057).
+- Per-user folders, read state, move/copy/trash and individual delete (ADR-058); IMAP and POP3 on per-user folders (ADR-059); per-user mail rules and message context menu (ADR-060).
+- EML/MSG import with explicit access grants and EML/MSG download (ADR-061); attachments endpoint and per-user unread filter (ADR-062).
+- Microsoft Entra ID sign-in (OIDC code flow with PKCE), object-id links, local-login policy (ADR-063).
+- Export jobs (ADR-064): CSV, XLSX, EML, MSG, PDF (embedded font, combined or per-message ZIP, options) and PST (own [MS-PST] Unicode writer, verified with libpff in CI); `EXPORT_*` permissions and an *Export access* tab.
+- API Browser and local Wiki with screenshots (ADR-065).
+- Mark only selected messages read/unread; administrator can rename a login.
+- Upgrade/rollback compatibility tests and final release reports (`docs/release-report-*.md`).
+
+### Fixed
+- `verify-installation` understands the HTTP-to-HTTPS redirect; MSI exit dialog text shortened (ICE03 warning).
+
+## [1.0.3] - 2026-12-07
+
+### Fixed
+- Updating an existing installation no longer turns IMAP/POP3 off when the settings file has no port key.
+
+## [1.0.2] - 2026-12-07
+
+### Fixed
+- MSI installer error 2856 when re-checking required components; typed arguments for the Windows Installer COM check in `build-msi.ps1`.
+
+## [1.0.1] - 2026-12-07
+
+### Added
+- TLS certificate from a PFX file in the installer; certificate replacement (PFX) in the admin panel.
+- Administrator-defined relay rules, no defaults (ADR-048).
+- Features taken from upstream smtp4dev (ADR-049): Reply-To, multi-select, preview colours, sending via the API, import to a folder.
+
+### Changed
+- MSI is built with WiX 7 compiled from the source copy in `third_party/wix` (ADR-051).
+- Documentation and README are English-only (ADR-050).
+- Dependency refresh: Vite 8, TypeScript 6, MailKit/MimeKit 5, xunit v3, Terminal.Gui 2.6, Playwright 1.65, Jint 4.18, Pester 6, PSScriptAnalyzer 1.25.
+- CI: shorter runs, time limits for smoke and MSI tests, the zip and MSI are attached to releases published by hand.
+
+### Fixed
+- "Waiting for service" warnings from the installer.
+
+## [1.0.0] - 2026-12-05
+
+First release of the Huherko FakeSMTP fork of rnwood/smtp4dev (renamed from smtp4dev, ADR-045; license and attribution kept).
+
+### Added
+- Multi-user access control: roles (Administrator, User), message ACL with access rules and rule groups, scoped API, notifications and mailboxes (BCC recipients hidden from users).
+- Server-side sessions with logout invalidation; admin recovery from the command line; SMTP AUTH with database accounts (ADR-040); API tokens with Bearer authentication (ADR-042).
+- Search with filters, sorting and paging (ADR-024).
+- External relay and delivery blocked until an administrator enables it (ADR-022).
+- Sandboxed, server-side sanitised HTML preview.
+- Additional SMTP, IMAP and POP3 listeners managed by administrators with validation and rollback; warnings for IMAP/POP3 accepting passwords without TLS.
+- Audit log in the database with retention, and diagnostics (ADR-033, ADR-034).
+- Windows: MSI installer with wizard and silent install (Intune/GPO/SCCM), service under a virtual account, firewall rules, PowerShell 7 scripts, win-x64 package; GitHub release with the package for `fork-v*` tags.
+- Branding Huherko FakeSMTP (ADR-044); Windows manual test checklist.
+
+### Changed
+- Built on .NET 11.

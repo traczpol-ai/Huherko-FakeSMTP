@@ -231,3 +231,7 @@ The project uses GitHub Actions (`.github/workflows/fork-windows-package.yml`) w
 - PowerShell deployment scripts checked by PSScriptAnalyzer and Pester
 - self-contained `win-x64` package (`huherko-fakesmtp-win-x64`)
 - smoke test on real Windows: install the service, verify, update firewall rules, uninstall
+
+## Releases
+
+Every release (`fork-v*` tag) needs a new section at the top of `CHANGELOG.md`. See `docs/releasing.md`.
