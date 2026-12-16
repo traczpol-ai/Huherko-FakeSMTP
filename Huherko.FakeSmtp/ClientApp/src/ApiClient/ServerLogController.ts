@@ -15,17 +15,20 @@ export default class ServerLogController {
     }
 
     // get: api/ServerLog/entries
-    public getServerLogEntries_url(level?: string, source?: string, search?: string): string {
+    public getServerLogEntries_url(level?: string, source?: string, search?: string, days?: number, from?: string, to?: string): string {
         const params = new URLSearchParams();
         if (level) params.append("level", level);
         if (source) params.append("source", source);
         if (search) params.append("search", search);
+        if (days) params.append("days", String(days));
+        if (from) params.append("from", from);
+        if (to) params.append("to", to);
         const queryString = params.toString();
         return `api/ServerLog/entries${queryString ? "?" + queryString : ""}`;
     }
 
-    public async getServerLogEntries(level?: string, source?: string, search?: string): Promise<LogEntry[]> {
-        return (await axios.get(this.getServerLogEntries_url(level, source, search), null || undefined))
+    public async getServerLogEntries(level?: string, source?: string, search?: string, days?: number, from?: string, to?: string): Promise<LogEntry[]> {
+        return (await axios.get(this.getServerLogEntries_url(level, source, search, days, from, to), null || undefined))
             .data as LogEntry[];
     }
 

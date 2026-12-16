@@ -17,6 +17,13 @@
                 <el-option v-for="source in availableSources" :key="source" :label="source" :value="source" />
             </el-select>
             
+            <el-input-number v-model="days" :min="1" :max="31" size="small" controls-position="right"
+                :disabled="!!dateRange" style="width: 110px; margin-left: 10px;" @change="onTimeChange" title="Show entries from the last N days" />
+            <span class="days-label">days</span>
+
+            <el-date-picker v-model="dateRange" type="datetimerange" size="small" range-separator="–"
+                start-placeholder="From" end-placeholder="To" clearable style="margin-left: 10px;" @change="onTimeChange" />
+
             <el-input 
                 v-model="searchText" 
                 placeholder="Search logs..." 
@@ -68,7 +75,9 @@
         loading = false;
         autoScroll = true;
         searchDebounceTimer: number | null = null;
-        maxLogEntries = 500; // Match server-side buffer size
+        maxLogEntries = 10000; // Match server-side buffer size
+        days = 1; // default period: last 24 hours
+        dateRange: [Date, Date] | null = null; // explicit range overrides 'days'
         suppressRouteUpdate = false;
 
         get displayedLogs(): string {
@@ -79,7 +88,15 @@
         filterLogEntries(): LogEntry[] {
             const searchLower = this.searchText ? this.searchText.toLowerCase() : null;
             
+            const t0 = this.dateRange ? this.dateRange[0].getTime() : Date.now() - this.days * 86400000;
+            const t1 = this.dateRange ? this.dateRange[1].getTime() : Infinity;
+
             return this.allLogEntries.filter(e => {
+                const t = new Date(e.timestamp).getTime();
+                if (t < t0 || t > t1) {
+                    return false;
+                }
+
                 // Filter by level
                 if (this.selectedLevel && e.level !== this.selectedLevel) {
                     return false;
@@ -114,6 +131,16 @@
             }
             if (query.search) {
                 this.searchText = query.search as string;
+            }
+            const storedDays = parseInt((query.days as string) ?? localStorage.getItem("serverlog.days") ?? "", 10);
+            if (storedDays >= 1 && storedDays <= 31) {
+                this.days = storedDays;
+            }
+            if (query.from && query.to) {
+                const f = new Date(query.from as string), t = new Date(query.to as string);
+                if (!isNaN(f.getTime()) && !isNaN(t.getTime())) {
+                    this.dateRange = [f, t];
+                }
             }
             
             await this.refresh();
@@ -165,6 +192,18 @@
             }
         }
 
+        onTimeChange() {
+            if (!this.days || this.days < 1) {
+                this.days = 1;
+            }
+            localStorage.setItem("serverlog.days", String(this.days));
+            this.logEntries = this.filterLogEntries();
+            this.updateRouteQuery();
+            if (this.autoScroll) {
+                this.$nextTick(() => this.scrollToBottom());
+            }
+        }
+
         onSearchInput() {
             // Debounce search input
             if (this.searchDebounceTimer) {
@@ -212,6 +251,12 @@
             if (this.searchText) {
                 query.search = this.searchText;
             }
+            if (this.dateRange) {
+                query.from = this.dateRange[0].toISOString();
+                query.to = this.dateRange[1].toISOString();
+            } else if (this.days !== 1) {
+                query.days = String(this.days);
+            }
             
             // Only update if query has changed
             const currentQuery = this.$route.query;
@@ -230,6 +275,9 @@
                 this.selectedLevel = (query.level as string) ?? null;
                 this.selectedSource = (query.source as string) ?? null;
                 this.searchText = (query.search as string) ?? "";
+                const qd = parseInt((query.days as string) ?? "", 10);
+                this.days = qd >= 1 && qd <= 31 ? qd : this.days;
+                this.dateRange = query.from && query.to ? [new Date(query.from as string), new Date(query.to as string)] : null;
                 
                 // Apply filters
                 this.logEntries = this.filterLogEntries();
@@ -307,6 +355,11 @@
         align-items: center;
         flex-wrap: wrap;
         gap: 5px;
+    }
+
+    .serverlog .days-label {
+        font-size: 12px;
+        margin-left: 4px;
     }
 
     .serverlog .log-container {

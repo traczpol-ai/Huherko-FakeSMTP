@@ -329,7 +329,7 @@ Each pass that deletes something is audited with the count.
 
 **Sessions** lists every SMTP session (end date, client address, number of messages, abnormal termination flag). Select one to read its full protocol log. **Delete** removes the selected sessions, **Clear** removes all, **Refresh** reloads. The number of sessions kept is set in Settings ("# of Sessions to Keep"). The session log covers whole connections, so it can show other people's messages; only administrators can see it.
 
-**Server Log** shows the application log with filters for level and source, a text search, **Auto-scroll**, **Refresh** and **Clear**.
+**Server Log** shows the application log with filters for level and source, a text search, a period (**days** box, default 1 = the last 24 hours, up to 31) or an explicit From-To range that overrides it, **Auto-scroll**, **Refresh** and **Clear**. The log is kept in memory only (up to 10,000 entries, at most 31 days), so after a restart it starts empty.
 
 ## Settings dialog
 

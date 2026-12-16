@@ -32,11 +32,15 @@ namespace Huherko.FakeSmtp.Service
         private readonly ConcurrentQueue<LogEntry> _logBuffer = new ConcurrentQueue<LogEntry>();
         private readonly int _maxLogEntries;
         private readonly ITextFormatter _formatter;
+        /// <summary>Default size of the in-memory buffer (entries).</summary>
+        public const int DefaultMaxLogEntries = 10000;
+        /// <summary>Entries older than this many days are dropped from the buffer.</summary>
+        public const int MaxRetentionDays = 31;
         private readonly object _lock = new object();
 
         public event EventHandler<LogEntry> LogReceived;
 
-        public ServerLogService(int maxLogEntries = 500)
+        public ServerLogService(int maxLogEntries = DefaultMaxLogEntries)
         {
             _maxLogEntries = maxLogEntries;
             _formatter = new MessageTemplateTextFormatter("{Timestamp:yyyy-MM-dd HH:mm:ss.fff zzz} [{Level:u3}] {Message:lj}{NewLine}{Exception}", null);
@@ -69,6 +73,13 @@ namespace Huherko.FakeSmtp.Service
 
             // Trim buffer if it exceeds max size
             while (_logBuffer.Count > _maxLogEntries)
+            {
+                _logBuffer.TryDequeue(out _);
+            }
+
+            // Drop entries older than the retention limit
+            var cutoff = DateTime.Now.AddDays(-MaxRetentionDays);
+            while (_logBuffer.TryPeek(out var oldest) && oldest.Timestamp < cutoff)
             {
                 _logBuffer.TryDequeue(out _);
             }

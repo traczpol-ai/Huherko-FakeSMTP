@@ -6,6 +6,14 @@ This file is maintained with every release (see [docs/releasing.md](docs/releasi
 
 Requirements (unchanged since 1.0.8): Windows 10 1809 / Server 2019+, x64, PowerShell 7.4+. Since 1.0.5 the package and MSI are self-contained.
 
+## [Unreleased]
+
+### Added
+- **Server Log** period and range: a **days** box (1-31, default 1 = last 24 hours, remembered per browser) and a date-time range picker (From-To, overrides days). The API `GET /api/ServerLog/entries` accepts `days`, `from` and `to`. Both settings go into the page URL.
+
+### Changed
+- The in-memory server log buffer holds up to 10,000 entries (was 500) and drops entries older than 31 days, so longer periods can be shown. The log is still kept only in memory and is lost on restart.
+
 ## [1.0.19] - 2026-12-16
 
 ### Added

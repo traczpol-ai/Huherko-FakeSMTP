@@ -33,13 +33,24 @@ namespace Huherko.FakeSmtp.Controllers
         /// <param name="level">Optional log level filter (e.g., "Information", "Warning", "Error")</param>
         /// <param name="source">Optional source filter</param>
         /// <param name="search">Optional text search filter</param>
+        /// <param name="days">Optional: only entries from the last N days (1-31)</param>
+        /// <param name="from">Optional: only entries at or after this time</param>
+        /// <param name="to">Optional: only entries at or before this time</param>
         /// <returns>Array of structured log entries</returns>
         [HttpGet("entries")]
-        public IEnumerable<LogEntry> GetLogEntries(string level = null, string source = null, string search = null)
+        public IEnumerable<LogEntry> GetLogEntries(string level = null, string source = null, string search = null, int? days = null, System.DateTime? from = null, System.DateTime? to = null)
         {
             var entries = _serverLogService.GetAllLogEntries();
 
             // Apply filters
+            if (days.HasValue)
+            {
+                var d = System.Math.Clamp(days.Value, 1, ServerLogService.MaxRetentionDays);
+                var cutoff = System.DateTime.Now.AddDays(-d);
+                entries = entries.Where(e => e.Timestamp >= cutoff);
+            }
+            if (from.HasValue) entries = entries.Where(e => e.Timestamp >= from.Value);
+            if (to.HasValue) entries = entries.Where(e => e.Timestamp <= to.Value);
             if (!string.IsNullOrEmpty(level))
             {
                 entries = entries.Where(e => e.Level.Equals(level, System.StringComparison.OrdinalIgnoreCase));
