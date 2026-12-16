@@ -13,6 +13,8 @@ Requirements (unchanged since 1.0.8): Windows 10 1809 / Server 2019+, x64, Power
 - **Server Log**, **Sessions**, **Audit** and **Read log**: a **days** box (default 1 = last 24 hours, remembered per browser) and a date-time range picker (From-To, overrides days). The number of rows shown stays selectable with the page size. `GET /api/ServerLog/entries` and `GET /api/Sessions` accept `days`, `from` and `to`.
 
 ### Fixed
+
+- EML/MSG export: entry names built from a subject no longer contain `:`, quotes or wildcards on any host (SA-012).
 - POP3 hardening (security audit): a command line is limited to 8192 bytes (`-ERR Line too long`, the session ends; before, the server buffered a line of any length), an idle session ends after 10 minutes, and `MaxConnections` now also applies to POP3 (`-ERR Too many connections`) and IMAP (`* NO ... too many connections`).
 - SMTP limits (security audit): new settings `MaxConnections` (concurrent connections per listener, default 100; extra clients get `421 Too many connections`) and `MaxRecipientsPerMessage` (default 100; the extra recipient gets `452 Too many recipients`). `0` switches a limit off. Set them in `appsettings.json`, the environment (`SERVEROPTIONS__MAXCONNECTIONS`) or with `--maxconnections=` / `--maxrecipients=`; there is no field for them in the web settings yet.
 - HTTPS panel: `Strict-Transport-Security: max-age=15552000` (180 days) is sent on HTTPS requests only, without includeSubDomains or preload. `HstsMaxAgeSeconds` (`--hstsmaxage=`) changes it, `0` turns it off. Browsers remember HSTS per host name, so a host that later needs plain HTTP must wait for the max-age to run out (or the user clears the entry).

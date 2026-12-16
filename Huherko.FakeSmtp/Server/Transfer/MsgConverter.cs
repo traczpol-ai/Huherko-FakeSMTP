@@ -295,7 +295,8 @@ namespace Huherko.FakeSmtp.Server.Transfer
         public static string SafeFileName(string name)
         {
             string value = string.IsNullOrWhiteSpace(name) ? "message" : name.Trim();
-            var invalid = Path.GetInvalidFileNameChars();
+            // Platform independent: the archive is opened on Windows too, where ':' (alternate data streams), quotes and wildcards are not allowed.
+            var invalid = Path.GetInvalidFileNameChars().Concat("<>:\"/\\|?*").ToArray();
             var chars = value.Select(c => invalid.Contains(c) || char.IsControl(c) ? '_' : c).ToArray();
             string cleaned = new string(chars).Trim('.', ' ');
             if (cleaned.Length == 0)

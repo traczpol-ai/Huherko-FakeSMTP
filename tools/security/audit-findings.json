@@ -154,6 +154,20 @@
       "cve": "",
       "status": "fixed",
       "retest": "Pop3LineLimitTests + pentest POP3-LONG-LINE, POP3-CONN-LIMIT, IMAP-CONN-LIMIT"
+    },
+    {
+      "id": "SA-012",
+      "severity": "Low",
+      "classification": "confirmed",
+      "title": "EML/MSG export archive entry names kept ':' quotes and wildcards from the subject on non-Windows hosts",
+      "location": "Huherko.FakeSmtp/Server/Transfer/MsgConverter.cs (SafeFileName)",
+      "description": "Entry names were sanitised with the host's invalid-character list, which on Linux is only '/' and NUL. A subject such as =HYPERLINK(\"http://x\") produced an entry name with ':' and quotes, unsafe on Windows (alternate data streams) when the archive is extracted. Found by the automated export test.",
+      "cwe": "CWE-73",
+      "owasp": "A04:2021 Insecure Design",
+      "cvss": "",
+      "cve": "",
+      "status": "fixed",
+      "retest": "ExportFileNameTests + pentest EXPORT-EML/EXPORT-MSG"
     }
   ]
 }
