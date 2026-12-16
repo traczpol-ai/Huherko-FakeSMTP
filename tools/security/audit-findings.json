@@ -126,6 +126,20 @@
       "cve": "",
       "status": "open (owner decision, breaking change)",
       "retest": "Trivy DS-0002"
+    },
+    {
+      "id": "SA-010",
+      "severity": "Medium",
+      "classification": "confirmed",
+      "title": "SMTP: declared SIZE above the limit was accepted at MAIL FROM (parameter errors silently ignored)",
+      "location": "smtpserver/Rnwood.SmtpServer/ParameterProcessorMap.cs (Process)",
+      "description": "Process() called the asynchronous SetParameter of the parameter processors without awaiting it. The refusal of MAIL FROM SIZE=<more than the limit> (552) and any other asynchronous parameter error were dropped, so oversized messages were announced and accepted for transfer until the DATA stage. The limit was still enforced while the body was received (test SMTP-SIZE-ENFORCED), so the impact is wasted resources, not unlimited messages. Found by the automated test SMTP-SIZE-DECLARED.",
+      "cwe": "CWE-754",
+      "owasp": "A04:2021 Insecure Design",
+      "cvss": "",
+      "cve": "",
+      "status": "fixed",
+      "retest": "ParameterProcessorMapTests.Process_AsyncProcessorThrows_ExceptionIsObserved + pentest SMTP-SIZE-DECLARED"
     }
   ]
 }

@@ -15,6 +15,7 @@ Requirements (unchanged since 1.0.8): Windows 10 1809 / Server 2019+, x64, Power
 ### Fixed
 - Security audit (2026-12): outside the Development environment an unhandled error no longer returns the ASP.NET developer exception page (stack trace, source paths, request headers and cookies); it returns a generic 500. A missing file no longer reveals its server path.
 - The panel sends `X-Frame-Options: SAMEORIGIN` (no clickjacking from other origins; the message preview still works), `Referrer-Policy: no-referrer` and a restrictive `Permissions-Policy`.
+- SMTP: `MAIL FROM ... SIZE=n` with `n` above the configured limit is now refused with `552` right away (the asynchronous parameter check was never awaited, so it was ignored; the limit was still enforced during DATA).
 - Attachment download names given by the sender are reduced to a plain file name (no `../`, drive letters, control or reserved characters) before they reach `Content-Disposition`.
 - `Dockerfile.linux` and `Dockerfile.linux.arm64`: one `apt-get update && install --no-install-recommends` layer without the package lists.
 

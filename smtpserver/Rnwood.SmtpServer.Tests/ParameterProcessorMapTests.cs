@@ -105,4 +105,29 @@ public class ParameterProcessorMapTests
 
         Assert.Equal("Parameter KEYA is not recognised", e.Message);
     }
+    /// <summary>
+    ///     Security audit 2026-12: an asynchronous processor (SIZE above the limit) must be awaited so its refusal reaches the client.
+    /// </summary>
+    /// <returns>A <see cref="Task{T}" /> representing the async operation</returns>
+    [Fact]
+    public async Task Process_AsyncProcessorThrows_ExceptionIsObserved()
+    {
+        TestMocks mocks = new TestMocks();
+        ParameterProcessorMap map = new ParameterProcessorMap();
+        map.SetProcessor("SIZE", new AsyncRefusingProcessor());
+
+        SmtpServerException e = await Assert.ThrowsAsync<SmtpServerException>(async () =>
+            await map.Process(mocks.Connection.Object, new[] { "SIZE=99999999" }, true));
+
+        Assert.Contains("too large", e.Message);
+    }
+
+    private sealed class AsyncRefusingProcessor : IParameterProcessor
+    {
+        public async Task SetParameter(IConnection connection, string key, string value)
+        {
+            await Task.Yield();
+            throw new SmtpServerException(new SmtpResponse(StandardSmtpResponseCode.ExceededStorageAllocation, "message too large"));
+        }
+    }
 }
