@@ -177,6 +177,45 @@ export const EXTRA_VIEWPORTS: Raw[] = [
     // Fairphone
     { brand: "Fairphone", name: "Fairphone 4", width: 393, height: 851 },
     { brand: "Fairphone", name: "Fairphone 5", width: 393, height: 873 },
+    // Google (more)
+    { brand: "Google", name: "Pixel Fold", width: 841, height: 701 },
+    { brand: "Google", name: "Pixel 9 Pro Fold", width: 960, height: 1040 },
+    // Lenovo (more)
+    { brand: "Lenovo", name: "Tab M10 (3rd gen)", width: 800, height: 1280 },
+    { brand: "Lenovo", name: "Tab P12", width: 800, height: 1280 },
+    { brand: "Lenovo", name: "Legion Y70", width: 412, height: 915 },
+    // ZTE (more)
+    { brand: "ZTE", name: "Blade A54", width: 360, height: 800 },
+    { brand: "ZTE", name: "Blade V50", width: 393, height: 873 },
+    { brand: "ZTE", name: "Axon 40 Ultra", width: 393, height: 873 },
+    { brand: "ZTE", name: "nubia Z60 Ultra", width: 393, height: 873 },
+    // TCL (more)
+    { brand: "TCL", name: "30 SE", width: 360, height: 800 },
+    { brand: "TCL", name: "40 SE", width: 360, height: 800 },
+    { brand: "TCL", name: "50 Pro NxtPaper", width: 393, height: 873 },
+    { brand: "TCL", name: "NxtPaper 11", width: 800, height: 1280 },
+    // Tecno (more)
+    { brand: "Tecno", name: "Spark 10", width: 360, height: 800 },
+    { brand: "Tecno", name: "Camon 30", width: 393, height: 873 },
+    { brand: "Tecno", name: "Phantom V Fold", width: 393, height: 873 },
+    // Infinix (more)
+    { brand: "Infinix", name: "Hot 40", width: 360, height: 800 },
+    { brand: "Infinix", name: "Note 40 Pro", width: 393, height: 873 },
+    { brand: "Infinix", name: "Zero 30", width: 393, height: 873 },
+    // Asus (more)
+    { brand: "Asus", name: "Zenfone 10", width: 393, height: 873 },
+    { brand: "Asus", name: "Zenfone 11 Ultra", width: 393, height: 873 },
+    { brand: "Asus", name: "ROG Phone 8", width: 393, height: 873 },
+    { brand: "Asus", name: "ROG Phone 9 Pro", width: 393, height: 873 },
+    // Samsung (more)
+    { brand: "Samsung", name: "Galaxy Z Flip6 (cover closed)", width: 360, height: 380 },
+    { brand: "Samsung", name: "Galaxy Z Flip6", width: 412, height: 914 },
+    { brand: "Samsung", name: "Galaxy Z Fold6 (cover)", width: 360, height: 830 },
+    { brand: "Samsung", name: "Galaxy Z Fold6", width: 882, height: 1104 },
+    // Oppo (more)
+    { brand: "Oppo", name: "Find N3 Flip", width: 412, height: 915 },
+    // Xiaomi (more)
+    { brand: "Xiaomi", name: "Mix Flip", width: 412, height: 915 },
 ];
 
 type LibDevice = { brand: string; name: string; width: number; height: number; scale: number };

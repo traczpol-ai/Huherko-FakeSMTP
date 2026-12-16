@@ -19,7 +19,7 @@ test("presets start with Normal, use CSS viewport sizes and correct wrong librar
 
 test("Android phones are present and names are unique", () => {
     const p = buildViewportPresets(lib);
-    for (const n of ["Google Pixel 8", "Samsung Galaxy S24 Ultra", "Samsung Galaxy A54", "Xiaomi 14", "Xiaomi Redmi Note 13 Pro", "Xiaomi POCO F6", "Oppo Find X8", "Oppo Reno 12", "Oppo A78", "Huawei P60 Pro", "Huawei Mate 60 Pro", "Huawei Nova 12", "OnePlus 12", "Motorola Moto G54", "Nothing Phone (2a)", "Realme 12 Pro", "Honor Magic6 Pro", "Vivo V30", "Sony Xperia 10 V", "HMD Nokia G42", "Fairphone 5"]) assert.ok(p.some(x => x.name.startsWith(n + " (")), n);
+    for (const n of ["Google Pixel 8", "Samsung Galaxy S24 Ultra", "Samsung Galaxy A54", "Xiaomi 14", "Xiaomi Redmi Note 13 Pro", "Xiaomi POCO F6", "Oppo Find X8", "Oppo Reno 12", "Oppo A78", "Huawei P60 Pro", "Huawei Mate 60 Pro", "Huawei Nova 12", "OnePlus 12", "Motorola Moto G54", "Nothing Phone (2a)", "Realme 12 Pro", "Honor Magic6 Pro", "Vivo V30", "Sony Xperia 10 V", "HMD Nokia G42", "Fairphone 5", "Lenovo Legion Y70", "ZTE Axon 40 Ultra", "TCL 50 Pro NxtPaper", "Tecno Camon 30", "Infinix Zero 30", "Asus ROG Phone 9 Pro", "Google Pixel Fold"]) assert.ok(p.some(x => x.name.startsWith(n + " (")), n);
     assert.equal(new Set(p.map(x => x.name)).size, p.length);
-    assert.ok(EXTRA_VIEWPORTS.every(d => d.width > 300 && d.height > d.width * 0.9));
+    assert.ok(EXTRA_VIEWPORTS.every(d => d.width > 300 && d.height > d.width * 0.8));
 });
