@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
-    previewIsDark, previewFrameClasses, previewFrameColorScheme, PREVIEW_COLOR_SCHEMES, darkModeForced, previewFrameBackground, previewDeviceForMessage,
+    previewIsDark, previewFrameClasses, previewFrameColorScheme, PREVIEW_COLOR_SCHEMES, darkModeForced, previewFrameBackground, previewDeviceForMessage, pinColorSchemeQueries,
 } from "../src/components/utils/previewColorScheme.ts";
 
 test("preview darkness follows the UI except for light and dark", () => {
@@ -72,4 +72,15 @@ test("device: kept after a refresh and for the same message, Normal for any othe
     assert.equal(previewDeviceForMessage("Google Pixel 8 (412×915)", names, "m1", "m2"), "Normal");
     assert.equal(previewDeviceForMessage("Removed device", names, undefined, "m1"), "Normal");
     assert.equal(previewDeviceForMessage(undefined, names, undefined, "m1"), "Normal");
+});
+
+test("prefers-color-scheme queries of the message are pinned to the shown scheme", () => {
+    const css = "@media (prefers-color-scheme: dark) { a { color: #fff } } @media screen and ( prefers-color-scheme : light ) { a { color: #000 } }";
+    const light = pinColorSchemeQueries(css, false);
+    assert.match(light, /@media \(prefers-color-scheme: no-preference\)/);
+    assert.match(light, /screen and \(min-width: 0px\)/);
+    const dark = pinColorSchemeQueries(css, true);
+    assert.match(dark, /@media \(min-width: 0px\)/);
+    assert.match(dark, /screen and \(prefers-color-scheme: no-preference\)/);
+    assert.equal(pinColorSchemeQueries("a{color:red}", true), "a{color:red}");
 });

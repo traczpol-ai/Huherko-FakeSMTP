@@ -1046,4 +1046,6 @@ A message that declares its own dark mode (`supports-dark-mode`) is never invert
 
 - **Device is remembered** across a page refresh (client setting `previewDevice`), while opening another message starts at Normal (`previewDeviceForMessage`): the stored device applies only to the message shown first after a load (or the same message in another view tab). Rotation is not stored.
 
+- **Light/Dark for HTML messages** (fix): measured in Chromium, the `color-scheme` of the iframe element does not change `prefers-color-scheme` inside the frame (it follows the OS), so an email with its own dark styles stayed dark in a dark OS although Light was chosen. `pinColorSchemeQueries` now rewrites the message's `(prefers-color-scheme: dark|light)` queries before display: the queries of the shown scheme always match, the others never. This also makes Auto follow the application theme instead of the OS. The earlier claim in this ADR that the element's `color-scheme` drives the media query is withdrawn.
+
 Sanitised HTML, sandbox, CSP and the Cream/White theme are unchanged. Tests: `tests/previewcolorscheme.test.ts`, `tests/viewportpresets.test.ts`.

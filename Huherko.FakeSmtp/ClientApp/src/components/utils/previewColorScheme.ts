@@ -70,3 +70,15 @@ export function previewDeviceForMessage(stored: string | undefined, names: strin
     const keep = lastMessageId === undefined || lastMessageId === messageId;
     return keep && stored !== undefined && names.includes(stored) ? stored : "Normal";
 }
+
+/**
+ * Pins the `prefers-color-scheme` media queries of a message stylesheet to the scheme shown in the preview.
+ * Measured in Chromium: the `color-scheme` of the iframe element does NOT change `prefers-color-scheme` inside the frame,
+ * which always follows the operating system, so in a dark OS an email with its own dark styles stayed dark although
+ * Light was chosen (and Dark did nothing in a light OS). The queries matching the shown scheme become always true,
+ * the others never.
+ */
+export function pinColorSchemeQueries(css: string, dark: boolean): string {
+    const ALWAYS = "(min-width: 0px)", NEVER = "(prefers-color-scheme: no-preference)";
+    return css.replace(/\(\s*prefers-color-scheme\s*:\s*(dark|light)\s*\)/gi, (_m, v: string) => (v.toLowerCase() === "dark") === dark ? ALWAYS : NEVER);
+}

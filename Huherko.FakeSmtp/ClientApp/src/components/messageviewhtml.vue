@@ -65,7 +65,7 @@
     import { getCachedAccount } from "@/AccountState";
     import { deviceSizes, Brand } from 'device-sizes'
     import * as csstree from 'css-tree';
-    import { PREVIEW_COLOR_SCHEMES, previewIsDark, previewFrameClasses, previewFrameColorScheme, previewFrameBackground, previewDeviceForMessage, darkModeForced } from './utils/previewColorScheme';
+    import { PREVIEW_COLOR_SCHEMES, previewIsDark, previewFrameClasses, previewFrameColorScheme, previewFrameBackground, previewDeviceForMessage, pinColorSchemeQueries, darkModeForced } from './utils/previewColorScheme';
     import { buildViewportPresets } from './utils/viewportPresets';
     import ClientSettingsManager from "@/ApiClient/ClientSettingsManager";
     import type { PreviewColorScheme } from './utils/previewColorScheme';
@@ -292,6 +292,10 @@
             referrer.setAttribute('name', 'referrer');
             referrer.setAttribute('content', 'no-referrer');
             head.insertBefore(referrer, csp.nextSibling);
+
+            // prefers-color-scheme inside the frame follows the OS, not the chosen preview scheme: pin the message's queries.
+            const dark = this.previewIsDarkNow;
+            doc.querySelectorAll('style').forEach(st => { st.textContent = pinColorSchemeQueries(st.textContent ?? '', dark); });
 
             // Linki otwierają się w nowej karcie (wcześniej ustawiane w @load przez dokument ramki, którego
             // iframe bez allow-same-origin nie udostępnia).
