@@ -4,6 +4,10 @@ Date: 2026-12-04, with later updates. Branch `feature/multi-user-access-control`
 from stages 0-14 (stage 13 skipped by the owner's decision). The report is based on the code, automated tests
 and ADR-001...035; it was not an external penetration test.
 
+> **Security audit 2026-12:** a code review plus the automated pipeline described in [security-testing.md](security-testing.md). Findings SA-001...SA-009
+> (3 fixed Medium/Low issues, 1 fixed Low, open: SMTP connection caps, no CSP on the panel, container user, HSTS, one npm advisory without upstream fix) are kept in
+> `tools/security/audit-findings.json` and shown in every generated `security-report.html`.
+
 ## Threat model
 
 | Actor | Attack goal | Main safeguards |

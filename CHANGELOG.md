@@ -9,7 +9,14 @@ Requirements (unchanged since 1.0.8): Windows 10 1809 / Server 2019+, x64, Power
 ## [Unreleased]
 
 ### Added
+- **Automated security testing** (`.github/workflows/security.yml`, [docs/security-testing.md](docs/security-testing.md)): CodeQL and Semgrep (SAST), OSV-Scanner, `npm audit` and `dotnet list package --vulnerable` (dependencies), Gitleaks (secrets), Trivy (Dockerfiles), OWASP ZAP baseline and 100+ API/SMTP penetration checks (`tools/security/pentest.py`) against a local throw-away instance. Runs on every pull request, every push to `master`, daily at 03:17 UTC and on demand; produces `security-report.html`, `.json` and `.md` as an artifact. An open Critical/High finding or a scanner that did not run fails the run.
 - **Server Log**, **Sessions**, **Audit** and **Read log**: a **days** box (default 1 = last 24 hours, remembered per browser) and a date-time range picker (From-To, overrides days). The number of rows shown stays selectable with the page size. `GET /api/ServerLog/entries` and `GET /api/Sessions` accept `days`, `from` and `to`.
+
+### Fixed
+- Security audit (2026-12): outside the Development environment an unhandled error no longer returns the ASP.NET developer exception page (stack trace, source paths, request headers and cookies); it returns a generic 500. A missing file no longer reveals its server path.
+- The panel sends `X-Frame-Options: SAMEORIGIN` (no clickjacking from other origins; the message preview still works), `Referrer-Policy: no-referrer` and a restrictive `Permissions-Policy`.
+- Attachment download names given by the sender are reduced to a plain file name (no `../`, drive letters, control or reserved characters) before they reach `Content-Disposition`.
+- `Dockerfile.linux` and `Dockerfile.linux.arm64`: one `apt-get update && install --no-install-recommends` layer without the package lists.
 
 ### Changed
 - Read log shows the message subject, the received date and time, the sender (From) and the recipients (To) in each entry, in the CSV export (new `To` column) and in a new Recipient filter. Recipients are stored from this version on; older entries keep subject, sender and received date but show an empty To.
