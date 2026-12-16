@@ -158,6 +158,9 @@ A value from 3 or 4 is locked in the Settings dialog. `--locksettings` makes the
 | Panel address | `http://localhost:5000` | `http://127.0.0.1:5000` |
 | `RelayOptions.Enabled` | relay works once a server is set | `false` |
 | `MaxMessageSize` | no limit | 50 MB (`0` = no limit) |
+| `MaxConnections` | no limit | 100 per listener (`0` = no limit) |
+| `MaxRecipientsPerMessage` | no limit | 100 (`0` = no limit) |
+| `HstsMaxAgeSeconds` | not sent | 15552000, HTTPS only (`0` = off) |
 | `NumberOfMessagesToKeep` | 100 (silent deletes) | `0` (no limit) |
 | IMAP and POP3 anonymous login | any login accepted | refused (`ImapAllowAnonymous`, `Pop3AllowAnonymous` are false) |
 | `Pop3DeleteEnabled` | always | false |
@@ -177,6 +180,9 @@ Unchanged on purpose because this is a mail-capturing server: SMTP accepts mail 
 | `TlsCertificate`, `TlsCertificatePrivateKey`, `TlsCertificateStoreThumbprint` | `--tlscertificate=` and so on | certificate for all TLS listeners |
 | `ImapAllowAnonymous`, `Pop3AllowAnonymous`, `Pop3DeleteEnabled` | `--imapallowanonymous`, `--pop3allowanonymous`, `--pop3deleteenabled` | configuration only, deliberately not in the panel |
 | `MaxMessageSize` | `--maxmessagesize=` | bytes |
+| `MaxConnections` | `--maxconnections=` | per listener |
+| `MaxRecipientsPerMessage` | `--maxrecipients=` | per message |
+| `HstsMaxAgeSeconds` | `--hstsmaxage=` | seconds |
 | `NumberOfMessagesToKeep`, `MessageRetentionDays`, `AuditRetentionDays` and more | `--messagestokeep=`, `--messageretentiondays=`, `--auditretentiondays=` | see Retention in the Administrator guide |
 | `ExportRetentionHours`, `ExportMaxMessages`, `ExportMaxConcurrentJobs` | none | export limits (24, 100000, 2) |
 | `DisableMessageSanitisation` | `--disablemessagesanitisation` | effective for administrators only |
