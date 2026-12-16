@@ -19,7 +19,7 @@ test("presets start with Normal, use CSS viewport sizes and correct wrong librar
 
 test("Android phones are present and names are unique", () => {
     const p = buildViewportPresets(lib);
-    for (const n of ["Google Pixel 8", "Samsung Galaxy S24 Ultra", "Samsung Galaxy A54"]) assert.ok(p.some(x => x.name.startsWith(n + " (")), n);
+    for (const n of ["Google Pixel 8", "Samsung Galaxy S24 Ultra", "Samsung Galaxy A54", "Xiaomi Xiaomi 14", "Xiaomi Redmi Note 13 Pro", "Xiaomi POCO F6", "Oppo Find X8", "Oppo Reno 12", "Oppo A78", "Huawei P60 Pro", "Huawei Mate 60 Pro", "Huawei Nova 12"]) assert.ok(p.some(x => x.name.startsWith(n + " (")), n);
     assert.equal(new Set(p.map(x => x.name)).size, p.length);
     assert.ok(EXTRA_VIEWPORTS.every(d => d.width > 300 && d.height > d.width * 0.9));
 });

@@ -1,7 +1,7 @@
 // Device presets of the HTML preview. Sizes are CSS viewport sizes in px (what a mail client in the phone's browser or
 // mail app lays out against), not physical pixels. The `device-sizes` package gives physical pixels / scale, which is
 // wrong for several models (e.g. iPhone 6-8 Plus are 414x736, not 360x640; Pixel 7 is 412x915), so corrections are
-// applied by name and the missing recent iPhones, iPads, Pixels and Galaxy models are added. Pure logic, no Vue.
+// applied by name and the missing recent iPhones, iPads, Pixels and Galaxy, Xiaomi/Redmi/POCO, Oppo and Huawei models are added (approximate, see ADR-087). Pure logic, no Vue.
 
 export type ViewportPreset = { name: string; fill?: boolean; width?: number; height?: number };
 
@@ -77,6 +77,54 @@ export const EXTRA_VIEWPORTS: Raw[] = [
     { brand: "Samsung", name: "Galaxy A55", width: 412, height: 915 },
     { brand: "Samsung", name: "Galaxy Tab S9", width: 800, height: 1280 },
     { brand: "Samsung", name: "Galaxy Tab A9+", width: 800, height: 1340 },
+    // Xiaomi (Xiaomi, Redmi, POCO)
+    { brand: "Xiaomi", name: "Xiaomi 12", width: 393, height: 873 },
+    { brand: "Xiaomi", name: "Xiaomi 13", width: 393, height: 873 },
+    { brand: "Xiaomi", name: "Xiaomi 13 Pro", width: 393, height: 873 },
+    { brand: "Xiaomi", name: "Xiaomi 14", width: 393, height: 873 },
+    { brand: "Xiaomi", name: "Xiaomi 14 Ultra", width: 393, height: 873 },
+    { brand: "Xiaomi", name: "Xiaomi 15", width: 393, height: 873 },
+    { brand: "Xiaomi", name: "Xiaomi 15 Ultra", width: 393, height: 873 },
+    { brand: "Xiaomi", name: "Redmi A3", width: 360, height: 800 },
+    { brand: "Xiaomi", name: "Redmi 12", width: 393, height: 873 },
+    { brand: "Xiaomi", name: "Redmi Note 10", width: 393, height: 851 },
+    { brand: "Xiaomi", name: "Redmi Note 11", width: 393, height: 851 },
+    { brand: "Xiaomi", name: "Redmi Note 12", width: 393, height: 851 },
+    { brand: "Xiaomi", name: "Redmi Note 12 Pro", width: 393, height: 873 },
+    { brand: "Xiaomi", name: "Redmi Note 13", width: 393, height: 873 },
+    { brand: "Xiaomi", name: "Redmi Note 13 Pro", width: 393, height: 873 },
+    { brand: "Xiaomi", name: "Redmi Note 14 Pro", width: 393, height: 873 },
+    { brand: "Xiaomi", name: "POCO C65", width: 360, height: 800 },
+    { brand: "Xiaomi", name: "POCO M6", width: 393, height: 873 },
+    { brand: "Xiaomi", name: "POCO X5 Pro", width: 393, height: 873 },
+    { brand: "Xiaomi", name: "POCO X6 Pro", width: 393, height: 873 },
+    { brand: "Xiaomi", name: "POCO F5", width: 393, height: 873 },
+    { brand: "Xiaomi", name: "POCO F6", width: 393, height: 873 },
+    // Oppo (Find, Reno, A)
+    { brand: "Oppo", name: "Find X5 Pro", width: 412, height: 915 },
+    { brand: "Oppo", name: "Find X7 Ultra", width: 412, height: 915 },
+    { brand: "Oppo", name: "Find X8", width: 412, height: 915 },
+    { brand: "Oppo", name: "Find X8 Pro", width: 412, height: 915 },
+    { brand: "Oppo", name: "Reno 8", width: 393, height: 873 },
+    { brand: "Oppo", name: "Reno 10", width: 393, height: 873 },
+    { brand: "Oppo", name: "Reno 11", width: 393, height: 873 },
+    { brand: "Oppo", name: "Reno 12", width: 393, height: 873 },
+    { brand: "Oppo", name: "A38", width: 360, height: 806 },
+    { brand: "Oppo", name: "A57", width: 360, height: 806 },
+    { brand: "Oppo", name: "A78", width: 393, height: 873 },
+    { brand: "Oppo", name: "A98", width: 393, height: 873 },
+    // Huawei (P, Mate, Nova)
+    { brand: "Huawei", name: "P30", width: 360, height: 780 },
+    { brand: "Huawei", name: "P40", width: 360, height: 780 },
+    { brand: "Huawei", name: "P50 Pro", width: 392, height: 862 },
+    { brand: "Huawei", name: "P60 Pro", width: 390, height: 860 },
+    { brand: "Huawei", name: "Pura 70 Pro", width: 390, height: 880 },
+    { brand: "Huawei", name: "Mate 40 Pro", width: 392, height: 808 },
+    { brand: "Huawei", name: "Mate 50 Pro", width: 392, height: 847 },
+    { brand: "Huawei", name: "Mate 60 Pro", width: 390, height: 841 },
+    { brand: "Huawei", name: "Nova 9", width: 360, height: 780 },
+    { brand: "Huawei", name: "Nova 11", width: 360, height: 780 },
+    { brand: "Huawei", name: "Nova 12", width: 360, height: 780 },
 ];
 
 type LibDevice = { brand: string; name: string; width: number; height: number; scale: number };
