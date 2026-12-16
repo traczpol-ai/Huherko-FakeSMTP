@@ -345,6 +345,12 @@ public class SmtpServer : ISmtpServer
 
     private Task<TcpClient>[] pendingAcceptTasks;
 
+    /// <summary>
+    ///     Gets or sets the maximum number of concurrent connections this server accepts (0 = no limit). Further clients get
+    ///     "421 Too many connections" and are disconnected (security audit 2026-12, SA-004).
+    /// </summary>
+    public int MaxConnections { get; set; }
+
     private async Task AcceptNextClient()
     {
         TcpClient tcpClient = null;
@@ -381,6 +387,26 @@ public class SmtpServer : ISmtpServer
             }
 
             logger.LogDebug("Got InvalidOperationException on listener, shutting down");
+        }
+
+        if (IsRunning && MaxConnections > 0 && activeConnections.Count >= MaxConnections)
+        {
+            logger.LogWarning("Refusing a connection: {0} concurrent connections reached", MaxConnections);
+            try
+            {
+                byte[] refusal = System.Text.Encoding.ASCII.GetBytes("421 Too many connections, try again later\r\n");
+                tcpClient.GetStream().Write(refusal, 0, refusal.Length);
+            }
+            catch (Exception ex) when (ex is System.IO.IOException or SocketException or InvalidOperationException or ObjectDisposedException)
+            {
+                // the client is gone already
+            }
+            finally
+            {
+                tcpClient.Close();
+            }
+
+            return;
         }
 
         if (IsRunning)

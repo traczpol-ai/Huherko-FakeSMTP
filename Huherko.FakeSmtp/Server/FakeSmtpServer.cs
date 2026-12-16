@@ -168,6 +168,7 @@ namespace Huherko.FakeSmtp.Server
             }
 
             var smtpServer = new Rnwood.SmtpServer.SmtpServer(builder.Build());
+            smtpServer.MaxConnections = Math.Max(0, serverOptionsValue.MaxConnections);
             smtpServer.MessageCompletedEventHandler += OnMessageCompleted;
             smtpServer.MessageReceivedEventHandler += OnMessageReceived;
             smtpServer.SessionCompletedEventHandler += OnSessionCompleted;
@@ -239,6 +240,11 @@ namespace Huherko.FakeSmtp.Server
 
         private Task OnMessageRecipientAddingEventHandler(object sender, RecipientAddingEventArgs e)
         {
+            if (RecipientLimit.IsExceeded(serverOptions.CurrentValue.MaxRecipientsPerMessage, e.Message.Recipients.Count))
+            {
+                throw new SmtpServerException(new SmtpResponse(452, "Too many recipients"));
+            }
+
             var sessionId = activeSessionsToDbId[e.Message.Session];
             using var scope = serviceScopeFactory.CreateScope();
             FakeSmtpDbContext dbContext = scope.ServiceProvider.GetService<FakeSmtpDbContext>();

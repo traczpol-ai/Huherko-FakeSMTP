@@ -27,6 +27,18 @@ namespace Huherko.FakeSmtp.Server.Html
             response.Headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=(), payment=(), usb=()";
         }
 
+        /// <summary>
+        /// HSTS (SA-005): only on HTTPS requests (a browser ignores it on HTTP anyway), no includeSubDomains and no preload,
+        /// so a local or intranet host name cannot lock other sites out. <paramref name="maxAgeSeconds"/> 0 = off.
+        /// </summary>
+        public static void ApplyHsts(HttpContext context, int maxAgeSeconds)
+        {
+            if (context != null && maxAgeSeconds > 0 && context.Request.IsHttps)
+            {
+                context.Response.Headers["Strict-Transport-Security"] = "max-age=" + maxAgeSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            }
+        }
+
         public const string GenericErrorBody = "{\"title\":\"An unexpected error occurred.\",\"status\":500}";
 
         /// <summary>Writes a 500 with no exception details (the exception is logged by the host).</summary>

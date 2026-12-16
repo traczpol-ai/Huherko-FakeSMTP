@@ -46,30 +46,30 @@
     {
       "id": "SA-004",
       "severity": "Medium",
-      "classification": "potential",
+      "classification": "confirmed",
       "title": "No cap on concurrent SMTP connections or recipients per message",
       "location": "smtpserver/Rnwood.SmtpServer (SmtpServer, ServerOptions)",
-      "description": "Review found limits for message size (50 MB default), line length (64 KB), 30 s receive timeout and 10 consecutive bad commands, but no limit on concurrent sessions or recipients per message. A host that can reach the SMTP port can hold many sessions. Not dynamically reproduced. Mitigation today: listener bound to loopback / LocalSubnet firewall rule by default in the installer.",
+      "description": "Review found limits for message size, line length, timeouts and bad commands, but none on concurrent sessions or recipients per message. Owner decision 2026-12-16: add limits at the recommended values. New settings MaxConnections (per listener, default 100, 0 = off) and MaxRecipientsPerMessage (default 100, the RFC 5321 minimum, 0 = off); surplus connections get 421, the surplus recipient 452.",
       "cwe": "CWE-770",
       "owasp": "A04:2021 Insecure Design",
       "cvss": "",
       "cve": "",
-      "status": "open (accepted risk, documented)",
-      "retest": "pentest SMTP-LONG-LINE / SMTP-BAD-COMMANDS / SMTP-LIVENESS cover the existing limits only"
+      "status": "fixed",
+      "retest": "SmtpLimitsTests (boundaries, defaults, real listener refusing the 3rd connection with 421 and reusing freed slots) + pentest SMTP-RCPT-LIMIT / SMTP-CONN-LIMIT"
     },
     {
       "id": "SA-005",
-      "severity": "Informational",
-      "classification": "potential",
+      "severity": "Low",
+      "classification": "confirmed",
       "title": "HSTS not sent",
       "location": "Huherko.FakeSmtp/Startup.cs",
-      "description": "The panel can run on plain HTTP or on a self-signed/PFX HTTPS listener; sending HSTS from a local tool could lock the operator out of the HTTP fallback. Left to the reverse proxy in front of the panel.",
+      "description": "Owner confirmed the panel is served over HTTPS. Strict-Transport-Security is now sent on HTTPS requests only, max-age 180 days by default (HstsMaxAgeSeconds, 0 = off), without includeSubDomains and preload.",
       "cwe": "CWE-319",
       "owasp": "A02:2021 Cryptographic Failures",
       "cvss": "",
       "cve": "",
-      "status": "open (by design)",
-      "retest": ""
+      "status": "fixed",
+      "retest": "BaselineResponsePolicyTests.Hsts_IsSentOnlyOnHttps_WithConfiguredMaxAge_AndNoPreload"
     },
     {
       "id": "SA-006",

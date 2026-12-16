@@ -463,6 +463,7 @@ namespace Huherko.FakeSmtp
             {
                 context.Response.Headers["X-Content-Type-Options"] = "nosniff";
                 Huherko.FakeSmtp.Server.Html.BaselineResponsePolicy.ApplyBaselineHeaders(context.Response);
+                Huherko.FakeSmtp.Server.Html.BaselineResponsePolicy.ApplyHsts(context, redirectOptions.CurrentValue.HstsMaxAgeSeconds);
                 return next(context);
             });
 

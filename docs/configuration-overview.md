@@ -21,6 +21,9 @@ configured in the settings (ADR-034).
 | `Urls` (panel) | `http://localhost:5000` | `http://127.0.0.1:5000` | remote access: HTTPS or a reverse proxy |
 | `RelayOptions.Enabled` | none (relay works once a server is entered) | `false` | see [Relay](relay.md) |
 | `MaxMessageSize` | no limit | 50 MB (`52428800`) | `0` = no limit |
+| `MaxConnections` | no limit | 100 per listener | `0` = no limit; extra clients get `421` |
+| `MaxRecipientsPerMessage` | no limit | 100 | `0` = no limit; the extra recipient gets `452` |
+| `HstsMaxAgeSeconds` | not sent | 15552000 (180 days) | sent on HTTPS requests only; `0` = off |
 | `NumberOfMessagesToKeep` | 100 (silently deletes older ones) | `0` = no limit | explicit, audited retention |
 | `ImapAllowAnonymous` / `Pop3AllowAnonymous` | any login is let in | `false` | developer mode, read-only |
 | `Pop3DeleteEnabled` | DELE always | `false` | when turned on, it needs a permission |
@@ -44,6 +47,9 @@ creates rules only for `LocalSubnet` or the given addresses) and from listeners 
 | `TlsManagedCertificate` | none (set only by the panel) | certificate uploaded in the administrator panel; takes precedence over the ones above, see [TLS certificate in the panel](tls-certificate.md) |
 | `ImapAllowAnonymous`, `Pop3AllowAnonymous`, `Pop3DeleteEnabled` | `--imapallowanonymous`, `--pop3allowanonymous`, `--pop3deleteenabled` | configuration/CLI only, deliberately not in the panel |
 | `MaxMessageSize` | `--maxmessagesize=` | bytes, enforced by SIZE and DATA |
+| `MaxConnections` | `--maxconnections=` | concurrent connections per listener |
+| `MaxRecipientsPerMessage` | `--maxrecipients=` | RCPT TO per message |
+| `HstsMaxAgeSeconds` | `--hstsmaxage=` | seconds |
 | `NumberOfMessagesToKeep`, `MessageRetentionDays`, `MessageRetentionMaxStorageMb`, `MessageRetentionOverflowAction`, `AuditRetentionDays`, `RetentionCheckIntervalMinutes` | `--messagestokeep=`, `--messageretentiondays=`, `--auditretentiondays=` | see [Audit and retention](audit.md) |
 | `DisableMessageSanitisation` | `--disablemessagesanitisation` | works only for the Administrator |
 | `RequireApiTokenForExternalClients` | none (`ServerOptions__RequireApiTokenForExternalClients`) | default `true`: outside the web panel the API accepts only API tokens; set `false` only for migrating old scripts that use a session cookie (ADR-083) |

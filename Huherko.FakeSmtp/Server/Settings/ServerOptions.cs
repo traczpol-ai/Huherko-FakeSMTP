@@ -135,6 +135,15 @@ namespace Huherko.FakeSmtp.Server.Settings
 
         public long? MaxMessageSize { get; set; }
 
+        /// <summary>Security audit 2026-12 (SA-004): concurrent SMTP connections per listener; 0 = no limit.</summary>
+        public int MaxConnections { get; set; } = 100;
+
+        /// <summary>Security audit 2026-12 (SA-005): max-age of the Strict-Transport-Security header sent on HTTPS requests (default 180 days); 0 = do not send.</summary>
+        public int HstsMaxAgeSeconds { get; set; } = 15552000;
+
+        /// <summary>Security audit 2026-12 (SA-004): recipients (RCPT TO) per message; 0 = no limit. 100 is the RFC 5321 minimum.</summary>
+        public int MaxRecipientsPerMessage { get; set; } = 100;
+
         /// <summary>Etap 14 (ADR-034): wiadomości starsze niż tyle dni są usuwane przez zadanie retencji; 0 = bez limitu wieku.</summary>
         public int MessageRetentionDays { get; set; } = 0;
 

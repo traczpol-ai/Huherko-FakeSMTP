@@ -93,6 +93,12 @@ namespace Huherko.FakeSmtp.Server.Settings
 
         public long? MaxMessageSize { get; set; }
 
+        public int? MaxConnections { get; set; }
+
+        public int? HstsMaxAgeSeconds { get; set; }
+
+        public int? MaxRecipientsPerMessage { get; set; }
+
         public int? MessageRetentionDays { get; set; }
 
         public int? MessageRetentionMaxStorageMb { get; set; }

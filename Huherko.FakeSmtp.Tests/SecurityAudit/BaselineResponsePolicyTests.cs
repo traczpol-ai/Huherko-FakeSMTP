@@ -24,6 +24,25 @@ namespace Huherko.FakeSmtp.Tests.SecurityAudit
         }
 
         [Fact]
+        public void Hsts_IsSentOnlyOnHttps_WithConfiguredMaxAge_AndNoPreload()
+        {
+            var https = new DefaultHttpContext();
+            https.Request.Scheme = "https";
+            BaselineResponsePolicy.ApplyHsts(https, 15552000);
+            https.Response.Headers["Strict-Transport-Security"].ToString().Should().Be("max-age=15552000");
+
+            var http = new DefaultHttpContext();
+            http.Request.Scheme = "http";
+            BaselineResponsePolicy.ApplyHsts(http, 15552000);
+            http.Response.Headers.ContainsKey("Strict-Transport-Security").Should().BeFalse("HSTS over plain HTTP is ignored by browsers and misleading");
+
+            var off = new DefaultHttpContext();
+            off.Request.Scheme = "https";
+            BaselineResponsePolicy.ApplyHsts(off, 0);
+            off.Response.Headers.ContainsKey("Strict-Transport-Security").Should().BeFalse("0 switches the header off");
+        }
+
+        [Fact]
         public async Task GenericError_ContainsNoExceptionDetails()
         {
             var context = new DefaultHttpContext();
