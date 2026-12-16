@@ -85,6 +85,9 @@ namespace Huherko.FakeSmtp.Server.Audit
 
         public IQueryable<AuditEvent> Apply(IQueryable<AuditEvent> query)
         {
+            // message.admin_read belongs to the Read log, not to the Audit view (older installations may still hold such rows).
+            query = query.Where(e => e.Action != AuditActions.MessageAdminRead);
+
             if (From.HasValue)
             {
                 DateTime from = ToUtc(From.Value);
@@ -237,7 +240,7 @@ namespace Huherko.FakeSmtp.Server.Audit
         public static AuditFilterOptions FilterOptions { get; } = new()
         {
             Categories = AuditActions.Categories,
-            Actions = AuditActions.All,
+            Actions = AuditActions.All.Where(a => a != AuditActions.MessageAdminRead).ToArray(),
             Outcomes = Enum.GetNames<AuditOutcome>(),
             Channels = new[] { AuditChannels.Web, AuditChannels.Api, AuditChannels.Imap, AuditChannels.Pop3, AuditChannels.Cli, AuditChannels.System },
         };

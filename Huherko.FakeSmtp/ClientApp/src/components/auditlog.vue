@@ -1,6 +1,8 @@
 <template>
     <div class="auditlog vfillpanel">
         <div class="audit-filters">
+            <el-input-number v-model="days" :min="1" :max="365" size="small" controls-position="right" :disabled="!!range" style="width: 110px;" title="Show entries from the last N days" @change="onDaysChange" />
+            <span class="days-label">days</span>
             <el-date-picker id="audit-range" v-model="range" type="datetimerange" start-placeholder="From" end-placeholder="To" size="small" clearable @change="search(1)" />
             <el-select id="audit-category" v-model="query.category" placeholder="Category" clearable size="small" class="audit-select" @change="search(1)">
                 <el-option v-for="c in options.categories" :key="c" :value="c" :label="c" />
@@ -83,6 +85,7 @@
             return {
                 loading: false,
                 error: "",
+                days: parseInt(localStorage.getItem("audit.days") || "1", 10) || 1, // default: last 24 hours
                 range: null as [Date, Date] | null,
                 query: { category: null, action: null, outcome: null, actor: "", target: "", sourceIp: "", page: 1, pageSize: 50 } as AuditQuery,
                 options: { categories: [], actions: [], outcomes: [], channels: [] } as AuditFilterOptions,
@@ -107,9 +110,16 @@
             currentQuery(): AuditQuery {
                 return {
                     ...this.query,
-                    from: this.range?.[0] ? this.range[0].toISOString() : null,
+                    from: this.range?.[0] ? this.range[0].toISOString() : new Date(Date.now() - this.days * 86400000).toISOString(),
                     to: this.range?.[1] ? this.range[1].toISOString() : null,
                 };
+            },
+            onDaysChange() {
+                if (!this.days || this.days < 1) {
+                    this.days = 1;
+                }
+                localStorage.setItem("audit.days", String(this.days));
+                this.search(1);
             },
             async search(pageNumber?: number) {
                 if (pageNumber) {
@@ -150,6 +160,10 @@
 </script>
 
 <style scoped>
+    .days-label {
+        font-size: 12px;
+    }
+
     .auditlog {
         display: flex;
         flex-direction: column;

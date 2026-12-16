@@ -9,9 +9,10 @@ Requirements (unchanged since 1.0.8): Windows 10 1809 / Server 2019+, x64, Power
 ## [Unreleased]
 
 ### Added
-- **Server Log** period and range: a **days** box (1-31, default 1 = last 24 hours, remembered per browser) and a date-time range picker (From-To, overrides days). The API `GET /api/ServerLog/entries` accepts `days`, `from` and `to`. Both settings go into the page URL.
+- **Server Log**, **Sessions**, **Audit** and **Read log**: a **days** box (default 1 = last 24 hours, remembered per browser) and a date-time range picker (From-To, overrides days). The number of rows shown stays selectable with the page size. `GET /api/ServerLog/entries` and `GET /api/Sessions` accept `days`, `from` and `to`.
 
 ### Changed
+- Audit no longer lists `message.admin_read` events (UI, API, CSV export); they belong to the Read log. Old rows stay in the database.
 - The in-memory server log buffer holds up to 10,000 entries (was 500) and drops entries older than 31 days, so longer periods can be shown. The log is still kept only in memory and is lost on restart.
 
 ## [1.0.19] - 2026-12-16

@@ -13,6 +13,11 @@
                 <el-button icon="close" title="Clear" @click="clear"></el-button>
             </el-button-group>
 
+            <el-input-number v-model="days" :min="1" :max="365" size="small" controls-position="right" :disabled="!!range"
+                             style="width: 110px; margin-left: 10px;" title="Show sessions from the last N days" @change="onTimeChange" />
+            <span style="font-size: 12px; margin-left: 4px;">days</span>
+            <el-date-picker v-model="range" type="datetimerange" size="small" range-separator="–" start-placeholder="From" end-placeholder="To"
+                            clearable style="margin-left: 10px;" @change="onTimeChange" />
         </div>
 
         <el-alert v-if="error" type="error" title="Error" show-icon>
@@ -90,6 +95,17 @@
     class SessionList extends Vue {
 
         page: number = 1;
+        days: number = parseInt(localStorage.getItem("sessions.days") || "1", 10) || 1; // default: last 24 hours
+        range: [Date, Date] | null = null;
+
+        async onTimeChange() {
+            if (!this.days || this.days < 1) {
+                this.days = 1;
+            }
+            localStorage.setItem("sessions.days", String(this.days));
+            this.page = 1;
+            await this.refresh();
+        }
         public pagedServerMessages: PagedResult<SessionSummary> | undefined = EmptyPagedResult<SessionSummary>();
 
         @Prop({ default: null })
@@ -238,7 +254,10 @@
 
                 this.pagedServerMessages = await new SessionsController().getSummaries(
                     this.page,
-                    pageSize);
+                    pageSize,
+                    this.days,
+                    this.range ? this.range[0].toISOString() : undefined,
+                    this.range ? this.range[1].toISOString() : undefined);
                 sortedArraySync(
                     this.pagedServerMessages.results,
                     this.sessions,

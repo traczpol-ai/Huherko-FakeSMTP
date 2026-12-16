@@ -7,17 +7,26 @@ export default class SessionsController {
     constructor() {}
 
     // get: api/Sessions
-    public getSummaries_url(page: number = 1, pageSize: number = 25): string {
-        return `api/Sessions?page=${page}&pageSize=${pageSize}`;
+    public getSummaries_url(page: number = 1, pageSize: number = 25, days?: number, from?: string, to?: string): string {
+        let url = `api/Sessions?page=${page}&pageSize=${pageSize}`;
+        if (from && to) {
+            url += `&from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`;
+        } else if (days) {
+            url += `&days=${days}`;
+        }
+        return url;
     }
 
     public async getSummaries(
         page: number,
-        pageSize: number
+        pageSize: number,
+        days?: number,
+        from?: string,
+        to?: string
     ): Promise<PagedResult<SessionSummary>> {
         return (
             await axios.get(
-                this.getSummaries_url(page, pageSize),
+                this.getSummaries_url(page, pageSize, days, from, to),
                 null || undefined
             )
         ).data as PagedResult<SessionSummary>;

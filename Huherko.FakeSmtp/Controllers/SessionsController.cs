@@ -31,11 +31,31 @@ namespace Huherko.FakeSmtp.Controllers
         /// </summary>
         /// <param name="page">The page number to get</param>
         /// <param name="pageSize">Maximum number of items to get</param>
+        /// <param name="days">Optional: only sessions started in the last N days (1-365)</param>
+        /// <param name="from">Optional: only sessions started at or after this time</param>
+        /// <param name="to">Optional: only sessions started at or before this time</param>
         /// <returns></returns>
         [HttpGet]
-        public PagedResult<SessionSummary> GetSummaries(int page = 1, int pageSize = 5)
+        public PagedResult<SessionSummary> GetSummaries(int page = 1, int pageSize = 5, int? days = null, DateTime? from = null, DateTime? to = null)
         {
-            return dbContext.Sessions.AsNoTracking().OrderByDescending(x => x.StartDate)
+            var query = dbContext.Sessions.AsNoTracking();
+            if (days.HasValue)
+            {
+                DateTime cutoff = DateTime.UtcNow.AddDays(-Math.Clamp(days.Value, 1, 365));
+                query = query.Where(x => x.StartDate >= cutoff);
+            }
+            if (from.HasValue)
+            {
+                DateTime f = from.Value.ToUniversalTime();
+                query = query.Where(x => x.StartDate >= f);
+            }
+            if (to.HasValue)
+            {
+                DateTime t = to.Value.ToUniversalTime();
+                query = query.Where(x => x.StartDate <= t);
+            }
+
+            return query.OrderByDescending(x => x.StartDate)
                 .Select(m => new SessionSummary(m)).GetPaged(page, pageSize);
         }
 
