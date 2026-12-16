@@ -113,6 +113,10 @@ namespace Huherko.FakeSmtp.Server.Audit
                         entry.ReceivedDate = m.ReceivedDate;
                         entry.FromAddress = m.From;
                         entry.Subject = m.Subject;
+                        if (!string.IsNullOrEmpty(m.To))
+                        {
+                            entry.Details.Add("to", m.To); // envelope recipients; entries written before this change have no recipients
+                        }
                     }
                     else
                     {

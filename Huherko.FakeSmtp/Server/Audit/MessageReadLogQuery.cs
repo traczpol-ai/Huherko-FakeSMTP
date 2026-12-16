@@ -42,6 +42,9 @@ namespace Huherko.FakeSmtp.Server.Audit
         /// <summary>Fragment tematu albo nadawcy.</summary>
         public string Text { get; set; }
 
+        /// <summary>Fragment adresu odbiorcy (z koperty); dotyczy wpisów zapisanych po dodaniu tego pola.</summary>
+        public string Recipient { get; set; }
+
         public int Page { get; set; } = 1;
         public int PageSize { get; set; } = DefaultPageSize;
 
@@ -68,7 +71,7 @@ namespace Huherko.FakeSmtp.Server.Audit
                 errors["kind"] = new[] { "Allowed kinds: " + string.Join(", ", Kinds) + "." };
             }
 
-            foreach (var (name, value) in new[] { ("actor", Actor), ("sourceIp", SourceIp), ("channel", Channel), ("mailbox", Mailbox), ("folder", Folder), ("messageId", MessageId), ("text", Text) })
+            foreach (var (name, value) in new[] { ("actor", Actor), ("sourceIp", SourceIp), ("channel", Channel), ("mailbox", Mailbox), ("folder", Folder), ("messageId", MessageId), ("text", Text), ("recipient", Recipient) })
             {
                 if (value?.Length > 200)
                 {
@@ -145,6 +148,12 @@ namespace Huherko.FakeSmtp.Server.Audit
                 query = query.Where(e => (e.Subject != null && e.Subject.ToLower().Contains(text)) || (e.FromAddress != null && e.FromAddress.ToLower().Contains(text)));
             }
 
+            if (!string.IsNullOrWhiteSpace(Recipient))
+            {
+                string recipient = Recipient.Trim().ToLower();
+                query = query.Where(e => e.DetailsJson != null && e.DetailsJson.ToLower().Contains(recipient));
+            }
+
             return query;
         }
 
@@ -175,6 +184,9 @@ namespace Huherko.FakeSmtp.Server.Audit
         public string Subject { get; init; }
         public JsonElement? Details { get; init; }
 
+        /// <summary>Recipients (envelope) of a single-message entry; null for older entries and for bulk entries.</summary>
+        public string Recipients { get; init; }
+
         public static MessageReadEventView From(MessageReadEvent e) => new()
         {
             Id = e.Id,
@@ -193,6 +205,7 @@ namespace Huherko.FakeSmtp.Server.Audit
             FromAddress = e.FromAddress,
             Subject = e.Subject,
             Details = ParseDetails(e.DetailsJson),
+            Recipients = ParseDetails(e.DetailsJson) is { ValueKind: JsonValueKind.Object } d && d.TryGetProperty("to", out var to) && to.ValueKind == JsonValueKind.String ? to.GetString() : null,
         };
 
         private static JsonElement? ParseDetails(string json)
@@ -274,7 +287,7 @@ namespace Huherko.FakeSmtp.Server.Audit
             }
 
             var sb = new StringBuilder();
-            sb.Append("Id,TimestampUtc,ActorUserId,ActorName,Channel,SourceIp,Kind,AdminOnly,MessageCount,MessageId,Mailbox,Folder,ReceivedDateUtc,From,Subject,Details\r\n");
+            sb.Append("Id,TimestampUtc,ActorUserId,ActorName,Channel,SourceIp,Kind,AdminOnly,MessageCount,MessageId,Mailbox,Folder,ReceivedDateUtc,From,To,Subject,Details\r\n");
             foreach (MessageReadEvent e in rows)
             {
                 sb.Append(e.Id.ToString(CultureInfo.InvariantCulture)).Append(',')
@@ -291,6 +304,7 @@ namespace Huherko.FakeSmtp.Server.Audit
                     .Append(AuditReader.Csv(e.Folder)).Append(',')
                     .Append(AuditReader.Csv(e.ReceivedDate.HasValue ? DateTime.SpecifyKind(e.ReceivedDate.Value, DateTimeKind.Utc).ToString("o", CultureInfo.InvariantCulture) : null)).Append(',')
                     .Append(AuditReader.Csv(e.FromAddress)).Append(',')
+                    .Append(AuditReader.Csv(MessageReadEventView.From(e).Recipients)).Append(',')
                     .Append(AuditReader.Csv(e.Subject)).Append(',')
                     .Append(AuditReader.Csv(e.DetailsJson)).Append("\r\n");
             }

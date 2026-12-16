@@ -18,6 +18,7 @@
             <el-input id="readlog-mailbox" v-model="query.mailbox" placeholder="Mailbox" clearable size="small" class="readlog-input" @change="search(1)" />
             <el-input id="readlog-folder" v-model="query.folder" placeholder="Folder" clearable size="small" class="readlog-input" @change="search(1)" />
             <el-input id="readlog-text" v-model="query.text" placeholder="Subject or sender" clearable size="small" class="readlog-input-wide" @change="search(1)" />
+            <el-input id="readlog-recipient" v-model="query.recipient" placeholder="Recipient" clearable size="small" class="readlog-input" @change="search(1)" />
             <el-input id="readlog-message" v-model="query.messageId" placeholder="Message ID" clearable size="small" class="readlog-input-wide" @change="search(1)" />
             <el-input id="readlog-ip" v-model="query.sourceIp" placeholder="IP" clearable size="small" class="readlog-input" @change="search(1)" />
             <el-button id="readlog-refresh" icon="Refresh" size="small" title="Refresh" :loading="loading" @click="search()" />
@@ -63,8 +64,14 @@
                     <el-tag v-if="scope.row.adminOnly" size="small" type="warning" class="readlog-admin">admin, outside own scope</el-tag>
                 </template>
             </el-table-column>
-            <el-table-column label="Sender" min-width="150">
+            <el-table-column label="Received" width="170">
+                <template #default="scope">{{ scope.row.receivedDate ? formatDate(scope.row.receivedDate) : "" }}</template>
+            </el-table-column>
+            <el-table-column label="From" min-width="150">
                 <template #default="scope">{{ scope.row.fromAddress || "" }}</template>
+            </el-table-column>
+            <el-table-column label="To" min-width="150">
+                <template #default="scope">{{ scope.row.recipients || "" }}</template>
             </el-table-column>
             <el-table-column label="Mailbox / folder" min-width="140">
                 <template #default="scope">
@@ -95,7 +102,7 @@
                 days: parseInt(localStorage.getItem("readlog.days") || "1", 10) || 1, // default: last 24 hours
                 range: null as [Date, Date] | null,
                 scope: null as string | null,
-                query: { kind: null, channel: null, actor: "", mailbox: "", folder: "", text: "", messageId: "", sourceIp: "", page: 1, pageSize: 50 } as MessageReadLogQuery,
+                query: { kind: null, channel: null, actor: "", mailbox: "", folder: "", text: "", recipient: "", messageId: "", sourceIp: "", page: 1, pageSize: 50 } as MessageReadLogQuery,
                 options: { kinds: [], channels: [] } as MessageReadLogFilterOptions,
                 page: { items: [], total: 0, page: 1, pageSize: 50 } as MessageReadLogPage,
             };

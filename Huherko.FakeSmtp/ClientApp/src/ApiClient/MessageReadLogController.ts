@@ -18,6 +18,7 @@ export interface MessageReadEvent {
     fromAddress: string | null;
     subject: string | null;
     details: Record<string, unknown> | null;
+    recipients: string | null;
 }
 
 export interface MessageReadLogPage {
@@ -44,6 +45,7 @@ export interface MessageReadLogQuery {
     folder?: string | null;
     messageId?: string | null;
     text?: string | null;
+    recipient?: string | null;
     page?: number;
     pageSize?: number;
 }

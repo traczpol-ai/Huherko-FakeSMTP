@@ -61,7 +61,7 @@ namespace Huherko.FakeSmtp.Server.Acl
     public sealed record ReadAuditMessage(AdminOnlyMessage Info, bool AdminOnly);
 
     /// <summary>Opis wiadomości widocznej tylko dzięki roli administratora (bez treści i nagłówków).</summary>
-    public sealed record AdminOnlyMessage(Guid Id, string Mailbox, string Folder, DateTime ReceivedDate, string From, string Subject);
+    public sealed record AdminOnlyMessage(Guid Id, string Mailbox, string Folder, DateTime ReceivedDate, string From, string Subject, string To = null);
 
     /// <summary>
     /// Implementacja <see cref="IMessageAccessService"/> (etap 5c, ADR-022). Zasady:
@@ -100,7 +100,7 @@ namespace Huherko.FakeSmtp.Server.Acl
             foreach (Guid[] chunk in ids.Distinct().Chunk(500))
             {
                 rows.AddRange(await dbContext.Messages.AsNoTracking().Where(m => chunk.Contains(m.Id))
-                    .Select(m => new AdminOnlyMessage(m.Id, m.Mailbox.Name, m.MailboxFolder.Name, m.ReceivedDate, m.From, m.Subject))
+                    .Select(m => new AdminOnlyMessage(m.Id, m.Mailbox.Name, m.MailboxFolder.Name, m.ReceivedDate, m.From, m.Subject, m.To))
                     .ToListAsync(cancellationToken));
                 ownIds.UnionWith(await ApplyScope(dbContext.Messages.AsNoTracking().Where(m => chunk.Contains(m.Id)), own)
                     .Select(m => m.Id).ToListAsync(cancellationToken));
@@ -121,7 +121,7 @@ namespace Huherko.FakeSmtp.Server.Acl
             foreach (Guid[] chunk in ids.Distinct().Chunk(500))
             {
                 var rows = await dbContext.Messages.AsNoTracking().Where(m => chunk.Contains(m.Id))
-                    .Select(m => new AdminOnlyMessage(m.Id, m.Mailbox.Name, m.MailboxFolder.Name, m.ReceivedDate, m.From, m.Subject))
+                    .Select(m => new AdminOnlyMessage(m.Id, m.Mailbox.Name, m.MailboxFolder.Name, m.ReceivedDate, m.From, m.Subject, m.To))
                     .ToListAsync(cancellationToken);
                 result.AddRange(rows.Select(r => new ReadAuditMessage(adminOnly.TryGetValue(r.Id, out var a) ? a : r, adminOnly.ContainsKey(r.Id))));
             }
