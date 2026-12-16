@@ -125,6 +125,58 @@ export const EXTRA_VIEWPORTS: Raw[] = [
     { brand: "Huawei", name: "Nova 9", width: 360, height: 780 },
     { brand: "Huawei", name: "Nova 11", width: 360, height: 780 },
     { brand: "Huawei", name: "Nova 12", width: 360, height: 780 },
+    // OnePlus
+    { brand: "OnePlus", name: "11", width: 412, height: 915 },
+    { brand: "OnePlus", name: "12", width: 412, height: 915 },
+    { brand: "OnePlus", name: "12R", width: 412, height: 915 },
+    { brand: "OnePlus", name: "13", width: 412, height: 915 },
+    { brand: "OnePlus", name: "Nord 3", width: 412, height: 915 },
+    { brand: "OnePlus", name: "Nord 4", width: 412, height: 915 },
+    { brand: "OnePlus", name: "Nord CE4", width: 393, height: 873 },
+    // Motorola
+    { brand: "Motorola", name: "Moto G24", width: 360, height: 800 },
+    { brand: "Motorola", name: "Moto G34", width: 360, height: 800 },
+    { brand: "Motorola", name: "Moto G54", width: 393, height: 873 },
+    { brand: "Motorola", name: "Moto G84", width: 393, height: 873 },
+    { brand: "Motorola", name: "Edge 40", width: 393, height: 873 },
+    { brand: "Motorola", name: "Edge 50 Fusion", width: 393, height: 873 },
+    { brand: "Motorola", name: "Edge 50 Pro", width: 393, height: 873 },
+    // Nothing
+    { brand: "Nothing", name: "Phone (1)", width: 393, height: 873 },
+    { brand: "Nothing", name: "Phone (2)", width: 412, height: 915 },
+    { brand: "Nothing", name: "Phone (2a)", width: 412, height: 915 },
+    { brand: "Nothing", name: "Phone (3a)", width: 412, height: 915 },
+    { brand: "Nothing", name: "CMF Phone 1", width: 393, height: 873 },
+    // Realme
+    { brand: "Realme", name: "C55", width: 360, height: 800 },
+    { brand: "Realme", name: "Note 50", width: 360, height: 800 },
+    { brand: "Realme", name: "11 Pro", width: 393, height: 873 },
+    { brand: "Realme", name: "12 Pro", width: 393, height: 873 },
+    { brand: "Realme", name: "13 Pro", width: 393, height: 873 },
+    { brand: "Realme", name: "GT 6", width: 412, height: 915 },
+    // Honor
+    { brand: "Honor", name: "X8b", width: 393, height: 873 },
+    { brand: "Honor", name: "90", width: 393, height: 873 },
+    { brand: "Honor", name: "200", width: 393, height: 873 },
+    { brand: "Honor", name: "Magic5 Lite", width: 393, height: 873 },
+    { brand: "Honor", name: "Magic6 Pro", width: 412, height: 915 },
+    // Vivo
+    { brand: "Vivo", name: "Y36", width: 360, height: 806 },
+    { brand: "Vivo", name: "V29", width: 393, height: 873 },
+    { brand: "Vivo", name: "V30", width: 393, height: 873 },
+    { brand: "Vivo", name: "X100 Pro", width: 393, height: 873 },
+    // Sony
+    { brand: "Sony", name: "Xperia 10 V", width: 360, height: 840 },
+    { brand: "Sony", name: "Xperia 5 V", width: 360, height: 840 },
+    { brand: "Sony", name: "Xperia 1 V", width: 411, height: 960 },
+    // HMD
+    { brand: "HMD", name: "Nokia G42", width: 360, height: 806 },
+    { brand: "HMD", name: "Nokia X30", width: 393, height: 873 },
+    { brand: "HMD", name: "Pulse", width: 360, height: 806 },
+    { brand: "HMD", name: "Skyline", width: 393, height: 873 },
+    // Fairphone
+    { brand: "Fairphone", name: "Fairphone 4", width: 393, height: 851 },
+    { brand: "Fairphone", name: "Fairphone 5", width: 393, height: 873 },
 ];
 
 type LibDevice = { brand: string; name: string; width: number; height: number; scale: number };
