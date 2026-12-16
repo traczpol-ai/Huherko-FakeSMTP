@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
-    previewIsDark, previewFrameClasses, previewFrameColorScheme, PREVIEW_COLOR_SCHEMES, darkModeForced, previewFrameBackground,
+    previewIsDark, previewFrameClasses, previewFrameColorScheme, PREVIEW_COLOR_SCHEMES, darkModeForced, previewFrameBackground, previewDeviceForMessage,
 } from "../src/components/utils/previewColorScheme.ts";
 
 test("preview darkness follows the UI except for light and dark", () => {
@@ -63,4 +63,13 @@ test("the frame style is a computed value of the selected scheme, so the dropdow
     const vue = readFileSync(new URL("../src/components/messageviewhtml.vue", import.meta.url), "utf8");
     assert.match(vue, /previewFrameBackground\(this\.selectedPreviewColorScheme, this\.emailSupportsDarkMode\)/);
     assert.match(vue, /@Watch\("selectedPreviewColorScheme"\)/);
+});
+
+test("device: kept after a refresh and for the same message, Normal for any other message", () => {
+    const names = ["Normal", "Google Pixel 8 (412×915)"];
+    assert.equal(previewDeviceForMessage("Google Pixel 8 (412×915)", names, undefined, "m1"), "Google Pixel 8 (412×915)");
+    assert.equal(previewDeviceForMessage("Google Pixel 8 (412×915)", names, "m1", "m1"), "Google Pixel 8 (412×915)");
+    assert.equal(previewDeviceForMessage("Google Pixel 8 (412×915)", names, "m1", "m2"), "Normal");
+    assert.equal(previewDeviceForMessage("Removed device", names, undefined, "m1"), "Normal");
+    assert.equal(previewDeviceForMessage(undefined, names, undefined, "m1"), "Normal");
 });

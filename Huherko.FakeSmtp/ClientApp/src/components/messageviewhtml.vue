@@ -65,10 +65,13 @@
     import { getCachedAccount } from "@/AccountState";
     import { deviceSizes, Brand } from 'device-sizes'
     import * as csstree from 'css-tree';
-    import { PREVIEW_COLOR_SCHEMES, previewIsDark, previewFrameClasses, previewFrameColorScheme, previewFrameBackground, darkModeForced } from './utils/previewColorScheme';
+    import { PREVIEW_COLOR_SCHEMES, previewIsDark, previewFrameClasses, previewFrameColorScheme, previewFrameBackground, previewDeviceForMessage, darkModeForced } from './utils/previewColorScheme';
     import { buildViewportPresets } from './utils/viewportPresets';
     import ClientSettingsManager from "@/ApiClient/ClientSettingsManager";
     import type { PreviewColorScheme } from './utils/previewColorScheme';
+
+    /** Message shown last by any preview in this page session; undefined right after a page load (see previewDeviceForMessage). */
+    let lastPreviewMessageId: string | undefined = undefined;
 
     type ViewPortSize = {
         name: string
@@ -109,7 +112,7 @@
         availableViewportSizes: ViewPortSize[] = buildViewportPresets(Object.values(deviceSizes).map(d => ({
             brand: Brand[d.brand], name: d.name, width: d.width, height: d.height, scale: d.scale
         })));
-        selectedViewportSizeName = "Normal";
+        selectedViewportSizeName = ClientSettingsManager.getStoredSettings()?.previewDevice ?? "Normal";
         viewportRotate = false;
         // The chosen scheme is stored in the client settings (browser) and kept when another message is selected.
         previewColorScheme: PreviewColorScheme = this.loadStoredScheme();
@@ -205,8 +208,23 @@
         async onMessageChanged(value: Message | null, oldValue: Message | null) {
 
             this.html = "";
+            this.applyDeviceForMessage(value);
             await this.refresh();
 
+        }
+
+        @Watch("selectedViewportSizeName")
+        onViewportSizeChanged(value: string) {
+            ClientSettingsManager.updateClientSettings({ previewDevice: value });
+        }
+
+        /** The stored device survives a page refresh; another message than the last shown one starts at Normal. */
+        private applyDeviceForMessage(message: Message | null | undefined) {
+            if (!message) return;
+            const stored = ClientSettingsManager.getStoredSettings()?.previewDevice;
+            this.selectedViewportSizeName = previewDeviceForMessage(stored, this.availableViewportSizes.map(v => v.name), lastPreviewMessageId, message.id);
+            this.viewportRotate = false;
+            lastPreviewMessageId = message.id;
         }
 
         @Watch("html")
@@ -524,6 +542,7 @@
         }
 
         async created() {
+            this.applyDeviceForMessage(this.message);
             // Initialize sanitization setting if connection is already available
             if (this.connection) {
                 this.enableSanitization = await this.readSanitizationSetting();

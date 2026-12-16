@@ -1044,4 +1044,6 @@ A message that declares its own dark mode (`supports-dark-mode`) is never invert
 - **Splitter** (list / message divider): `z-index` above table content and a 9 px hit area so it can be dragged along its whole length, not only at the top.
 - **Light on a dark UI** (fix): the preview iframe is transparent, so the dark application background showed through and Light gave dark text on a dark background (for plain text too). The frame now gets an inline opaque white `background-color` for Light (and for Dark on messages without their own dark mode, where the inversion turns it black), computed from the selected scheme (`previewFrameBackground`), so the dropdown takes effect at once without reloading the page.
 
+- **Device is remembered** across a page refresh (client setting `previewDevice`), while opening another message starts at Normal (`previewDeviceForMessage`): the stored device applies only to the message shown first after a load (or the same message in another view tab). Rotation is not stored.
+
 Sanitised HTML, sandbox, CSP and the Cream/White theme are unchanged. Tests: `tests/previewcolorscheme.test.ts`, `tests/viewportpresets.test.ts`.

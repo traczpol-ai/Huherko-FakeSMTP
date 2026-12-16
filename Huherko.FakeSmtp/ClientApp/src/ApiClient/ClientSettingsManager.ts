@@ -11,6 +11,8 @@ export interface ClientSettingsData {
     lightTheme?: string;
     /** ADR-085 (changed): colour scheme of the HTML preview, kept between messages and sessions. */
     previewColorScheme?: string;
+    /** Device (screen format) of the HTML preview, restored after a page refresh; reset to Normal when another message is opened. */
+    previewDevice?: string;
 }
 
 type SettingsChangeCallback = (oldSettings: ClientSettingsData | null, newSettings: ClientSettingsData) => void;
@@ -63,7 +65,8 @@ export default class ClientSettingsManager {
             darkMode: settings.darkMode,
             invertPreviewInDarkMode: settings.invertPreviewInDarkMode,
             lightTheme: settings.lightTheme,
-            previewColorScheme: oldSettings?.previewColorScheme
+            previewColorScheme: oldSettings?.previewColorScheme,
+            previewDevice: oldSettings?.previewDevice
         };
         localStorage.setItem(this.STORAGE_KEY, JSON.stringify(settingsToStore));
         this.emitSettingsChange(oldSettings, settingsToStore);

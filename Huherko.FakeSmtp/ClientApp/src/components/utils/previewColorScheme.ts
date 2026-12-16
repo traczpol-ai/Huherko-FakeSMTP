@@ -59,3 +59,14 @@ export function previewFrameBackground(scheme: PreviewColorScheme, emailSupports
     if (scheme === "dark" && !emailSupportsDarkMode) return "#fff";
     return undefined;
 }
+
+/**
+ * Device (screen format) of the preview. The choice is stored in the client settings and restored after a page refresh,
+ * but opening another message shows "Normal" again. `lastMessageId` is the message that the preview showed last in this
+ * page session (undefined right after a load): the stored device is kept for it (the first message after a refresh, or the
+ * same message in another tab of the view); any other message resets it.
+ */
+export function previewDeviceForMessage(stored: string | undefined, names: string[], lastMessageId: string | undefined, messageId: string): string {
+    const keep = lastMessageId === undefined || lastMessageId === messageId;
+    return keep && stored !== undefined && names.includes(stored) ? stored : "Normal";
+}
