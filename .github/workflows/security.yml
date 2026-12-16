@@ -271,6 +271,8 @@ jobs:
           python3 tools/security/report.py --artifacts artifacts --jobs "$jobs" --audit tools/security/audit-findings.json \
             --triage tools/security/triage.json --out out --meta "{\"sha\":\"$GITHUB_SHA\",\"event\":\"$GITHUB_EVENT_NAME\"}" || rc=$?
           cat out/security-report.md >> "$GITHUB_STEP_SUMMARY"
+          # also in the job log so the result is readable without downloading the artifact
+          cat out/security-report.md
           exit $rc
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()

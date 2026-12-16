@@ -1,0 +1,14 @@
+# Gitleaks configuration (security audit 2026-12). Default rules stay on; only two narrow allowlists are added.
+title = "Huherko FakeSMTP gitleaks config"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Vendored third-party source (WiX Toolset copy, not our code): table definitions contain strings that look like keys."
+paths = ['''(^|/)third_party/''']
+
+[[allowlists]]
+description = "Synthetic passwords and tokens in test projects (generic-api-key rule only; every other rule still applies to tests)."
+targetRules = ['generic-api-key']
+paths = ['''(^|/)[^/]*Tests?(/|\.ps1$)''', '''(^|/)Rnwood\.Smtp4dev\.Tests/''']

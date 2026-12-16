@@ -1,4 +1,15 @@
 {
   "note": "Triage of scanner results. A rule hides a finding only with a written reason; the finding stays visible under False positives in the report.",
-  "false_positives": []
+  "false_positives": [
+    {
+      "source": "semgrep:csharp.dotnet.security.use_deprecated_cipher_algorithm.use_deprecated_cipher_algorithm",
+      "location_contains": "AUTH_SASL_Client_Ntlm.cs",
+      "reason": "DES is mandated by the NTLM protocol; the class is an outbound SASL client that nothing in the product references (dead code in the vendored LumiSoft library)."
+    },
+    {
+      "source": "osv-scanner",
+      "location_contains": "third_party/",
+      "reason": "Vendored WiX test data (packages.config of a sample project); not built into or shipped with the product."
+    }
+  ]
 }
