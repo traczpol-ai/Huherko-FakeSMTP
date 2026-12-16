@@ -264,7 +264,7 @@ namespace Huherko.FakeSmtp.Tests.Identity
         public void OnlySetupAndAccountControllers_OptOutOfGlobalCsrfFilter()
         {
             var unsafeVerbs = new[] { typeof(HttpPostAttribute), typeof(HttpPutAttribute), typeof(HttpDeleteAttribute), typeof(HttpPatchAttribute) };
-            var allowed = new[] { typeof(SetupController), typeof(AccountController) };
+            var allowed = new[] { typeof(SetupController), typeof(AccountController), typeof(CspReportController) }; // SA-008: browsers send CSP reports without the XSRF header; the endpoint stores nothing
 
             var offenders = typeof(AccountController).Assembly.GetTypes()
                 .Where(t => typeof(ControllerBase).IsAssignableFrom(t) && !t.IsAbstract && !allowed.Contains(t))
