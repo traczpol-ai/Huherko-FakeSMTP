@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
-    previewIsDark, previewFrameClasses, previewFrameColorScheme, PREVIEW_COLOR_SCHEMES, darkModeForced,
+    previewIsDark, previewFrameClasses, previewFrameColorScheme, PREVIEW_COLOR_SCHEMES, darkModeForced, previewFrameBackground,
 } from "../src/components/utils/previewColorScheme.ts";
 
 test("preview darkness follows the UI except for light and dark", () => {
@@ -49,4 +49,18 @@ test("the selection is stored in the client settings and kept between messages",
 test("the splitter stays above table content so it can be grabbed along its whole length", () => {
     const css = readFileSync(new URL("../src/css/site.css", import.meta.url), "utf8");
     assert.match(css, /splitpanes__splitter\s*\{\s*position: relative;\s*z-index: 20;/);
+});
+
+test("Light paints an opaque white frame in any UI theme, Dark inverts a white frame, Auto stays transparent", () => {
+    assert.equal(previewFrameBackground("light", false), "#fff");
+    assert.equal(previewFrameBackground("light", true), "#fff");
+    assert.equal(previewFrameBackground("dark", false), "#fff");
+    assert.equal(previewFrameBackground("dark", true), undefined);
+    assert.equal(previewFrameBackground("auto", false), undefined);
+});
+
+test("the frame style is a computed value of the selected scheme, so the dropdown works without a reload", () => {
+    const vue = readFileSync(new URL("../src/components/messageviewhtml.vue", import.meta.url), "utf8");
+    assert.match(vue, /previewFrameBackground\(this\.selectedPreviewColorScheme, this\.emailSupportsDarkMode\)/);
+    assert.match(vue, /@Watch\("selectedPreviewColorScheme"\)/);
 });

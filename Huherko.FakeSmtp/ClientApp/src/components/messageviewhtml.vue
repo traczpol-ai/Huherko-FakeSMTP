@@ -65,7 +65,7 @@
     import { getCachedAccount } from "@/AccountState";
     import { deviceSizes, Brand } from 'device-sizes'
     import * as csstree from 'css-tree';
-    import { PREVIEW_COLOR_SCHEMES, previewIsDark, previewFrameClasses, previewFrameColorScheme, darkModeForced } from './utils/previewColorScheme';
+    import { PREVIEW_COLOR_SCHEMES, previewIsDark, previewFrameClasses, previewFrameColorScheme, previewFrameBackground, darkModeForced } from './utils/previewColorScheme';
     import { buildViewportPresets } from './utils/viewportPresets';
     import ClientSettingsManager from "@/ApiClient/ClientSettingsManager";
     import type { PreviewColorScheme } from './utils/previewColorScheme';
@@ -155,7 +155,8 @@
         get htmlFrameStyles() {
             const vp = this.frameViewport;
             const cs = previewFrameColorScheme(this.selectedPreviewColorScheme);
-            const scheme = cs ? { 'color-scheme': cs } : {};
+            const bg = previewFrameBackground(this.selectedPreviewColorScheme, this.emailSupportsDarkMode);
+            const scheme = { ...(cs ? { 'color-scheme': cs } : {}), ...(bg ? { 'background-color': bg } : {}) };
             if (!vp) {
                 return { ...scheme, border: '0', 'align-self': 'stretch', 'flex-grow': 1, 'flex-shrink': 0, width: '100%' };
             }

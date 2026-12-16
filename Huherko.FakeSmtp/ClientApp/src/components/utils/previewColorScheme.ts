@@ -47,3 +47,15 @@ export function previewFrameColorScheme(scheme: PreviewColorScheme): "light" | "
 export function darkModeForced(scheme: PreviewColorScheme, uiIsDark: boolean, emailSupportsDarkMode: boolean): boolean {
     return !emailSupportsDarkMode && previewFrameClasses(scheme, uiIsDark)["preview-force-invert"];
 }
+
+/**
+ * Opaque background of the iframe element. The iframe document is transparent by default, so in the dark UI the dark
+ * application background shone through: Light showed dark text on a dark background. Light (and Dark for a message
+ * without its own dark mode, where the colours are inverted afterwards) therefore paints white explicitly; this is an
+ * inline style, so it follows the dropdown at once without reloading the frame.
+ */
+export function previewFrameBackground(scheme: PreviewColorScheme, emailSupportsDarkMode: boolean): string | undefined {
+    if (scheme === "light") return "#fff";
+    if (scheme === "dark" && !emailSupportsDarkMode) return "#fff";
+    return undefined;
+}
