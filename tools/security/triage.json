@@ -27,12 +27,6 @@
       "source": "trivy:DS-0002",
       "location_contains": ".devcontainer/",
       "reason": "Development container for contributors; never deployed."
-    },
-    {
-      "source": "trivy:DS-0002",
-      "location_contains": "Dockerfile.linux",
-      "classification": "accepted-risk",
-      "reason": "The image runs as root so existing volumes and ports below 1024 keep working; switching to the base image's 'app' user changes volume ownership for existing deployments (SA-009). Owner decision needed."
     }
   ]
 }

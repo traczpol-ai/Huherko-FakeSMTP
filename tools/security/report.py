@@ -229,6 +229,13 @@ def ingest_trivy(root, jobs):
     scanner("Trivy (Dockerfile / config)", "Container", True, "%d misconfigurations (image build not scanned)" % n)
 
 
+def ingest_container(jobs):
+    ok = job_ok(jobs, "container")
+    scanner("Container smoke test (non-root, ports, data volume)", "Container", ok, "job result: %s" % jobs.get("container", "missing"))
+    if jobs.get("container") == "failure":
+        add("container-smoke", "High", "The Linux image failed the unprivileged-user smoke test", "Dockerfile.linux", "See the container job log.", cwe="CWE-250", owasp="A05:2021", classification="confirmed")
+
+
 def apply_triage(path):
     t = load_json(path) if path and os.path.exists(path) else None
     if not t:
@@ -262,6 +269,7 @@ def main():
     ingest_zap(root, jobs)
     pentest, _ = ingest_pentest(root, jobs)
     ingest_trivy(root, jobs)
+    ingest_container(jobs)
     apply_triage(a.triage)
 
     audit = load_json(a.audit) or {"findings": []}

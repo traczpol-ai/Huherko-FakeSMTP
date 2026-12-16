@@ -1,4 +1,5 @@
 import { doIUseEmail } from '@jsx-email/doiuse-email';
+import { compatibilityCheckRefusal } from './compatibilityGuard';
 
 export interface CompatibilityRequest {
   html: string;
@@ -54,6 +55,12 @@ self.onmessage = async (event: MessageEvent<CompatibilityRequest>) => {
   const { html, requestId } = event.data;
   
   try {
+    const refusal = compatibilityCheckRefusal(html);
+    if (refusal) {
+      self.postMessage({ requestId, warnings: [], error: refusal } as CompatibilityResponse);
+      return;
+    }
+
     const doIUseResults = doIUseEmail(html, { emailClients: ["*"] });
     
     const allWarnings = [];

@@ -24,6 +24,7 @@ configured in the settings (ADR-034).
 | `MaxConnections` | no limit | 100 per listener | `0` = no limit; extra clients get `421` |
 | `MaxRecipientsPerMessage` | no limit | 100 | `0` = no limit; the extra recipient gets `452` |
 | `HstsMaxAgeSeconds` | not sent | 15552000 (180 days) | sent on HTTPS requests only; `0` = off |
+| `ContentSecurityPolicyMode` | none | `ReportOnly` | `ReportOnly`, `Enforce` or `Off`; see [panel-csp.md](panel-csp.md) |
 | `NumberOfMessagesToKeep` | 100 (silently deletes older ones) | `0` = no limit | explicit, audited retention |
 | `ImapAllowAnonymous` / `Pop3AllowAnonymous` | any login is let in | `false` | developer mode, read-only |
 | `Pop3DeleteEnabled` | DELE always | `false` | when turned on, it needs a permission |

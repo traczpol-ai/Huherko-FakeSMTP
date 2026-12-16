@@ -97,6 +97,8 @@ namespace Huherko.FakeSmtp.Server.Settings
 
         public int? HstsMaxAgeSeconds { get; set; }
 
+        public string ContentSecurityPolicyMode { get; set; }
+
         public int? MaxRecipientsPerMessage { get; set; }
 
         public int? MessageRetentionDays { get; set; }

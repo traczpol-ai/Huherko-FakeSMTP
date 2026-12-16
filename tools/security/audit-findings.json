@@ -74,16 +74,16 @@
     {
       "id": "SA-006",
       "severity": "Low",
-      "classification": "potential",
-      "title": "css-what (via @jsx-email/doiuse-email) - parser stack exhaustion advisories",
+      "classification": "confirmed",
+      "title": "css-what advisories (stack exhaustion, selector re-emission) in the compatibility check",
       "location": "Huherko.FakeSmtp/ClientApp (htmlCompatibilityWorker.ts)",
-      "description": "npm audit reports 2 moderate advisories with no fix available upstream. The library runs in a Web Worker for the email-compatibility check, so a crafted message can at most stop that check in the viewer's browser tab; it does not reach the server.",
+      "description": "doiuse-email (dev dependency bundled into the compatibility web worker) parses CSS of received mail with css-what 6.2.2. Reproduced: a 20,000-level nested selector made it throw RangeError (caught by the worker's try/catch, so the effect was a skipped check in the viewer's tab). Fixed by an npm override to css-what ^8.1.0 (not in the advisory range; output of doiuse-email identical on the test sample, npm audit 0), plus a guard that refuses CSS nested deeper than 64 levels before it reaches the parser.",
       "cwe": "CWE-674",
       "owasp": "A06:2021 Vulnerable and Outdated Components",
       "cvss": "",
       "cve": "",
-      "status": "open (no upstream fix)",
-      "retest": "npm audit in the dependencies job"
+      "status": "fixed",
+      "retest": "ClientApp/tests/compatibilityguard.test.ts + npm audit in the dependencies job"
     },
     {
       "id": "SA-007",
@@ -102,30 +102,30 @@
     {
       "id": "SA-008",
       "severity": "Medium",
-      "classification": "potential",
+      "classification": "confirmed",
       "title": "No Content-Security-Policy on the panel (single-page app)",
       "location": "Huherko.FakeSmtp/Startup.cs, ClientApp",
-      "description": "Reported by OWASP ZAP. Message content is already served with a sandbox CSP; the panel itself has none. The panel needs inline styles and web workers, so a policy must be tested in a real browser first (it could break the UI). Recommendation: start with Content-Security-Policy-Report-Only, then enforce.",
+      "description": "Reported by OWASP ZAP: the panel had no Content-Security-Policy. Owner decision 2026-12-16: deploy in report-only mode. Policy built from the panel's resources is sent as Content-Security-Policy-Report-Only; the browser posts violations to /csp-report and each distinct one is logged as 'CSP report-only violation'. Nothing is blocked yet. Known report to expect: the inline colour-scheme script in index.html (script-src 'self'). Enforcing (ContentSecurityPolicyMode=Enforce) is left for after the log has been observed.",
       "cwe": "CWE-693",
       "owasp": "A05:2021 Security Misconfiguration",
       "cvss": "",
       "cve": "",
-      "status": "open (needs browser testing)",
-      "retest": "ZAP baseline alert 'Content Security Policy (CSP) Header Not Set'"
+      "status": "fixed (report-only)",
+      "retest": "PanelContentSecurityPolicyTests; ZAP alert 'CSP Header Not Set' should change to report-only"
     },
     {
       "id": "SA-009",
       "severity": "Medium",
-      "classification": "potential",
+      "classification": "confirmed",
       "title": "Linux container runs as root",
       "location": "Dockerfile.linux",
-      "description": "Reported by Trivy (DS-0002). The image prepares /fakesmtp for the base image's 'app' user but never switches to it. Switching changes file ownership for existing volumes, so it is a breaking change reported for the owner's decision, not applied.",
+      "description": "Reported by Trivy (DS-0002): the Linux image ran as root. Owner confirmed no Linux release exists yet, so volumes need no migration. The image now runs as the base image's unprivileged 'app' user with all ports above 1024 (web 8080, SMTP 2525, IMAP 1143, POP3 1110) and the data directory inside the volume (/fakesmtp/HuherkoFakeSMTP). Also fixes the data directory having been outside the declared volume.",
       "cwe": "CWE-250",
       "owasp": "A05:2021 Security Misconfiguration",
       "cvss": "",
       "cve": "",
-      "status": "open (owner decision, breaking change)",
-      "retest": "Trivy DS-0002"
+      "status": "fixed",
+      "retest": "container job in security.yml (user id, web, SMTP banner, writable data dir) + Trivy DS-0002"
     },
     {
       "id": "SA-010",

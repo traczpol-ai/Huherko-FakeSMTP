@@ -2,10 +2,10 @@ version: '3'
 
 # ⚠️  SECURITY WARNING: The port configuration below publishes Huherko FakeSMTP to ALL network interfaces.
 # This means it may be accessible from outside your machine. For security, consider using:
-#   - '127.0.0.1:5000:80'   # Web interface (localhost only)
-#   - '127.0.0.1:25:25'     # SMTP server (localhost only)  
-#   - '127.0.0.1:143:143'   # IMAP server (localhost only)
-#   - '127.0.0.1:110:110'   # POP3 server (localhost only)
+#   - '127.0.0.1:5000:8080'   # Web interface (localhost only)
+#   - '127.0.0.1:25:2525'     # SMTP server (localhost only)  
+#   - '127.0.0.1:143:1143'   # IMAP server (localhost only)
+#   - '127.0.0.1:110:1110'   # POP3 server (localhost only)
 # Obraz trzeba zbudować lokalnie, np.:
 #   dotnet publish Huherko.FakeSmtp -c Release -o out && docker build -f Dockerfile.linux -t huherko-fakesmtp .
 
@@ -16,16 +16,16 @@ services:
     ports:
       # Change the number before : to the port the web interface should be accessible on
       # Add 127.0.0.1: prefix for localhost-only access (recommended for security)
-      - '5000:80'
+      - '5000:8080'
       # Change the number before : to the port the SMTP server should be accessible on
       # Add 127.0.0.1: prefix for localhost-only access (recommended for security)
-      - '25:25'
+      - '25:2525'
       # Change the number before : to the port the IMAP server should be accessible on
       # Add 127.0.0.1: prefix for localhost-only access (recommended for security)
-      - '143:143'
+      - '143:1143'
       # Change the number before : to the port the POP3 server should be accessible on
       # Add 127.0.0.1: prefix for localhost-only access (recommended for security)
-      - '110:110'
+      - '110:1110'
     volumes:
       # This is where Huherko FakeSMTP stores the database..
         - fakesmtp-data:/fakesmtp
@@ -38,7 +38,7 @@ services:
       #- ServerOptions__BasePath=/fakesmtp
 
       #Specifies the URLs the web UI will use inside the container.
-      - ServerOptions__Urls=http://*:80
+      - ServerOptions__Urls=http://*:8080
 
       #Specifies the server hostname. Used in auto-generated TLS certificate if enabled.
       - ServerOptions__HostName=Huherko FakeSMTP
@@ -86,10 +86,10 @@ services:
       #- RelayOptions__Password=
 
       #Specifies the port the IMAP server will listen on - allows standard email clients to view/retrieve messages
-      #"ServerOptions__ImapPort"=143
+      #"ServerOptions__ImapPort"=1143
 
       #Specifies the port the POP3 server will listen on - allows standard email clients to retrieve/delete messages
-      #"ServerOptions__Pop3Port"=110
+      #"ServerOptions__Pop3Port"=1110
 
       #Specifies POP3 TLS mode (None, StartTls, ImplicitTls) and whether secure connection is required
       #"ServerOptions__Pop3TlsMode"=StartTls

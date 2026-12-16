@@ -246,8 +246,53 @@ jobs:
           retention-days: 30
           if-no-files-found: warn
 
+  container:
+    name: container (Linux image runs unprivileged)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          dotnet-version: '11.0.x'
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '26'
+      - name: Publish and build the image
+        run: |
+          dotnet publish Huherko.FakeSmtp/Huherko.FakeSmtp.csproj -c Release -o out
+          docker build -f Dockerfile.linux -t huherko-fakesmtp:sectest .
+      - name: Run it and check user, ports and data directory (SA-009)
+        run: |
+          set -euo pipefail
+          docker volume create sectest-data
+          docker run -d --name sectest -p 127.0.0.1:18080:8080 -p 127.0.0.1:12525:2525 -v sectest-data:/fakesmtp huherko-fakesmtp:sectest
+          for i in $(seq 1 60); do
+            curl -fsS -o /dev/null http://127.0.0.1:18080/api/account/me && break
+            sleep 2
+          done
+          docker logs sectest | tail -20
+          uid=$(docker exec sectest id -u)
+          echo "container user id: $uid"
+          [ "$uid" != "0" ] || { echo "::error::the container runs as root"; exit 1; }
+          curl -fsS http://127.0.0.1:18080/api/account/me | head -c 300; echo
+          python3 - <<'PY'
+          import socket
+          s = socket.create_connection(("127.0.0.1", 12525), timeout=10)
+          banner = s.recv(200)
+          print("SMTP banner:", banner)
+          assert banner.startswith(b"220"), banner
+          PY
+          docker exec sectest sh -c 'ls -ld /fakesmtp /fakesmtp/HuherkoFakeSMTP; test -w /fakesmtp/HuherkoFakeSMTP'
+          docker exec sectest sh -c 'ls /fakesmtp/HuherkoFakeSMTP | grep -q database.db'
+      - name: Cleanup
+        if: always()
+        run: docker rm -f sectest >/dev/null 2>&1 || true
+
   report:
-    needs: [codeql, semgrep, dependencies, secrets, trivy, dast]
+    needs: [codeql, semgrep, dependencies, secrets, trivy, dast, container]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 10

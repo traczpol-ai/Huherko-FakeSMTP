@@ -204,7 +204,7 @@ The build also builds the web client (npm install and a Vite build). Start the p
 
 ## Docker
 
-`Dockerfile.linux`, `Dockerfile.linux.arm64` (base `mcr.microsoft.com/dotnet/aspnet:11.0`) and `Dockerfile.windows.ltsc2025`. Use a volume for the data directory, create the administrator with `docker run -i ... --bootstrap-admin` (password on standard input) and put the panel behind a reverse proxy with TLS. Not tested as a multi-user deployment.
+`Dockerfile.linux`, `Dockerfile.linux.arm64` (base `mcr.microsoft.com/dotnet/aspnet:11.0`) and `Dockerfile.windows.ltsc2025`. The Linux images run as the unprivileged `app` user on ports 8080 (web), 2525 (SMTP), 1143 (IMAP) and 1110 (POP3); the data directory is `/fakesmtp/HuherkoFakeSMTP`. Use a volume for it, create the administrator with `docker run -i ... --bootstrap-admin` (password on standard input) and put the panel behind a reverse proxy with TLS. Not tested as a multi-user deployment.
 
 ## Known limitations
 

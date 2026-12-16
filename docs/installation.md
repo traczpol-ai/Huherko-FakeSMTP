@@ -85,6 +85,10 @@ The upstream image still builds (`Dockerfile.linux`), but the fork has not been 
 deployment. With Docker: a volume for the data directory, `--bootstrap-admin` through `docker run -i` from stdin,
 and the panel behind a reverse proxy with TLS. Details in [Known limitations](limitations.md).
 
+The Linux images run as the unprivileged `app` user and listen on 8080 (web), 2525 (SMTP), 1143 (IMAP) and 1110 (POP3);
+`docker-compose.yml` maps them to 5000, 25, 143 and 110. With `docker run` use for example
+`-p 5000:8080 -p 25:2525 -v fakesmtp-data:/fakesmtp`. The data directory is `/fakesmtp/HuherkoFakeSMTP` inside the volume.
+
 Images (the application is published framework-dependent, so the image must contain the ASP.NET Core Runtime 11):
 
 - Linux: `Dockerfile.linux` (x64) and `Dockerfile.linux.arm64`, base `mcr.microsoft.com/dotnet/aspnet:11.0`.

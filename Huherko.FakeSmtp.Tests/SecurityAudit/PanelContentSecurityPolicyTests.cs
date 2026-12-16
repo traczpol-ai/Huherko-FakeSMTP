@@ -1,0 +1,89 @@
+using AwesomeAssertions;
+using Microsoft.AspNetCore.Http;
+using Huherko.FakeSmtp.Server.Html;
+using Xunit;
+
+namespace Huherko.FakeSmtp.Tests.SecurityAudit
+{
+    /// <summary>Security audit 2026-12 (SA-008): the panel CSP starts in report-only mode.</summary>
+    public class PanelContentSecurityPolicyTests
+    {
+        [Theory]
+        [InlineData("ReportOnly", "Content-Security-Policy-Report-Only")]
+        [InlineData(null, "Content-Security-Policy-Report-Only")]
+        [InlineData("garbage", "Content-Security-Policy-Report-Only")]
+        [InlineData("Enforce", "Content-Security-Policy")]
+        [InlineData("enforce", "Content-Security-Policy")]
+        [InlineData("Off", null)]
+        public void Mode_SelectsTheHeader_AndUnknownValuesNeverBlock(string mode, string header)
+        {
+            PanelContentSecurityPolicy.HeaderFor(mode).Should().Be(header);
+        }
+
+        [Fact]
+        public void Policy_RestrictsTheDangerousSources_AndReports()
+        {
+            string p = PanelContentSecurityPolicy.Policy;
+            p.Should().Contain("default-src 'self'").And.Contain("object-src 'none'").And.Contain("base-uri 'self'")
+                .And.Contain("frame-ancestors 'self'").And.Contain("report-uri /csp-report");
+            p.Should().NotContain("'unsafe-eval'");
+            p.Should().NotContain("script-src 'self' 'unsafe-inline'");
+            p.Should().NotContain("*");
+        }
+
+        [Fact]
+        public void Header_IsAdded_ButNotOverMessageContentPolicy()
+        {
+            var plain = new DefaultHttpContext();
+            PanelContentSecurityPolicy.AddUnlessContentPolicy(plain.Response, PanelContentSecurityPolicy.HeaderFor("ReportOnly"));
+            plain.Response.Headers["Content-Security-Policy-Report-Only"].ToString().Should().Be(PanelContentSecurityPolicy.Policy);
+
+            var content = new DefaultHttpContext();
+            ContentSecurityHeaders.ApplyUntrustedContentPolicy(content.Response);
+            PanelContentSecurityPolicy.AddUnlessContentPolicy(content.Response, PanelContentSecurityPolicy.HeaderFor("ReportOnly"));
+            content.Response.Headers.ContainsKey("Content-Security-Policy-Report-Only").Should().BeFalse();
+            content.Response.Headers["Content-Security-Policy"].ToString().Should().Contain("sandbox");
+        }
+
+        [Fact]
+        public void Report_BecomesOneSanitizedLine_AndDuplicatesAreDropped()
+        {
+            var log = new CspViolationLog();
+            string body = "{\"csp-report\":{\"document-uri\":\"https://h/login?token=SECRET\",\"effective-directive\":\"script-src-elem\",\"blocked-uri\":\"inline\",\"source-file\":\"https://h/a.js?x=1\\r\\nFORGED\"}}";
+
+            string line = log.Format(body);
+
+            line.Should().Contain("directive=script-src-elem").And.Contain("blocked=inline").And.Contain("document=https://h/login");
+            line.Should().NotContain("SECRET").And.NotContain("\r").And.NotContain("\n");
+            log.Format(body).Should().BeNull("the same violation is logged once");
+        }
+
+        [Fact]
+        public void Report_ModernFormat_IsUnderstood_AndGarbageIsIgnored()
+        {
+            var log = new CspViolationLog();
+            log.Format("[{\"type\":\"csp-violation\",\"body\":{\"effectiveDirective\":\"img-src\",\"blockedURL\":\"https://evil.example/x.png\",\"documentURL\":\"https://h/\"}}]")
+                .Should().Contain("directive=img-src");
+            log.Format("not json").Should().BeNull();
+            log.Format("{}").Should().BeNull();
+            log.Format("").Should().BeNull();
+            log.Format(new string('a', CspViolationLog.MaxBodyBytes + 1)).Should().BeNull();
+        }
+
+        [Fact]
+        public void Report_FloodOfDistinctViolations_IsCapped()
+        {
+            var log = new CspViolationLog();
+            int logged = 0;
+            for (int i = 0; i < 1000; i++)
+            {
+                if (log.Format("{\"csp-report\":{\"effective-directive\":\"img-src\",\"blocked-uri\":\"https://e/" + i + "\"}}") != null)
+                {
+                    logged++;
+                }
+            }
+
+            logged.Should().BeLessThanOrEqualTo(200);
+        }
+    }
+}
