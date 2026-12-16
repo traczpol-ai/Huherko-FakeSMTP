@@ -72,6 +72,7 @@ test("device: kept after a refresh and for the same message, Normal for any othe
     assert.equal(previewDeviceForMessage("Google Pixel 8 (412×915)", names, "m1", "m2"), "Normal");
     assert.equal(previewDeviceForMessage("Removed device", names, undefined, "m1"), "Normal");
     assert.equal(previewDeviceForMessage(undefined, names, undefined, "m1"), "Normal");
+    assert.equal(previewDeviceForMessage("Google Pixel 8 (412×915)", names, "m1", "m2", true), "Google Pixel 8 (412×915)");
 });
 
 test("prefers-color-scheme queries of the message are pinned to the shown scheme", () => {

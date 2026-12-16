@@ -14,6 +14,7 @@
                 </template>
 
             </el-select>
+            <el-checkbox v-model="keepDevice" label="Remember device" title="Keep the selected device for other messages until you sign out" data-testid="preview-keep-device" />
 
             <el-select v-model="selectedPreviewColorScheme" style="flex: 0 0 170px;" aria-label="Preview colour scheme" data-testid="preview-color-scheme">
                 <el-option v-for="item in previewColorSchemes" :key="item.value" :label="item.label" :value="item.value" />
@@ -67,6 +68,7 @@
     import * as csstree from 'css-tree';
     import { PREVIEW_COLOR_SCHEMES, previewIsDark, previewFrameClasses, previewFrameColorScheme, previewFrameBackground, previewDeviceForMessage, pinColorSchemeQueries, darkModeForced } from './utils/previewColorScheme';
     import { buildViewportPresets } from './utils/viewportPresets';
+    import { isPreviewDeviceKept, setPreviewDeviceKept } from './utils/previewDeviceLock';
     import ClientSettingsManager from "@/ApiClient/ClientSettingsManager";
     import type { PreviewColorScheme } from './utils/previewColorScheme';
 
@@ -114,12 +116,22 @@
         })));
         selectedViewportSizeName = ClientSettingsManager.getStoredSettings()?.previewDevice ?? "Normal";
         viewportRotate = false;
+        keepDeviceValue = isPreviewDeviceKept();
         // The chosen scheme is stored in the client settings (browser) and kept when another message is selected.
         previewColorScheme: PreviewColorScheme = this.loadStoredScheme();
         previewColorSchemes = PREVIEW_COLOR_SCHEMES;
 
         availableZoomLevels: ZoomLevel[] = [{ name: "150%", scale: 1.5 }, { name: "125%", scale: 1.25 }, { name: "100%", scale: 1 }, { name: "75%", scale: 0.75 }, { name: "50%", scale: 0.5 }]
         selectedZoomLevelName = "100%";
+
+        get keepDevice(): boolean {
+            return this.keepDeviceValue;
+        }
+
+        set keepDevice(value: boolean) {
+            this.keepDeviceValue = value;
+            setPreviewDeviceKept(value);
+        }
 
         get selectedViewportSize(): ViewPortSize {
             return this.availableViewportSizes.find(s => s.name == this.selectedViewportSizeName) ?? this.availableViewportSizes[0];
@@ -222,7 +234,7 @@
         private applyDeviceForMessage(message: Message | null | undefined) {
             if (!message) return;
             const stored = ClientSettingsManager.getStoredSettings()?.previewDevice;
-            this.selectedViewportSizeName = previewDeviceForMessage(stored, this.availableViewportSizes.map(v => v.name), lastPreviewMessageId, message.id);
+            this.selectedViewportSizeName = previewDeviceForMessage(stored, this.availableViewportSizes.map(v => v.name), lastPreviewMessageId, message.id, this.keepDevice);
             this.viewportRotate = false;
             lastPreviewMessageId = message.id;
         }

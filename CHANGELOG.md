@@ -6,6 +6,11 @@ This file is maintained with every release (see [docs/releasing.md](docs/releasi
 
 Requirements (unchanged since 1.0.8): Windows 10 1809 / Server 2019+, x64, PowerShell 7.4+. Since 1.0.5 the package and MSI are self-contained.
 
+## [Unreleased]
+
+### Added
+- **Remember device** checkbox in the message preview: while ticked, the chosen preview device stays when other messages are opened (instead of resetting to Normal). Session-only: signing out unticks it and clears the remembered device.
+
 ## [1.0.18] - 2026-12-16
 
 ### Added

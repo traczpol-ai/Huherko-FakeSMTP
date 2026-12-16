@@ -1,3 +1,5 @@
+import { clearPreviewDeviceLock } from "@/components/utils/previewDeviceLock";
+import ClientSettingsManager from "@/ApiClient/ClientSettingsManager";
 import AccountController, { AccountInfo } from "./ApiClient/AccountController";
 
 let current: AccountInfo | null = null;
@@ -18,6 +20,10 @@ export async function getAccount(refresh = false): Promise<AccountInfo> {
 
 export function setAccount(account: AccountInfo | null) {
     current = account;
+    if (account === null) {
+        clearPreviewDeviceLock();
+        ClientSettingsManager.updateClientSettings({ previewDevice: undefined });
+    }
 }
 
 export function getCachedAccount(): AccountInfo | null {

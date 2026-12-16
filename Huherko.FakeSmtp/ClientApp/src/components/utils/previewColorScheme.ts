@@ -66,8 +66,9 @@ export function previewFrameBackground(scheme: PreviewColorScheme, emailSupports
  * page session (undefined right after a load): the stored device is kept for it (the first message after a refresh, or the
  * same message in another tab of the view); any other message resets it.
  */
-export function previewDeviceForMessage(stored: string | undefined, names: string[], lastMessageId: string | undefined, messageId: string): string {
-    const keep = lastMessageId === undefined || lastMessageId === messageId;
+export function previewDeviceForMessage(stored: string | undefined, names: string[], lastMessageId: string | undefined, messageId: string, keepDevice = false): string {
+    // "Remember device" ticked: the chosen device stays for every message of the session.
+    const keep = keepDevice || lastMessageId === undefined || lastMessageId === messageId;
     return keep && stored !== undefined && names.includes(stored) ? stored : "Normal";
 }
 
