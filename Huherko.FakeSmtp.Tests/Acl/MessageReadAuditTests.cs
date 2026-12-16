@@ -177,7 +177,7 @@ namespace Huherko.FakeSmtp.Tests.Acl
 
             var entry = Reads().Should().ContainSingle().Which;
             entry.MessageCount.Should().Be(61);
-            System.Text.RegularExpressions.Regex.Matches(entry.DetailsJson, "[0-9a-f]{8}-[0-9a-f]{4}-").Count.Should().BeLessOrEqualTo(AuditDetails.MaxListItems);
+            System.Text.RegularExpressions.Regex.Matches(entry.DetailsJson, "[0-9a-f]{8}-[0-9a-f]{4}-").Count.Should().BeLessThanOrEqualTo(AuditDetails.MaxListItems);
         }
 
         [Fact]
@@ -208,7 +208,7 @@ namespace Huherko.FakeSmtp.Tests.Acl
             (await reader.SearchAsync(new MessageReadLogQuery { AdminOnly = true })).Items.Should().OnlyContain(i => i.AdminOnly && i.ActorName == "root");
             (await reader.SearchAsync(new MessageReadLogQuery { Kind = "list" })).Items.Should().OnlyContain(i => i.Kind == "list");
             (await reader.SearchAsync(new MessageReadLogQuery { Text = "secret-for" })).Total.Should().Be(2);
-            (await reader.SearchAsync(new MessageReadLogQuery { MessageId = toAlice.ToString() })).Total.Should().BeGreaterOrEqualTo(2);
+            (await reader.SearchAsync(new MessageReadLogQuery { MessageId = toAlice.ToString() })).Total.Should().BeGreaterThanOrEqualTo(2);
             (await reader.SearchAsync(new MessageReadLogQuery { Page = 1, PageSize = 1 })).Items.Should().HaveCount(1);
             new MessageReadLogQuery { Kind = "bogus" }.Validate().Should().ContainKey("kind");
             new MessageReadLogQuery { PageSize = 0 }.Validate().Should().ContainKey("pageSize");
