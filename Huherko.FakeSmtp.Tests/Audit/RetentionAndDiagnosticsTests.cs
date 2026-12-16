@@ -314,7 +314,7 @@ namespace Huherko.FakeSmtp.Tests.Audit
         [Fact]
         public void Controllers_AreAdminOnly_AndAuditHasNoWriteEndpoints()
         {
-            foreach (var type in new[] { typeof(AdminAuditController), typeof(AdminDiagnosticsController) })
+            foreach (var type in new[] { typeof(AdminAuditController), typeof(AdminDiagnosticsController), typeof(AdminMessageReadLogController) })
             {
                 type.GetCustomAttributes<AuthorizeAttribute>().Single().Policy.Should().Be(AppAuth.AdminOnlyPolicy);
             }
@@ -322,7 +322,11 @@ namespace Huherko.FakeSmtp.Tests.Audit
             typeof(AdminAuditController).GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
                 .SelectMany(m => m.GetCustomAttributes<Microsoft.AspNetCore.Mvc.Routing.HttpMethodAttribute>())
                 .SelectMany(a => a.HttpMethods).Distinct().Should().Equal("GET");
-            typeof(IAuditLog).GetMethods().Select(m => m.Name).Should().Equal(nameof(IAuditLog.RecordAsync));
+            typeof(AdminMessageReadLogController).GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
+                .SelectMany(m => m.GetCustomAttributes<Microsoft.AspNetCore.Mvc.Routing.HttpMethodAttribute>())
+                .SelectMany(a => a.HttpMethods).Distinct().Should().Equal("GET");
+            // Writers only (audit events and message reads, ADR-088): no read, update or delete method.
+            typeof(IAuditLog).GetMethods().Select(m => m.Name).Should().BeEquivalentTo(nameof(IAuditLog.RecordAsync), nameof(IAuditLog.RecordReadAsync));
         }
 
         [Fact]
