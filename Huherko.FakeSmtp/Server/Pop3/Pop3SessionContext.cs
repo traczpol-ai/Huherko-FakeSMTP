@@ -55,15 +55,40 @@ namespace Huherko.FakeSmtp.Server.Pop3
 			return Writer.FlushAsync();
 		}
 
+		/// <summary>Security audit 2026-12: longest accepted command line (RFC 1939 allows 255; AUTH responses can be longer).</summary>
+		public const int MaxLineLength = 8192;
+
+		/// <summary>Security audit 2026-12: a silent client is dropped after this time (RFC 1939 requires at least 10 minutes for the autologout timer).</summary>
+		public static readonly System.TimeSpan IdleTimeout = System.TimeSpan.FromMinutes(10);
+
 		public async Task<string> ReadLineAsync()
 		{
 			var ms = new MemoryStream();
 			int prev = -1;
 			var buffer = new byte[1];
+			using var idle = CancellationTokenSource.CreateLinkedTokenSource(CancellationToken);
 			while (!CancellationToken.IsCancellationRequested)
 			{
-				int read = await Stream.ReadAsync(buffer, 0, 1, CancellationToken).ConfigureAwait(false);
+				int read;
+				try
+				{
+					idle.CancelAfter(IdleTimeout);
+					read = await Stream.ReadAsync(buffer, 0, 1, idle.Token).ConfigureAwait(false);
+				}
+				catch (System.OperationCanceledException) when (!CancellationToken.IsCancellationRequested)
+				{
+					await WriteLineAsync("-ERR Autologout; idle for too long").ConfigureAwait(false);
+					return null;
+				}
+
 				if (read == 0) return null;
+				if (ms.Length >= MaxLineLength)
+				{
+					// no CRLF within the limit: refuse and let the caller close the session instead of buffering without bound
+					await WriteLineAsync("-ERR Line too long").ConfigureAwait(false);
+					return null;
+				}
+
 				ms.WriteByte(buffer[0]);
 				if (prev == '\r' && buffer[0] == '\n') break;
 				prev = buffer[0];

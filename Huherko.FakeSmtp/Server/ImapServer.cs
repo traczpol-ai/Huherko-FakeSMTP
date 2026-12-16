@@ -91,7 +91,9 @@ namespace Huherko.FakeSmtp.Server
             var imapServer = new IMAP_Server()
             {
                 Bindings = bindings.ToArray(),
-                GreetingText = "Huherko FakeSMTP"
+                GreetingText = "Huherko FakeSMTP",
+                // Security audit 2026-12 (SA-004): same cap as SMTP (0 = unlimited). The library answers "* NO ... too many connections".
+                MaxConnections = Math.Max(0, options.MaxConnections),
             };
             imapServer.SessionCreated += (o, ea) => new SessionHandler(ea.Session, scriptingHost, serverOptions, this.serviceScopeFactory, imapServer);
 

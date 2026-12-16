@@ -181,21 +181,23 @@ def ingest_gitleaks(root, jobs):
 
 
 def ingest_zap(root, jobs):
-    p = first(os.path.join(root, "**/zap.json"))
-    data = load_json(p) if p else None
-    if data is None or not job_ok(jobs, "dast"):
-        scanner("OWASP ZAP baseline (DAST)", "DAST", False, "job result: %s; output %s" % (jobs.get("dast", "missing"), "unreadable" if p else "missing"))
-        return
-    n = 0
-    for site in data.get("site", []):
-        for al in site.get("alerts", []):
-            sev = {"3": "High", "2": "Medium", "1": "Low", "0": "Informational"}.get(str(al.get("riskcode")), "Low")
-            cwe = "CWE-%s" % al["cweid"] if al.get("cweid") not in (None, "", "-1", "0") else ""
-            inst = al.get("instances", [])
-            add("zap:" + str(al.get("pluginid")), sev, al.get("name", "?"), (inst[0].get("uri") if inst else "") or "", re.sub("<[^>]+>", "", al.get("desc", ""))[:300], cwe,
-                classification="confirmed" if str(al.get("confidence")) in ("3", "2") and sev in ("High", "Medium") else "potential")
-            n += 1
-    scanner("OWASP ZAP baseline (DAST)", "DAST", True, "%d alerts (passive baseline of the unauthenticated surface)" % n)
+    for fname, label, note in (("zap.json", "OWASP ZAP baseline (DAST)", "passive baseline of the unauthenticated surface"),
+                               ("zap-auth.json", "OWASP ZAP API scan (authenticated, active)", "active scan of the OpenAPI operations as a plain user with an API token")):
+        p = first(os.path.join(root, "**/" + fname))
+        data = load_json(p) if p else None
+        if data is None or not job_ok(jobs, "dast"):
+            scanner(label, "DAST", False, "job result: %s; output %s" % (jobs.get("dast", "missing"), "unreadable" if p else "missing"))
+            continue
+        n = 0
+        for site in data.get("site", []):
+            for al in site.get("alerts", []):
+                sev = {"3": "High", "2": "Medium", "1": "Low", "0": "Informational"}.get(str(al.get("riskcode")), "Low")
+                cwe = "CWE-%s" % al["cweid"] if al.get("cweid") not in (None, "", "-1", "0") else ""
+                inst = al.get("instances", [])
+                add("zap:" + str(al.get("pluginid")), sev, al.get("name", "?"), (inst[0].get("uri") if inst else "") or "", re.sub("<[^>]+>", "", al.get("desc", ""))[:300], cwe,
+                    classification="confirmed" if str(al.get("confidence")) in ("3", "2") and sev in ("High", "Medium") else "potential")
+                n += 1
+        scanner(label, "DAST", True, "%d alerts (%s)" % (n, note))
 
 
 def ingest_pentest(root, jobs):

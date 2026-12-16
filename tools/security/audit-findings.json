@@ -140,6 +140,20 @@
       "cve": "",
       "status": "fixed",
       "retest": "ParameterProcessorMapTests.Process_AsyncProcessorThrows_ExceptionIsObserved + pentest SMTP-SIZE-DECLARED"
+    },
+    {
+      "id": "SA-011",
+      "severity": "Medium",
+      "classification": "confirmed",
+      "title": "POP3: unbounded command line, no idle timeout, no connection cap (IMAP: no connection cap)",
+      "location": "Huherko.FakeSmtp/Server/Pop3/Pop3SessionContext.cs (ReadLineAsync), Pop3Server.cs, ImapServer.cs",
+      "description": "Found while extending the audit to IMAP/POP3. The POP3 reader appended bytes to a MemoryStream until it saw CRLF (a client could send gigabytes without one), a silent client was never dropped, and the number of connections was unlimited. IMAP (LumiSoft library) bounds lines and drops idle sessions after 100 s but its MaxConnections was left at 0. Fix: POP3 lines are limited to 8192 bytes ('-ERR Line too long', session closed), idle sessions end after 10 minutes, and both POP3 and IMAP honour the new MaxConnections setting (default 100 per listener).",
+      "cwe": "CWE-770",
+      "owasp": "A04:2021 Insecure Design",
+      "cvss": "",
+      "cve": "",
+      "status": "fixed",
+      "retest": "Pop3LineLimitTests + pentest POP3-LONG-LINE, POP3-CONN-LIMIT, IMAP-CONN-LIMIT"
     }
   ]
 }

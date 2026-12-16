@@ -57,9 +57,16 @@ create the first administrator with `--bootstrap-admin --admin-user secadmin` (p
 `python3 tools/security/pentest.py --base http://127.0.0.1:5099 --smtp-port 2525 --max-message-size 2097152 --admin secadmin --admin-password ... --out pentest.json`.
 The script refuses any target that is not loopback. Exit code 0 = all passed, 1 = a check failed, 2 = the checks could not run.
 
+## Also in the live tests
+
+- **IMAP and POP3** (`imap_checks`, `pop3_checks`): commands before login, wrong password, own mail visible, no other user's mail in any header/body over the whole UID range / message numbers, foreign or path-like mailbox names, message numbers beyond the maildrop, DELE off by default, long lines, shared lockout, connection cap, liveness.
+- **Exports** (`export_checks`): no permission, other format than granted, `targetUserId` without EXPORT_OTHER_USERS, bad input (path-like formats, folders, columns, options), foreign message ids, CSV content and formula neutralising, server-generated download names, other users' jobs (404), anonymous download, traversal in the job id, and EML/MSG/PST/PDF/XLSX with all permissions (completes, no foreign content, safe archive entry names).
+- **ZAP API scan, authenticated and active** (`zap_prepare.py`, `zap_hook.py`): the OpenAPI document is fetched as a plain user, an API token of that user is sent with every request, and ZAP attacks the operations for at most 12 minutes. It runs only against the throw-away instance on loopback; the admin account is deliberately not used, because an active scan would call destructive admin operations.
+- **Container** job: builds `Dockerfile.linux`, runs it, checks that it is not root and that web, SMTP and the data directory work.
+
 ## Limits
 
-- The ZAP baseline is passive and unauthenticated; there is no active scan. Authenticated coverage comes only from `pentest.py`.
-- IMAP and POP3 listeners are covered by the unit tests (`CrossChannelAclMatrixTests` and others), not by the live pentest.
-- PST/PDF/XLSX files are not fuzzed in the live test.
+- The authenticated ZAP scan uses a plain user's token, so admin-only operations are scanned only for their refusal (they are covered functionally by `pentest.py`).
+- PST/PDF/XLSX/MSG files are checked for foreign content and archive entry names, not fuzzed or opened in Outlook/Excel.
+- IMAP and POP3 are tested in plain text on loopback; their TLS modes are covered by the unit/E2E tests only.
 - CodeQL results need Code scanning to be available for the repository (it is for public repositories); if the SARIF upload is refused the `codeql` job fails and the report shows INCOMPLETE.

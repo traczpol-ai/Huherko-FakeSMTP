@@ -214,12 +214,12 @@ jobs:
           printf '%s\n%s\n' "$PW" "$PW" | dotnet out/app/Huherko.FakeSmtp.dll --bootstrap-admin --admin-user secadmin \
             --baseappdatapath="$DATA" --db="$DATA/app.db" --hostname=localhost
           nohup dotnet out/app/Huherko.FakeSmtp.dll --baseappdatapath="$DATA" --db="$DATA/app.db" --urls=http://127.0.0.1:5099 \
-            --smtpport=2525 --imapport=0 --pop3port=0 --hostname=localhost --maxmessagesize=2097152 > out/server.log 2>&1 &
+            --smtpport=2525 --imapport=11143 --pop3port=11110 --hostname=localhost --maxmessagesize=2097152 > out/server.log 2>&1 &
           echo $! > out/server.pid
       - name: Automated penetration tests (tools/security/pentest.py)
         run: |
           rc=0
-          python3 tools/security/pentest.py --base http://127.0.0.1:5099 --smtp-port 2525 --max-message-size 2097152 \
+          python3 tools/security/pentest.py --base http://127.0.0.1:5099 --smtp-port 2525 --imap-port 11143 --pop3-port 11110 --max-message-size 2097152 \
             --admin secadmin --admin-password "$SEC_ADMIN_PW" --out out/pentest.json || rc=$?
           echo "pentest exit code: $rc"
           # 1 = vulnerabilities found, 2 = incomplete; both are evaluated by the report job, the artifact must still be uploaded.
@@ -232,6 +232,23 @@ jobs:
             zap-baseline.py -t http://127.0.0.1:5099 -J zap.json -I -m 3 || rc=$?
           echo "zap exit code: $rc"
           [ -s out/zap/zap.json ] || { echo "::error::ZAP produced no result file"; exit 1; }
+      - name: OWASP ZAP API scan (authenticated as a plain user with an API token, active scan, test instance only)
+        run: |
+          set -u
+          python3 tools/security/zap_prepare.py --base http://127.0.0.1:5099 --admin secadmin --admin-password "$SEC_ADMIN_PW" \
+            --token-file out/zap-token.txt --openapi-out out/zap/openapi.json
+          echo "::add-mask::$(cat out/zap-token.txt)"
+          mv out/zap-token.txt out/zap/zap-token.txt
+          cp tools/security/zap_hook.py out/zap/zap_hook.py
+          rc=0
+          docker run --rm --network host -v "$PWD/out/zap:/zap/wrk:rw" \
+            ghcr.io/zaproxy/zaproxy@sha256:9624669db72f54d86c4b46a7064518bd9bf79d8c61a4c31befa9923489f328af \
+            zap-api-scan.py -t openapi.json -f openapi -O http://127.0.0.1:5099 -J zap-auth.json -I -T 12 --hook=/zap/wrk/zap_hook.py || rc=$?
+          echo "zap api scan exit code: $rc"
+          rm -f out/zap/zap-token.txt out/zap/zap_hook.py
+          [ -s out/zap/zap-auth.json ] || { echo "::error::authenticated ZAP scan produced no result file"; exit 1; }
+          # the instance must have survived the active scan
+          curl -fsS -o /dev/null http://127.0.0.1:5099/api/account/me || { echo "::error::the instance did not survive the active scan"; exit 1; }
       - name: Stop the instance
         if: always()
         run: kill "$(cat out/server.pid)" 2>/dev/null || true
@@ -242,6 +259,7 @@ jobs:
           path: |
             out/pentest.json
             out/zap/zap.json
+            out/zap/zap-auth.json
             out/server.log
           retention-days: 30
           if-no-files-found: warn

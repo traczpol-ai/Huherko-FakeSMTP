@@ -275,6 +275,26 @@ namespace Huherko.FakeSmtp.Server.Pop3
 			return Task.CompletedTask;
 		}
 
+		private int activeClients;
+
+		/// <summary>Security audit 2026-12 (SA-004): the connection above MaxConnections gets a one-line refusal and is closed.</summary>
+		private static async Task RefuseAsync(TcpClient client)
+		{
+			try
+			{
+				byte[] refusal = Encoding.ASCII.GetBytes("-ERR Too many connections, try again later\r\n");
+				await client.GetStream().WriteAsync(refusal, 0, refusal.Length).ConfigureAwait(false);
+			}
+			catch (Exception)
+			{
+				// the client is gone already
+			}
+			finally
+			{
+				client.Close();
+			}
+		}
+
 		private async Task AcceptLoopAsync(TcpListener listener, TlsMode? tlsOverride, CancellationToken cancellationToken)
 		{
 			while (!cancellationToken.IsCancellationRequested)
@@ -289,7 +309,26 @@ namespace Huherko.FakeSmtp.Server.Pop3
 						logger.LogInformation("POP3 accepted TCP connection from {remote}", remote);
 					}
 					catch { }
-					_ = Task.Run(() => HandleClientAsync(client, tlsOverride, cancellationToken));
+					int maxConnections = optionsMonitor.CurrentValue.MaxConnections;
+					if (maxConnections > 0 && System.Threading.Volatile.Read(ref activeClients) >= maxConnections)
+					{
+						logger.LogWarning("Refusing a POP3 connection: {max} concurrent connections reached", maxConnections);
+						await RefuseAsync(client).ConfigureAwait(false);
+						continue;
+					}
+
+					System.Threading.Interlocked.Increment(ref activeClients);
+					_ = Task.Run(async () =>
+					{
+						try
+						{
+							await HandleClientAsync(client, tlsOverride, cancellationToken).ConfigureAwait(false);
+						}
+						finally
+						{
+							System.Threading.Interlocked.Decrement(ref activeClients);
+						}
+					});
 				}
 				catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
 				{
