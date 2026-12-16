@@ -38,6 +38,26 @@ namespace Huherko.FakeSmtp.Data
                 b.HasIndex(e => new { e.ActorUserId, e.Timestamp });
                 b.HasIndex(e => new { e.TargetType, e.TargetId });
             });
+
+            // ADR-088: osobny log odczytów wiadomości.
+            modelBuilder.Entity<MessageReadEvent>(b =>
+            {
+                b.ToTable("MessageReadEvents");
+                b.Property(e => e.Id).ValueGeneratedOnAdd();
+                b.Property(e => e.ActorName).HasMaxLength(NameMaxLength);
+                b.Property(e => e.Channel).HasMaxLength(ChannelMaxLength);
+                b.Property(e => e.SourceIp).HasMaxLength(IpMaxLength);
+                b.Property(e => e.Kind).HasMaxLength(ChannelMaxLength).IsRequired();
+                b.Property(e => e.MessageId).HasMaxLength(TargetIdMaxLength);
+                b.Property(e => e.Mailbox).HasMaxLength(256);
+                b.Property(e => e.Folder).HasMaxLength(256);
+                b.Property(e => e.FromAddress).HasMaxLength(256);
+                b.Property(e => e.Subject).HasMaxLength(256);
+                b.Property(e => e.DetailsJson).HasMaxLength(DetailsMaxLength);
+                b.HasIndex(e => e.Timestamp);
+                b.HasIndex(e => new { e.ActorUserId, e.Timestamp });
+                b.HasIndex(e => e.MessageId);
+            });
         }
     }
 }

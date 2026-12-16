@@ -5,7 +5,7 @@ import { tabGroups, tabGroupOf, settingsPanelTabs, settingsPanelRoutes } from ".
 test("every administrator tab belongs to exactly one group", () => {
     const all = tabGroups.flatMap(g => g.tabs);
     assert.equal(new Set(all).size, all.length);
-    assert.equal(all.length, 7);
+    assert.equal(all.length, 8);
 });
 
 test("grouping follows the requested sets", () => {

@@ -18,6 +18,7 @@ export const routes = [
     { path: '/tls-certificate', component: Home },
     { path: '/relay-rules', component: Home },
     { path: '/audit', component: Home },
+    { path: '/message-reads', component: Home },
     { path: '/diagnostics', component: Home },
     { path: '/branding', component: Home },
     { path: '/entra', component: Home },

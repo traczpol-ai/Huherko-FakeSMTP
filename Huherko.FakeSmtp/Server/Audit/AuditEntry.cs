@@ -158,11 +158,8 @@ namespace Huherko.FakeSmtp.Server.Audit
         public const string MessageImported = "message.imported";
         public const string MessageExported = "message.exported";
 
-        /// <summary>ADR-082: administrator odczytał wiadomości spoza swojego zakresu (widoczne tylko dzięki roli). Bez treści.</summary>
+        /// <summary>ADR-082: dawne wpisy odczytu przez administratora (od ADR-088 odczyty są w osobnym logu; stałą zostawiono dla starych wierszy).</summary>
         public const string MessageAdminRead = "message.admin_read";
-
-        /// <summary>ADR-088: odczyt wiadomości przez dowolne konto (User, Administrator we własnym zakresie, IMAP/POP3, API, eksport). Bez treści.</summary>
-        public const string MessageRead = "message.read";
         public const string MessagesPurgedByRetention = "message.retention_purged";
         /// <summary>Zajętość przekroczyła limit miejsca (zapisywane przy przejściu w stan przekroczenia).</summary>
         public const string StorageLimitExceeded = "message.storage_limit_exceeded";
@@ -181,6 +178,10 @@ namespace Huherko.FakeSmtp.Server.Audit
 
         public const string AuditPurgedByRetention = "audit.retention_purged";
         public const string AuditExported = "audit.exported";
+
+        /// <summary>ADR-088: retencja usunęła stare wpisy logu odczytów; eksport logu odczytów.</summary>
+        public const string ReadLogPurgedByRetention = "audit.read_log_purged";
+        public const string ReadLogExported = "audit.read_log_exported";
 
         public static IReadOnlyList<string> All { get; } = typeof(AuditActions)
             .GetFields(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)

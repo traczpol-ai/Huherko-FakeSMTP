@@ -22,6 +22,30 @@ namespace Huherko.FakeSmtp.Server.Audit
         /// operacji, którą audytujemy: trafia do logu Serilog jako błąd z nazwą zdarzenia (bez szczegółów).
         /// </summary>
         Task RecordAsync(AuditEntry entry, CancellationToken cancellationToken = default);
+
+        /// <summary>ADR-088: zapis odczytu wiadomości w osobnym logu (tabela <c>MessageReadEvents</c>), z tymi samymi zasadami co <see cref="RecordAsync"/>.</summary>
+        Task RecordReadAsync(MessageReadEntry entry, CancellationToken cancellationToken = default);
+    }
+
+    /// <summary>Odczyt wiadomości do zapisu w logu odczytów (ADR-088). Tylko metadane.</summary>
+    public sealed class MessageReadEntry
+    {
+        public string Kind { get; set; }
+        public bool AdminOnly { get; set; }
+        public int MessageCount { get; set; }
+        public string MessageId { get; set; }
+        public string Mailbox { get; set; }
+        public string Folder { get; set; }
+        public DateTime? ReceivedDate { get; set; }
+        public string FromAddress { get; set; }
+        public string Subject { get; set; }
+        public AuditDetails Details { get; } = new AuditDetails();
+
+        /// <summary>Jawny aktor, kanał i adres (IMAP, POP3, zadania w tle); null = z żądania HTTP.</summary>
+        public Guid? ActorUserId { get; set; }
+        public string ActorName { get; set; }
+        public string Channel { get; set; }
+        public string SourceIp { get; set; }
     }
 
     /// <summary>Atrapa bez zapisu, gdy serwis jest konstruowany bez DI (testy starszych komponentów).</summary>
@@ -30,6 +54,8 @@ namespace Huherko.FakeSmtp.Server.Audit
         public static readonly NullAuditLog Instance = new();
 
         public Task RecordAsync(AuditEntry entry, CancellationToken cancellationToken = default) => Task.CompletedTask;
+
+        public Task RecordReadAsync(MessageReadEntry entry, CancellationToken cancellationToken = default) => Task.CompletedTask;
     }
 
     public sealed class AuditLog : IAuditLog
@@ -78,13 +104,60 @@ namespace Huherko.FakeSmtp.Server.Audit
             }
         }
 
+        public async Task RecordReadAsync(MessageReadEntry entry, CancellationToken cancellationToken = default)
+        {
+            if (entry == null)
+            {
+                return;
+            }
+
+            try
+            {
+                var (actorId, actorName, channel, sourceIp) = await ResolveContextAsync(false, entry.ActorUserId, entry.ActorName, false, entry.Channel, entry.SourceIp);
+                var row = new MessageReadEvent
+                {
+                    Timestamp = timeProvider.GetUtcNow().UtcDateTime,
+                    ActorUserId = actorId,
+                    ActorName = Cut(actorName, AuditModelConfiguration.NameMaxLength),
+                    Channel = Cut(channel, AuditModelConfiguration.ChannelMaxLength),
+                    SourceIp = Cut(sourceIp, AuditModelConfiguration.IpMaxLength),
+                    Kind = Cut(entry.Kind, AuditModelConfiguration.ChannelMaxLength) ?? "view",
+                    AdminOnly = entry.AdminOnly,
+                    MessageCount = entry.MessageCount,
+                    MessageId = Cut(entry.MessageId, AuditModelConfiguration.TargetIdMaxLength),
+                    Mailbox = Cut(entry.Mailbox, 256),
+                    Folder = Cut(entry.Folder, 256),
+                    ReceivedDate = entry.ReceivedDate,
+                    FromAddress = Cut(entry.FromAddress, 256),
+                    Subject = Cut(entry.Subject, 256),
+                    DetailsJson = LimitDetails(entry.Details),
+                };
+                await using var db = new FakeSmtpDbContext(dbOptions);
+                db.MessageReadEvents.Add(row);
+                await db.SaveChangesAsync(CancellationToken.None);
+            }
+            catch (Exception e)
+            {
+                Interlocked.Increment(ref failureCount);
+                lastFailureAt = timeProvider.GetUtcNow().UtcDateTime;
+                log.Error(e, "Message read event ({ReadKind}) could not be saved", entry.Kind);
+            }
+        }
+
         private async Task<AuditEvent> BuildAsync(AuditEntry entry)
         {
-            HttpContext http = entry.IsSystem ? null : httpContextAccessor?.HttpContext;
+            var (actorId, actorName, channel, sourceIp) = await ResolveContextAsync(entry.IsSystem, entry.ActorUserId, entry.ActorName, entry.ActorUnknown, entry.Channel, entry.SourceIp);
+            return CreateRow(entry, timeProvider.GetUtcNow().UtcDateTime, actorId, actorName, channel, sourceIp);
+        }
 
-            Guid? actorId = entry.ActorUserId;
-            string actorName = entry.ActorName;
-            if (http != null && !entry.ActorUnknown && actorId == null && actorName == null && http.User?.Identity?.IsAuthenticated == true)
+        private async Task<(Guid? ActorId, string ActorName, string Channel, string SourceIp)> ResolveContextAsync(
+            bool isSystem, Guid? entryActorId, string entryActorName, bool actorUnknown, string entryChannel, string entrySourceIp)
+        {
+            HttpContext http = isSystem ? null : httpContextAccessor?.HttpContext;
+
+            Guid? actorId = entryActorId;
+            string actorName = entryActorName;
+            if (http != null && !actorUnknown && actorId == null && actorName == null && http.User?.Identity?.IsAuthenticated == true)
             {
                 actorId = AppAuth.GetUserId(http.User);
                 actorName = http.User.Identity.Name;
@@ -104,12 +177,11 @@ namespace Huherko.FakeSmtp.Server.Audit
                 }
             }
 
-            string channel = entry.Channel ?? (http == null ? AuditChannels.System
+            string channel = entryChannel ?? (http == null ? AuditChannels.System
                 : AppAuth.IsApiToken(http.User) ? AuditChannels.Api
                 : AuditChannels.Web);
-            string sourceIp = entry.SourceIp ?? (http != null ? FormatIp(http.Connection?.RemoteIpAddress) : null);
-
-            return CreateRow(entry, timeProvider.GetUtcNow().UtcDateTime, actorId, actorName, channel, sourceIp);
+            string sourceIp = entrySourceIp ?? (http != null ? FormatIp(http.Connection?.RemoteIpAddress) : null);
+            return (actorId, actorName, channel, sourceIp);
         }
 
         /// <summary>

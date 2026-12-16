@@ -75,6 +75,9 @@ namespace Huherko.FakeSmtp.Server.Retention
         public int MessagesDeletedByStorage { get; set; }
         public int MessagesDeletedByCountLimit { get; set; }
         public int AuditEventsDeleted { get; set; }
+
+        /// <summary>ADR-088: wpisy logu odczytów usunięte według <c>AuditRetentionDays</c>.</summary>
+        public int MessageReadEventsDeleted { get; set; }
         public long StorageBytes { get; set; }
         public long? StorageLimitBytes { get; set; }
         public bool StorageOverLimit { get; set; }
@@ -195,6 +198,7 @@ namespace Huherko.FakeSmtp.Server.Retention
                 }
 
                 result.AuditEventsDeleted = await PurgeAuditAsync(db, current, trigger, requestedBy, result.StartedAt, cancellationToken);
+                result.MessageReadEventsDeleted = await PurgeReadLogAsync(db, current, trigger, requestedBy, result.StartedAt, cancellationToken);
 
                 log.Information("Retention run ({trigger}): deleted {byAge} messages by age, {byStorage} by storage limit, " +
                     "{byCount} by count limit since last run, {audit} audit events; storage {bytes} bytes",
@@ -343,6 +347,36 @@ namespace Huherko.FakeSmtp.Server.Retention
                 .With("oldestDeleted", oldest), Now));
             await db.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
+            return deleted;
+        }
+
+        /// <summary>ADR-088: log odczytów podlega tej samej retencji co audit log (<c>AuditRetentionDays</c>); usunięcie zostawia wpis w głównym logu.</summary>
+        private async Task<int> PurgeReadLogAsync(FakeSmtpDbContext db, ServerOptions current, string trigger, string requestedBy, DateTime now,
+            CancellationToken cancellationToken)
+        {
+            int days = RetentionSettings.EffectiveAuditDays(current);
+            if (days <= 0)
+            {
+                return 0;
+            }
+
+            DateTime cutoff = now.AddDays(-days);
+            DateTime? oldest = await db.MessageReadEvents.Where(e => e.Timestamp < cutoff).MinAsync(e => (DateTime?)e.Timestamp, cancellationToken);
+            if (oldest == null)
+            {
+                return 0;
+            }
+
+            int deleted = await db.MessageReadEvents.Where(e => e.Timestamp < cutoff).ExecuteDeleteAsync(cancellationToken);
+            db.AuditEvents.Add(AuditLog.CreateSystemRow(AuditEntry.System(AuditActions.ReadLogPurgedByRetention)
+                .Target(AuditTargets.AuditLog, "message-reads", "Message read log")
+                .With("trigger", trigger)
+                .With("requestedBy", requestedBy)
+                .With("deleted", deleted)
+                .With("retentionDays", days)
+                .With("cutoff", cutoff)
+                .With("oldestDeleted", oldest), Now));
+            await db.SaveChangesAsync(cancellationToken);
             return deleted;
         }
     }

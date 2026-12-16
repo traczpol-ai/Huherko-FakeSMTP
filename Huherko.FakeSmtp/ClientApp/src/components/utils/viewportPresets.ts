@@ -229,8 +229,10 @@ export function buildViewportPresets(library: LibDevice[]): ViewportPreset[] {
         byName.set(key, { brand: d.brand, name: d.name, width: fix ? fix[0] : Math.round(d.width / d.scale), height: fix ? fix[1] : Math.round(d.height / d.scale) });
     }
     for (const e of EXTRA_VIEWPORTS) byName.set(`${e.brand} ${e.name}`, e);
-    const items = [...byName.values()].map(d => ({
-        name: `${d.name.toLowerCase().startsWith(d.brand.toLowerCase()) ? d.name : d.brand + ' ' + d.name} (${d.width}×${d.height})`, fill: false, width: d.width, height: d.height,
-    }));
+    const label = (d: Raw) => d.name.toLowerCase().startsWith(d.brand.toLowerCase()) ? d.name : d.brand + ' ' + d.name;
+    // Alphabetical by the displayed name, digits compared as numbers (iPhone 8 before iPhone 15), case-insensitive.
+    const items = [...byName.values()]
+        .sort((a, b) => label(a).localeCompare(label(b), "en", { numeric: true, sensitivity: "base" }))
+        .map(d => ({ name: `${label(d)} (${d.width}×${d.height})`, fill: false, width: d.width, height: d.height }));
     return [{ name: "Normal", fill: true }, ...items];
 }

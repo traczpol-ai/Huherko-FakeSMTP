@@ -90,6 +90,9 @@ namespace Huherko.FakeSmtp.Data
         public DbSet<AccessRule> AccessRules { get; set; }
         public DbSet<Listener> Listeners { get; set; }
         public DbSet<AuditEvent> AuditEvents { get; set; }
+
+        /// <summary>ADR-088: osobny log odczytów wiadomości.</summary>
+        public DbSet<MessageReadEvent> MessageReadEvents { get; set; }
         public DbSet<WebSession> WebSessions { get; set; }
         public DbSet<AclObjectGroup> AclObjectGroups { get; set; }
 

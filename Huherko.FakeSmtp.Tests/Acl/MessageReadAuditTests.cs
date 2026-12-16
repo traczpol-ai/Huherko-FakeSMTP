@@ -34,11 +34,11 @@ namespace Huherko.FakeSmtp.Tests.Acl
             toAdmin = await world.AddMessage("for-root", new[] { "root@example.com" });
         }
 
-        private System.Collections.Generic.List<AuditEvent> Reads() =>
-            world.AuditEvents().Where(e => e.Action == AuditActions.MessageRead).ToList();
+        private System.Collections.Generic.List<MessageReadEvent> Reads() =>
+            world.MessageReadEvents().Where(e => !e.AdminOnly).ToList();
 
-        private System.Collections.Generic.List<AuditEvent> AdminReads() =>
-            world.AuditEvents().Where(e => e.Action == AuditActions.MessageAdminRead).ToList();
+        private System.Collections.Generic.List<MessageReadEvent> AdminReads() =>
+            world.MessageReadEvents().Where(e => e.AdminOnly).ToList();
 
         [Fact]
         public async Task UserOpeningOwnMessage_IsAudited_WithMetadataOnly()
@@ -49,10 +49,11 @@ namespace Huherko.FakeSmtp.Tests.Acl
 
             var entry = Reads().Should().ContainSingle().Which;
             entry.ActorName.Should().Be("alice");
-            entry.TargetId.Should().Be(toAlice.ToString());
-            entry.TargetName.Should().Be("secret-for-alice");
-            entry.DetailsJson.Should().Contain("\"kind\":\"view\"").And.Contain("\"mailbox\"").And.Contain("\"from\"");
-            entry.DetailsJson.Should().NotContain("Body", "the audit never contains the message content");
+            entry.MessageId.Should().Be(toAlice.ToString());
+            entry.Subject.Should().Be("secret-for-alice");
+            entry.Kind.Should().Be("view");
+            entry.Mailbox.Should().NotBeNull();
+            entry.FromAddress.Should().NotBeNull();
             AdminReads().Should().BeEmpty();
         }
 
@@ -81,8 +82,8 @@ namespace Huherko.FakeSmtp.Tests.Acl
             await world.MessagesControllerFor(admin).GetMessage(toAdmin);
             await world.MessagesControllerFor(admin).GetMessage(toAlice);
 
-            Reads().Should().ContainSingle().Which.TargetId.Should().Be(toAdmin.ToString());
-            AdminReads().Should().ContainSingle().Which.TargetId.Should().Be(toAlice.ToString());
+            Reads().Should().ContainSingle().Which.MessageId.Should().Be(toAdmin.ToString());
+            AdminReads().Should().ContainSingle().Which.MessageId.Should().Be(toAlice.ToString());
         }
 
         [Fact]
@@ -109,7 +110,8 @@ namespace Huherko.FakeSmtp.Tests.Acl
             await world.MessagesControllerFor(alice).GetSummaries(null, pageSize: 50);
 
             var entry = Reads().Should().ContainSingle().Which;
-            entry.DetailsJson.Should().Contain("\"kind\":\"list\"").And.Contain("\"count\":2");
+            entry.Kind.Should().Be("list");
+            entry.MessageCount.Should().Be(2);
             entry.DetailsJson.Should().Contain("messageIds");
         }
 
@@ -134,9 +136,9 @@ namespace Huherko.FakeSmtp.Tests.Acl
             await world.TransferControllerFor(alice).Export(request);
             await world.TransferControllerFor(admin).Export(new MessageTransferController.ExportRequest { Ids = new[] { toAdmin, toAlice }, Format = "eml" });
 
-            Reads().Where(e => e.ActorName == "alice").Should().HaveCount(2).And.OnlyContain(e => e.DetailsJson.Contains("\"kind\":\"export\""));
-            Reads().Where(e => e.ActorName == "root").Should().ContainSingle().Which.TargetId.Should().Be(toAdmin.ToString());
-            AdminReads().Should().ContainSingle().Which.TargetId.Should().Be(toAlice.ToString());
+            Reads().Where(e => e.ActorName == "alice").Should().HaveCount(2).And.OnlyContain(e => e.Kind == "export");
+            Reads().Where(e => e.ActorName == "root").Should().ContainSingle().Which.MessageId.Should().Be(toAdmin.ToString());
+            AdminReads().Should().ContainSingle().Which.MessageId.Should().Be(toAlice.ToString());
         }
 
         [Fact]
@@ -155,7 +157,7 @@ namespace Huherko.FakeSmtp.Tests.Acl
             entry.Channel.Should().Be(AuditChannels.Imap);
             entry.SourceIp.Should().Be("10.1.2.3");
             entry.ActorName.Should().Be("alice");
-            entry.DetailsJson.Should().Contain("\"kind\":\"fetch\"");
+            entry.Kind.Should().Be("fetch");
         }
 
         [Fact]
@@ -174,16 +176,47 @@ namespace Huherko.FakeSmtp.Tests.Acl
                 actorId: alice.Id, actorName: "alice", channel: AuditChannels.Imap);
 
             var entry = Reads().Should().ContainSingle().Which;
-            entry.DetailsJson.Should().Contain("\"count\":61");
+            entry.MessageCount.Should().Be(61);
             System.Text.RegularExpressions.Regex.Matches(entry.DetailsJson, "[0-9a-f]{8}-[0-9a-f]{4}-").Count.Should().BeLessOrEqualTo(AuditDetails.MaxListItems);
         }
 
         [Fact]
-        public async Task ReadActionIsListedAsFilterValue_InMessageCategory()
+        public async Task Reads_AreNotWrittenToTheMainAuditLog()
         {
-            AuditActions.All.Should().Contain(AuditActions.MessageRead);
-            AuditActions.CategoryOf(AuditActions.MessageRead).Should().Be("message");
-            await Task.CompletedTask;
+            await Seed();
+
+            await world.MessagesControllerFor(alice).GetMessage(toAlice);
+            await world.MessagesControllerFor(admin).GetMessage(toAlice);
+            await world.MessagesControllerFor(alice).GetSummaries(null, pageSize: 50);
+
+            world.MessageReadEvents().Should().NotBeEmpty();
+            world.AuditEvents().Should().NotContain(e => e.Action.StartsWith("message.read") || e.Action == AuditActions.MessageAdminRead);
+        }
+
+        [Fact]
+        public async Task Search_FiltersByReaderKindScopeAndText_AndExportsCsv()
+        {
+            await Seed();
+            await world.MessagesControllerFor(alice).GetMessage(toAlice);
+            await world.MessagesControllerFor(admin).GetMessage(toAlice);
+            await world.MessagesControllerFor(admin).GetSummaries(null, pageSize: 50);
+
+            using var context = world.NewContext();
+            var reader = new MessageReadLogReader(context);
+
+            (await reader.SearchAsync(new MessageReadLogQuery { Actor = "ALI" })).Items.Should().ContainSingle().Which.ActorName.Should().Be("alice");
+            (await reader.SearchAsync(new MessageReadLogQuery { AdminOnly = true })).Items.Should().OnlyContain(i => i.AdminOnly && i.ActorName == "root");
+            (await reader.SearchAsync(new MessageReadLogQuery { Kind = "list" })).Items.Should().OnlyContain(i => i.Kind == "list");
+            (await reader.SearchAsync(new MessageReadLogQuery { Text = "secret-for" })).Total.Should().Be(2);
+            (await reader.SearchAsync(new MessageReadLogQuery { MessageId = toAlice.ToString() })).Total.Should().BeGreaterOrEqualTo(2);
+            (await reader.SearchAsync(new MessageReadLogQuery { Page = 1, PageSize = 1 })).Items.Should().HaveCount(1);
+            new MessageReadLogQuery { Kind = "bogus" }.Validate().Should().ContainKey("kind");
+            new MessageReadLogQuery { PageSize = 0 }.Validate().Should().ContainKey("pageSize");
+
+            var (csv, rows, truncated) = await reader.ExportCsvAsync(new MessageReadLogQuery());
+            rows.Should().Be(world.MessageReadEvents().Count);
+            truncated.Should().BeFalse();
+            csv.Should().StartWith("Id,TimestampUtc,ActorUserId,ActorName,Channel,SourceIp,Kind,AdminOnly").And.Contain("secret-for-alice");
         }
     }
 }

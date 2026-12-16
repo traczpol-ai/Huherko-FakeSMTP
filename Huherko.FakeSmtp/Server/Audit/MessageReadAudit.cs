@@ -9,11 +9,10 @@ using Huherko.FakeSmtp.Server.Acl;
 namespace Huherko.FakeSmtp.Server.Audit
 {
     /// <summary>
-    /// ADR-082 i ADR-088: audyt odczytu wiadomości. Każdy odczyt wiadomości przez dowolne konto (User, Administrator, token API,
+    /// ADR-082 i ADR-088: audyt odczytu wiadomości, zapisywany w osobnym logu (<c>MessageReadEvents</c>), nie w głównym audit logu. Każdy odczyt wiadomości przez dowolne konto (User, Administrator, token API,
     /// IMAP, POP3, eksport, pobranie .eml/.msg, załączniki, podgląd w UI) zostawia wpis metadanych (skrzynka, folder, data,
     /// nadawca z koperty, temat), nigdy treści. Administrator czytający wiadomość spoza własnego zakresu (widoczną tylko dzięki
-    /// roli) zostawia wpis <see cref="AuditActions.MessageAdminRead"/>; wszystkie pozostałe odczyty to
-    /// <see cref="AuditActions.MessageRead"/>. Ograniczenie ilości wpisów: jeden wpis na konto, wiadomość i rodzaj odczytu w oknie
+    /// roli) zostawia wpis z <c>AdminOnly = true</c>; wszystkie pozostałe odczyty mają <c>AdminOnly = false</c>. Ograniczenie ilości wpisów: jeden wpis na konto, wiadomość i rodzaj odczytu w oknie
     /// <see cref="Window"/> (podgląd to kilka żądań), lista to jeden wpis zbiorczy na konto i folder w tym samym oknie,
     /// a jedno wywołanie z wieloma wiadomościami (FETCH, eksport) to jeden wpis zbiorczy.
     /// </summary>
@@ -90,45 +89,38 @@ namespace Huherko.FakeSmtp.Server.Audit
                         continue;
                     }
 
-                    var entry = new AuditEntry(adminOnly ? AuditActions.MessageAdminRead : AuditActions.MessageRead)
-                        .With("kind", kind).With("count", group.Count);
+                    var entry = new MessageReadEntry
+                    {
+                        Kind = kind,
+                        AdminOnly = adminOnly,
+                        MessageCount = group.Count,
+                        ActorUserId = actorId,
+                        ActorName = actorName,
+                        Channel = channel,
+                        SourceIp = sourceIp,
+                    };
                     if (scopeUserId != null)
                     {
-                        entry.With("scopeUserId", scopeUserId.Value.ToString());
+                        entry.Details.Add("scopeUserId", scopeUserId.Value.ToString());
                     }
 
                     if (group.Count == 1)
                     {
                         var m = group[0];
-                        entry.Target(AuditTargets.Message, m.Id, m.Subject)
-                            .With("mailbox", m.Mailbox).With("folder", m.Folder).With("receivedDate", m.ReceivedDate).With("from", m.From);
+                        entry.MessageId = m.Id.ToString();
+                        entry.Mailbox = m.Mailbox;
+                        entry.Folder = m.Folder;
+                        entry.ReceivedDate = m.ReceivedDate;
+                        entry.FromAddress = m.From;
+                        entry.Subject = m.Subject;
                     }
                     else
                     {
-                        entry.Target(AuditTargets.Message, null, null)
-                            .With("mailboxes", group.Select(m => m.Mailbox).Distinct().OrderBy(x => x, StringComparer.Ordinal).ToList())
-                            .With("messageIds", group.Take(AuditDetails.MaxListItems).Select(m => m.Id.ToString()).ToList());
+                        entry.Details.Add("mailboxes", group.Select(m => m.Mailbox).Distinct().OrderBy(x => x, StringComparer.Ordinal).ToList());
+                        entry.Details.Add("messageIds", group.Take(AuditDetails.MaxListItems).Select(m => m.Id.ToString()).ToList());
                     }
 
-                    if (actorId != null || channel != null || sourceIp != null)
-                    {
-                        if (actorId != null)
-                        {
-                            entry.Actor(actorId, actorName);
-                        }
-
-                        if (channel != null)
-                        {
-                            entry.Channel = channel;
-                        }
-
-                        if (sourceIp != null)
-                        {
-                            entry.SourceIp = sourceIp;
-                        }
-                    }
-
-                    await audit.RecordAsync(entry, cancellationToken);
+                    await audit.RecordReadAsync(entry, cancellationToken);
                 }
             }
             catch (OperationCanceledException)

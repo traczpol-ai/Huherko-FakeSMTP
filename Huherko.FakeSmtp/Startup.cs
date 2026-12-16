@@ -330,6 +330,7 @@ namespace Huherko.FakeSmtp
             services.AddHttpContextAccessor();
             services.AddSingleton<Huherko.FakeSmtp.Server.Audit.IAuditLog, Huherko.FakeSmtp.Server.Audit.AuditLog>();
             services.AddScoped<Huherko.FakeSmtp.Server.Audit.AuditReader>();
+            services.AddScoped<Huherko.FakeSmtp.Server.Audit.MessageReadLogReader>();
             // Etap 14 (ADR-034): retencja wiadomości i audytu w tle oraz diagnostyka dla administratora.
             services.AddSingleton<Huherko.FakeSmtp.Server.Retention.RetentionStatus>();
             services.AddSingleton<Huherko.FakeSmtp.Server.Retention.RetentionRunner>();

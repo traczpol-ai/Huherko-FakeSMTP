@@ -287,6 +287,9 @@ An administrator token can replace the server certificate, so protect it like a 
 | `GET /api/admin/audit` | admin | query: `from`, `to`, `category`, `action`, `outcome`, `actor`, `target`, `targetType`, `sourceIp`, `channel`, `page`, `pageSize` (default 50, maximum 200) |
 | `GET /api/admin/audit/{id}` | admin | one event with details |
 | `GET /api/admin/audit/filters` | admin | values for the filter lists |
+| `GET /api/admin/message-reads` | admin | message read log: query `from`, `to`, `actor`, `kind`, `channel`, `sourceIp`, `adminOnly`, `mailbox`, `folder`, `messageId`, `text`, `page`, `pageSize` |
+| `GET /api/admin/message-reads/filters` | admin | kinds and channels for the filter lists |
+| `GET /api/admin/message-reads/export` | admin | the filtered read log as CSV, up to 50,000 rows (audited) |
 | `GET /api/admin/audit/export` | admin | the filtered list as CSV, up to 50,000 rows (audited) |
 | `GET /api/admin/diagnostics` | admin | the diagnostics report |
 | `POST /api/admin/diagnostics/integrity-check` | admin | database quick check |

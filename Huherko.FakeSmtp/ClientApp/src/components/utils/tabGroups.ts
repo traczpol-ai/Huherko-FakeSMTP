@@ -8,7 +8,7 @@ export interface TabGroup {
 
 export const tabGroups: TabGroup[] = [
     { id: "access", label: "Access", tabs: ["users", "usergroups", "objectgroups"] },
-    { id: "monitoring", label: "Monitoring", tabs: ["sessions", "serverlog", "audit", "diagnostics"] }
+    { id: "monitoring", label: "Monitoring", tabs: ["sessions", "serverlog", "audit", "readlog", "diagnostics"] }
 ];
 
 // Server configuration lives only in the top-right Settings dialog (it used to be a separate
@@ -26,7 +26,7 @@ export function tabGroupOf(tab: string): TabGroup | undefined {
 
 export const tabLabels: Record<string, string> = {
     users: "Users", usergroups: "User groups", objectgroups: "Object groups",
-    sessions: "Sessions", serverlog: "Server Log", audit: "Audit", diagnostics: "Diagnostics",
+    sessions: "Sessions", serverlog: "Server Log", audit: "Audit", readlog: "Read log", diagnostics: "Diagnostics",
     listeners: "Listeners", tlscertificate: "TLS certificate", entra: "Entra ID", branding: "Branding",
     exportaccess: "Export access", apitokens: "API tokens", passkeys: "Passkeys", relayrules: "Relay rules"
 };

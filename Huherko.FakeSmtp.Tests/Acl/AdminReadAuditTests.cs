@@ -29,8 +29,9 @@ namespace Huherko.FakeSmtp.Tests.Acl
             toAdmin = await world.AddMessage("for-root", new[] { "root@example.com" });
         }
 
-        private System.Collections.Generic.List<AuditEvent> Reads() =>
-            world.AuditEvents().Where(e => e.Action == AuditActions.MessageAdminRead).ToList();
+        // ADR-088: odczyty są w osobnym logu; "admin read" to wpis z AdminOnly.
+        private System.Collections.Generic.List<MessageReadEvent> Reads() =>
+            world.MessageReadEvents().Where(e => e.AdminOnly).ToList();
 
         [Fact]
         public async Task AdminOpeningSomeoneElsesMessage_IsAudited_WithMetadataOnly()
@@ -41,9 +42,11 @@ namespace Huherko.FakeSmtp.Tests.Acl
             await controller.GetMessage(toAlice);
 
             var entry = Reads().Should().ContainSingle().Which;
-            entry.DetailsJson.Should().Contain("\"kind\":\"view\"").And.Contain("\"from\"").And.Contain("\"mailbox\"");
-            entry.TargetName.Should().Be("secret-for-alice");
-            entry.TargetId.Should().Be(toAlice.ToString());
+            entry.Kind.Should().Be("view");
+            entry.FromAddress.Should().NotBeNull();
+            entry.Mailbox.Should().NotBeNull();
+            entry.Subject.Should().Be("secret-for-alice");
+            entry.MessageId.Should().Be(toAlice.ToString());
             entry.ActorName.Should().Be("root");
         }
 
@@ -92,7 +95,8 @@ namespace Huherko.FakeSmtp.Tests.Acl
             await world.MessagesControllerFor(admin).GetSummaries(null, pageSize: 50);
 
             var entry = Reads().Should().ContainSingle().Which;
-            entry.DetailsJson.Should().Contain("\"kind\":\"list\"").And.Contain("\"count\":2");
+            entry.Kind.Should().Be("list");
+            entry.MessageCount.Should().Be(2);
         }
 
         [Fact]
@@ -114,7 +118,7 @@ namespace Huherko.FakeSmtp.Tests.Acl
             await world.TransferControllerFor(alice).Export(new MessageTransferController.ExportRequest { Ids = new[] { toAlice }, Format = "eml" });
 
             var reads = Reads();
-            reads.Should().HaveCount(2).And.OnlyContain(e => e.DetailsJson.Contains("\"kind\":\"export\""));
+            reads.Should().HaveCount(2).And.OnlyContain(e => e.Kind == "export");
             reads.Should().OnlyContain(e => e.ActorName == "root");
         }
 

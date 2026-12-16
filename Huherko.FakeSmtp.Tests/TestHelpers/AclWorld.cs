@@ -392,6 +392,13 @@ namespace Huherko.FakeSmtp.Tests.TestHelpers
             return context.AuditEvents.AsNoTracking().OrderBy(e => e.Id).ToList();
         }
 
+        /// <summary>Wszystkie wpisy logu odczytów wiadomości (ADR-088) w kolejności zapisu.</summary>
+        public List<MessageReadEvent> MessageReadEvents()
+        {
+            using var context = new FakeSmtpDbContext(db.ContextOptions);
+            return context.MessageReadEvents.AsNoTracking().OrderBy(e => e.Id).ToList();
+        }
+
         public MailboxesController MailboxesControllerFor(AppUser user)
         {
             var context = NewContext();

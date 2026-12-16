@@ -50,7 +50,7 @@ State after stage 15 (2026-12-04), with later updates. Items marked **[open]** h
 ## Audit
 
 - Append-only protects against application code, not against a person with access to the database file (no hash chain).
-- Reads are audited as metadata only (ADR-088) and throttled to one entry per account and message per 10 minutes, so the log shows that a message was read, not how many times in that window. The window is in memory and resets on restart.
+- Message reads go to a separate read log (ADR-088), as metadata only and throttled to one entry per account and message per 10 minutes, so it shows that a message was read, not how many times in that window. The window is in memory and resets on restart. The read log is not protected by database triggers against UPDATE/DELETE (the audit log is).
 
 ## Deployment and platforms
 

@@ -118,6 +118,7 @@
                                     <el-dropdown-item command="sessions" id="menu-sessions" :class="{ 'is-active-item': activeTabId === 'sessions' }">Sessions</el-dropdown-item>
                                     <el-dropdown-item command="serverlog" id="menu-serverlog" :class="{ 'is-active-item': activeTabId === 'serverlog' }">Server Log</el-dropdown-item>
                                     <el-dropdown-item command="audit" id="menu-audit" :class="{ 'is-active-item': activeTabId === 'audit' }">Audit</el-dropdown-item>
+                                    <el-dropdown-item command="readlog" id="menu-readlog" :class="{ 'is-active-item': activeTabId === 'readlog' }">Read log</el-dropdown-item>
                                     <el-dropdown-item command="diagnostics" id="menu-diagnostics" :class="{ 'is-active-item': activeTabId === 'diagnostics' }">Diagnostics</el-dropdown-item>
                                 </el-dropdown-menu>
                             </template>
@@ -159,6 +160,14 @@
                                 </span>
                             </template>
                             <auditlog v-if="activeTabId === 'audit'" class="fill" />
+                        </el-tab-pane>
+                        <el-tab-pane v-if="isAdministrator" label="Read log" name="readlog" class="vfillpanel" id="readlog-tab">
+                            <template #label>
+                                <span id="readlog-tab-label">
+                                    <el-icon><view /></el-icon> Read log
+                                </span>
+                            </template>
+                            <messagereadlog v-if="activeTabId === 'readlog'" class="fill" />
                         </el-tab-pane>
                         <el-tab-pane v-if="isAdministrator" label="Diagnostics" name="diagnostics" class="vfillpanel" id="diagnostics-tab">
                             <template #label>
@@ -210,6 +219,7 @@
     import ServerLog from "@/components/serverlog.vue";
     import UserAdmin from "@/components/useradmin.vue";
     import AuditLog from "@/components/auditlog.vue";
+    import MessageReadLog from "@/components/messagereadlog.vue";
     import Diagnostics from "@/components/diagnostics.vue";
     import UserGroups from "@/components/usergroups.vue";
     import AclObjects from "@/components/aclobjects.vue";
@@ -242,6 +252,7 @@
             serverlog: ServerLog,
             useradmin: UserAdmin,
             auditlog: AuditLog,
+            messagereadlog: MessageReadLog,
             diagnostics: Diagnostics,
             usergroups: UserGroups,
             aclobjects: AclObjects,
@@ -441,6 +452,9 @@
                     case 'audit':
                         this.$router.push({ path: '/audit' });
                         break;
+                    case 'readlog':
+                        this.$router.push({ path: '/message-reads' });
+                        break;
                     case 'diagnostics':
                         this.$router.push({ path: '/diagnostics' });
                         break;
@@ -476,6 +490,8 @@
                 this.activeTabId = 'objectgroups';
             } else if (path.startsWith('/audit') && this.isAdministrator) {
                 this.activeTabId = 'audit';
+            } else if (path.startsWith('/message-reads') && this.isAdministrator) {
+                this.activeTabId = 'readlog';
             } else if (path.startsWith('/diagnostics') && this.isAdministrator) {
                 this.activeTabId = 'diagnostics';
             } else if (settingsPanelRoutes[path] && this.isAdministrator) {
@@ -489,7 +505,7 @@
             }
 
             // Etap 4: zakładki administracyjne tylko dla roli Administrator (serwer i tak zwraca 403).
-            if (!this.isAdministrator && ['sessions', 'serverlog', 'users', 'usergroups', 'objectgroups', 'audit', 'diagnostics'].includes(this.activeTabId)) {
+            if (!this.isAdministrator && ['sessions', 'serverlog', 'users', 'usergroups', 'objectgroups', 'audit', 'readlog', 'diagnostics'].includes(this.activeTabId)) {
                 this.activeTabId = 'messages';
             }
             

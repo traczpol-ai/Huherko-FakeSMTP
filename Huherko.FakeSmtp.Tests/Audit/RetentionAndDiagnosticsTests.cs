@@ -181,6 +181,23 @@ namespace Huherko.FakeSmtp.Tests.Audit
         }
 
         [Fact]
+        public async Task AuditRetention_AlsoPurgesTheMessageReadLog_AndRecordsThePurge()
+        {
+            options.AuditRetentionDays = 30;
+            var read = new MessageReadEntry { Kind = "view", MessageCount = 1, ActorName = "old-reader", Channel = "Web" };
+            await audit.RecordReadAsync(read);
+            clock.Advance(TimeSpan.FromDays(40));
+            await audit.RecordReadAsync(new MessageReadEntry { Kind = "view", MessageCount = 1, ActorName = "new-reader", Channel = "Web" });
+
+            var result = await Runner().RunAsync("manual", "admin");
+
+            result.MessageReadEventsDeleted.Should().Be(1);
+            world.MessageReadEvents().Select(e => e.ActorName).Should().Equal("new-reader");
+            var purge = world.AuditEvents().Single(e => e.Action == AuditActions.ReadLogPurgedByRetention);
+            JsonDocument.Parse(purge.DetailsJson).RootElement.GetProperty("deleted").GetInt32().Should().Be(1);
+        }
+
+        [Fact]
         public async Task AuditRetention_BelowMinimum_IsClampedTo30Days()
         {
             options.AuditRetentionDays = 5;

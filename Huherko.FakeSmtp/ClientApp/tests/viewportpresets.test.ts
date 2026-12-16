@@ -23,3 +23,11 @@ test("Android phones are present and names are unique", () => {
     assert.equal(new Set(p.map(x => x.name)).size, p.length);
     assert.ok(EXTRA_VIEWPORTS.every(d => d.width > 300 && d.height > d.width * 0.8));
 });
+
+test("devices after Normal are sorted alphabetically (numbers as numbers, case-insensitive)", () => {
+    const p = buildViewportPresets(lib).slice(1);
+    const labels = p.map(x => x.name.replace(/ \(\d+×\d+\)$/, ""));
+    const sorted = [...labels].sort((a, b) => a.localeCompare(b, "en", { numeric: true, sensitivity: "base" }));
+    assert.deepEqual(labels, sorted);
+    assert.ok(labels.indexOf("Apple iPhone 8 Plus") < labels.indexOf("Apple iPhone 15"));
+});
