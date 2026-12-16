@@ -84,6 +84,48 @@
       "cve": "",
       "status": "open (no upstream fix)",
       "retest": "npm audit in the dependencies job"
+    },
+    {
+      "id": "SA-007",
+      "severity": "Low",
+      "classification": "confirmed",
+      "title": "Attachment file name from the sender passed unchanged to Content-Disposition",
+      "location": "Huherko.FakeSmtp/ApiModel/Message.cs (GetPartContent)",
+      "description": "A sender could set the attachment name to ../../etc/passwd or a Windows path; the download header repeated it. Browsers strip paths, but other clients (scripts, API consumers) that trust the header could write outside the download folder. Found by the automated test ATTACH-DISPOSITION.",
+      "cwe": "CWE-22",
+      "owasp": "A01:2021 Broken Access Control",
+      "cvss": "",
+      "cve": "",
+      "status": "fixed",
+      "retest": "SafeDownloadNameTests (12 cases) + pentest ATTACH-DISPOSITION"
+    },
+    {
+      "id": "SA-008",
+      "severity": "Medium",
+      "classification": "potential",
+      "title": "No Content-Security-Policy on the panel (single-page app)",
+      "location": "Huherko.FakeSmtp/Startup.cs, ClientApp",
+      "description": "Reported by OWASP ZAP. Message content is already served with a sandbox CSP; the panel itself has none. The panel needs inline styles and web workers, so a policy must be tested in a real browser first (it could break the UI). Recommendation: start with Content-Security-Policy-Report-Only, then enforce.",
+      "cwe": "CWE-693",
+      "owasp": "A05:2021 Security Misconfiguration",
+      "cvss": "",
+      "cve": "",
+      "status": "open (needs browser testing)",
+      "retest": "ZAP baseline alert 'Content Security Policy (CSP) Header Not Set'"
+    },
+    {
+      "id": "SA-009",
+      "severity": "Medium",
+      "classification": "potential",
+      "title": "Linux container runs as root",
+      "location": "Dockerfile.linux",
+      "description": "Reported by Trivy (DS-0002). The image prepares /fakesmtp for the base image's 'app' user but never switches to it. Switching changes file ownership for existing volumes, so it is a breaking change reported for the owner's decision, not applied.",
+      "cwe": "CWE-250",
+      "owasp": "A05:2021 Security Misconfiguration",
+      "cvss": "",
+      "cve": "",
+      "status": "open (owner decision, breaking change)",
+      "retest": "Trivy DS-0002"
     }
   ]
 }

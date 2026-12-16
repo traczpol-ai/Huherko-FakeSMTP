@@ -235,9 +235,10 @@ def apply_triage(path):
         return
     for f in findings:
         for rule in t.get("false_positives", []):
-            if rule["source"] == f["source"] and (not rule.get("location_contains") or rule["location_contains"] in f["location"]):
-                f["classification"] = "false-positive"
-                f["status"] = "triaged: " + rule["reason"]
+            if (rule["source"] == f["source"] or rule["source"] == "*") and (not rule.get("location_contains") or rule["location_contains"] in f["location"]) \
+                    and (not rule.get("title") or rule["title"] == f["title"]):
+                f["classification"] = rule.get("classification", "false-positive")
+                f["status"] = ("triaged: " if f["classification"] == "false-positive" else "accepted, owner to confirm: ") + rule["reason"]
 
 
 def main():
@@ -267,7 +268,7 @@ def main():
     for f in audit["findings"]:
         findings.append(dict(f, source="manual-review", id=f["id"]))
 
-    active = [f for f in findings if f["classification"] != "false-positive" and not str(f["status"]).startswith("fixed")]
+    active = [f for f in findings if f["classification"] not in ("false-positive", "accepted-risk") and not str(f["status"]).startswith("fixed")]
     counts = {s: sum(1 for f in active if f["severity"] == s) for s in SEV_ORDER}
     gate_fail = [f for f in active if f["severity"] in ("Critical", "High")]
     incomplete = [s for s in scanners if not s["ran"] and s["required"]]
@@ -302,7 +303,7 @@ def render_md(r):
     L += ["## Scanners", "", "| Scanner | Kind | Result | Detail |", "|---|---|---|---|"]
     for s in r["scanners"]:
         L.append("| %s | %s | %s | %s |" % (md_cell(s["name"]), s["kind"], s["status"], md_cell(s["detail"])))
-    for cls, title in (("confirmed", "Confirmed vulnerabilities"), ("potential", "Potential findings (static analysis, not dynamically verified)"), ("false-positive", "False positives (triaged)")):
+    for cls, title in (("confirmed", "Confirmed vulnerabilities"), ("potential", "Potential findings (static analysis, not dynamically verified)"), ("accepted-risk", "Accepted risks (documented, need the owner's confirmation)"), ("false-positive", "False positives (triaged)")):
         items = [f for f in r["findings"] if f["classification"] == cls]
         L += ["", "## %s (%d)" % (title, len(items)), ""]
         if not items:
@@ -337,7 +338,7 @@ def render_html(r):
     for s in r["scanners"]:
         h.append("<tr><td>%s</td><td>%s</td><td><span class='b' style='background:%s'>%s</span></td><td>%s</td></tr>" % (e(s["name"]), e(s["kind"]), st_color[s["status"]], s["status"], e(s["detail"])))
     h.append("</table>")
-    for cls, title in (("confirmed", "Confirmed vulnerabilities"), ("potential", "Potential findings (static analysis, not dynamically verified)"), ("false-positive", "False positives (triaged)")):
+    for cls, title in (("confirmed", "Confirmed vulnerabilities"), ("potential", "Potential findings (static analysis, not dynamically verified)"), ("accepted-risk", "Accepted risks (documented, need the owner's confirmation)"), ("false-positive", "False positives (triaged)")):
         items = [f for f in r["findings"] if f["classification"] == cls]
         h.append("<h2>%s (%d)</h2>" % (e(title), len(items)))
         if not items:

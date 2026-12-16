@@ -10,6 +10,29 @@
       "source": "osv-scanner",
       "location_contains": "third_party/",
       "reason": "Vendored WiX test data (packages.config of a sample project); not built into or shipped with the product."
+    },
+    {
+      "source": "*",
+      "location_contains": "AUTH_SASL_Client_Ntlm.cs",
+      "reason": "Same dead NTLM client class as above: DES-ECB is part of the NTLM protocol and nothing references the class.",
+      "title": "use_ecb_mode"
+    },
+    {
+      "source": "*",
+      "title": "missing-or-broken-authorization",
+      "location_contains": "Huherko.FakeSmtp/Controllers/",
+      "reason": "Authorization is enforced globally by the FallbackPolicy (authenticated user required) and per endpoint by policies; guarded by WebAuthorizationTests, the architecture test of the endpoint map and the pentest checks AUTH-ANON / PRIV-ESC."
+    },
+    {
+      "source": "trivy:DS-0002",
+      "location_contains": ".devcontainer/",
+      "reason": "Development container for contributors; never deployed."
+    },
+    {
+      "source": "trivy:DS-0002",
+      "location_contains": "Dockerfile.linux",
+      "classification": "accepted-risk",
+      "reason": "The image runs as root so existing volumes and ports below 1024 keep working; switching to the base image's 'app' user changes volume ownership for existing deployments (SA-009). Owner decision needed."
     }
   ]
 }

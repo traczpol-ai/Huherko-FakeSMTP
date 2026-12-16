@@ -12,3 +12,17 @@ paths = ['''(^|/)third_party/''']
 description = "Synthetic passwords and tokens in test projects (generic-api-key rule only; every other rule still applies to tests)."
 targetRules = ['generic-api-key']
 paths = ['''(^|/)[^/]*Tests?(/|\.ps1$)''', '''(^|/)Rnwood\.Smtp4dev\.Tests/''']
+
+[[allowlists]]
+description = "History of the upstream smtp4dev project that this fork started from: old directory names, sample projects and a test TLS key (public upstream test fixtures)."
+paths = ['''(^|/)Rnwood\.Smtp4dev(\.Tests)?/''', '''(^|/)examples/''']
+
+[[allowlists]]
+description = "Test TLS key used by the test project (self-generated, protects nothing)."
+targetRules = ['private-key']
+paths = ['''(^|/)[^/]*Tests?/Resources/[^/]+\.key$''']
+
+[[allowlists]]
+description = "Protocol libraries: parameter names such as 'password' / 'nonce' in SASL and SMTP option code trip the generic rule."
+targetRules = ['generic-api-key']
+paths = ['''(^|/)(imapserver|smtpserver)/''']

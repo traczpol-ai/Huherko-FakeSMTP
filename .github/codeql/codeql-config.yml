@@ -1,0 +1,5 @@
+# CodeQL configuration: vendored third-party code (WiX copy with its sample web projects) is not ours and is not shipped.
+name: huherko-fakesmtp-codeql
+paths-ignore:
+  - third_party
+  - '**/node_modules'
