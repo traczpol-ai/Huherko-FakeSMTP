@@ -390,6 +390,7 @@ namespace Huherko.FakeSmtp
             // Etap 6 (ADR-023): hub bez metod wywoływalnych przez klienta; wysyłka przez INotificationsSender (IHubContext).
             services.AddSingleton<ConnectedUsersRegistry>();
             services.AddSingleton<INotificationsSender, NotificationsSender>();
+            services.AddHostedService<HubConnectionRevalidator>(); // R5-001: przerywa połączenia SignalR po utracie ważności sesji/roli/tokenu
 
 
 
@@ -454,6 +455,18 @@ namespace Huherko.FakeSmtp
                         context.Response.Redirect(target, permanent: false, preserveMethod: true);
                         return System.Threading.Tasks.Task.CompletedTask;
                     }
+                }
+
+                return next(context);
+            });
+
+            // R5-002: hub SignalR tylko dla przeglądarki z tego samego pochodzenia (albo klienta bez nagłówków przeglądarki).
+            app.Use((context, next) =>
+            {
+                if (Huherko.FakeSmtp.Hubs.HubOriginPolicy.AppliesTo(context.Request) && !Huherko.FakeSmtp.Hubs.HubOriginPolicy.IsAllowed(context.Request))
+                {
+                    context.Response.StatusCode = Microsoft.AspNetCore.Http.StatusCodes.Status403Forbidden;
+                    return System.Threading.Tasks.Task.CompletedTask;
                 }
 
                 return next(context);

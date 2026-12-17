@@ -351,6 +351,40 @@ public class SmtpServer : ISmtpServer
     /// </summary>
     public int MaxConnections { get; set; }
 
+    /// <summary>
+    ///     Gets or sets the maximum number of concurrent connections from one client address (0 = no limit). Without it a single client that
+    ///     opens connections and sends one line every few seconds (slow-drip) holds all <see cref="MaxConnections" /> slots and starves
+    ///     everyone else (re-audit RA-006, round 5 R5-009).
+    /// </summary>
+    public int MaxConnectionsPerClient { get; set; }
+
+    private static IPAddress Normalize(IPAddress address) =>
+        address != null && address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address;
+
+    private bool ClientHasTooManyConnections(TcpClient tcpClient)
+    {
+        if (MaxConnectionsPerClient <= 0 || tcpClient?.Client?.RemoteEndPoint is not IPEndPoint remote)
+        {
+            return false;
+        }
+
+        IPAddress address = Normalize(remote.Address);
+        lock (activeConnections.SyncRoot)
+        {
+            int same = 0;
+            foreach (Connection connection in activeConnections.Cast<Connection>())
+            {
+                IPAddress other = Normalize(connection.Session?.ClientAddress);
+                if (other != null && other.Equals(address))
+                {
+                    same++;
+                }
+            }
+
+            return same >= MaxConnectionsPerClient;
+        }
+    }
+
     private async Task AcceptNextClient()
     {
         TcpClient tcpClient = null;
@@ -389,9 +423,11 @@ public class SmtpServer : ISmtpServer
             logger.LogDebug("Got InvalidOperationException on listener, shutting down");
         }
 
-        if (IsRunning && MaxConnections > 0 && activeConnections.Count >= MaxConnections)
+        bool tooManyFromClient = IsRunning && ClientHasTooManyConnections(tcpClient);
+        if (IsRunning && ((MaxConnections > 0 && activeConnections.Count >= MaxConnections) || tooManyFromClient))
         {
-            logger.LogWarning("Refusing a connection: {0} concurrent connections reached", MaxConnections);
+            logger.LogWarning(tooManyFromClient ? "Refusing a connection: {0} concurrent connections from one client reached" : "Refusing a connection: {0} concurrent connections reached",
+                tooManyFromClient ? MaxConnectionsPerClient : MaxConnections);
             try
             {
                 byte[] refusal = System.Text.Encoding.ASCII.GetBytes("421 Too many connections, try again later\r\n");

@@ -1067,14 +1067,32 @@ namespace Huherko.FakeSmtp.Server
                 }
             }
 
+            /// <summary>R5-006: przy ImapSecureConnectionRequired hasło ani token nie są przyjmowane w jawnym tekście.</summary>
+            private bool SecureConnectionMissing()
+            {
+                if (!this.serverOptions.CurrentValue.ImapSecureConnectionRequired || session.IsSecureConnection)
+                {
+                    return false;
+                }
+
+                log.Warning("IMAP sign-in refused: a secure connection is required (STARTTLS or implicit TLS). RemoteEndpoint: {remoteEndpoint}", session.RemoteEndPoint);
+                return true;
+            }
+
             private void Session_AuthenticatePlain(object sender, AUTH_e_Authenticate e)
             {
-                e.IsAuthenticated = AuthenticateAccount(e.UserName, e.Password);
+                e.IsAuthenticated = !SecureConnectionMissing() && AuthenticateAccount(e.UserName, e.Password);
             }
 
             private void Session_AuthenticateToken(object sender, AUTH_e_Authenticate e)
             {
                 this.identity = null;
+                if (SecureConnectionMissing())
+                {
+                    e.IsAuthenticated = false;
+                    return;
+                }
+
                 try
                 {
                     using (var scope = this.serviceScopeFactory.CreateScope())
@@ -1102,7 +1120,7 @@ namespace Huherko.FakeSmtp.Server
 
             private void Session_Login(object sender, IMAP_e_Login e)
             {
-                e.IsAuthenticated = AuthenticateAccount(e.UserName, e.Password);
+                e.IsAuthenticated = !SecureConnectionMissing() && AuthenticateAccount(e.UserName, e.Password);
             }
 
             private bool AuthenticateAccount(string userName, string password)
