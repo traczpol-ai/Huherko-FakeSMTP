@@ -59,71 +59,6 @@ namespace Huherko.FakeSmtp.Server.Identity
         public TimeSpan LockoutDuration { get; init; } = TimeSpan.FromMinutes(5);
     }
 
-    /// <summary>
-    /// RA-007: limit nieudanych logowań z jednego adresu IP (wszystkie konta i kanały razem), sprawdzany przed licznikiem konta.
-    /// Atakujący z jednego adresu nie zablokuje cudzych kont, tylko własny adres na czas okna. Adresy loopback są pominięte
-    /// (za reverse proxy na tym samym hoście wszyscy klienci mieliby jeden adres).
-    /// </summary>
-    public static class LoginIpThrottle
-    {
-        public const int MaxFailures = 20;
-
-        public static readonly TimeSpan Window = TimeSpan.FromMinutes(5);
-
-        private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, System.Collections.Generic.Queue<DateTime>> Failures = new();
-
-        private static bool Exempt(string ip) =>
-            string.IsNullOrWhiteSpace(ip) || (System.Net.IPAddress.TryParse(ip, out var parsed) && System.Net.IPAddress.IsLoopback(parsed.IsIPv4MappedToIPv6 ? parsed.MapToIPv4() : parsed));
-
-        public static bool IsBlocked(string ip, DateTime nowUtc)
-        {
-            if (Exempt(ip) || !Failures.TryGetValue(ip, out var queue))
-            {
-                return false;
-            }
-
-            lock (queue)
-            {
-                while (queue.Count > 0 && nowUtc - queue.Peek() > Window)
-                {
-                    queue.Dequeue();
-                }
-
-                return queue.Count >= MaxFailures;
-            }
-        }
-
-        public static void RegisterFailure(string ip, DateTime nowUtc)
-        {
-            if (Exempt(ip))
-            {
-                return;
-            }
-
-            if (Failures.Count > 10000)
-            {
-                foreach (var key in Failures.Keys)
-                {
-                    if (Failures.TryGetValue(key, out var q) && !IsBlocked(key, nowUtc) && q.Count == 0)
-                    {
-                        Failures.TryRemove(key, out _);
-                    }
-                }
-            }
-
-            var queue = Failures.GetOrAdd(ip, _ => new System.Collections.Generic.Queue<DateTime>());
-            lock (queue)
-            {
-                while (queue.Count > 0 && nowUtc - queue.Peek() > Window)
-                {
-                    queue.Dequeue();
-                }
-
-                queue.Enqueue(nowUtc);
-            }
-        }
-    }
-
     /// <summary>Logowanie hasłem, blokada po nieudanych próbach i zmiana własnego hasła (etap 3c).</summary>
     public interface IAccountService
     {
@@ -203,15 +138,6 @@ namespace Huherko.FakeSmtp.Server.Identity
             channel = string.IsNullOrWhiteSpace(channel) ? "Web" : channel;
             // Web: kanał i IP uzupełnia AuditLog z żądania HTTP; IMAP/POP3 podają je jawnie.
             string auditChannel = channel == "Web" ? null : channel;
-            if (LoginIpThrottle.IsBlocked(sourceIp, UtcNow))
-            {
-                logger.LogWarning("{Channel} login refused: too many failed sign-ins from {SourceIp}", channel, sourceIp);
-                await audit.RecordAsync(new AuditEntry(AuditActions.LoginRejectedLockedOut, AuditOutcome.Denied) { ActorUnknown = true }
-                    .Source(auditChannel, sourceIp)
-                    .With("reason", "ip_throttled"));
-                return Fail(LoginOutcome.LockedOut);
-            }
-
             string normalized = AppUser.NormalizeUserName(userName);
             AppUser user = string.IsNullOrEmpty(normalized) || string.IsNullOrEmpty(password)
                 ? null
@@ -221,7 +147,6 @@ namespace Huherko.FakeSmtp.Server.Identity
             if (user == null)
             {
                 passwordHasher.VerifyPassword(TimingDummy.Value, password ?? string.Empty);
-                LoginIpThrottle.RegisterFailure(sourceIp, UtcNow);
                 logger.LogWarning("{Channel} login failed: unknown user", channel);
                 // Wpisany login nie trafia do audytu: użytkownicy zdarza się wpisać tam hasło.
                 await audit.RecordAsync(new AuditEntry(AuditActions.LoginFailed, AuditOutcome.Failure) { ActorUnknown = true }
@@ -246,7 +171,6 @@ namespace Huherko.FakeSmtp.Server.Identity
                 bool lockedNow = false;
                 if (check == PasswordCheckResult.Failed)
                 {
-                    LoginIpThrottle.RegisterFailure(sourceIp, now);
                     lockedNow = await RegisterFailureAsync(user, now, cancellationToken);
                 }
 

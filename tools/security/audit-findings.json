@@ -256,16 +256,16 @@
     {
       "id": "RA-007",
       "severity": "Low",
-      "classification": "confirmed",
+      "classification": "accepted-risk",
       "title": "Unauthenticated account lockout (denial of service against a known login)",
       "location": "Server/Identity/AccountService.cs RegisterFailureAsync",
-      "description": "Failure counter was per account only. Owner decision 2026-12-17: lock for all accounts, 5 minutes (was 15) plus a per-source-IP limit (20 failures / 5 min, loopback exempt) checked before the account counter.",
+      "description": "Failure counter is per account only. Owner decision 2026-12-17: keep the lock for all accounts including administrators, shorten it to 5 minutes, no per-IP limit.",
       "cwe": "CWE-645",
       "owasp": "A04:2021 Insecure Design",
       "cvss": "",
       "cve": "",
-      "status": "fixed",
-      "retest": "LoginIpThrottleTests; pentest BRUTE-FORCE still verifies the account lock (loopback is exempt from the IP limit)"
+      "status": "accepted by the owner 2026-12-17 (lock kept for all accounts, shortened to 5 minutes; per-IP limit declined)",
+      "retest": "Owner decision; BRUTE-FORCE pentest check still verifies the lock"
     }
   ]
 }

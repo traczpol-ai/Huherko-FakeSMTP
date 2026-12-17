@@ -9,7 +9,7 @@ PASS would not mean a guarantee of no vulnerabilities; FAIL means at least one u
 
 ## 1. Executive summary
 
-Three Medium vulnerabilities in the per-user visibility of envelope-only (BCC) recipients were confirmed dynamically on a running instance, and one Low SMTP framing weakness (SMTP smuggling). Nothing Critical or High was found. 2026-12-17: RA-001..RA-007 are fixed on branch claude/project-thread-pp7aka; the security workflow is green there (165/165). RA-008 and RA-009 remain open. Everything the first audit (SA-001..SA-012) reported as fixed was re-tested and holds, except that SA-008 (CSP) is only a Report-Only header, which is the same exposure ZAP still flags. The workflow really executed every scanner; a deliberately observed infrastructure failure (npm ECONNRESET) turned the report job red instead of being skipped silently.
+Three Medium vulnerabilities in the per-user visibility of envelope-only (BCC) recipients were confirmed dynamically on a running instance, and one Low SMTP framing weakness (SMTP smuggling). Nothing Critical or High was found. 2026-12-17: RA-001..RA-006 are fixed on branch claude/project-thread-pp7aka; the security workflow is green there (165/165). RA-007 was accepted by the owner (5 min lock); RA-008 and RA-009 remain open. Everything the first audit (SA-001..SA-012) reported as fixed was re-tested and holds, except that SA-008 (CSP) is only a Report-Only header, which is the same exposure ZAP still flags. The workflow really executed every scanner; a deliberately observed infrastructure failure (npm ECONNRESET) turned the report job red instead of being skipped silently.
 
 | Severity | Count | IDs |
 |---|---|---|
@@ -125,7 +125,7 @@ All scanners ran (verified per job: no skipped steps except the C# build step in
 
 ### RA-007 [LOW] Unauthenticated account lockout (denial of service against a known login, including administrators)
 
-- **Classification:** Confirmed behaviour (BRUTE-FORCE, IMAP/POP3-LOCKOUT pass) - FIXED 2026-12-17: lock 5 min for all accounts + per-IP limit (owner decision)
+- **Classification:** Confirmed behaviour (BRUTE-FORCE, IMAP/POP3-LOCKOUT pass) - ACCEPTED by the owner 2026-12-17: lock kept for all accounts, shortened from 15 to 5 minutes, no per-IP limit
 - **Location:** `Server/Identity/AccountService.cs RegisterFailureAsync; shared by web, IMAP, POP3 and SMTP AUTH`
 - **CWE:** CWE-645  **CVSS:** 5.3 by the book (AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:L); rated Low because the lock is temporary (15 min at the audited commit, since changed to 5 min by owner decision; the account counter itself is unchanged, so the trade-off is accepted), audited, and the CLI recovery exists
 - **Description:** The failure counter is per account only. Anyone who knows or guesses a login can keep that account (the administrator included) locked by sending bad passwords on any channel; there is no per-source throttling or exemption.
@@ -218,4 +218,4 @@ All scanners ran (verified per job: no skipped steps except the C# build step in
 
 ## 12. Final status: FAIL
 
-Three Medium vulnerabilities in the per-user visibility of envelope-only (BCC) recipients were confirmed dynamically on a running instance, and one Low SMTP framing weakness (SMTP smuggling). Nothing Critical or High was found. 2026-12-17: RA-001..RA-007 are fixed on branch claude/project-thread-pp7aka; the security workflow is green there (165/165). RA-008 and RA-009 remain open.
+Three Medium vulnerabilities in the per-user visibility of envelope-only (BCC) recipients were confirmed dynamically on a running instance, and one Low SMTP framing weakness (SMTP smuggling). Nothing Critical or High was found. 2026-12-17: RA-001..RA-006 are fixed on branch claude/project-thread-pp7aka; the security workflow is green there (165/165). RA-007 was accepted by the owner (5 min lock); RA-008 and RA-009 remain open.

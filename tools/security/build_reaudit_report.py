@@ -19,7 +19,7 @@ RUN = {
 }
 
 STATUS = "FAIL"  # status of the audited commit cd9d90f6; see FIXED_NOTE for the state of the fix branch
-FIXED_NOTE = "2026-12-17: RA-001..RA-007 are fixed on branch claude/project-thread-pp7aka; the security workflow is green there (165/165). RA-008 and RA-009 remain open."
+FIXED_NOTE = "2026-12-17: RA-001..RA-006 are fixed on branch claude/project-thread-pp7aka; the security workflow is green there (165/165). RA-007 was accepted by the owner (5 min lock); RA-008 and RA-009 remain open."
 STATUS_REASON = ("Three Medium vulnerabilities in the per-user visibility of envelope-only (BCC) recipients were confirmed dynamically on a running instance, "
                  "and one Low SMTP framing weakness (SMTP smuggling). Nothing Critical or High was found.")
 
@@ -114,7 +114,7 @@ FINDINGS = [
         "recommendation": "Add a maximum session duration and a maximum DATA duration; consider per-IP connection limits.",
     },
     {
-        "id": "RA-007", "severity": "LOW", "classification": "Confirmed behaviour (BRUTE-FORCE, IMAP/POP3-LOCKOUT pass) - FIXED 2026-12-17: lock 5 min for all accounts + per-IP limit (owner decision)",
+        "id": "RA-007", "severity": "LOW", "classification": "Confirmed behaviour (BRUTE-FORCE, IMAP/POP3-LOCKOUT pass) - ACCEPTED by the owner 2026-12-17: lock kept for all accounts, shortened from 15 to 5 minutes, no per-IP limit",
         "title": "Unauthenticated account lockout (denial of service against a known login, including administrators)",
         "location": "Server/Identity/AccountService.cs RegisterFailureAsync; shared by web, IMAP, POP3 and SMTP AUTH",
         "cwe": "CWE-645", "cvss": "5.3 by the book (AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:L); rated Low because the lock is temporary (15 min at the audited commit, since changed to 5 min by owner decision; the account counter itself is unchanged, so the trade-off is accepted), audited, and the CLI recovery exists",
