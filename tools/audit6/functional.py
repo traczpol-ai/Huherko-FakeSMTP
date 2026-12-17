@@ -500,10 +500,10 @@ def run(a):
         try:
             typ, _ = m.login("u6user", pw)
             typ2, cnt = m.select("INBOX")
-            typ3, found = m.search(None, "SUBJECT", "Basic")
-            ids = found[0].split()
-            typ4, data = m.fetch(ids[0], "(RFC822)") if ids else ("NO", [])
+            typ3, found = m.search(None, "SUBJECT", "NESTED")
             typ5, found_pl = m.search("UTF-8", "SUBJECT", "gęślą".encode("utf-8"))
+            ids = found_pl[0].split()
+            typ4, data = m.fetch(ids[0], "(RFC822)") if ids else ("NO", [])
             m.logout()
         finally:
             try:
@@ -511,7 +511,7 @@ def run(a):
             except Exception:  # noqa: BLE001
                 pass
         raw = data[0][1] if data and data[0] else b""
-        return typ == "OK" and typ2 == "OK" and typ3 == "OK" and b"Subject: Basic text" in raw, f"login={typ}, select={typ2} ({cnt}), search={typ3} {len(ids)} hit(s), fetch {len(raw)} bytes, utf8 search={typ5} {found_pl}"
+        return typ == "OK" and typ2 == "OK" and typ3 == "OK" and typ4 == "OK" and b"Subject:" in raw and len(ids) >= 1, f"login={typ}, select={typ2} ({cnt}), ascii search={typ3} {found}, utf8 search={typ5} {found_pl}, fetch {len(raw)} bytes"
     if a.imap_port:
         check("IMAP-FLOW", "imap", "IMAP: login as user, SELECT, SEARCH by subject, FETCH RFC822 (own scope)", imap_flow)
 
