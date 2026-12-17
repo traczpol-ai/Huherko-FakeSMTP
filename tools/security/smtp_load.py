@@ -122,8 +122,10 @@ async def alive(port):
 
 
 async def main_async(a):
-    result = {"smtp_port": a.smtp_port}
+    result = {"smtp_port": a.smtp_port, "scenario": a.scenario}
     result["alive_before"] = await alive(a.smtp_port)
+    if a.scenario == "slow":
+        return await slow_scenario(a, result)
 
     # Scenario A: concurrent big messages
     out = []
@@ -137,7 +139,10 @@ async def main_async(a):
     result["alive_after_big"] = await alive(a.smtp_port)
     ok, info = await legit_delivery(a.smtp_port, "after-big")
     result["legit_after_big"] = {"ok": ok, "info": info}
+    return result
 
+
+async def slow_scenario(a, result):
     # Scenario B: slow drip
     out = []
     slow = [asyncio.create_task(slow_sender(a.smtp_port, a.slow_seconds, i, 5, out)) for i in range(a.slow_connections)]
@@ -159,6 +164,7 @@ async def main_async(a):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--smtp-port", type=int, required=True)
+    ap.add_argument("--scenario", choices=("big", "slow"), required=True)
     ap.add_argument("--connections", type=int, default=100)
     ap.add_argument("--size-mb", type=int, default=50)
     ap.add_argument("--slow-connections", type=int, default=150)

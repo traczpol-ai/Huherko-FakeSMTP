@@ -98,33 +98,38 @@ def main():
             warnings.append("fixable HIGH CVE in the image (base image / package update): %d" % len(fixable("HIGH")))
 
     # Load
-    load_res = load(os.path.join(a.artifacts, "**", "smtp-load.json"))
-    if jobs.get("memory-load") != "success" or not load_res or "error" in load_res[0]:
+    big = load(os.path.join(a.artifacts, "**", "smtp-load-big.json"))
+    slow = load(os.path.join(a.artifacts, "**", "smtp-load-slow.json"))
+    if jobs.get("memory-load") != "success" or not big or not slow or "error" in big[0] or "error" in slow[0]:
         incomplete.append("memory-load job: %s" % jobs.get("memory-load"))
         lines.append("- SMTP memory / slow-client load test: **INCOMPLETE**")
     else:
-        r = load_res[0]
-        mem_files = glob.glob(os.path.join(a.artifacts, "**", "mem.txt"), recursive=True)
-        peak = None
-        if mem_files:
-            vals = [mib(l.split("/")[0]) for l in open(mem_files[0]).read().splitlines() if "/" in l]
+        def peak_of(name):
+            files = glob.glob(os.path.join(a.artifacts, "**", "mem-%s.txt" % name), recursive=True)
+            vals = [mib(l.split("/")[0]) for f in files[:1] for l in open(f).read().splitlines() if "/" in l]
             vals = [v for v in vals if v is not None]
-            peak = max(vals) if vals else None
-        oom = (glob.glob(os.path.join(a.artifacts, "**", "oom.txt"), recursive=True) or [None])[0]
-        oom_flag = open(oom).read().strip() if oom else "unknown"
+            return max(vals) if vals else None
+
+        def oom_of(name):
+            files = glob.glob(os.path.join(a.artifacts, "**", "oom-%s.txt" % name), recursive=True)
+            return open(files[0]).read().strip() if files else "unknown"
+
+        rb, rs = big[0], slow[0]
+        pb, ps = peak_of("big"), peak_of("slow")
+        ob, os_ = oom_of("big"), oom_of("slow")
         lines.append("- SMTP memory load (RA-005): %d connections x %d MB; outcomes %s in %s s; peak container memory %s MiB (limit 768 MiB); OOMKilled=%s; server alive afterwards: %s; legitimate delivery afterwards: %s" % (
-            r["big"]["connections"], r["big"]["size_mb"], r["big"]["outcomes"], r["big"]["seconds"], "%.0f" % peak if peak else "unknown", oom_flag, r["alive_after_big"], r["legit_after_big"]["ok"]))
-        lines.append("- SMTP slow clients (RA-006): %d connections sending one line every 5 s for %d s; outcomes %s; legitimate delivery during the attack: %s (%s); after: %s" % (
-            r["slow"]["connections"], r["slow"]["seconds"], r["slow"]["outcomes"], r["slow"]["legit_during"]["ok"], r["slow"]["legit_during"]["info"], r["legit_after_slow"]["ok"]))
-        if oom_flag.lower() == "true":
-            failed.append("the container was OOM-killed by the SMTP memory load")
-        if peak is None or oom_flag == "unknown":
+            rb["big"]["connections"], rb["big"]["size_mb"], rb["big"]["outcomes"], rb["big"]["seconds"], "%.0f" % pb if pb else "unknown", ob, rb["alive_after_big"], rb["legit_after_big"]["ok"]))
+        lines.append("- SMTP slow clients (RA-006): %d connections sending one line every 5 s for %d s; outcomes %s; peak memory %s MiB; OOMKilled=%s; legitimate delivery during the attack: %s (%s); after: %s" % (
+            rs["slow"]["connections"], rs["slow"]["seconds"], rs["slow"]["outcomes"], "%.0f" % ps if ps else "unknown", os_, rs["slow"]["legit_during"]["ok"], rs["slow"]["legit_during"]["info"], rs["legit_after_slow"]["ok"]))
+        if ob.lower() == "true" or os_.lower() == "true":
+            failed.append("the container was OOM-killed by the SMTP load (big messages: %s, slow clients: %s)" % (ob, os_))
+        if pb is None or ps is None or "unknown" in (ob, os_):
             incomplete.append("memory measurement missing")
-        if not r["alive_after_big"] or not r["legit_after_big"]["ok"]:
+        if not rb["alive_after_big"] or not rb["legit_after_big"]["ok"]:
             failed.append("SMTP did not recover after the large-message load")
-        if not r["alive_after_slow"] or not r["legit_after_slow"]["ok"]:
+        if not rs["alive_after_slow"] or not rs["legit_after_slow"]["ok"]:
             failed.append("SMTP did not recover after the slow-client load")
-        if not r["slow"]["legit_during"]["ok"]:
+        if not rs["slow"]["legit_during"]["ok"]:
             warnings.append("slow-client attack starves legitimate senders while it lasts (RA-006 confirmed as availability weakness)")
 
     status = "FAILED" if failed else "INCOMPLETE" if incomplete else "PASSED"

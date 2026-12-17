@@ -14,8 +14,21 @@ namespace Rnwood.SmtpServer.Verbs;
 /// </summary>
 public class DataVerb : IVerb
 {
-    /// <summary>RA-005: upper bound of bytes buffered by all DATA transactions together (default 512 MB); beyond it the sender gets 452.</summary>
-    public static long MaxInFlightBytes { get; set; } = 512L * 1024 * 1024;
+    /// <summary>
+    ///     RA-005 / R5-007: upper bound of bytes buffered by all DATA transactions together; beyond it the sender gets 452.
+    ///     The default is one eighth of the memory the process may use (the container or cgroup limit when there is one), between 64 MB
+    ///     and 512 MB. A buffered message really occupies about three times its size (stream growth, the copy made when the stream is
+    ///     closed, parsing), so the budget keeps the SMTP buffers below roughly 40% of the memory limit.
+    /// </summary>
+    public static long MaxInFlightBytes { get; set; } = DefaultInFlightBytes();
+
+    private static long DefaultInFlightBytes()
+    {
+        const long min = 64L * 1024 * 1024;
+        const long max = 512L * 1024 * 1024;
+        long available = System.GC.GetGCMemoryInfo().TotalAvailableMemoryBytes;
+        return available <= 0 ? max : System.Math.Min(max, System.Math.Max(min, available / 8));
+    }
 
     private static long inFlightBytes;
 

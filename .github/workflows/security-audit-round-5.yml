@@ -155,38 +155,38 @@ jobs:
         run: |
           dotnet publish Huherko.FakeSmtp/Huherko.FakeSmtp.csproj -c Release -o out
           docker build -f Dockerfile.linux -t huherko-fakesmtp:load .
-      - name: "Start the container with a hard memory limit (default settings: 50 MB message limit, 100 connections)"
-        run: |
-          set -euo pipefail
-          docker volume create load-data
-          docker run -d --name load --memory=768m --memory-swap=768m --cpus=1.5 --pids-limit=1024 \
-            -p 127.0.0.1:12526:2525 -v load-data:/fakesmtp huherko-fakesmtp:load
-          for i in $(seq 1 60); do
-            python3 - <<'PY' && break
-          import socket, sys
-          try:
-              s = socket.create_connection(("127.0.0.1", 12526), timeout=3); ok = s.recv(50).startswith(b"220")
-          except OSError:
-              ok = False
-          sys.exit(0 if ok else 1)
-          PY
-            sleep 2
-          done
-      - name: Load test (RA-005 big messages, RA-006 slow clients) with a memory sampler
+      - name: "Load tests: RA-005 big messages and RA-006 slow clients (a fresh container with a hard memory limit for each, default settings: 50 MB message limit, 100 connections)"
         run: |
           set -uo pipefail
           mkdir -p out
-          : > out/mem.txt
-          ( while true; do docker stats --no-stream --format '{{.MemUsage}}' load >> out/mem.txt 2>/dev/null; sleep 2; done ) &
-          SAMPLER=$!
-          rc=0
-          python3 tools/security/smtp_load.py --smtp-port 12526 --connections 100 --size-mb 30 --slow-connections 100 --slow-seconds 90 --timeout 900 --out out/smtp-load.json || rc=$?
-          kill $SAMPLER 2>/dev/null || true
-          docker inspect -f '{{.State.OOMKilled}}' load | tee out/oom.txt
-          docker inspect -f 'status={{.State.Status}} exit={{.State.ExitCode}}' load
-          sort -k1 -h out/mem.txt | tail -3
-          df -h / | tail -1
-          [ "$rc" = "0" ] && [ -s out/smtp-load.json ]
+          docker volume create load-data >/dev/null
+          start_container() {
+            docker rm -f load >/dev/null 2>&1 || true
+            docker run -d --name load --memory=768m --memory-swap=768m --cpus=1.5 --pids-limit=1024 \
+              -p 127.0.0.1:12526:2525 -v load-data:/fakesmtp huherko-fakesmtp:load >/dev/null
+            for i in $(seq 1 60); do
+              python3 -c 'import socket,sys; s=socket.create_connection(("127.0.0.1",12526),timeout=3); sys.exit(0 if s.recv(50).startswith(b"220") else 1)' 2>/dev/null && return 0
+              sleep 2
+            done
+            echo "::error::the container did not start"; docker logs load | tail -20; return 1
+          }
+          overall=0
+          for scenario in big slow; do
+            start_container || exit 1
+            : > "out/mem-$scenario.txt"
+            ( while true; do docker stats --no-stream --format '{{.MemUsage}}' load >> "out/mem-$scenario.txt" 2>/dev/null; sleep 2; done ) &
+            SAMPLER=$!
+            rc=0
+            python3 tools/security/smtp_load.py --scenario "$scenario" --smtp-port 12526 --connections 100 --size-mb 30 --slow-connections 100 --slow-seconds 90 \
+              --timeout 900 --out "out/smtp-load-$scenario.json" || rc=$?
+            kill $SAMPLER 2>/dev/null || true
+            docker inspect -f '{{.State.OOMKilled}}' load | tee "out/oom-$scenario.txt"
+            docker inspect -f 'status={{.State.Status}} exit={{.State.ExitCode}}' load
+            echo "peak samples ($scenario):"; sort -h "out/mem-$scenario.txt" | tail -2
+            df -h / | tail -1
+            [ "$rc" = "0" ] && [ -s "out/smtp-load-$scenario.json" ] || overall=1
+          done
+          exit $overall
       - name: Container log
         if: always()
         run: docker logs --tail 40 load || true
@@ -198,9 +198,12 @@ jobs:
         with:
           name: round5-memory-load
           path: |
-            out/smtp-load.json
-            out/mem.txt
-            out/oom.txt
+            out/smtp-load-big.json
+            out/smtp-load-slow.json
+            out/mem-big.txt
+            out/mem-slow.txt
+            out/oom-big.txt
+            out/oom-slow.txt
           retention-days: 90
           if-no-files-found: warn
 
