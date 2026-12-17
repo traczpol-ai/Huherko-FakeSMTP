@@ -24,6 +24,12 @@
       "reason": "Authorization is enforced globally by the FallbackPolicy (authenticated user required) and per endpoint by policies; guarded by WebAuthorizationTests, the architecture test of the endpoint map and the pentest checks AUTH-ANON / PRIV-ESC."
     },
     {
+      "source": "zap:10062",
+      "title": "PII Disclosure",
+      "location_contains": "/api/messages/export",
+      "reason": "ZAP's PII rule matches any 16-digit run that passes the Luhn check. The scan runs as a plain user with no mailbox access, so the response holds no mail; the only digit-rich values are random identifiers in the error body (trace id) and the finding appeared in one of two runs of the same commit. If it recurs, the report now prints ZAP's evidence string; a real hit would show message content."
+    },
+    {
       "source": "trivy:DS-0002",
       "location_contains": ".devcontainer/",
       "reason": "Development container for contributors; never deployed."
