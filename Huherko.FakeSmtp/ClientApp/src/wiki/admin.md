@@ -296,7 +296,7 @@ The **Audit** tab lists events (administrators only, read-only; the log is appen
 | API tokens | `api_token.created`, `api_token.revoked`, `api_token.denied`, `api_token.reset`, `settings.api_tokens.updated` |
 | Listeners | `listener.created`, `listener.updated`, `listener.deleted` |
 | Settings | `settings.updated`, `settings.relay.enabled_changed`, `settings.relay.rules_replaced`, `settings.tls_certificate.replaced`, `settings.tls_certificate.restored` |
-| Messages | `message.deleted`, `message.deleted_all`, `message.folder_deleted`, `message.relayed`, `message.imported`, `message.exported`, `message.retention_purged`, `message.storage_limit_exceeded` |
+| Messages | `message.deleted`, `message.deleted_all`, `message.folder_deleted`, `message.relayed`, `message.imported`, `message.exported`, `message.shared`, `message.share_revoked`, `message.retention_purged`, `message.storage_limit_exceeded` |
 | Export | export jobs (user, time, format, scope, count, result) |
 | Audit | `audit.retention_purged`, `audit.exported` |
 

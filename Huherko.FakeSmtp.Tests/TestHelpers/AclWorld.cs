@@ -276,6 +276,18 @@ namespace Huherko.FakeSmtp.Tests.TestHelpers
                 AuditLogFor(http ?? new DefaultHttpContext()), null, new Huherko.FakeSmtp.Server.MailRules.UserMailRuleService(context, access, folders));
         }
 
+        /// <summary>ADR-089: kontroler udostępniania zaimportowanych wiadomości w imieniu użytkownika.</summary>
+        public MessageSharesController SharesControllerFor(AppUser user)
+        {
+            var context = NewContext();
+            HttpContext http = HttpContextFor(user);
+            return new MessageSharesController(new Huherko.FakeSmtp.Server.Transfer.MessageShareService(context, AuditLogFor(http)), new MessageAccessService(context))
+            {
+                ControllerContext = new ControllerContext { HttpContext = http },
+                ProblemDetailsFactory = new Huherko.FakeSmtp.Tests.Relay.ExternalRelayApiTests.TestProblemDetailsFactory(),
+            };
+        }
+
         public MessageTransferController TransferControllerFor(AppUser user)
         {
             var context = NewContext();

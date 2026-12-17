@@ -221,6 +221,10 @@ Press **Import** to bring `.eml` and `.msg` files into the server.
 3. Optionally choose which of your folders the messages go to (default Inbox).
 4. Press **Import**. Every file is checked on its own; a bad file never stops the others, and the dialog lists the result per file.
 
+### Changing who can see an imported message later
+
+Open an imported message and press **Share...**. The list shows who has access. You can give access to more users or user groups, and **Revoke** access of anyone except yourself; a revoke takes effect at once in the web interface, the API, IMAP, POP3 and exports. Only the person who imported the message (and administrators) can do this: people you share with cannot share it further, and mail received over SMTP follows the administrator's access rules and cannot be shared this way. Hidden (Bcc) recipients are removed from an imported message, so people you share with never see them; administrators still see the addresses in the envelope.
+
 Imported messages have no real SMTP envelope. Access rules that look at the envelope or at IP addresses therefore do not apply to them; people see them through the access you granted in the dialog or through rules on the sender header and domain.
 
 ## Exporting messages

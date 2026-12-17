@@ -158,6 +158,10 @@ namespace Huherko.FakeSmtp.Server.Audit
         public const string MessageImported = "message.imported";
         public const string MessageExported = "message.exported";
 
+        /// <summary>ADR-089: właściciel zaimportowanej wiadomości nadał albo cofnął dostęp użytkownikom i grupom.</summary>
+        public const string MessageShared = "message.shared";
+        public const string MessageShareRevoked = "message.share_revoked";
+
         /// <summary>ADR-082: dawne wpisy odczytu przez administratora (od ADR-088 odczyty są w osobnym logu; stałą zostawiono dla starych wierszy).</summary>
         public const string MessageAdminRead = "message.admin_read";
         public const string MessagesPurgedByRetention = "message.retention_purged";

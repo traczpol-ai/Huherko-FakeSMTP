@@ -18,7 +18,7 @@ Every entry: UTC time, category, action, result (`Success`/`Failure`/`Denied`), 
 | API tokens | `api_token.created`, `api_token.revoked`, `api_token.denied` (reason; known token only, at most once an hour), `api_token.reset`, `settings.api_tokens.updated` (length and lifetime limits) |
 | Listeners | `listener.created`, `listener.updated`, `listener.deleted` (failed starts too) |
 | Settings | `settings.updated` (values only from an allow-list, secrets as "changed"), `settings.relay.enabled_changed`, `settings.tls_certificate.replaced` / `.restored` (subject, thumbprint, validity; no PFX password) |
-| Messages | `message.deleted` (Web, IMAP, POP3), `message.deleted_all`, `message.folder_deleted`, `message.relayed`, `message.imported`, `message.exported`, `message.retention_purged`, `message.storage_limit_exceeded` |
+| Messages | `message.deleted` (Web, IMAP, POP3), `message.deleted_all`, `message.folder_deleted`, `message.relayed`, `message.imported`, `message.exported`, `message.shared`, `message.share_revoked`, `message.retention_purged`, `message.storage_limit_exceeded` |
 | Audit | `audit.retention_purged`, `audit.exported`, `audit.read_log_purged`, `audit.read_log_exported` |
 
 **No secrets:** details with keys that look like a secret (`pass`, `secret`, `token`, `hash`, `key`, `cookie`...)

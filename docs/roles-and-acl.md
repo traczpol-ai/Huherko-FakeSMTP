@@ -132,3 +132,7 @@ API: `GET/PUT api/admin/user-groups/{id}/access-rules` and `.../access-rules/exp
 ### IMAP and POP3 (ADR-059)
 
 For user accounts IMAP lists the same folders as the web UI (INBOX, Drafts, Sent Items, Deleted Items, Junk Email, Archive and your own folders, with special-use attributes). `\Seen` and `\Flagged` are personal. `\Deleted` followed by EXPUNGE moves the message to Deleted Items and, from there, removes it from your view only. CREATE, RENAME, DELETE and COPY work on your own folders. POP3 `DELE` (if enabled by the server option) removes the message from your own Inbox only. Administrator sessions keep the mailbox view and physical deletes.
+
+## Imported messages and sharing
+
+A user who imports an `.eml` or `.msg` file owns that message. Besides ACL rules, a message can be visible through explicit grants to users and user groups. The owner (and administrators) add and revoke these grants at any time (see ADR-089); grants never apply to mail received over SMTP, whose access stays rule based. Recipients of a share cannot share further, and hidden (Bcc) recipients are removed from imported messages.

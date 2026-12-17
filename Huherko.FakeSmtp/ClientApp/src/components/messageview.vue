@@ -5,6 +5,8 @@
             <el-button v-on:click="refresh">Retry</el-button>
         </el-alert>
 
+        <messageshare v-if="showShare && messageSummary" :message-id="messageSummary.id" @closed="showShare = false" />
+
         <el-dialog v-model="replyDialogVisible" :title="replyAll ? 'Reply All' : 'Reply'" destroy-on-close append-to-body align-center width="80%">
             <messagecompose :reply-to-message="message" @closed="() => replyDialogVisible=false" :replyAll="replyAll" />
         </el-dialog>
@@ -32,6 +34,11 @@
                                class="downloadmsgbutton"
                                title="Download as an Outlook .msg file"
                                v-on:click="downloadMsg">MSG</el-button>
+                    <el-button icon="share"
+                               class="sharebutton"
+                               title="Choose who can see this imported message"
+                               :disabled="!messageSummary"
+                               v-on:click="showShare = true">Share...</el-button>
 
 
                 </el-button-group>
@@ -269,6 +276,7 @@
     import { ElMessageBox, ElNotification } from 'element-plus';
     import ServerController from '../ApiClient/ServerController';
     import MessageCompose from "@/components/messagecompose.vue";
+    import MessageShare from "@/components/messageshare.vue";
     import MessagePartPreview from "@/components/messagepartpreview.vue";
     import UseDark from '@/components/appdark';
     import { getCachedAccount } from "@/AccountState";
@@ -284,6 +292,7 @@
             messageclientanalysis: MessageClientAnalysis,
             messagehtmlvalidation: MessageHtmlValidation,
             messagecompose: MessageCompose,
+            messageshare: MessageShare,
             messagepartpreview: MessagePartPreview,
             UseDark
         }
@@ -481,6 +490,8 @@
                 new MessagesController().downloadMessage_url(this.messageSummary.id)
             );
         }
+
+        showShare = false;
 
         async downloadMsg() {
             if (this.messageSummary == null) {

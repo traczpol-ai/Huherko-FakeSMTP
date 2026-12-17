@@ -16,6 +16,17 @@ export interface ImportFileResult {
 
 export interface ImportResponse { results: ImportFileResult[]; imported: number; failed: number; }
 
+export interface MessageShare {
+    grantId: number;
+    userId?: string;
+    userName?: string;
+    userGroupId?: number;
+    groupName?: string;
+    isOwner: boolean;
+    grantedAt: string;
+}
+export interface MessageShareList { messageId: string; shares: MessageShare[]; }
+
 export type ExportFormat = "eml" | "msg";
 
 export default class MessageTransferController {
@@ -34,6 +45,19 @@ export default class MessageTransferController {
             form.append("folder", folder);
         }
         return (await axios.post(`${this.baseUrl}/import`, form)).data as ImportResponse;
+    }
+
+    /** ADR-089: kto ma dostęp do zaimportowanej wiadomości (właściciel i administrator). */
+    public async shares(messageId: string): Promise<MessageShareList> {
+        return (await axios.get(`${this.baseUrl}/${messageId}/shares`)).data as MessageShareList;
+    }
+
+    public async share(messageId: string, userIds: string[], groupIds: number[]): Promise<MessageShareList> {
+        return (await axios.post(`${this.baseUrl}/${messageId}/shares`, { userIds, groupIds })).data as MessageShareList;
+    }
+
+    public async revokeShare(messageId: string, grantId: number): Promise<MessageShareList> {
+        return (await axios.delete(`${this.baseUrl}/${messageId}/shares/${grantId}`)).data as MessageShareList;
     }
 
     /** Pobiera jedną wiadomość jako plik, kilka jako ZIP; zapis przez przeglądarkę, więc działa na bieżącej sesji (cookie + CSRF). */

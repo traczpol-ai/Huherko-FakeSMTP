@@ -1067,3 +1067,19 @@ Sanitised HTML, sandbox, CSP and the Cream/White theme are unchanged. Tests: `te
 **Not verified.** The C# code and migration were compiled only by CI; the Read log tab was checked with the Vite build and node tests, not in a live browser.
 
 **Tests.** `Acl/MessageReadAuditTests` (user view, dedupe, no double entry for administrators, out-of-scope, aggregated lists, empty list, export for User and admin, IMAP/POP3-style fetch with channel and IP, capped id list, reads absent from the main audit log, search filters and CSV), `Acl/AdminReadAuditTests` (ADR-082 behaviour on the new log), `RetentionRunnerTests.AuditRetention_AlsoPurgesTheMessageReadLog_AndRecordsThePurge`, node test for the tab group.
+
+## ADR-089: The importer decides who sees an imported message, also after the import
+
+**Context.** ADR-061 let a user import `.eml`/`.msg` and pick users and groups at import time. The owner now wants the person who imported a message to be able to change that later ("he decides who has access"). Security audit round 3 (R3-P1) also pointed out that imported mail could be used to spoof content into other people's views and recommended a rule for it.
+
+**Decision.**
+- No schema change. The owner of an imported message is the user whose own `MessageAccessGrant` was granted by themselves (`UserId == GrantedByUserId`). Everyone else with a grant (user or group) is a recipient of a share.
+- `GET/POST api/messages/{id}/shares` and `DELETE api/messages/{id}/shares/{grantId}` (`MessageSharesController`, `MessageShareService`). Allowed for the owner and for administrators. Anyone else, mail received over SMTP (no grants, access by ACL rules only) and unknown ids all get the same `404`, so existence is not revealed and sharing can never widen what ACL rules allow for SMTP mail. Recipients of a share cannot share further. The owner's own grant cannot be revoked (`400`). Users and groups must exist and be enabled; repeated grants are ignored; limits as for import (200 users, 50 groups).
+- Revoking deletes the grant. Because every channel (web, API tokens, IMAP, POP3, exports, SignalR) uses the same scope predicate (`MessageAccessService`), revocation is immediate everywhere; per-user state (folder, read state) is kept and becomes invisible. Granting uses the same predicate, so shared messages appear in the grantee's Inbox like imported ones.
+- **Hidden recipients.** Import now removes `Bcc` and `Resent-Bcc` from the stored message (the bytes IMAP, POP3, raw source and exports return); the addresses stay in the envelope recipients, which only users with `CanViewAllRecipients` (administrators) see. So sharing cannot reveal Bcc to anyone.
+- Audit: `message.shared` (counts added) and `message.share_revoked` (kind), never content or names. Reads by recipients of a share are already recorded in the Read log (ADR-088).
+- UI: **Share...** in the message view (list, add users and groups, revoke). Docs: user wiki, API reference, audit table; API Browser lists the endpoints through the OpenAPI document.
+
+**Not done / limits.** An imported message still shows its original (unverified) `From`; recipients of a share cannot tell it was imported. A dedicated "may import" permission was not added (the owner chose that every user imports into their own view). Group grants follow current group membership. The C# and UI were verified by CI and node checks only, not in a live browser.
+
+**Tests.** `Acl/MessageShareTests` (grant, group, revoke, idempotence, non-owner and recipient denied, owner access kept, validation, administrator, SMTP mail not shareable, no Bcc in stored data and view, audit) and 11 `SHARE-*` checks in `tools/security/pentest.py`.

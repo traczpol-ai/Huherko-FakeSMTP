@@ -133,6 +133,9 @@ curl -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: text/html" --da
 | --- | --- | --- |
 | `GET /api/messages/import/targets` | user | users and groups who can be given access on import |
 | `POST /api/messages/import` | user | multipart: `files` (one or more `.eml` or `.msg`, each up to 25 MB), `userIds`, `groupIds`, `folder` (one of your folder paths). Returns `results` per file, `imported` and `failed`; a bad file never stops the rest |
+| `GET /api/messages/{id}/shares` | owner, admin | who has access to an imported message (others get `404`) |
+| `POST /api/messages/{id}/shares` | owner, admin | `{ "userIds": [...], "groupIds": [...] }` gives access; repeating a grant is ignored; unknown or disabled users and groups give `400` |
+| `DELETE /api/messages/{id}/shares/{grantId}` | owner, admin | revokes one grant at once (web, API, IMAP, POP3, exports); the owner's own access cannot be revoked |
 | `POST /api/messages/export` | user | quick EML or MSG export: `{ "ids": [...up to 200], "format": "eml" }`; one message returns a file, several a ZIP |
 
 ```

@@ -176,6 +176,17 @@ namespace Huherko.FakeSmtp.Server.Transfer
                 recipients.Add("imported@localhost");
             }
 
+            // ADR-089: wiadomość będzie udostępniana innym osobom, więc ukrytych odbiorców (Bcc, Resent-Bcc) nie zapisujemy w treści:
+            // IMAP, POP3, surowe źródło i eksport zwracają treść, a nie kopertę. Adresy zostają w kopercie (widzi je tylko administrator).
+            if (mime.Headers.Contains(HeaderId.Bcc) || mime.Headers.Contains(HeaderId.ResentBcc))
+            {
+                mime.Headers.RemoveAll(HeaderId.Bcc);
+                mime.Headers.RemoveAll(HeaderId.ResentBcc);
+                using var stripped = new MemoryStream();
+                mime.WriteTo(stripped);
+                eml = stripped.ToArray();
+            }
+
             Guid importerId = importer.UserId.Value;
             var userIds = (options.UserIds ?? Array.Empty<Guid>()).Where(id => id != importerId).Distinct().ToList();
             var groupIds = (options.GroupIds ?? Array.Empty<long>()).Distinct().ToList();

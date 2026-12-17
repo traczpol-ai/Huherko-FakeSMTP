@@ -93,6 +93,9 @@ The **Import** button imports files into the mailbox and folder selected in the 
   as used to happen with a typo in the name.
 - Without `folderName` the message goes to `INBOX`. A message in `Sent` is marked as read immediately.
 - The import is in the audit log (`message.imported` with the mailbox and folder).
+- Users decide who sees an imported message, also later: `GET/POST /api/messages/{id}/shares` and `DELETE /api/messages/{id}/shares/{grantId}`
+  (owner and administrators; `404` for everyone else and for mail received over SMTP). `POST` takes `{"userIds": [...], "groupIds": [...]}`.
+  Revoking is immediate on every channel. `Bcc` headers are removed from imported messages. Audit: `message.shared`, `message.share_revoked`.
 - An imported message is subject to the ACL like any other. The envelope of an `.eml` file is untrusted, so
   `RECIPIENT_EMAIL`, `ENVELOPE_SENDER` and IP rules do not cover it; a user will see it through a `HEADER_FROM`
   or `SENDER_DOMAIN` rule (see [roles-and-acl.md](roles-and-acl.md)).
