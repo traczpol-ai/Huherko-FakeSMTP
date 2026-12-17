@@ -40,7 +40,7 @@ Things to know:
 
 - The web interface and the whole API always require sign-in.
 - A session lasts 8 hours and is renewed while you work (sliding expiry). It ends when you press **Sign out**, when an administrator disables your account or changes your role, permissions or password.
-- **Lock-out**: five failed attempts in a row lock the account for 15 minutes (one counter for web, IMAP and POP3). An administrator can unlock it earlier.
+- **Lock-out**: five failed attempts in a row lock the account for 5 minutes (one counter for web, IMAP and POP3). An administrator can unlock it earlier.
 - The error message for a wrong password is deliberately the same as for an unknown user or a locked account, so it does not reveal which one happened.
 - If the administrator turned off password sign-in for users (Entra ID setting), the page answers "Password sign-in is disabled. Use Microsoft sign-in." Administrators can always sign in with a password.
 - If there is no administrator yet, the page says so and points to the setup page (see the Administrator guide, "First administrator").
@@ -294,7 +294,7 @@ Small "?" links in some dialogs open the matching part of this wiki. The search 
 | "Mark as read" buttons are greyed out | You lack the permission "Can mark messages as read". |
 | Delete from server is missing | You lack the permission "Can delete messages". |
 | The export format I need is missing | Ask the administrator for the matching EXPORT_* permission. |
-| I am locked out after typing a wrong password | Wait 15 minutes or ask an administrator to unlock the account. |
+| I am locked out after typing a wrong password | Wait 5 minutes or ask an administrator to unlock the account. |
 | The page asks for a new password | Your password is temporary; choose a new one. |
 | A rule moved mail somewhere unexpected | Open Rules, check the order (lower number runs first) and "Stop processing more rules". Use Test on my mail before saving. |
 | An export stays "Queued" | The server runs only a few exports at a time; wait or cancel it. |

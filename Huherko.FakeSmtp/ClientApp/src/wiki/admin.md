@@ -83,7 +83,7 @@ Rules and protections:
 - Changing role, permissions, enabled state or password invalidates that user's sessions from the next request.
 - You cannot change your own role, disable or delete yourself, nor demote, disable or delete the last active administrator. Keep a second administrator as a spare.
 - **Reset password** sets a new temporary password (must be changed at next sign in).
-- **Unlock** clears the lock-out that follows five failed sign-ins in a row (otherwise it ends after 15 minutes).
+- **Unlock** clears the lock-out that follows five failed sign-ins in a row (otherwise it ends after 5 minutes).
 - All of this is written to the audit log (`user.created`, `user.updated`, `user.password_reset`, `user.unlocked`, `user.deleted`).
 
 Permission meanings:

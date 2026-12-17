@@ -1,7 +1,7 @@
 {
   "title": "Huherko FakeSMTP independent security re-audit",
   "status": "FAIL",
-  "status_reason": "Three Medium vulnerabilities in the per-user visibility of envelope-only (BCC) recipients were confirmed dynamically on a running instance, and one Low SMTP framing weakness (SMTP smuggling). Nothing Critical or High was found.",
+  "status_reason": "Three Medium vulnerabilities in the per-user visibility of envelope-only (BCC) recipients were confirmed dynamically on a running instance, and one Low SMTP framing weakness (SMTP smuggling). Nothing Critical or High was found. 2026-12-17: RA-001..RA-007 are fixed on branch claude/project-thread-pp7aka; the security workflow is green there (165/165). RA-008 and RA-009 remain open.",
   "run": {
     "audited_commit": "cd9d90f6df4e5deb04d89ba9f614298a233fe46c (master, 'Export: platform-independent safe archive entry names (SA-012)')",
     "audit_branch": "claude/project-thread-pp7aka (adds tests/report only; application code is unchanged)",
@@ -89,7 +89,7 @@
     {
       "id": "RA-001",
       "severity": "MEDIUM",
-      "classification": "Confirmed (dynamic test BCC-RULE-DRAFT failed on CI)",
+      "classification": "Confirmed (dynamic test BCC-RULE-DRAFT failed on CI); FIXED 2026-12-17, regression run green)",
       "title": "Mail-rule draft discloses envelope-only (BCC) recipients to users who may not see them",
       "location": "Huherko.FakeSmtp/Server/MailRules/UserMailRuleService.cs DraftFromMessageAsync (+ MailRuleFacts.From in MailRuleModel.cs); route GET /api/mail/rules/from-message/{id}",
       "cwe": "CWE-200",
@@ -103,7 +103,7 @@
     {
       "id": "RA-002",
       "severity": "MEDIUM",
-      "classification": "Confirmed (dynamic test BCC-RULE-ORACLE failed on CI)",
+      "classification": "Confirmed (dynamic test BCC-RULE-ORACLE failed on CI); FIXED 2026-12-17, regression run green)",
       "title": "Mail-rule test/run is an oracle for envelope-only recipients (character-by-character extraction possible)",
       "location": "UserMailRuleService.TestAsync / RunAsync / LoadCandidatesAsync and MailRuleMatcher.Matches (field Recipient); route POST /api/mail/rules/test",
       "cwe": "CWE-203 (observable discrepancy), CWE-200",
@@ -117,7 +117,7 @@
     {
       "id": "RA-003",
       "severity": "MEDIUM",
-      "classification": "Confirmed (dynamic test BCC-IMAP-SEARCH failed on CI)",
+      "classification": "Confirmed (dynamic test BCC-IMAP-SEARCH failed on CI); FIXED 2026-12-17, regression run green)",
       "title": "IMAP SEARCH TO matches envelope-only recipients (oracle) for users without the visibility permission",
       "location": "Huherko.FakeSmtp/Server/Imap/ImapSearchTranslator.cs HandleTo (Contains(m => m.To, ...))",
       "cwe": "CWE-203, CWE-200",
@@ -131,7 +131,7 @@
     {
       "id": "RA-004",
       "severity": "LOW",
-      "classification": "Confirmed (dynamic test SMTP-SMUGGLING failed on CI)",
+      "classification": "Confirmed (dynamic test SMTP-SMUGGLING failed on CI); FIXED 2026-12-17, regression run green)",
       "title": "SMTP smuggling: a bare LF followed by '.' CR LF ends DATA",
       "location": "smtpserver/Rnwood.SmtpServer/SmtpStreamReader.cs ReadLineBytesAsync (a lone LF terminates a line) + Verbs/DataVerb.cs (line equal to '.' ends the message)",
       "cwe": "CWE-444",
@@ -145,7 +145,7 @@
     {
       "id": "RA-005",
       "severity": "MEDIUM",
-      "classification": "Potential (code review; not exploited to avoid exhausting the shared CI runner)",
+      "classification": "Potential (code review); FIXED 2026-12-17 with a global in-flight budget, not load-tested",
       "title": "Aggregate memory for in-flight SMTP messages is not bounded (100 connections x 50 MB, buffered in RAM)",
       "location": "smtpserver/Rnwood.SmtpServer/Verbs/DataVerb.cs + MemoryMessageBuilder.cs; Huherko.FakeSmtp/appsettings.json MaxMessageSize 52428800, MaxConnections 100",
       "cwe": "CWE-770",
@@ -159,7 +159,7 @@
     {
       "id": "RA-006",
       "severity": "LOW",
-      "classification": "Potential (code review)",
+      "classification": "Potential (code review); FIXED 2026-12-17 with a 15 min session cap, not load-tested",
       "title": "No absolute SMTP session lifetime: slow-drip clients can hold the connection cap indefinitely",
       "location": "smtpserver/Rnwood.SmtpServer/TcpClientConnectionChannel.cs ReadLine (30 s per line, no total limit); Verbs/DataVerb.cs",
       "cwe": "CWE-400",
@@ -173,11 +173,11 @@
     {
       "id": "RA-007",
       "severity": "LOW",
-      "classification": "Confirmed behaviour (BRUTE-FORCE, IMAP/POP3-LOCKOUT pass) - trade-off",
+      "classification": "Confirmed behaviour (BRUTE-FORCE, IMAP/POP3-LOCKOUT pass) - FIXED 2026-12-17: lock 5 min for all accounts + per-IP limit (owner decision)",
       "title": "Unauthenticated account lockout (denial of service against a known login, including administrators)",
       "location": "Server/Identity/AccountService.cs RegisterFailureAsync; shared by web, IMAP, POP3 and SMTP AUTH",
       "cwe": "CWE-645",
-      "cvss": "5.3 by the book (AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:L); rated Low because the lock is temporary (15 min), audited, and the CLI recovery exists",
+      "cvss": "5.3 by the book (AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:L); rated Low because the lock is temporary (15 min at the audited commit, since changed to 5 min by owner decision; the account counter itself is unchanged, so the trade-off is accepted), audited, and the CLI recovery exists",
       "description": "The failure counter is per account only. Anyone who knows or guesses a login can keep that account (the administrator included) locked by sending bad passwords on any channel; there is no per-source throttling or exemption.",
       "conditions": "Knowledge of a login name.",
       "impact": "Availability of one account; the locked-out admin cannot sign in to the panel.",

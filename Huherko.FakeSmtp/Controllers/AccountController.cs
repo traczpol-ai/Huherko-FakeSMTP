@@ -133,8 +133,8 @@ namespace Huherko.FakeSmtp.Controllers
                 return AntiforgeryFailed();
             }
 
-            LoginResult result = await accountService.CheckPasswordSignInAsync(request?.UserName, request?.Password,
-                HttpContext.RequestAborted);
+            LoginResult result = await accountService.CheckPasswordSignInAsync(request?.UserName, request?.Password, "Web",
+                HttpContext.Connection.RemoteIpAddress?.ToString(), HttpContext.RequestAborted);
             if (!result.Succeeded)
             {
                 IssueAntiforgeryToken(User);

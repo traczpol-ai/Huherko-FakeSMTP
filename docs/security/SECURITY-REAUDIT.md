@@ -9,7 +9,7 @@ PASS would not mean a guarantee of no vulnerabilities; FAIL means at least one u
 
 ## 1. Executive summary
 
-Three Medium vulnerabilities in the per-user visibility of envelope-only (BCC) recipients were confirmed dynamically on a running instance, and one Low SMTP framing weakness (SMTP smuggling). Nothing Critical or High was found. Everything the first audit (SA-001..SA-012) reported as fixed was re-tested and holds, except that SA-008 (CSP) is only a Report-Only header, which is the same exposure ZAP still flags. The workflow really executed every scanner; a deliberately observed infrastructure failure (npm ECONNRESET) turned the report job red instead of being skipped silently.
+Three Medium vulnerabilities in the per-user visibility of envelope-only (BCC) recipients were confirmed dynamically on a running instance, and one Low SMTP framing weakness (SMTP smuggling). Nothing Critical or High was found. 2026-12-17: RA-001..RA-007 are fixed on branch claude/project-thread-pp7aka; the security workflow is green there (165/165). RA-008 and RA-009 remain open. Everything the first audit (SA-001..SA-012) reported as fixed was re-tested and holds, except that SA-008 (CSP) is only a Report-Only header, which is the same exposure ZAP still flags. The workflow really executed every scanner; a deliberately observed infrastructure failure (npm ECONNRESET) turned the report job red instead of being skipped silently.
 
 | Severity | Count | IDs |
 |---|---|---|
@@ -59,7 +59,7 @@ All scanners ran (verified per job: no skipped steps except the C# build step in
 
 ### RA-001 [MEDIUM] Mail-rule draft discloses envelope-only (BCC) recipients to users who may not see them
 
-- **Classification:** Confirmed (dynamic test BCC-RULE-DRAFT failed on CI)
+- **Classification:** Confirmed (dynamic test BCC-RULE-DRAFT failed on CI); FIXED 2026-12-17, regression run green)
 - **Location:** `Huherko.FakeSmtp/Server/MailRules/UserMailRuleService.cs DraftFromMessageAsync (+ MailRuleFacts.From in MailRuleModel.cs); route GET /api/mail/rules/from-message/{id}`
 - **CWE:** CWE-200  **CVSS:** 4.3 (AV:N/AC:L/PR:L/UI:N/S:U/C:L/I:N/A:N)
 - **Description:** The ACL design (ADR-037) hides recipients that appear only in the SMTP envelope (BCC, delivered to other people) from a user without the 'view all recipients' permission; list, view, search and export apply RecipientVisibility. The mail-rule service does not: MailRuleFacts.From() builds the recipient list from Message.To, which is the full envelope RCPT list (MessageConverter: toAddress = string.Join(", ", message.Recipients)), and DraftFromMessageAsync returns it verbatim as MailRuleDraft.Recipients.
@@ -70,7 +70,7 @@ All scanners ran (verified per job: no skipped steps except the C# build step in
 
 ### RA-002 [MEDIUM] Mail-rule test/run is an oracle for envelope-only recipients (character-by-character extraction possible)
 
-- **Classification:** Confirmed (dynamic test BCC-RULE-ORACLE failed on CI)
+- **Classification:** Confirmed (dynamic test BCC-RULE-ORACLE failed on CI); FIXED 2026-12-17, regression run green)
 - **Location:** `UserMailRuleService.TestAsync / RunAsync / LoadCandidatesAsync and MailRuleMatcher.Matches (field Recipient); route POST /api/mail/rules/test`
 - **CWE:** CWE-203 (observable discrepancy), CWE-200  **CVSS:** 4.3 (AV:N/AC:L/PR:L/UI:N/S:U/C:L/I:N/A:N)
 - **Description:** The Recipient condition is evaluated against the unfiltered envelope list. A user can post a dry-run rule with operator equals/startsWith/endsWith/contains and read matched/samples for their own messages. With startsWith the hidden address can be recovered one character at a time; there is no rate limit on the endpoint. Saved rules also act on hidden recipients (move, copy, mark read) for new mail.
@@ -81,7 +81,7 @@ All scanners ran (verified per job: no skipped steps except the C# build step in
 
 ### RA-003 [MEDIUM] IMAP SEARCH TO matches envelope-only recipients (oracle) for users without the visibility permission
 
-- **Classification:** Confirmed (dynamic test BCC-IMAP-SEARCH failed on CI)
+- **Classification:** Confirmed (dynamic test BCC-IMAP-SEARCH failed on CI); FIXED 2026-12-17, regression run green)
 - **Location:** `Huherko.FakeSmtp/Server/Imap/ImapSearchTranslator.cs HandleTo (Contains(m => m.To, ...))`
 - **CWE:** CWE-203, CWE-200  **CVSS:** 4.3 (AV:N/AC:L/PR:L/UI:N/S:U/C:L/I:N/A:N)
 - **Description:** The web search path uses RecipientVisibility.VisibleRecipientContains for non-privileged principals (the pentest control BCC-SEARCH passes), but the IMAP translator does a SQL LIKE on Message.To, which contains the envelope recipients including BCC. Substring search allows binary/character extraction.
@@ -92,7 +92,7 @@ All scanners ran (verified per job: no skipped steps except the C# build step in
 
 ### RA-004 [LOW] SMTP smuggling: a bare LF followed by '.' CR LF ends DATA
 
-- **Classification:** Confirmed (dynamic test SMTP-SMUGGLING failed on CI)
+- **Classification:** Confirmed (dynamic test SMTP-SMUGGLING failed on CI); FIXED 2026-12-17, regression run green)
 - **Location:** `smtpserver/Rnwood.SmtpServer/SmtpStreamReader.cs ReadLineBytesAsync (a lone LF terminates a line) + Verbs/DataVerb.cs (line equal to '.' ends the message)`
 - **CWE:** CWE-444  **CVSS:** 3.7 (AV:N/AC:H/PR:N/UI:N/S:U/C:N/I:L/A:N)
 - **Description:** Lines are split on LF alone, so 'text<LF>.<CR><LF>' is treated as the end-of-data marker although RFC 5321 requires <CR><LF>.<CR><LF>. Everything after it is parsed as new SMTP commands. A strict upstream MTA/filter that forwards such a message sees one message; this server sees two.
@@ -103,7 +103,7 @@ All scanners ran (verified per job: no skipped steps except the C# build step in
 
 ### RA-005 [MEDIUM] Aggregate memory for in-flight SMTP messages is not bounded (100 connections x 50 MB, buffered in RAM)
 
-- **Classification:** Potential (code review; not exploited to avoid exhausting the shared CI runner)
+- **Classification:** Potential (code review); FIXED 2026-12-17 with a global in-flight budget, not load-tested
 - **Location:** `smtpserver/Rnwood.SmtpServer/Verbs/DataVerb.cs + MemoryMessageBuilder.cs; Huherko.FakeSmtp/appsettings.json MaxMessageSize 52428800, MaxConnections 100`
 - **CWE:** CWE-770  **CVSS:** 5.3 (AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:L), unverified
 - **Description:** Each DATA transaction is accumulated in memory up to MaxMessageSize (default 50 MB) before it is stored; MimeKit parsing and storage create further copies. The per-listener cap of 100 connections therefore allows roughly 5 GB of buffers from anonymous clients. Both caps were introduced by SA-004/SA-010; their product is not limited.
@@ -114,7 +114,7 @@ All scanners ran (verified per job: no skipped steps except the C# build step in
 
 ### RA-006 [LOW] No absolute SMTP session lifetime: slow-drip clients can hold the connection cap indefinitely
 
-- **Classification:** Potential (code review)
+- **Classification:** Potential (code review); FIXED 2026-12-17 with a 15 min session cap, not load-tested
 - **Location:** `smtpserver/Rnwood.SmtpServer/TcpClientConnectionChannel.cs ReadLine (30 s per line, no total limit); Verbs/DataVerb.cs`
 - **CWE:** CWE-400  **CVSS:** 3.7, unverified
 - **Description:** Every line must arrive within 30 s but a client may send one line every 29 s forever (also inside DATA). 100 such connections exhaust MaxConnections and refuse legitimate senders (421).
@@ -125,9 +125,9 @@ All scanners ran (verified per job: no skipped steps except the C# build step in
 
 ### RA-007 [LOW] Unauthenticated account lockout (denial of service against a known login, including administrators)
 
-- **Classification:** Confirmed behaviour (BRUTE-FORCE, IMAP/POP3-LOCKOUT pass) - trade-off
+- **Classification:** Confirmed behaviour (BRUTE-FORCE, IMAP/POP3-LOCKOUT pass) - FIXED 2026-12-17: lock 5 min for all accounts + per-IP limit (owner decision)
 - **Location:** `Server/Identity/AccountService.cs RegisterFailureAsync; shared by web, IMAP, POP3 and SMTP AUTH`
-- **CWE:** CWE-645  **CVSS:** 5.3 by the book (AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:L); rated Low because the lock is temporary (15 min), audited, and the CLI recovery exists
+- **CWE:** CWE-645  **CVSS:** 5.3 by the book (AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:L); rated Low because the lock is temporary (15 min at the audited commit, since changed to 5 min by owner decision; the account counter itself is unchanged, so the trade-off is accepted), audited, and the CLI recovery exists
 - **Description:** The failure counter is per account only. Anyone who knows or guesses a login can keep that account (the administrator included) locked by sending bad passwords on any channel; there is no per-source throttling or exemption.
 - **Conditions:** Knowledge of a login name.
 - **Impact:** Availability of one account; the locked-out admin cannot sign in to the panel.
@@ -218,4 +218,4 @@ All scanners ran (verified per job: no skipped steps except the C# build step in
 
 ## 12. Final status: FAIL
 
-Three Medium vulnerabilities in the per-user visibility of envelope-only (BCC) recipients were confirmed dynamically on a running instance, and one Low SMTP framing weakness (SMTP smuggling). Nothing Critical or High was found.
+Three Medium vulnerabilities in the per-user visibility of envelope-only (BCC) recipients were confirmed dynamically on a running instance, and one Low SMTP framing weakness (SMTP smuggling). Nothing Critical or High was found. 2026-12-17: RA-001..RA-007 are fixed on branch claude/project-thread-pp7aka; the security workflow is green there (165/165). RA-008 and RA-009 remain open.

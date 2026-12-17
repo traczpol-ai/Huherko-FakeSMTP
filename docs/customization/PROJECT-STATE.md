@@ -140,7 +140,7 @@ Details and rationale: ADR-019. Files: `Server/Identity/{AccountService,AppAuthe
 - Anonymous only: the SPA files (the sign-in page), `GET /api/account/me`, `POST /api/account/login|logout`, `/setup`. The API, Swagger (`/api`, `/api/v1/swagger.json`) and the SignalR hub without a session = 401.
 - The cookie `fakesmtp.auth` (`HttpOnly`, `SameSite=Strict`, `Secure` over HTTPS, 8 h sliding); the session is checked in the database on every request (`SecurityStamp`, `IsEnabled`).
 - CSRF: the `X-XSRF-TOKEN` header from the `XSRF-TOKEN` cookie for all POST/PUT/PATCH/DELETE with a cookie session and for sign-in.
-- Lockout: 5 failed attempts = 15 min; one generic error message.
+- Lockout: 5 failed attempts = 5 min; one generic error message.
 - Changing your own password (`POST /api/account/change-password`, the view `#/change-password`) and a forced change on `MustChangePassword` (other API = 403): done, because the cost was small. Setting the flag by the admin in stage 4.
 - API tokens: **postponed** (they also need issuing/revoking and a UI); a candidate for a separate task after stage 4.
 - E2E: `E2E/E2EAuthHelper.cs` creates the administrator through `/setup` (localhost) and signs in Playwright/HttpClient; `E2ETestsWebUIBase` signs in by default (`UITestOptions.SkipLogin` turns it off), `DarkModeRendering` and `MemoryLeakStressTests` too. New: `E2ETests_WebAuth` (3) and `E2ETests_WebUI_Login` (1).

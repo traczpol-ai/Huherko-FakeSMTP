@@ -42,7 +42,7 @@ and ADR-001...035; it was not an external penetration test.
 
 ## Controls worth knowing
 
-- **Passwords:** PBKDF2-HMAC-SHA512 (Identity v3), a 12+ character policy, a 5 attempts / 15 min lockout shared by Web, IMAP,
+- **Passwords:** PBKDF2-HMAC-SHA512 (Identity v3), a 12+ character policy, a 5 attempts / 5 min lockout shared by Web, IMAP,
   POP3; one message for every reason for refusal; a dummy hash for an unknown login (similar timing).
 - **Sessions:** HttpOnly cookie, SameSite=Strict, validated against the database on every request (`SecurityStamp` and the server
   session `WebSessions`; signing out invalidates the session, 8 h of inactivity ends it).

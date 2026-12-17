@@ -252,6 +252,20 @@
       "cve": "",
       "status": "fixed",
       "retest": "code review; not load-tested"
+    },
+    {
+      "id": "RA-007",
+      "severity": "Low",
+      "classification": "confirmed",
+      "title": "Unauthenticated account lockout (denial of service against a known login)",
+      "location": "Server/Identity/AccountService.cs RegisterFailureAsync",
+      "description": "Failure counter was per account only. Owner decision 2026-12-17: lock for all accounts, 5 minutes (was 15) plus a per-source-IP limit (20 failures / 5 min, loopback exempt) checked before the account counter.",
+      "cwe": "CWE-645",
+      "owasp": "A04:2021 Insecure Design",
+      "cvss": "",
+      "cve": "",
+      "status": "fixed",
+      "retest": "LoginIpThrottleTests; pentest BRUTE-FORCE still verifies the account lock (loopback is exempt from the IP limit)"
     }
   ]
 }

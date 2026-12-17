@@ -69,7 +69,7 @@ file on the server. Exit codes: 0 done, 1 invalid data, 64 usage error. A runnin
 
 The web UI and the whole API always require sign-in (`WebAuthenticationRequired` is ignored). The session is the
 `fakesmtp.auth` cookie (HttpOnly, SameSite=Strict, Secure over HTTPS), valid for 8 h with sliding renewal. Five
-failed attempts in a row lock the account for 15 minutes (one counter shared by web, IMAP and POP3). An account with
+failed attempts in a row lock the account for 5 minutes (one counter shared by web, IMAP and POP3). An account with
 a temporary password must change it at the first sign-in; until then it cannot sign in over IMAP/POP3 either.
 
 ## Updating

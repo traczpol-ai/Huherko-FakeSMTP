@@ -58,7 +58,7 @@ What works:
 - Creating, renaming and deleting folders and copying messages work on your own folders.
 - Changed access rules take effect with the next command, without reconnecting.
 
-Administrators using IMAP see the mailbox view of the upstream program (mailbox `Default`, all folders). A disabled account sees an empty view. IMAP logins count towards the same lock-out as the web (five failures, 15 minutes).
+Administrators using IMAP see the mailbox view of the upstream program (mailbox `Default`, all folders). A disabled account sees an empty view. IMAP logins count towards the same lock-out as the web (five failures, 5 minutes).
 
 Not verified: step-by-step behaviour of every mail program. The settings above are generic; the menus differ between Outlook, Thunderbird and others.
 
@@ -97,7 +97,7 @@ Supported commands: `USER`, `PASS`, `STAT`, `LIST`, `UIDL`, `RETR`, `TOP`, `DELE
 | Problem | Remedy |
 | --- | --- |
 | Connection refused | Wrong port, service not running, listener bound to another address, or the firewall; ask the administrator to check Listeners and Diagnostics |
-| Login fails | Wrong login or password, locked account (15 minutes), account disabled, or a temporary password that was never changed in the web interface (change it there first) |
+| Login fails | Wrong login or password, locked account (5 minutes), account disabled, or a temporary password that was never changed in the web interface (change it there first) |
 | Login works but the Inbox is empty | You have no access rules yet, or no mail matches them |
 | Certificate warning | The server uses a self-signed certificate; an administrator can upload a real one (Settings > TLS certificate) |
 | Program refuses unencrypted passwords | Ask for an IMAP or POP3 listener with TLS |
