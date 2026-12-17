@@ -8,6 +8,13 @@ Requirements (unchanged since 1.0.8): Windows 10 1809 / Server 2019+, x64, Power
 
 ## [Unreleased]
 
+## [1.0.20] - 2026-12-17
+
+### Breaking changes
+- **Clear-text IMAP/POP3 sign-in is refused by default (owner decision after security audit round 5)**: `ImapSecureConnectionRequired` and `Pop3SecureConnectionRequired` now default to `true`. On a listener that has a TLS mode (`StartTls` or `ImplicitTls`) the password (LOGIN, AUTHENTICATE, USER/PASS) is accepted only after STARTTLS/STLS or on implicit TLS. Listeners with TLS mode `None` are not affected (there is nothing to upgrade to; the diagnostics keep warning about them). An administrator can accept the risk and switch the setting off per protocol in Settings (IMAP and POP3 tabs, Require Secure Connection), in `appsettings.json` or with `ServerOptions__ImapSecureConnectionRequired=false` / `ServerOptions__Pop3SecureConnectionRequired=false`; the change is audited and the diagnostics then report the clear-text listener. Clients that used plain `LOGIN` on a STARTTLS listener must enable STARTTLS.
+- **Linux Docker image, container runs without root** (never released officially, so nothing to migrate): the container now runs as the unprivileged `app` user, so it listens on ports above 1024: web **8080**, SMTP **2525**, IMAP **1143**, POP3 **1110** (was 80, 25, 143, 110). `docker-compose.yml` maps them to the usual host ports. The data directory is now inside the declared volume (`/fakesmtp/HuherkoFakeSMTP`); before, `XDG_CONFIG_HOME=/` put the data in `/HuherkoFakeSMTP`, outside the volume. A new `container` job in the security workflow builds the image and checks the user, the ports and the writable data directory.
+- **External API access requires API tokens (since 1.0.13, restated)**: `ServerOptions:RequireApiTokenForExternalClients` is `true` by default; scripts that call the API with a login cookie get `401`. Create an API token in the panel.
+
 ### Added
 - **Share imported messages (ADR-089)**: the person who imported an `.eml`/`.msg` file decides who can see it, also after the import. New **Share...** button in the message view and `GET/POST /api/messages/{id}/shares`, `DELETE /api/messages/{id}/shares/{grantId}` (owner and administrators only; everyone else gets `404`). Grants for users and user groups can be added and revoked at any time; revoking takes effect at once in the web interface, API, IMAP, POP3 and exports. The owner's own access cannot be revoked, recipients of a share cannot share further, and SMTP mail (ACL rules) is not shareable. Audited as `message.shared` and `message.share_revoked`. Import now removes `Bcc` and `Resent-Bcc` headers from the stored message so shared copies, IMAP, POP3 and exports cannot reveal hidden recipients (the addresses stay in the envelope, visible to administrators only).
 - **Security audit round 3 tooling** (`.github/workflows/security-audit-round-3.yml`): runs `security.yml` and adds an SMTP/MIME mutational fuzzer (`tools/security/fuzz_smtp.py`, crash files and `--replay`), Schemathesis against the OpenAPI document and CycloneDX SBOMs (NuGet and npm). `pentest.py` gained 20 round 3 checks.
@@ -32,14 +39,14 @@ Requirements (unchanged since 1.0.8): Windows 10 1809 / Server 2019+, x64, Power
 - Attachment download names given by the sender are reduced to a plain file name (no `../`, drive letters, control or reserved characters) before they reach `Content-Disposition`.
 - `Dockerfile.linux` and `Dockerfile.linux.arm64`: one `apt-get update && install --no-install-recommends` layer without the package lists.
 
-### Breaking changes
-- **Clear-text IMAP/POP3 sign-in is refused by default (owner decision after security audit round 5)**: `ImapSecureConnectionRequired` and `Pop3SecureConnectionRequired` now default to `true`. On a listener that has a TLS mode (`StartTls` or `ImplicitTls`) the password (LOGIN, AUTHENTICATE, USER/PASS) is accepted only after STARTTLS/STLS or on implicit TLS. Listeners with TLS mode `None` are not affected (there is nothing to upgrade to; the diagnostics keep warning about them). An administrator can accept the risk and switch the setting off per protocol in Settings (IMAP and POP3 tabs, Require Secure Connection), in `appsettings.json` or with `ServerOptions__ImapSecureConnectionRequired=false` / `ServerOptions__Pop3SecureConnectionRequired=false`; the change is audited and the diagnostics then report the clear-text listener. Clients that used plain `LOGIN` on a STARTTLS listener must enable STARTTLS.
-- **Linux Docker image** (never released officially, so nothing to migrate): the container now runs as the unprivileged `app` user, so it listens on ports above 1024: web **8080**, SMTP **2525**, IMAP **1143**, POP3 **1110** (was 80, 25, 143, 110). `docker-compose.yml` maps them to the usual host ports. The data directory is now inside the declared volume (`/fakesmtp/HuherkoFakeSMTP`); before, `XDG_CONFIG_HOME=/` put the data in `/HuherkoFakeSMTP`, outside the volume. A new `container` job in the security workflow builds the image and checks the user, the ports and the writable data directory.
-
 ### Changed
 - Read log shows the message subject, the received date and time, the sender (From) and the recipients (To) in each entry, in the CSV export (new `To` column) and in a new Recipient filter. Recipients are stored from this version on; older entries keep subject, sender and received date but show an empty To.
 - Audit no longer lists `message.admin_read` events (UI, API, CSV export); they belong to the Read log. Old rows stay in the database.
 - The in-memory server log buffer holds up to 10,000 entries (was 500) and drops entries older than 31 days, so longer periods can be shown. The log is still kept only in memory and is lost on restart.
+
+### Upgrade notes
+- No database migration in this release.
+- Check mail clients that use plain `LOGIN` on a STARTTLS listener before upgrading (see Breaking changes).
 
 ## [1.0.19] - 2026-12-16
 
