@@ -87,6 +87,11 @@ namespace Huherko.FakeSmtp.ApiModel
 
                 Headers = MimeMessage.Headers.Select(h => new Header { Name = h.Field, Value = PunyCodeReplacer.DecodePunycode(h.Value) }).ToList();
                 Parts.Add(HandleMimeEntity(MimeMessage.Body));
+                if (MimeMessage.Body != null && MimeEntityVisitor.IsDeeperThan(MimeMessage.Body, MimeEntityVisitor.MaxSummaryDepth))
+                {
+                    Warnings.Add(new MessageWarning { Details = $"The message nests MIME parts deeper than {MimeEntityVisitor.MaxSummaryDepth} levels; deeper parts are not listed. Download the raw message to see them." });
+                }
+
                 HasHtmlBody = MimeMessage.HtmlBody != null;
                 HasPlainTextBody = MimeMessage.TextBody != null;
 
@@ -162,7 +167,7 @@ namespace Huherko.FakeSmtp.ApiModel
 
                index++;
                return result;
-           });
+           }, MimeEntityVisitor.MaxSummaryDepth);
 
         }
 
