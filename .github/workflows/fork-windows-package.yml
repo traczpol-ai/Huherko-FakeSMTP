@@ -46,16 +46,18 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-dotnet@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
         with:
           dotnet-version: '11.0.x'
-      - uses: actions/cache@v6
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.nuget/packages
           key: nuget-linux-tests-${{ hashFiles('**/*.csproj') }}
           restore-keys: nuget-linux-tests-
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: '26'
       - name: Testy wiki i API Browser (node:test, bez zaleznosci)
@@ -77,7 +79,7 @@ jobs:
           python3 -m venv out/pstvenv
           out/pstvenv/bin/pip install --quiet libpff-python
           out/pstvenv/bin/python tools/verify-pst.py out/pst-samples
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
         with:
           name: unit-test-results
@@ -89,7 +91,9 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       - name: Moduly testowe
         id: modules
@@ -119,7 +123,7 @@ jobs:
           Invoke-Pester -Configuration $c
 
       # Tylko gdy Pester ruszyl: inaczej brak pester-*.xml dawal ostrzezenie "No files were found".
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: ${{ always() && (steps.pester.outcome == 'success' || steps.pester.outcome == 'failure') }}
         with:
           name: pester-scripts
@@ -135,15 +139,17 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       # .NET 11 (decyzja wlasciciela 2026-12-05): projekt celuje w net11.0. Bez global.json runner wybralby dowolne najnowsze SDK.
-      - uses: actions/setup-dotnet@v6
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
         with:
           dotnet-version: '11.0.x'
 
       # Pakiety NuGet z poprzedniego przebiegu: przywracanie bez cache trwa na runnerze ok. 2 min.
-      - uses: actions/cache@v6
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.nuget/packages
           key: nuget-win-x64-${{ hashFiles('**/*.csproj') }}
@@ -156,7 +162,7 @@ jobs:
           Write-Host "SDK: $sdk"
           if (-not $sdk.StartsWith('11.')) { throw "Oczekiwano SDK 11.x, jest $sdk" }
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: '26'
           cache: npm
@@ -165,14 +171,19 @@ jobs:
       - name: Wersja
         id: version
         shell: pwsh
+        env:
+          # Round 4 (CICD-04): contexts go through the environment, never into the script text (a branch name may contain quotes).
+          GIT_SHA: ${{ github.sha }}
+          REF_NAME: ${{ github.ref_name }}
+          RUN_NUMBER: ${{ github.run_number }}
         run: |
-          $sha = '${{ github.sha }}'.Substring(0, 8)
-          $tag = '${{ github.ref_name }}'
+          $sha = $env:GIT_SHA.Substring(0, 8)
+          $tag = $env:REF_NAME
           if ($tag -like 'fork-v*') { $v = $tag.Substring(6) } else { $v = "0.0.0-fork.$sha" }
           "version=$v" >> $env:GITHUB_OUTPUT
           # MSI: trzy liczby (major<=255, minor<=255, build<=65535). Poza tagiem 0.0.<numer przebiegu>.
           if ($tag -match '^fork-v(\d+)\.(\d+)\.(\d+)$') { $m = "$($Matches[1]).$($Matches[2]).$($Matches[3])"; $u = "$($Matches[1]).$($Matches[2]).$([int] $Matches[3] + 1)" }
-          else { $m = "0.0.${{ github.run_number }}"; $u = "0.0.$(${{ github.run_number }} + 1)" }
+          else { $m = "0.0.$($env:RUN_NUMBER)"; $u = "0.0.$([int] $env:RUN_NUMBER + 1)" }
           "msiversion=$m" >> $env:GITHUB_OUTPUT
           "msiupgradeversion=$u" >> $env:GITHUB_OUTPUT
 
@@ -213,7 +224,7 @@ jobs:
           "$hash  $name.zip" | Set-Content "out/$name.zip.sha256" -Encoding ascii
           Get-Content "out/$name.zip.sha256"
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: huherko-fakesmtp-win-x64
           path: |
@@ -221,7 +232,7 @@ jobs:
             out/*.zip.sha256
           if-no-files-found: error
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: app-win-x64
           path: out/app
@@ -243,7 +254,7 @@ jobs:
           if (Test-Path (Join-Path $env:ProgramFiles 'dotnet')) { throw 'Katalog dotnet nadal istnieje' }
           if (Get-Command dotnet -ErrorAction SilentlyContinue) { Write-Warning "dotnet nadal w PATH: $((Get-Command dotnet).Source)" }
 
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         env:
           # download-artifact@v8 (najnowsze) uzywa wewnetrznie Buffer(); wyciszamy tylko DEP0005.
           NODE_OPTIONS: --disable-warning=DEP0005
@@ -438,17 +449,19 @@ jobs:
     runs-on: windows-2022
     timeout-minutes: 120
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       - name: Cache feedu WiX
         id: cache
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: out/wix-feed
           key: wix-feed-windows-2022-${{ hashFiles('third_party/wix/**', 'third_party/wix-patches/**', 'third_party/wix-source.json', 'deploy/windows/msi/build-wix-from-source.ps1') }}
 
       # global.json WiX 7.0.1: SDK 9.0.300, rollForward latestFeature.
-      - uses: actions/setup-dotnet@v6
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
         if: steps.cache.outputs.cache-hit != 'true'
         with:
           dotnet-version: '9.0.x'
@@ -464,14 +477,14 @@ jobs:
           Get-ChildItem out/wix-feed | Format-Table Name, Length
           Get-Content out/wix-feed/wix-build-info.json
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: failure()
         with:
           name: wix-build-logs
           path: ${{ runner.temp }}/w/build/logs/*.binlog
           if-no-files-found: ignore
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: wix-feed
           path: out/wix-feed
@@ -485,13 +498,15 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
-      - uses: actions/setup-dotnet@v6
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
         with:
           dotnet-version: '11.0.x'
 
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         env:
           # download-artifact@v8 (najnowsze) uzywa wewnetrznie Buffer(); wyciszamy tylko DEP0005.
           NODE_OPTIONS: --disable-warning=DEP0005
@@ -505,7 +520,7 @@ jobs:
           dotnet test deploy/windows/msi/CustomActions.Tests -c Release --logger "console;verbosity=normal"
           if ($LASTEXITCODE -ne 0) { throw 'Testy akcji MSI' }
 
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         env:
           NODE_OPTIONS: --disable-warning=DEP0005
         with:
@@ -536,7 +551,7 @@ jobs:
           ./deploy/windows/msi/build-msi.ps1 -AppPath out/app -Version '${{ needs.package.outputs.msiupgradeversion }}' -OutputPath out/msi-upgrade -SkipValidation -WixPackageSource out/wix-feed
           Get-ChildItem out/msi, out/msi-upgrade -Filter *.msi* | Format-Table Name, Length
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: huherko-fakesmtp-msi
           path: |
@@ -544,7 +559,7 @@ jobs:
             out/msi/*.msi.sha256
           if-no-files-found: error
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: msi-upgrade-test
           path: out/msi-upgrade/*.msi
@@ -556,7 +571,9 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       # Test bez .NET (MSI): program jest self-contained, wiec ma dzialac na maszynie bez zadnego runtime'u (blad FAKESMTP-25023 w 1.0.4).
       - name: Usuniecie .NET z runnera (maszyna bez runtime'u)
@@ -568,7 +585,7 @@ jobs:
           if (Test-Path (Join-Path $env:ProgramFiles 'dotnet')) { throw 'Katalog dotnet nadal istnieje' }
           if (Get-Command dotnet -ErrorAction SilentlyContinue) { Write-Warning "dotnet nadal w PATH: $((Get-Command dotnet).Source)" }
 
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         env:
           # download-artifact@v8 (najnowsze) uzywa wewnetrznie Buffer(); wyciszamy tylko DEP0005.
           NODE_OPTIONS: --disable-warning=DEP0005
@@ -576,7 +593,7 @@ jobs:
           name: huherko-fakesmtp-msi
           path: msi
 
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         env:
           # download-artifact@v8 (najnowsze) uzywa wewnetrznie Buffer(); wyciszamy tylko DEP0005.
           NODE_OPTIONS: --disable-warning=DEP0005
@@ -597,7 +614,7 @@ jobs:
           ./deploy/windows/msi/tests/Invoke-MsiSmokeTest.ps1 -MsiPath $msi.FullName -UpgradeMsiPath (Get-ChildItem msi-upgrade/*.msi | Select-Object -First 1).FullName -LogDir msi-logs
 
       # Tylko gdy test MSI ruszyl (katalog msi-logs tworzy skrypt testu).
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: ${{ always() && (steps.msitest.outcome == 'success' || steps.msitest.outcome == 'failure') }}
         with:
           name: msi-test-logs
@@ -625,7 +642,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         env:
           # download-artifact@v8 (najnowsze) uzywa wewnetrznie Buffer(); wyciszamy tylko DEP0005.
           NODE_OPTIONS: --disable-warning=DEP0005
@@ -633,7 +650,7 @@ jobs:
           name: huherko-fakesmtp-win-x64
           path: pkg
 
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         env:
           # download-artifact@v8 (najnowsze) uzywa wewnetrznie Buffer(); wyciszamy tylko DEP0005.
           NODE_OPTIONS: --disable-warning=DEP0005

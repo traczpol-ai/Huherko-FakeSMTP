@@ -40,11 +40,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 240
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Wykrycie nowszego wydania
         id: detect
         shell: bash
+        env:
+          INPUT_TAG: ${{ github.event.inputs.tag }}
         run: |
           set -euo pipefail
           current="$(jq -r .tag third_party/wix-source.json)"
@@ -53,7 +55,7 @@ jobs:
           stable="$(printf '%s\n' "$tags" | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V)"
           newest_all="$(printf '%s\n' "$stable" | tail -n1)"
           newest_series="$(printf '%s\n' "$stable" | grep -E "^${major}\." | tail -n1)"
-          target="${{ github.event.inputs.tag }}"
+          target="$INPUT_TAG"
           [ -n "$target" ] || target="$newest_series"
           echo "Aktualny: $current; najnowszy w serii: $newest_series; najnowszy ogolnie: $newest_all; cel: $target"
           echo "current=$current" >> "$GITHUB_OUTPUT"
