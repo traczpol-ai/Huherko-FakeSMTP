@@ -154,6 +154,37 @@ namespace Huherko.FakeSmtp.Tests.Server
             db.BodyText.Should().NotContain("<p>");
         }
 
+        [Theory]
+        [InlineData(40)]
+        [InlineData(300)]
+        public async Task DeeplyNestedMime_R3_002_IsSummarizedWithinTheJsonDepthLimit(int levels)
+        {
+            // R3-002: MVC serializes with MaxDepth 32; a message nested far deeper used to make GET api/messages/{id} answer HTTP 500.
+            var sb = new StringBuilder("From: a@example.com\r\nTo: rcpt@example.com\r\nSubject: deep\r\nMIME-Version: 1.0\r\n");
+            for (int i = 0; i < levels; i++)
+            {
+                sb.Append("Content-Type: multipart/mixed; boundary=\"b").Append(i).Append("\"\r\n\r\n--b").Append(i).Append("\r\n");
+            }
+
+            sb.Append("Content-Type: text/plain\r\n\r\nleaf\r\n");
+            for (int i = levels - 1; i >= 0; i--)
+            {
+                sb.Append("--b").Append(i).Append("--\r\n");
+            }
+
+            var db = await Receive(sb.ToString());
+            var api = new ApiModel.Message(db);
+
+            var options = new System.Text.Json.JsonSerializerOptions { MaxDepth = 32 };
+            Action serialize = () => System.Text.Json.JsonSerializer.Serialize(api, options);
+            serialize.Should().NotThrow();
+            api.Parts.Should().ContainSingle();
+            if (levels > ApiModel.MimeEntityVisitor.MaxSummaryDepth)
+            {
+                api.Warnings.Should().Contain(w => w.Details.Contains("nests MIME parts deeper"));
+            }
+        }
+
         [Fact]
         public void AclNormalizer_AcceptsPunycodeAddressesAsReturnedByMimeKit5()
         {
