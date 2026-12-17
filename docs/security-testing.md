@@ -73,3 +73,7 @@ The script refuses any target that is not loopback. Exit code 0 = all passed, 1 
 - PST/PDF/XLSX/MSG files are checked for foreign content and archive entry names, not fuzzed or opened in Outlook/Excel.
 - IMAP and POP3 are tested in plain text on loopback; their TLS modes are covered by the unit/E2E tests only.
 - CodeQL results need Code scanning to be available for the repository (it is for public repositories); if the SARIF upload is refused the `codeql` job fails and the report shows INCOMPLETE.
+
+## Round 5 workflow
+
+`.github/workflows/security-audit-round-5.yml` (manual, on pull requests and on pushes to `claude/**`) runs `security.yml` and adds: IMAP/POP3 TLS checks (`tools/security/tls_mail_checks.py`, two instances with a throw-away certificate), a Trivy scan of the built Linux image (gate: fixable HIGH/CRITICAL), and an SMTP memory/slow-client load test (`tools/security/smtp_load.py`) in a container limited to 768 MiB and 1.5 CPU. `round5_summary.py` produces the verdict. Report: [security/security-audit-stage5.md](security/security-audit-stage5.md).
