@@ -1,3 +1,4 @@
+using System;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Http;
 
@@ -39,16 +40,22 @@ namespace Huherko.FakeSmtp.Server.Html
             }
         }
 
+        public const string BadRequestBody = "{\"title\":\"The request could not be read.\",\"status\":400}";
+
         public const string GenericErrorBody = "{\"title\":\"An unexpected error occurred.\",\"status\":500}";
 
         /// <summary>Writes a 500 with no exception details (the exception is logged by the host).</summary>
         public static Task WriteGenericErrorAsync(HttpContext context)
         {
+            // Round 4 (R4-002): a form field name with unbalanced brackets (for example "[") makes ASP.NET's form value provider throw an
+            // ArgumentException while binding. That is the client's malformed request, not a server fault: answer 400 without details.
+            var exception = context.Features.Get<Microsoft.AspNetCore.Diagnostics.IExceptionHandlerFeature>()?.Error;
+            bool badFormKey = exception is ArgumentException && exception.Message.Contains("invalid JQuery syntax", StringComparison.Ordinal);
             context.Response.Clear();
-            context.Response.StatusCode = StatusCodes.Status500InternalServerError;
+            context.Response.StatusCode = badFormKey ? StatusCodes.Status400BadRequest : StatusCodes.Status500InternalServerError;
             context.Response.ContentType = "application/problem+json";
             context.Response.Headers.CacheControl = "no-store";
-            return context.Response.WriteAsync(GenericErrorBody);
+            return context.Response.WriteAsync(badFormKey ? BadRequestBody : GenericErrorBody);
         }
     }
 }
