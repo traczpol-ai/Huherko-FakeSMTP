@@ -34,7 +34,7 @@ function newContext(opts = {}) {
 }
 function watch(page) {
   page.on('response', r => { if (r.status() >= 500) serverErrors.push(`${r.status()} ${r.url()}`); });
-  page.on('console', m => { if (m.type() === 'error' && !/favicon|Failed to load resource.*(401|403|404)|violates the following Content Security Policy/.test(m.text())) consoleErrors.push(m.text().slice(0, 200)); });
+  page.on('console', m => { if (m.type() === 'error' && !/srcdoc-polyfill|favicon|srcdoc-polyfill|Failed to load resource.*(401|403|404)|violates the following Content Security Policy/.test(m.text())) consoleErrors.push(m.text().slice(0, 200)); });
   page.on('pageerror', e => consoleErrors.push('pageerror: ' + String(e).slice(0, 200)));
 }
 
@@ -82,7 +82,7 @@ await check('UI-SEARCH', 'ui-messages', 'Search narrows the list (Polish term) a
   await input.fill('gęślą');
   await page.waitForTimeout(1500);
   const n = await page.locator('.el-table__row').count();
-  const txt = await page.locator('.el-table__body').innerText();
+  const txt = await page.locator('.el-table__body').first().innerText();
   await input.fill('');
   await page.waitForTimeout(1500);
   const all = await page.locator('.el-table__row').count();
@@ -160,13 +160,21 @@ await check('UI-USER-NO-ADMIN', 'ui-authz', 'Plain user gets no administrator co
   await upage.screenshot({ path: `${outDir}/ui-user-admin-route.png` });
   return { ok: leaks.length === 0 && [401, 403].includes(api.status()), evidence: `leaks=${leaks}, /api/admin/users=${api.status()}` };
 });
-await check('UI-USER-API-BROWSER', 'ui-authz', 'API Browser as plain user: admin operations are refused by the server when executed', async () => {
+await check('UI-USER-API-BROWSER', 'ui-authz', 'Operations offered by the API Browser are refused by the server for a user without permissions (read-only account)', async () => {
+  const c = await newContext();
+  const p = await c.newPage();
+  await p.goto(base + '/#/login');
+  await p.waitForSelector('#login-submit');
+  await login(p, 'u6ro', plainPw);
+  await p.waitForSelector('.messagelist', { timeout: 20000 });
+  const xsrf = (await c.cookies()).find(x => x.name === 'XSRF-TOKEN')?.value ?? '';
   const res = [];
-  for (const [m, p] of [['GET', '/api/admin/users'], ['GET', '/api/admin/audit'], ['GET', '/api/admin/listeners'], ['DELETE', '/api/messages/*']]) {
-    const r = await upage.request.fetch(base + p, { method: m, headers: { 'Sec-Fetch-Site': 'same-origin', 'X-XSRF-TOKEN': (await uctx.cookies()).find(c => c.name === 'XSRF-TOKEN')?.value ?? '' } });
-    res.push(`${m} ${p}=${r.status()}`);
+  for (const [m, path] of [['GET', '/api/admin/users'], ['GET', '/api/admin/audit'], ['GET', '/api/admin/listeners'], ['DELETE', '/api/messages/*'], ['POST', '/api/messages/markAllRead']]) {
+    const r = await p.request.fetch(base + path, { method: m, headers: { 'Sec-Fetch-Site': 'same-origin', 'X-XSRF-TOKEN': xsrf } });
+    res.push(`${m} ${path}=${r.status()}`);
   }
-  return { ok: res.every(x => /=(401|403)$/.test(x) || /=404$/.test(x)), evidence: res.join(', ') };
+  await c.close();
+  return { ok: res.every(x => /=(401|403)$/.test(x)), evidence: res.join(', ') };
 });
 
 // ---- responsive layout

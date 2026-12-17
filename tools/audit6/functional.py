@@ -253,6 +253,119 @@ def run(a):
                 s.close()
     check("SMTP-IDLE", "smtp", "Idle connections do not block new clients", smtp_idle_timeout)
 
+    # ------------------------------------------------------------------ hostile / unusual MIME over SMTP
+    def raw_message(subject_marker, eml_bytes, rcpt="u6@test.local"):
+        with smtplib.SMTP("127.0.0.1", port, timeout=30) as sm:
+            try:
+                sm.sendmail("odd@test.local", [rcpt], eml_bytes)
+            except smtplib.SMTPException as ex:
+                return f"refused: {ex!r}"[:120]
+        return "accepted"
+
+    def view_all(marker):
+        r = find_msg(admin, marker, tries=6)
+        if not r:
+            return None
+        mid = r[0]["id"]
+        codes = []
+        for suffix in ("", "/html", "/plaintext", "/raw", "/source", "/attachments", "/download"):
+            st, _, b = admin.request("GET", f"/api/messages/{mid}{suffix}")
+            codes.append(st)
+            if st >= 500 or STACK_RE.search(b.decode("utf-8", "replace")):
+                return [st, suffix]
+        return codes
+
+    def mime_nested():
+        depth = 300
+        body = "From: o@test.local\r\nTo: u6@test.local\r\nSubject: NESTED-MIME\r\nMIME-Version: 1.0\r\n"
+        parts = ""
+        for i in range(depth):
+            parts += f"Content-Type: multipart/mixed; boundary=\"b{i}\"\r\n\r\n--b{i}\r\n"
+        body += parts + "Content-Type: text/plain\r\n\r\ndeep\r\n" + "".join(f"--b{i}--\r\n" for i in reversed(range(depth)))
+        res = raw_message("NESTED-MIME", body.encode())
+        codes = view_all("NESTED-MIME")
+        st, _ = admin.json("GET", "/api/server")
+        return st == 200 and (res.startswith("refused") or (codes is not None and all(isinstance(c, int) and c < 500 for c in codes))), f"{res}; views={codes}; server HTTP {st}"
+    check("SMTP-MIME-NESTED", "smtp", "300-level nested multipart: handled (stored and viewable, or refused), server stays healthy", mime_nested)
+
+    def mime_charset():
+        eml = ("From: o@test.local\r\nTo: u6@test.local\r\nSubject: =?bogus-charset?B?QUJD?= BAD-CHARSET\r\nMIME-Version: 1.0\r\n"
+               "Content-Type: text/plain; charset=x-nonexistent\r\nContent-Transfer-Encoding: base64\r\n\r\n!!!not-base64!!!\r\n").encode()
+        res = raw_message("BAD-CHARSET", eml)
+        codes = view_all("BAD-CHARSET")
+        return res.startswith("refused") or (codes is not None and all(isinstance(c, int) and c < 500 for c in codes)), f"{res}; views={codes}"
+    check("SMTP-MIME-BAD-CHARSET", "smtp", "Unknown charset / broken base64 / bad encoded-word: no crash, no 5xx on any view", mime_charset)
+
+    def mime_8bit():
+        eml = "From: o@test.local\r\nTo: u6@test.local\r\nSubject: EIGHT-BIT\r\n\r\n".encode() + "Zażółć 8bit bez deklaracji".encode("utf-8") + b"\xff\xfe\x80\r\n"
+        res = raw_message("EIGHT-BIT", eml)
+        codes = view_all("EIGHT-BIT")
+        return res.startswith("refused") or (codes is not None and all(isinstance(c, int) and c < 500 for c in codes)), f"{res}; views={codes}"
+    check("SMTP-8BIT", "smtp", "Undeclared 8-bit / invalid UTF-8 body: stored and viewable or refused, never 5xx", mime_8bit)
+
+    def mime_odd_headers():
+        eml = ("Subject: ODD-HEADERS " + "x" * 9000 + "\r\nSubject: second subject\r\nFrom: a@b.c\r\nFrom: d@e.f\r\nTo: u6@test.local\r\nDate: not a date\r\n"
+               "Content-Type: multipart/mixed\r\n\r\nno boundary here\r\n").encode()
+        res = raw_message("ODD-HEADERS", eml)
+        codes = view_all("ODD-HEADERS")
+        return res.startswith("refused") or (codes is not None and all(isinstance(c, int) and c < 500 for c in codes)), f"{res}; views={codes}"
+    check("SMTP-MIME-ODD-HEADERS", "smtp", "Duplicate / 9 kB / invalid headers, multipart without boundary: no crash, no 5xx", mime_odd_headers)
+
+    def empty_message():
+        res = raw_message("EMPTYMSG", b"\r\n")
+        st, _ = admin.json("GET", "/api/messages?pageSize=5")
+        return st == 200, f"{res}; list HTTP {st}"
+    check("SMTP-EMPTY", "smtp", "Empty message body (no headers) does not break listing", empty_message)
+
+    def rcpt_limit():
+        out = raw_dialog(port, ["EHLO t\r\n", "MAIL FROM:<a@b.c>\r\n"] + [f"RCPT TO:<r{i}@test.local>\r\n" for i in range(600)] + ["RSET\r\n", "QUIT\r\n"], timeout=10)
+        st, _ = admin.json("GET", "/api/server")
+        codes = re.findall(r"^(\d{3})", out, re.M)
+        limited = any(c in ("452", "451", "550", "554", "503") for c in codes[3:]) or "connection closed" in out
+        return st == 200 and not STACK_RE.search(out) and limited, f"{len(codes)} replies, limiting reply seen={limited}, server HTTP {st}"
+    check("SMTP-RCPT-LIMIT", "smtp", "600 RCPT TO in one transaction is limited (MaxRecipientsPerMessage) instead of accepted without bound", rcpt_limit)
+
+    # ------------------------------------------------------------------ permissions of a plain user (read-only account, delete-capable account)
+    def mkuser(name, rule, can):
+        st, b = admin.json("POST", "/api/admin/users", {"userName": name, "displayName": name, "role": "User", "password": pw, "confirmPassword": pw,
+                                                       "canMarkMessagesRead": can, "canDeleteMessages": can})
+        if st not in (200, 201):
+            raise RuntimeError(f"cannot create {name}: {st} {b}")
+        admin.json("PUT", f"/api/admin/users/{b['id']}", {"mustChangePassword": False})
+        st, v = admin.json("GET", f"/api/admin/users/{b['id']}/access-rules")
+        admin.json("PUT", f"/api/admin/users/{b['id']}/access-rules", {"expectedVersion": (v or {}).get("version"), "rules": [{"type": "RECIPIENT_EMAIL", "value": rule}]})
+        s_ = Session(a.base)
+        s_.login(name, pw)
+        return s_
+    ro = mkuser("u6ro", "u6@test.local", False)
+    deleter = mkuser("u6del", "del@test.local", True)
+    for i in range(3):
+        send(port, "del@test.local", f"DEL-MINE-{i}", "mine")
+    time.sleep(1.5)
+
+    def noperm():
+        mid = find_msg(admin, "Basic text")[0]["id"]
+        res = {}
+        res["delete"], _, _ = ro.request("DELETE", f"/api/messages/{mid}")
+        res["deleteAll"], _, _ = ro.request("DELETE", "/api/messages/*")
+        res["bulkDelete"] = ro.json("POST", "/api/messages/bulk/delete", {"ids": [mid]})[0]
+        res["markRead"] = ro.json("POST", f"/api/messages/{mid}/markRead")[0]
+        res["bulkMarkRead"] = ro.json("POST", "/api/messages/bulk/markRead", {"ids": [mid]})[0]
+        res["markAllRead"] = ro.json("POST", "/api/messages/markAllRead")[0]
+        still = bool(find_msg(admin, "Basic text", tries=1))
+        return all(v in (401, 403) for v in res.values()) and still, f"statuses={res}, message still present={still}"
+    check("AUTHZ-NO-PERMISSION", "authz", "A user without delete/mark-read permission is refused on every destructive message operation (403) and nothing is deleted", noperm)
+
+    def delete_scope():
+        before = admin.json("GET", "/api/messages?pageSize=1")[1]["rowCount"]
+        mine_before = deleter.json("GET", "/api/messages?pageSize=100")[1]["rowCount"]
+        st, _, _ = deleter.request("DELETE", "/api/messages/*")
+        time.sleep(0.5)
+        after = admin.json("GET", "/api/messages?pageSize=1")[1]["rowCount"]
+        mine_after = deleter.json("GET", "/api/messages?pageSize=100")[1]["rowCount"]
+        return st == 200 and mine_before >= 3 and mine_after == 0 and after == before - mine_before, f"delete-all as scoped user: HTTP {st}; own {mine_before}->{mine_after}; total {before}->{after} (only own scope removed)"
+    check("AUTHZ-DELETE-ALL-SCOPE", "authz", "'Delete all' by a permitted user removes only messages inside the user's own ACL scope", delete_scope)
+
     # ------------------------------------------------------------------ message lifecycle (web API)
     def list_sort_page():
         st, r = admin.json("GET", "/api/messages?pageSize=5&page=1&sortColumn=subject&sortIsDescending=false")
