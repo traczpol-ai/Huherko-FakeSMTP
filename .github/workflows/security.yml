@@ -250,6 +250,9 @@ jobs:
           [ -s out/zap/zap-auth.json ] || { echo "::error::authenticated ZAP scan produced no result file"; exit 1; }
           # the instance must have survived the active scan
           curl -fsS -o /dev/null http://127.0.0.1:5099/api/account/me || { echo "::error::the instance did not survive the active scan"; exit 1; }
+      - name: Server-side exceptions seen during the tests (diagnostics for 5xx answers)
+        if: always()
+        run: grep -n -A8 -E '\[(ERR|FTL)\]' out/server.log | cut -c1-400 | head -150 || true
       - name: Stop the instance
         if: always()
         run: kill "$(cat out/server.pid)" 2>/dev/null || true
