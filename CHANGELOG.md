@@ -17,6 +17,7 @@ Requirements (unchanged since 1.0.8): Windows 10 1809 / Server 2019+, x64, Power
 
 ### Fixed
 
+- Security audit round 4 ([docs/security/HUHERKO-FAKESMTP-SECURITY-AUDIT-04.md](docs/security/HUHERKO-FAKESMTP-SECURITY-AUDIT-04.md)): a user an imported message was shared with can no longer delete the owner's copy for everyone (single, bulk and delete-all, also over IMAP/POP3); recipients remove it from their own view with the trash (R4-001). Workflows: every GitHub Action is pinned to a commit SHA, the unsafe `/rebase` comment workflow is removed, contexts no longer expand into scripts. `pentest.py` gained 12 round 4 checks.
 - Security audit round 3: a finished export can no longer be downloaded after the owner lost the matching `EXPORT_*` permission (or `EXPORT_OTHER_USERS` for another mailbox) or was disabled (R3-001). A message whose MIME parts are nested deeper than 12 levels no longer breaks the message view with HTTP 500; deeper parts are not listed and a warning is shown (R3-002). Details: [docs/security/HUHERKO-FAKESMTP-SECURITY-AUDIT-ROUND-3.md](docs/security/HUHERKO-FAKESMTP-SECURITY-AUDIT-ROUND-3.md).
 - EML/MSG export: entry names built from a subject no longer contain `:`, quotes or wildcards on any host (SA-012).
 - POP3 hardening (security audit): a command line is limited to 8192 bytes (`-ERR Line too long`, the session ends; before, the server buffered a line of any length), an idle session ends after 10 minutes, and `MaxConnections` now also applies to POP3 (`-ERR Too many connections`) and IMAP (`* NO ... too many connections`).
