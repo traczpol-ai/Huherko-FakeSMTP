@@ -31,43 +31,6 @@ namespace Huherko.FakeSmtp.Tests.SecurityAudit
             var options = new Huherko.FakeSmtp.Server.Settings.ServerOptions();
             options.MaxConnections.Should().Be(100);
             options.MaxRecipientsPerMessage.Should().Be(100);
-            options.MaxConnectionsPerClient.Should().Be(25);
-        }
-
-        [Fact]
-        public async Task ConnectionsFromOneClientAboveThePerClientLimit_AreRefusedWith421_WhileTheServerHasFreeSlots()
-        {
-            // R5-009 (RA-006): one client holding connections must not be able to use every slot.
-            using var server = new Rnwood.SmtpServer.SmtpServer(ServerOptions_ForTest());
-            server.MaxConnections = 50;
-            server.MaxConnectionsPerClient = 2;
-            server.Start();
-            int port = server.ListeningEndpoints[0].Port;
-            var clients = new System.Collections.Generic.List<TcpClient>();
-            try
-            {
-                for (int i = 0; i < 2; i++)
-                {
-                    var c = new TcpClient();
-                    await c.ConnectAsync(IPAddress.Loopback, port);
-                    clients.Add(c);
-                    (await ReadLineAsync(c)).Should().StartWith("220");
-                }
-
-                var third = new TcpClient();
-                clients.Add(third);
-                await third.ConnectAsync(IPAddress.Loopback, port);
-                (await ReadLineAsync(third)).Should().StartWith("421");
-            }
-            finally
-            {
-                foreach (var c in clients)
-                {
-                    c.Dispose();
-                }
-
-                server.Stop();
-            }
         }
 
         private static async Task<string> ReadLineAsync(TcpClient client)

@@ -46,7 +46,6 @@ namespace Huherko.FakeSmtp.Server.Settings
         public int? ImapPort { get; set; }
         public int? Pop3Port { get; set; }
         public bool? Pop3SecureConnectionRequired { get; set; }
-        public bool? ImapSecureConnectionRequired { get; set; }
 
         public bool? RecreateDb { get; set; }
 
@@ -95,9 +94,6 @@ namespace Huherko.FakeSmtp.Server.Settings
         public long? MaxMessageSize { get; set; }
 
         public int? MaxConnections { get; set; }
-
-        /// <summary>R5-009: concurrent SMTP connections from one client address (0 = no limit).</summary>
-        public int? MaxConnectionsPerClient { get; set; }
 
         public int? HstsMaxAgeSeconds { get; set; }
 

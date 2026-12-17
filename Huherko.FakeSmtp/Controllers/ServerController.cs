@@ -181,7 +181,6 @@ namespace Huherko.FakeSmtp.Controllers
                 ImapTlsMode = serverOptionsCurrentValue.ImapTlsMode.ToString(),
                 Pop3TlsMode = serverOptionsCurrentValue.Pop3TlsMode.ToString(),
                 Pop3SecureConnectionRequired = serverOptionsCurrentValue.Pop3SecureConnectionRequired,
-                ImapSecureConnectionRequired = serverOptionsCurrentValue.ImapSecureConnectionRequired,
                 HostName = serverOptionsCurrentValue.HostName,
                 AllowRemoteConnections = serverOptionsCurrentValue.AllowRemoteConnections,
                 BindAddress = serverOptionsCurrentValue.BindAddress,
@@ -425,7 +424,6 @@ namespace Huherko.FakeSmtp.Controllers
             newSettings.ImapTlsMode = imapTls != defaultSettingsFile.ServerOptions.ImapTlsMode ? imapTls : null;
             newSettings.Pop3TlsMode = Enum.Parse<TlsMode>(serverUpdate.Pop3TlsMode) != defaultSettingsFile.ServerOptions.Pop3TlsMode ? Enum.Parse<TlsMode>(serverUpdate.Pop3TlsMode) : null;
             newSettings.Pop3SecureConnectionRequired = serverUpdate.Pop3SecureConnectionRequired != defaultSettingsFile.ServerOptions.Pop3SecureConnectionRequired ? serverUpdate.Pop3SecureConnectionRequired : null;
-            newSettings.ImapSecureConnectionRequired = serverUpdate.ImapSecureConnectionRequired != defaultSettingsFile.ServerOptions.ImapSecureConnectionRequired ? serverUpdate.ImapSecureConnectionRequired : null;
             newSettings.DisableMessageSanitisation = serverUpdate.DisableMessageSanitisation != defaultSettingsFile.ServerOptions.DisableMessageSanitisation ? serverUpdate.DisableMessageSanitisation : null;
             newSettings.TlsMode =  Enum.Parse<TlsMode>(serverUpdate.TlsMode) != defaultSettingsFile.ServerOptions.TlsMode ? Enum.Parse<TlsMode>(serverUpdate.TlsMode) : null;
             newSettings.AuthenticationRequired = serverUpdate.AuthenticationRequired != defaultSettingsFile.ServerOptions.AuthenticationRequired ? serverUpdate.AuthenticationRequired : null;

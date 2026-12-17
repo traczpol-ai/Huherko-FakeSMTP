@@ -30,7 +30,6 @@ namespace Huherko.FakeSmtp.Server.Audit
             nameof(ApiModel.Server.ImapTlsMode),
             nameof(ApiModel.Server.Pop3TlsMode),
             nameof(ApiModel.Server.Pop3SecureConnectionRequired),
-            nameof(ApiModel.Server.ImapSecureConnectionRequired),
             nameof(ApiModel.Server.DisableMessageSanitisation),
             nameof(ApiModel.Server.TlsMode),
             nameof(ApiModel.Server.AuthenticationRequired),

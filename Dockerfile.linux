@@ -1,8 +1,5 @@
 FROM mcr.microsoft.com/dotnet/aspnet:11.0 AS runtime
 RUN apt-get update && apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/*
-# R5 audit: the base image ships /usr/bin/pebble (a Go service manager that this image never starts: the entrypoint is dotnet). Trivy reports
-# fixable HIGH CVEs in its Go standard library and golang.org/x/net; an unused binary is removed rather than left as attack surface.
-RUN rm -f /usr/bin/pebble
 COPY out /app
 RUN mkdir -p /fakesmtp && chown -R app:app /fakesmtp
 VOLUME ["/fakesmtp"]

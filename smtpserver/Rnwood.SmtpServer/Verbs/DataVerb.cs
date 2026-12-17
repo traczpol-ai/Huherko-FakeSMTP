@@ -14,21 +14,8 @@ namespace Rnwood.SmtpServer.Verbs;
 /// </summary>
 public class DataVerb : IVerb
 {
-    /// <summary>
-    ///     RA-005 / R5-007: upper bound of bytes buffered by all DATA transactions together; beyond it the sender gets 452.
-    ///     The default is one eighth of the memory the process may use (the container or cgroup limit when there is one), between 64 MB
-    ///     and 512 MB. A buffered message really occupies about three times its size (stream growth, the copy made when the stream is
-    ///     closed, parsing), so the budget keeps the SMTP buffers below roughly 40% of the memory limit.
-    /// </summary>
-    public static long MaxInFlightBytes { get; set; } = DefaultInFlightBytes();
-
-    private static long DefaultInFlightBytes()
-    {
-        const long min = 64L * 1024 * 1024;
-        const long max = 512L * 1024 * 1024;
-        long available = System.GC.GetGCMemoryInfo().TotalAvailableMemoryBytes;
-        return available <= 0 ? max : System.Math.Min(max, System.Math.Max(min, available / 8));
-    }
+    /// <summary>RA-005: upper bound of bytes buffered by all DATA transactions together (default 512 MB); beyond it the sender gets 452.</summary>
+    public static long MaxInFlightBytes { get; set; } = 512L * 1024 * 1024;
 
     private static long inFlightBytes;
 
@@ -36,21 +23,6 @@ public class DataVerb : IVerb
 
     /// <inheritdoc />
     public virtual async Task Process(IConnection connection, SmtpCommand command)
-    {
-        // R5-007: the reservation lives until the whole transaction is over (including OnMessageCompleted and the commit that parses and stores
-        // the message), not only while the data is read; otherwise finished messages that are still being processed no longer count.
-        long[] reserved = new long[1];
-        try
-        {
-            await ProcessData(connection, command, reserved).ConfigureAwait(false);
-        }
-        finally
-        {
-            System.Threading.Interlocked.Add(ref inFlightBytes, -reserved[0]);
-        }
-    }
-
-    private async Task ProcessData(IConnection connection, SmtpCommand command, long[] reservedBytes)
     {
         if (connection.CurrentMessage == null)
         {
@@ -77,6 +49,7 @@ public class DataVerb : IVerb
         long messageSize = 0;
         bool messageSizeExceeded = false;
         bool memoryBudgetExceeded = false;
+        long reserved = 0;
 
         try
         {
@@ -121,7 +94,7 @@ public class DataVerb : IVerb
                             break;
                         }
 
-                        reservedBytes[0] += chunk;
+                        reserved += chunk;
 
                         if (!firstLine)
                         {
@@ -150,6 +123,10 @@ public class DataVerb : IVerb
         {
             await connection.AbortMessage().ConfigureAwait(false);
             throw;
+        }
+        finally
+        {
+            System.Threading.Interlocked.Add(ref inFlightBytes, -reserved);
         }
 
         if (memoryBudgetExceeded)

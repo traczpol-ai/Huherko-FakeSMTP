@@ -311,10 +311,6 @@
                                 <el-option key="ImplicitTls" label="Implicit TLS (TLS immediately, usually port 993)" value="ImplicitTls"></el-option>
                             </el-select>
                         </el-form-item>
-                        <el-form-item label="Require Secure Connection" prop="server.imapSecureConnectionRequired">
-                            <el-icon v-if="server.lockedSettings.imapSecureConnectionRequired" :title="`Locked: ${server.lockedSettings.imapSecureConnectionRequired}`"><Lock /></el-icon>
-                            <el-switch v-model="server.imapSecureConnectionRequired" :disabled="server.lockedSettings.imapSecureConnectionRequired" />
-                        </el-form-item>
                     </el-tab-pane>
                     <el-tab-pane label="POP3 Server" name="pop3">
                         <el-form-item label="Port Number (0=auto assign)" prop="server.pop3Port">

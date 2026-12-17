@@ -35,9 +35,6 @@ namespace Huherko.FakeSmtp.ApiModel
         public string Pop3TlsMode { get; set; }
         public bool Pop3SecureConnectionRequired { get; set; }
 
-        /// <summary>R5-006: IMAP odrzuca logowanie, dopóki połączenie nie jest szyfrowane.</summary>
-        public bool ImapSecureConnectionRequired { get; set; }
-
         public bool DisableMessageSanitisation { get; set; }
         public string TlsMode { get; set; }
         public bool AuthenticationRequired { get; set; }

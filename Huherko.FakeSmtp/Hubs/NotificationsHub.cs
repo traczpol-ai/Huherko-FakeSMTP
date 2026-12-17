@@ -30,7 +30,7 @@ namespace Huherko.FakeSmtp.Hubs
             if (userId.HasValue)
             {
                 // Zdarzenia wiadomości trafiają do konkretnych użytkowników (Clients.Users) według ich zakresu ACL.
-                connectedUsers.Add(Context.ConnectionId, userId.Value, Context);
+                connectedUsers.Add(Context.ConnectionId, userId.Value);
             }
 
             if (Context.User?.IsInRole(Role.AdministratorName) == true)
