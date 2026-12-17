@@ -86,6 +86,14 @@ jobs:
             --exclude-path-regex '(/api/account/tokens|/api/account/change-password|/api/messages/\*|/api/messages/bulk/delete|/api/messages/send)' \
             --report junit --report-dir out/schemathesis > out/schemathesis.log 2>&1 || rc=$?
           echo "schemathesis exit code: $rc"; tail -60 out/schemathesis.log
+          if [ "$rc" != "0" ]; then
+            echo "::group::Schemathesis failure details"
+            sed -n '/FAILURES/,/SUMMARY/p' out/schemathesis.log | head -120
+            echo "::endgroup::"
+            echo "::group::Server exceptions"
+            grep -nE "Unhandled exception|Exception:|fail: " out/server.log | cut -c1-300 | tail -30 || true
+            echo "::endgroup::"
+          fi
           echo "$rc" > out/schemathesis.rc
           rm -f out/st-token.txt
           curl -fsS -o /dev/null http://127.0.0.1:5098/api/account/me || { echo "::error::the instance did not survive Schemathesis"; exit 1; }

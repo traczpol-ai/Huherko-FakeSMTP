@@ -150,9 +150,8 @@ jobs:
           node-version: '26'
       - name: Publish and build the image
         run: |
-          dotnet publish Huherko.FakeSmtp/Huherko.FakeSmtp.csproj -c Release -o out/app
-          mkdir -p out/img && cp -r out/app/. out/img/ && cp Dockerfile.linux out/Dockerfile.linux
-          docker build -f Dockerfile.linux -t huherko-fakesmtp:load out/img
+          dotnet publish Huherko.FakeSmtp/Huherko.FakeSmtp.csproj -c Release -o out
+          docker build -f Dockerfile.linux -t huherko-fakesmtp:load .
       - name: "Start the container with a hard memory limit (default settings: 50 MB message limit, 100 connections)"
         run: |
           set -euo pipefail
