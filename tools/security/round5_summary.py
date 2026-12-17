@@ -92,6 +92,9 @@ def main():
         for sev in ("CRITICAL", "HIGH"):
             for v in fixable(sev)[:25]:
                 lines.append("  - %s %s %s %s -> fixed in %s (in %s)" % (sev, v.get("VulnerabilityID"), v.get("PkgName"), v.get("InstalledVersion"), v.get("FixedVersion"), v["_target"]))
+        unfixed = [v for v in by.get("CRITICAL", []) + by.get("HIGH", []) if not v.get("FixedVersion")]
+        for v in unfixed[:15]:
+            lines.append("  - no fix available yet: %s %s %s %s (in %s)" % (v.get("Severity"), v.get("VulnerabilityID"), v.get("PkgName"), v.get("InstalledVersion"), v["_target"]))
         if fixable("CRITICAL"):
             failed.append("fixable CRITICAL CVE in the image: %s" % ", ".join(sorted({v["VulnerabilityID"] for v in fixable("CRITICAL")})[:10]))
         if fixable("HIGH"):
