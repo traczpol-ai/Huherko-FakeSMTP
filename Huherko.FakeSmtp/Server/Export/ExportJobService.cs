@@ -319,6 +319,16 @@ namespace Huherko.FakeSmtp.Server.Export
                 return null;
             }
 
+            // R3-001: the file outlives the permission that created it, so the download re-checks the owner's CURRENT rights
+            // (account enabled, format permission, and EXPORT_OTHER_USERS for another mailbox), like the runner does at execution time.
+            ExportFormats effective = await ExportPermissions.LoadAsync(db, userId, cancellationToken);
+            if (!ExportPermissions.Allows(effective, ExportFormatNames.Parse(job.Format))
+                || (job.ScopeUserId != job.UserId && !ExportPermissions.Allows(effective, ExportFormats.OtherUsers)))
+            {
+                await DeniedAsync(userId, ExportFormatNames.Parse(job.Format), "download");
+                return null;
+            }
+
             await audit.RecordAsync(new AuditEntry(AuditActions.ExportDownloaded).Target(AuditTargets.ExportJob, job.Id, job.Format).With("format", job.Format));
             return (store.OpenRead(job.StoredFile), job.FileName, job.ContentType);
         }

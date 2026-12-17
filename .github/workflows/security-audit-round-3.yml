@@ -1,0 +1,178 @@
+# Security audit round 3 (2026-12-17): everything in security.yml (CodeQL, Semgrep, OSV, npm audit, NuGet, Gitleaks, Trivy, ZAP baseline + active API scan,
+# tools/security/pentest.py incl. the round 3 checks, container test) plus fuzzing (SMTP/MIME mutational fuzzer, Schemathesis against the OpenAPI document)
+# and CycloneDX SBOMs, merged into one round-3 summary artifact.
+# Rules: read-only GITHUB_TOKEN (CodeQL gets security-events: write only inside the called workflow), third-party actions pinned to commit SHAs,
+# loopback-only isolated instance with synthetic data, no secrets, no pull_request_target, no deployment, hard time limits on every job.
+name: security-audit-round-3
+
+on:
+  workflow_dispatch:
+    inputs:
+      fuzz_seconds:
+        description: 'Duration of the SMTP/MIME fuzzer in seconds (max 900)'
+        required: false
+        default: '240'
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-audit-round-3-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  DOTNET_NOLOGO: 'true'
+  DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
+
+jobs:
+  base:
+    name: base scanners and penetration tests
+    uses: ./.github/workflows/security.yml
+    permissions:
+      contents: read
+      security-events: write
+      actions: read
+
+  fuzz:
+    name: fuzz (SMTP/MIME fuzzer + Schemathesis)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          dotnet-version: '11.0.x'
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '26'
+      - name: Publish the application
+        run: dotnet publish Huherko.FakeSmtp/Huherko.FakeSmtp.csproj -c Release -o out/app
+      - name: Start an isolated instance (loopback, temporary data, synthetic data)
+        run: |
+          set -euo pipefail
+          DATA="$RUNNER_TEMP/fuzzdata"; mkdir -p "$DATA" out
+          PW="Fz-$(openssl rand -hex 12)-Aa1!"
+          echo "::add-mask::$PW"
+          echo "SEC_ADMIN_PW=$PW" >> "$GITHUB_ENV"
+          printf '%s\n%s\n' "$PW" "$PW" | dotnet out/app/Huherko.FakeSmtp.dll --bootstrap-admin --admin-user secadmin \
+            --baseappdatapath="$DATA" --db="$DATA/app.db" --hostname=localhost
+          nohup dotnet out/app/Huherko.FakeSmtp.dll --baseappdatapath="$DATA" --db="$DATA/app.db" --urls=http://127.0.0.1:5098 \
+            --smtpport=2526 --imapport=11144 --pop3port=11111 --hostname=localhost --maxmessagesize=2097152 > out/server-fuzz.log 2>&1 &
+          echo $! > out/server.pid
+      - name: SMTP / MIME mutational fuzzer (time limited, deterministic seed)
+        env:
+          FUZZ_SECONDS: ${{ github.event.inputs.fuzz_seconds || '240' }}
+        run: |
+          secs=$(( FUZZ_SECONDS > 900 ? 900 : FUZZ_SECONDS ))
+          rc=0
+          python3 tools/security/fuzz_smtp.py --base http://127.0.0.1:5098 --smtp-port 2526 --admin secadmin --admin-password "$SEC_ADMIN_PW" \
+            --seconds "$secs" --crash-dir out/fuzz-crashes --out out/fuzz.json || rc=$?
+          echo "fuzzer exit code: $rc"
+          [ -s out/fuzz.json ] || { echo "::error::the fuzzer produced no result file"; exit 1; }
+      - name: Schemathesis against the OpenAPI document (plain user, API token, no server error allowed)
+        run: |
+          set -u
+          python3 -m venv out/venv
+          out/venv/bin/pip install --quiet schemathesis==4.36.2
+          python3 tools/security/zap_prepare.py --base http://127.0.0.1:5098 --admin secadmin --admin-password "$SEC_ADMIN_PW" \
+            --token-file out/st-token.txt --openapi-out out/openapi.json
+          TOKEN="$(cat out/st-token.txt)"; echo "::add-mask::$TOKEN"
+          rc=0
+          out/venv/bin/st run out/openapi.json --url http://127.0.0.1:5098 -H "Authorization: Bearer $TOKEN" \
+            --checks not_a_server_error --max-examples 25 --workers 2 --request-timeout 30 \
+            --exclude-path-regex '(/api/account/tokens|/api/account/change-password|/api/messages/\*|/api/messages/bulk/delete|/api/messages/send)' \
+            --report junit --report-dir out/schemathesis > out/schemathesis.log 2>&1 || rc=$?
+          echo "schemathesis exit code: $rc"; tail -60 out/schemathesis.log
+          echo "$rc" > out/schemathesis.rc
+          rm -f out/st-token.txt
+          curl -fsS -o /dev/null http://127.0.0.1:5098/api/account/me || { echo "::error::the instance did not survive Schemathesis"; exit 1; }
+      - name: Stop the instance
+        if: always()
+        run: kill "$(cat out/server.pid)" 2>/dev/null || true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: round3-fuzz
+          path: |
+            out/fuzz.json
+            out/fuzz-crashes/
+            out/schemathesis.log
+            out/schemathesis.rc
+            out/schemathesis/
+            out/server-fuzz.log
+          retention-days: 30
+          if-no-files-found: warn
+
+  sbom:
+    name: sbom (CycloneDX)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          dotnet-version: '11.0.x'
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '26'
+      - name: Generate the SBOMs (NuGet and npm)
+        run: |
+          set -euo pipefail
+          mkdir -p out/sbom
+          dotnet tool install --global CycloneDX --version 6.3.2
+          export PATH="$PATH:$HOME/.dotnet/tools"
+          dotnet restore Huherko.FakeSmtp/Huherko.FakeSmtp.csproj -p:SkipClientApp=true > out/restore.log 2>&1 || { cat out/restore.log; exit 1; }
+          dotnet-CycloneDX Huherko.FakeSmtp/Huherko.FakeSmtp.csproj -o out/sbom -fn sbom-dotnet.json -F Json
+          (cd Huherko.FakeSmtp/ClientApp && npm ci --ignore-scripts --no-audit --no-fund && npx --yes @cyclonedx/cyclonedx-npm@7.0.1 --ignore-npm-errors --omit dev --output-format JSON --output-file ../../out/sbom/sbom-npm.json)
+          ls -l out/sbom
+          python3 - <<'PY'
+          import json
+          for f in ("out/sbom/sbom-dotnet.json", "out/sbom/sbom-npm.json"):
+              d = json.load(open(f))
+              assert d.get("bomFormat") == "CycloneDX", f
+              print(f, d.get("specVersion"), len(d.get("components", [])), "components")
+          PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: round3-sbom
+          path: out/sbom/
+          retention-days: 90
+          if-no-files-found: warn
+
+  summary:
+    needs: [base, fuzz, sbom]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        continue-on-error: true
+        with:
+          pattern: '*'
+          path: artifacts
+      - name: Round 3 summary and gate
+        env:
+          JOBS: ${{ toJSON(needs) }}
+        run: |
+          mkdir -p out
+          jobs=$(python3 -c 'import json,os;d=json.loads(os.environ["JOBS"]);print(json.dumps({k:v["result"] for k,v in d.items()}))')
+          rc=0
+          python3 tools/security/round3_summary.py --artifacts artifacts --jobs "$jobs" --out out || rc=$?
+          cat out/round3-summary.md >> "$GITHUB_STEP_SUMMARY"
+          cat out/round3-summary.md
+          exit $rc
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: round3-summary
+          path: out/round3-summary.md
+          retention-days: 90

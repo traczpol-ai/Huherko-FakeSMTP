@@ -409,6 +409,24 @@ namespace Huherko.FakeSmtp.Tests.Acl
         }
 
         [Fact]
+        public async Task Download_IsRefused_AfterTheOwnerLosesThePermissionOrIsDisabled_R3_001()
+        {
+            await Seed();
+            Guid id = await AddMessage("Poufne", "alice@example.com");
+            var job = await RunJob(alice, CsvOf(id));
+            (await Service(alice).OpenDownloadAsync(alice.Id, job.Id)).Should().NotBeNull();
+
+            world.UpdateUser(alice.Id, u => u.ExportFormats = (int)ExportFormats.Eml);
+            (await Service(alice).OpenDownloadAsync(alice.Id, job.Id)).Should().BeNull("the CSV permission was revoked");
+
+            world.UpdateUser(alice.Id, u => u.ExportFormats = (int)ExportFormats.Csv);
+            (await Service(alice).OpenDownloadAsync(alice.Id, job.Id)).Should().NotBeNull();
+
+            world.UpdateUser(alice.Id, u => u.IsEnabled = false);
+            (await Service(alice).OpenDownloadAsync(alice.Id, job.Id)).Should().BeNull("a disabled account has no export rights");
+        }
+
+        [Fact]
         public async Task Cancelling_AQueuedJob_PreventsItFromRunning_AndDeletingRemovesTheFile()
         {
             await Seed();
