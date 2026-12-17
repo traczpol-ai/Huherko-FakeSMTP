@@ -271,7 +271,7 @@ The list shows name, a masked token (first three and last three characters), sta
 
 The **API browser** tab shows, under every request, ready-to-copy examples for curl, PowerShell, Python, JavaScript and C#. They contain this server's address and the placeholder `fakesmtp_YOUR_API_TOKEN`: replace it with your token. Bodies of account, password, token, login and Entra requests are left out of the examples.
 
-Rules: at most 20 active tokens per account. A token sees exactly what you see (your role, permissions and access rules). It cannot manage accounts, rules or tokens, cannot change your password and does not work for IMAP, POP3 or SMTP. Disabling or deleting your account revokes your tokens; a password change does not. Administrators can see and revoke tokens of every account.
+Rules: at most 20 active tokens per account. A token sees exactly what you see (your role, permissions and access rules). It cannot manage accounts, rules or tokens, cannot change your password and works for IMAP, POP3 and SMTP only as the OAuth2 (XOAUTH2) access token. Disabling or deleting your account revokes your tokens; a password change does not. Administrators can see and revoke tokens of every account.
 
 ## Dark mode and appearance
 

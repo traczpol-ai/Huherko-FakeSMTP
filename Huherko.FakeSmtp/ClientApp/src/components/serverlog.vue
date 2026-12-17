@@ -3,6 +3,7 @@
         <div class="toolbar">
             <el-button size="small" @click="clearLogs">Clear</el-button>
             <el-button size="small" @click="refresh">Refresh</el-button>
+            <el-button size="small" tag="a" href="api/admin/csp-reports" download="csp-reports.log" title="Content-Security-Policy violations reported by browsers (administrators only)">Download CSP reports</el-button>
             <el-checkbox v-model="autoScroll" size="small" style="margin-left: 10px;">Auto-scroll</el-checkbox>
             
             <el-divider direction="vertical" />

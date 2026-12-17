@@ -15,7 +15,7 @@ Create a token under "API tokens" in the user menu (see the [User guide](#/wiki/
 
 ### What a token cannot do
 
-Endpoints that manage accounts and security accept **browser sessions only** (marked "session only" in the reference): users, user groups, access rules, object groups, relay rules, Entra settings, export permissions, API tokens and password change. A token also does not work for IMAP, POP3 or SMTP.
+Endpoints that manage accounts and security accept **browser sessions only** (marked "session only" in the reference): users, user groups, access rules, object groups, relay rules, Entra settings, export permissions, API tokens and password change. A token works for IMAP, POP3 and SMTP only as the OAuth2 (XOAUTH2) access token.
 
 ### External clients use tokens only
 

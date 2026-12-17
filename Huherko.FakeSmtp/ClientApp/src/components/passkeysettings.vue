@@ -5,7 +5,7 @@
 
         <h4>Passkeys (phishing-resistant MFA)</h4>
         <el-alert type="info" :closable="false" show-icon class="ps-alert"
-                  title="A passkey is a second sign-in factor for local accounts. It never applies to administrators, Microsoft Entra ID accounts, API tokens, IMAP, POP3 or SMTP." />
+                  title="A passkey is a second sign-in factor for local accounts. It never applies to administrators, Microsoft Entra ID accounts, API tokens. Mail clients (IMAP, POP3, SMTP) cannot use a password for these accounts; they sign in with OAuth2 and an API token." />
 
         <el-form v-if="settings" label-width="260px" class="ps-form" @submit.prevent>
             <el-form-item label="Require a passkey for all local users">

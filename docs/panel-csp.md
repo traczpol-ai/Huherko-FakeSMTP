@@ -22,7 +22,7 @@ It follows the panel's own resources: scripts and styles from the same origin, b
 The browser posts violations to `/csp-report` (anonymous, because the login page is covered too). The endpoint stores nothing: each distinct violation
 (directive, blocked URI, source file) becomes one log line `CSP report-only violation: directive=... blocked=... source=... document=...`,
 at most 200 distinct ones per run of the server, query strings removed, control characters replaced, body limited to 16 KB.
-Read them in **Server log** or the log file.
+Read them in **Server log** or the log file. Every distinct violation is also appended to `csp-reports.log` next to the settings file (capped at 1 MB, then rotated to `csp-reports.log.1`). An administrator downloads it from the web UI with the **Download CSP reports** button in the **Server log** tab, or `GET api/admin/csp-reports`; `DELETE api/admin/csp-reports` clears it.
 
 ## Moving to Enforce
 

@@ -338,6 +338,7 @@ namespace Huherko.FakeSmtp
             services.AddScoped<Huherko.FakeSmtp.Server.Diagnostics.DiagnosticsService>();
             services.AddSingleton<Huherko.FakeSmtp.Server.Tls.ManagedTlsCertificateService>();
             services.AddSingleton<Huherko.FakeSmtp.Server.Branding.BrandingService>(); // ADR-071
+            services.AddSingleton<Huherko.FakeSmtp.Server.Html.CspReportFile>(); // RA-009
             services.AddSingleton<Huherko.FakeSmtp.Server.Tls.WebHttpsCertificateProvider>();
 
             services.AddSingleton<Func<RelayOptions, SmtpClient>>(relayOptions =>

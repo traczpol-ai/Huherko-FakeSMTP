@@ -19,6 +19,12 @@ namespace Huherko.FakeSmtp.Controllers
     public class CspReportController : ControllerBase
     {
         private static readonly CspViolationLog Violations = new();
+        private readonly CspReportFile file;
+
+        public CspReportController(CspReportFile file)
+        {
+            this.file = file;
+        }
 
         [HttpPost]
         [RequestSizeLimit(CspViolationLog.MaxBodyBytes)]
@@ -38,6 +44,7 @@ namespace Huherko.FakeSmtp.Controllers
                 if (line != null)
                 {
                     Serilog.Log.ForContext<CspReportController>().Warning("{CspViolation}", line);
+                    file.Append(line);
                 }
             }
 
