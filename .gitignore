@@ -263,3 +263,4 @@ out/
 # VS Code debugging profiles
 .chrome-debug-profile*
 .edge-debug-profile*
+__pycache__/

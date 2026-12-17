@@ -175,6 +175,9 @@ namespace Huherko.FakeSmtp.Server.Settings
 
         public bool Pop3SecureConnectionRequired { get; set; } = false;
 
+        /// <summary>R5-006: IMAP odrzuca LOGIN i AUTHENTICATE (hasło albo token w jawnym tekście), dopóki połączenie nie jest szyfrowane (STARTTLS lub implicit TLS). Jak <see cref="Pop3SecureConnectionRequired"/>.</summary>
+        public bool ImapSecureConnectionRequired { get; set; } = false;
+
         public string DeliverToStdout { get; set; } = "";
 
         public int? ExitAfterMessages { get; set; }

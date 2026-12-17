@@ -46,6 +46,7 @@ namespace Huherko.FakeSmtp.Server.Settings
         public int? ImapPort { get; set; }
         public int? Pop3Port { get; set; }
         public bool? Pop3SecureConnectionRequired { get; set; }
+        public bool? ImapSecureConnectionRequired { get; set; }
 
         public bool? RecreateDb { get; set; }
 

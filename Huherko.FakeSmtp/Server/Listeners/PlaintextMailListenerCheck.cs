@@ -29,10 +29,15 @@ namespace Huherko.FakeSmtp.Server.Listeners
                 return true;
             }
 
-            return isDefault
-                   && string.Equals(protocol, "POP3", StringComparison.OrdinalIgnoreCase)
-                   && string.Equals(tlsMode, nameof(TlsMode.StartTls), StringComparison.OrdinalIgnoreCase)
-                   && options?.Pop3SecureConnectionRequired != true;
+            if (!isDefault || !string.Equals(tlsMode, nameof(TlsMode.StartTls), StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
+            // R5-006: STARTTLS bez wymogu szyfrowania nadal przyjmuje hasło w jawnym tekście przed STARTTLS (IMAP tak samo jak POP3).
+            return string.Equals(protocol, "POP3", StringComparison.OrdinalIgnoreCase)
+                ? options?.Pop3SecureConnectionRequired != true
+                : options?.ImapSecureConnectionRequired != true;
         }
 
         /// <summary>Wariant dla uruchamianego listenera (log startu serwera IMAP/POP3).</summary>

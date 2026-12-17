@@ -78,7 +78,11 @@ def main():
         incomplete.append("image-scan job: %s" % jobs.get("image-scan"))
         lines.append("- Container image CVE scan: **INCOMPLETE**")
     else:
-        vulns = [v for r in img[0].get("Results", []) for v in (r.get("Vulnerabilities") or [])]
+        vulns = []
+        for r in img[0].get("Results", []):
+            for v in (r.get("Vulnerabilities") or []):
+                v["_target"] = "%s [%s]" % (r.get("Target", "?"), r.get("Type", "?"))
+                vulns.append(v)
         by = {}
         for v in vulns:
             by.setdefault(v.get("Severity", "UNKNOWN"), []).append(v)
@@ -87,7 +91,7 @@ def main():
             len(by.get("CRITICAL", [])), len(fixable("CRITICAL")), len(by.get("HIGH", [])), len(fixable("HIGH")), len(by.get("MEDIUM", [])), len(by.get("LOW", []))))
         for sev in ("CRITICAL", "HIGH"):
             for v in fixable(sev)[:25]:
-                lines.append("  - %s %s %s %s -> fixed in %s" % (sev, v.get("VulnerabilityID"), v.get("PkgName"), v.get("InstalledVersion"), v.get("FixedVersion")))
+                lines.append("  - %s %s %s %s -> fixed in %s (in %s)" % (sev, v.get("VulnerabilityID"), v.get("PkgName"), v.get("InstalledVersion"), v.get("FixedVersion"), v["_target"]))
         if fixable("CRITICAL"):
             failed.append("fixable CRITICAL CVE in the image: %s" % ", ".join(sorted({v["VulnerabilityID"] for v in fixable("CRITICAL")})[:10]))
         if fixable("HIGH"):

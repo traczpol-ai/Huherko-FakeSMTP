@@ -40,6 +40,15 @@ namespace Huherko.FakeSmtp.Tests.Server.Listeners
             PlaintextMailListenerCheck.AcceptsPlaintextPasswordsFromNetwork(protocol, address, tls, isDefault, options).Should().Be(expected);
         }
 
+        [Theory]
+        [InlineData(false, true)]
+        [InlineData(true, false)]
+        public void DefaultImapWithStartTls_IsPlaintextCapableUnlessSecureConnectionIsRequired(bool imapRequired, bool expected)
+        {
+            var options = new ServerOptions { ImapSecureConnectionRequired = imapRequired };
+            PlaintextMailListenerCheck.AcceptsPlaintextPasswordsFromNetwork("IMAP", "0.0.0.0", "StartTls", true, options).Should().Be(expected);
+        }
+
         [Fact]
         public void SpecOverload_UsesEffectiveAddressOfDefaultListener()
         {
