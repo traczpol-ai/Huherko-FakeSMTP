@@ -406,6 +406,20 @@
       "cve": "",
       "status": "open",
       "retest": "NOT TESTED (needs a real Entra tenant)"
+    },
+    {
+      "id": "R4-002",
+      "severity": "Low",
+      "classification": "confirmed",
+      "title": "A form field name with unbalanced brackets made POST api/messages/import answer HTTP 500",
+      "location": "Huherko.FakeSmtp/Server/Html/BaselineResponsePolicy.cs WriteGenericErrorAsync (the exception comes from ASP.NET form binding of the [FromForm] parameters of MessageTransferController.Import)",
+      "description": "Found by Schemathesis (ST101) in CI, reproducible in three runs: a multipart field named \"[\" raised ArgumentException ('invalid JQuery syntax') during model binding and the generic handler turned it into a 500. Needs a signed-in user; no data is disclosed (generic body) and the server stays up, so impact is a wrong status and noise in the log. The handler now answers 400 for this exception class.",
+      "cwe": "CWE-20",
+      "owasp": "A03:2021 Injection",
+      "cvss": "",
+      "cve": "",
+      "status": "fixed",
+      "retest": "pentest R4-008-FORM-KEY (PASS) + BaselineResponsePolicyTests.MalformedFormFieldName_Gives400_R4_002; Schemathesis 3587/3587 after the fix, ST101 in runs 50024327354 and 50025739367 before it"
     }
   ]
 }

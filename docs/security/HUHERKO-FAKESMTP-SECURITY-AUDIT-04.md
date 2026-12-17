@@ -6,11 +6,12 @@ All dynamic tests ran on a loopback instance with a temporary database and synth
 
 ## 1. Summary
 
-**Verdict: No Critical or High vulnerability is open. One Medium vulnerability that rounds 1-3 and all scanners missed was confirmed on a running instance and fixed (R4-001: a user a message was shared with could delete the owner's copy). The CI/CD review found one Medium and three Low weaknesses in the workflows, all fixed. Result of the automated gate on the final commit: PASSED (208 of 208 checks). This is a statement about the tests that ran, not a guarantee of security: see 'Not tested'.**
+**Verdict: No Critical or High vulnerability is open. One Medium vulnerability that rounds 1-3 and all scanners missed was confirmed on a running instance and fixed (R4-001: a user a message was shared with could delete the owner's copy); Schemathesis then found one Low (R4-002, HTTP 500 for a malformed form field name), also fixed. The CI/CD review found one Medium and three Low weaknesses in the workflows, all fixed. Result of the automated gate on the final commit: PASSED (209 of 209 checks). This is a statement about the tests that ran, not a guarantee of security: see 'Not tested'.**
 
 | ID | Severity | Title | Status |
 |---|---|---|---|
 | R4-001 | Medium | A user a message was shared with could physically delete the owner's copy | FIXED (on the audit branch, not merged) |
+| R4-002 | Low | A form field name with unbalanced brackets made POST api/messages/import answer HTTP 500 | FIXED (on the audit branch, not merged) |
 | R4-CI-001 | Medium | rebase.yml ran an archived, unpinned third-party action with a repository token on any '/rebase' comment | FIXED (on the audit branch) |
 | R4-CI-002 | Low | 41 action references pinned to mutable tags | FIXED |
 | R4-CI-003 | Low | Workflow contexts expanded into script text | FIXED |
@@ -42,16 +43,16 @@ All dynamic tests ran on a loopback instance with a temporary database and synth
 | Trivy config (Dockerfiles) | Container | RAN, PASSED | 3 misconfigurations, already triaged; the image is not scanned for OS CVEs |
 | Container smoke test (non-root, ports, data volume) | Container | RAN, PASSED |  |
 | OWASP ZAP baseline (passive) and API scan (active, plain user with API token) | DAST | RAN, PASSED | 10 and 12 alerts, none High; CSP-not-set stays (Report-Only decision RA-009) |
-| tools/security/pentest.py | API/SMTP/IMAP/POP3/export | RAN, PASSED | 208 checks, 208 passed, 0 failed, 0 errors; 11 of them are new round 4 checks |
-| tools/security/fuzz_smtp.py (mutational SMTP/MIME fuzzer, deterministic seed) | Fuzzing | RAN, PASSED | 300 s run: 405 SMTP sequences, 368 MIME messages (361 accepted), 0 crashes, alive at the end. Final commit, 600 s run (50021130433): 820 SMTP sequences, 874 MIME messages (859 accepted), 0 crashes, alive at the end. |
-| Schemathesis 4.36.2 against the OpenAPI document (plain user token) | API fuzzing | RAN, PASSED | Final commit: 3650 cases, 3650 passed (no 5xx); earlier run 3581/3581; some admin-only operations return only 401/403 and 42 operations mostly rejected generated data (schema mismatch warning) |
+| tools/security/pentest.py | API/SMTP/IMAP/POP3/export | RAN, PASSED | 209 checks, 209 passed, 0 failed, 0 errors; 12 of them are new round 4 checks |
+| tools/security/fuzz_smtp.py (mutational SMTP/MIME fuzzer, deterministic seed) | Fuzzing | RAN, PASSED | 300 s run: 405 SMTP sequences, 368 MIME messages (361 accepted), 0 crashes, alive at the end. Earlier 600 s run (50021130433): 820 SMTP sequences, 874 MIME messages, 0 crashes; final commit (50027625947): 353 sequences, 311 MIME messages, 0 crashes, alive at the end. |
+| Schemathesis 4.36.2 against the OpenAPI document (plain user token) | API fuzzing | RAN, PASSED | Final commit: 3587 cases, 3587 passed (no 5xx); it found R4-002 in two earlier runs (1 unique failure, ST101); some admin-only operations return only 401/403 and 42 operations mostly rejected generated data (schema mismatch warning) |
 | CycloneDX SBOM (NuGet, npm) | SCA | RAN, PASSED | generated; not analysed further |
 | Mutated .msg containers through the import path (pentest R4-004) | Parser fuzzing | RAN, PASSED | 106 deterministic mutants of a valid OLE file; no 5xx, stack trace or stall over 30 s |
 | zizmor 1.33.1 (workflow static analysis, offline, run locally in the sandbox) | CI/CD | RAN | before: 41 unpinned-uses, 2 template-injection, 1 dangerous-triggers, 1 archived-uses, 1 excessive-permissions, 5 cache-poisoning. After: 0 errors except 5 cache-poisoning (accepted, R4-CI-004) and 2 artipacked warnings (jobs that push) |
 | Unit tests (unit-tests job of 'fork - Windows package', ~1560 tests), PowerShell/Pester, MSI install test | Regression | RAN, PASSED | run 50018218642 green |
 | Manual review: sharing, import, MSG converter, delete paths, SignalR audience, Entra flow, workflows | Review | DONE | see Findings |
 
-Runs: baseline demo 50018083609 on branch claude/r4-baseline-demo (same tests, R4-001 fix reverted); final 50018218566 (commit 900b38b, security workflow; one transient ZAP image pull failure re-run with rerun-failed-jobs); package 50018218642 (fork - Windows package: unit-tests, PowerShell, WiX, MSI install test); fuzz 50015511083 (security-audit-round-3 workflow, 300 s) and 50021130433 (final commit, 600 s, all jobs green).
+Runs: baseline demo 50018083609 on branch claude/r4-baseline-demo (same tests, R4-001 fix reverted); final 50027615491 and 50027626001 (final commit, security workflow, 209/209 checks); earlier 50018218566 (208/208; one transient ZAP image pull failure re-run with rerun-failed-jobs); package 50027615324 (fork - Windows package: unit-tests incl. the new R4-002 test, PowerShell, WiX, MSI install test); fuzz 50015511083 (security-audit-round-3 workflow, 300 s) and 50021130433 (final commit, 600 s, all jobs green).
 
 ## 4. Findings
 
@@ -65,6 +66,16 @@ Runs: baseline demo 50018083609 on branch claude/r4-baseline-demo (same tests, R
 - Regression test: pentest R4-001-SHARED-DELETE and R4-001-SHARED-TRASH: FAIL on the baseline, PASS on the fix branch (run 50018218566).
 - Status: **FIXED (on the audit branch, not merged)**
 - Note: On the baseline the follow-on checks R4-002, R4-003 and R4-004 also failed; that is only a consequence of the deleted test message.
+
+### R4-002 [LOW] A form field name with unbalanced brackets made POST api/messages/import answer HTTP 500
+- Risk: Low, CVSS 3.1 (AV:N/AC:L/PR:L/UI:N/S:U/C:N/I:N/A:L, my estimate) (CWE-20, OWASP A03:2021)
+- Location: Huherko.FakeSmtp/Server/Html/BaselineResponsePolicy.cs WriteGenericErrorAsync (exception raised by ASP.NET form binding of MessageTransferController.Import)
+- Cause: A multipart field named "[" makes the form value provider throw ArgumentException (invalid JQuery syntax); the generic handler mapped every unhandled exception to 500.
+- Impact: A signed-in user gets a wrong status code and a logged exception; no data disclosed, the server stays up.
+- Evidence: Found by Schemathesis (ST101), reproduced in runs 50024327354 and 50025739367; replay: multipart field name "[" with value null on POST /api/messages/import.
+- Fix: The exception handler answers 400 (generic body) for this exception class.
+- Regression test: pentest R4-008-FORM-KEY (PASS), unit test BaselineResponsePolicyTests.MalformedFormFieldName_Gives400_R4_002 (PASS), Schemathesis 3587/3587 on the fixed code (run 50027625947).
+- Status: **FIXED (on the audit branch, not merged)**
 
 ### R4-CI-001 [MEDIUM] rebase.yml ran an archived, unpinned third-party action with a repository token on any '/rebase' comment
 - Risk: Medium (CWE-829, OWASP A08:2021)
@@ -147,7 +158,7 @@ Runs: baseline demo 50018083609 on branch claude/r4-baseline-demo (same tests, R
 - NOT TESTED dynamically: SignalR hub: message events are sent only to users in scope (code review, no live hub test)
 - NOT TESTED: OSV-Scanner/CodeQL GitHub Security tab alerts were not opened in the GitHub UI
 
-INCOMPLETE events during this audit: the first CI run did not execute the new checks (my test script called them after its main guard), and one later run had a ZAP image pull fail; it passed after `rerun-failed-jobs`. The final run has no INCOMPLETE part. One intermediate run failed on R4-006 because a token gets 401 where a cookie gets 403; both are refusals, the check was corrected to compare refusal, not the code.
+INCOMPLETE events during this audit: the first CI run did not execute the new checks (my test script called them after its main guard), and one later run had a ZAP image pull fail; it passed after `rerun-failed-jobs`. The final run has no INCOMPLETE part. One run of the security report failed on a recurring ZAP "PII Disclosure" alert (a Luhn match inside a 400 error body's trace id, now triaged for /api/messages/*, same as in round 3). One intermediate run failed on R4-006 because a token gets 401 where a cookie gets 403; both are refusals, the check was corrected to compare refusal, not the code.
 
 ## 7. Recommendations
 
