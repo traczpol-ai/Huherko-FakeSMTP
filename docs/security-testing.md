@@ -64,6 +64,9 @@ The script refuses any target that is not loopback. Exit code 0 = all passed, 1 
 - **ZAP API scan, authenticated and active** (`zap_prepare.py`, `zap_hook.py`): the OpenAPI document is fetched as a plain user, an API token of that user is sent with every request, and ZAP attacks the operations for at most 12 minutes. It runs only against the throw-away instance on loopback; the admin account is deliberately not used, because an active scan would call destructive admin operations.
 - **Container** job: builds `Dockerfile.linux`, runs it, checks that it is not root and that web, SMTP and the data directory work.
 
+- **Round 4** (`round4_checks`): a recipient cannot physically delete a shared message (single, bulk, delete-all) but can trash it for themselves; group-shared access ends when the member is removed or the group is disabled or deleted; a deleted account loses session and token and a re-created account with the same name inherits nothing; 100+ deterministic mutants of a valid `.msg` (OLE header fields, FAT/DIFAT words, truncation, random flips) and odd `.eml` imports (Bcc bomb, header bomb, NUL, depth bomb, over 25 MB, over 100 files) give no 5xx, stack trace or stall; cookie and API-token calls (what the API Browser sends) agree on 14 endpoints and neither reaches admin or foreign data; a foreign and a non-existent message id are indistinguishable.
+- **Workflow analysis**: run `zizmor --offline .github/workflows` (pip install zizmor); the audit 4 result is in the report.
+
 ## Limits
 
 - The authenticated ZAP scan uses a plain user's token, so admin-only operations are scanned only for their refusal (they are covered functionally by `pentest.py`).

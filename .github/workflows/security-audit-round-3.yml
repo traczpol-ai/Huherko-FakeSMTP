@@ -12,6 +12,10 @@ on:
         description: 'Duration of the SMTP/MIME fuzzer in seconds (max 900)'
         required: false
         default: '240'
+      schemathesis_seed:
+        description: 'Seed to replay a Schemathesis failure (printed at the end of its log)'
+        required: false
+        default: ''
   pull_request:
 
 permissions:
@@ -73,6 +77,8 @@ jobs:
           echo "fuzzer exit code: $rc"
           [ -s out/fuzz.json ] || { echo "::error::the fuzzer produced no result file"; exit 1; }
       - name: Schemathesis against the OpenAPI document (plain user, API token, no server error allowed)
+        env:
+          ST_SEED: ${{ github.event.inputs.schemathesis_seed }}
         run: |
           set -u
           python3 -m venv out/venv
@@ -84,8 +90,13 @@ jobs:
           out/venv/bin/st run out/openapi.json --url http://127.0.0.1:5098 -H "Authorization: Bearer $TOKEN" \
             --checks not_a_server_error --max-examples 25 --workers 2 --request-timeout 30 \
             --exclude-path-regex '(/api/account/tokens|/api/account/change-password|/api/messages/\*|/api/messages/bulk/delete|/api/messages/send)' \
+            ${ST_SEED:+--seed "$ST_SEED"} \
             --report junit --report-dir out/schemathesis > out/schemathesis.log 2>&1 || rc=$?
           echo "schemathesis exit code: $rc"; tail -60 out/schemathesis.log
+          if [ "$rc" != "0" ]; then
+            echo "::group::Schemathesis failure details"; grep -n -A40 "FAILURES" out/schemathesis.log | head -150 || true; echo "::endgroup::"
+            echo "::group::Server exceptions"; grep -nE "\[ERR\]|Exception" out/server-fuzz.log | tail -30 | cut -c1-400 || true; echo "::endgroup::"
+          fi
           echo "$rc" > out/schemathesis.rc
           rm -f out/st-token.txt
           curl -fsS -o /dev/null http://127.0.0.1:5098/api/account/me || { echo "::error::the instance did not survive Schemathesis"; exit 1; }

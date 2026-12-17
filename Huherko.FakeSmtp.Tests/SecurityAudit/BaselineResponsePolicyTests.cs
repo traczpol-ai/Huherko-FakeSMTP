@@ -1,3 +1,4 @@
+using System;
 using System.IO;
 using System.Text;
 using System.Threading.Tasks;
@@ -40,6 +41,23 @@ namespace Huherko.FakeSmtp.Tests.SecurityAudit
             off.Request.Scheme = "https";
             BaselineResponsePolicy.ApplyHsts(off, 0);
             off.Response.Headers.ContainsKey("Strict-Transport-Security").Should().BeFalse("0 switches the header off");
+        }
+
+        [Fact]
+        public async Task MalformedFormFieldName_Gives400_R4_002()
+        {
+            var context = new DefaultHttpContext();
+            context.Response.Body = new MemoryStream();
+            context.Features.Set<Microsoft.AspNetCore.Diagnostics.IExceptionHandlerFeature>(new Microsoft.AspNetCore.Diagnostics.ExceptionHandlerFeature
+            {
+                Error = new ArgumentException("The key '[' is invalid JQuery syntax because it is missing a closing bracket. (Parameter 'key')"),
+            });
+
+            await BaselineResponsePolicy.WriteGenericErrorAsync(context);
+
+            context.Response.StatusCode.Should().Be(400);
+            context.Response.Body.Position = 0;
+            new StreamReader(context.Response.Body, Encoding.UTF8).ReadToEnd().Should().Be(BaselineResponsePolicy.BadRequestBody);
         }
 
         [Fact]
