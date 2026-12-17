@@ -32,23 +32,6 @@ namespace Huherko.FakeSmtp.Data
         private IQueryable<Message> Scoped(AccessPrincipal principal) =>
             accessService.ApplyScope(dbContext.Messages, principal);
 
-        /// <summary>
-        /// Round 4 (R4-001): physical removal is limited for messages that carry explicit grants (imported and shared messages, ADR-089).
-        /// A user such a message was merely shared with (or a group member) can remove it from their own view (trash), but cannot destroy
-        /// the owner's copy for everyone. The owner (self-grant) and administrators keep full delete; mail received over SMTP (no grants) is unchanged.
-        /// </summary>
-        private IQueryable<Message> PhysicallyDeletable(AccessPrincipal principal)
-        {
-            IQueryable<Message> scoped = Scoped(principal);
-            if (principal == null || principal.IsAdministrator || principal.UserId == null)
-            {
-                return scoped;
-            }
-
-            Guid uid = principal.UserId.Value;
-            return scoped.Where(m => !m.AccessGrants.Any() || m.AccessGrants.Any(g => g.UserId == uid && g.GrantedByUserId == uid));
-        }
-
         private void Notify(string mailbox, IReadOnlyCollection<Guid> audience) =>
             notificationsSender?.SendMessagesChangedAsync(mailbox, audience).Wait();
 
@@ -280,7 +263,7 @@ namespace Huherko.FakeSmtp.Data
         public async Task<bool> DeleteMessageInScope(Guid id, AccessPrincipal principal)
         {
             bool found = false;
-            await taskQueue.QueueTask(() => found = DeleteOne(PhysicallyDeletable(principal), id), true);
+            await taskQueue.QueueTask(() => found = DeleteOne(Scoped(principal), id), true);
             return found;
         }
 
@@ -300,7 +283,7 @@ namespace Huherko.FakeSmtp.Data
 
         public Task DeleteAllMessagesInScope(string mailbox, AccessPrincipal principal)
         {
-            return taskQueue.QueueTask(() => DeleteAll(PhysicallyDeletable(principal), mailbox), true);
+            return taskQueue.QueueTask(() => DeleteAll(Scoped(principal), mailbox), true);
         }
 
         public Task<Message> TryGetMessageById(Guid id, bool tracked)
