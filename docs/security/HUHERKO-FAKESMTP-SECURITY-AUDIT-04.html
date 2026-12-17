@@ -1,0 +1,143 @@
+<!DOCTYPE html><html lang='en'><head><meta charset='utf-8'><title>HUHERKO-FAKESMTP-SECURITY-AUDIT-04</title><style>body{font:14px/1.5 system-ui,sans-serif;max-width:1100px;margin:24px auto;padding:0 16px;color:#1c2833}table{border-collapse:collapse;width:100%;margin:12px 0}th,td{border:1px solid #d5d8dc;padding:5px 8px;text-align:left;vertical-align:top}th{background:#f4f6f7}code{background:#f4f6f7;padding:1px 4px}</style></head><body>
+<h1>HUHERKO-FAKESMTP-SECURITY-AUDIT-04</h1>
+<p>Date: 2026-12-17 · Base: origin/master f09cc223 (ADR-089 sharing, import EML/MSG, API Browser, preview ADR-087 on top of rounds 1-3) · Audit branch: claude/project-thread-fsur1h (fix + tests + workflow hardening; NOT merged)</p>
+<p>All dynamic tests ran on a loopback instance with a temporary database and synthetic users in GitHub Actions. Nothing touched production, nothing was deployed.</p>
+<h2>1. Summary</h2>
+<p><b>Verdict: No Critical or High vulnerability is open. One Medium vulnerability that rounds 1-3 and all scanners missed was confirmed on a running instance and fixed (R4-001: a user a message was shared with could delete the owner&#x27;s copy). The CI/CD review found one Medium and three Low weaknesses in the workflows, all fixed. Result of the automated gate on the final commit: PASSED (208 of 208 checks). This is a statement about the tests that ran, not a guarantee of security: see &#x27;Not tested&#x27;.</b></p>
+<table>
+<tr><th>ID</th><th>Severity</th><th>Title</th><th>Status</th></tr>
+<tr><td>R4-001</td><td>Medium</td><td>A user a message was shared with could physically delete the owner&#x27;s copy</td><td>FIXED (on the audit branch, not merged)</td></tr>
+<tr><td>R4-CI-001</td><td>Medium</td><td>rebase.yml ran an archived, unpinned third-party action with a repository token on any &#x27;/rebase&#x27; comment</td><td>FIXED (on the audit branch)</td></tr>
+<tr><td>R4-CI-002</td><td>Low</td><td>41 action references pinned to mutable tags</td><td>FIXED</td></tr>
+<tr><td>R4-CI-003</td><td>Low</td><td>Workflow contexts expanded into script text</td><td>FIXED</td></tr>
+<tr><td>R4-CI-004</td><td>Low</td><td>Caches used in jobs that build release artifacts</td><td>ACCEPTED (owner to confirm)</td></tr>
+<tr><td>R4-P01</td><td>Low</td><td>Entra first sign-in link falls back from preferred_username/upn to the email claim</td><td>OPEN (potential)</td></tr>
+<tr><td>R4-P02</td><td>Low</td><td>Entra redirect URI built from the Host header when none is configured</td><td>OPEN (potential)</td></tr>
+</table>
+<h2>2. Scope of the tests</h2>
+<p style='margin:2px 0 2px 16px'>&bull; <b>Authentication / authorization bypass, privilege escalation, IDOR/BOLA</b>: Pentest (208 checks incl. foreign ids on view, raw, download, attachments, list, search, delete, bulk, shares, exports, rules, folders, tokens), R4-006/007; no bypass found.</p>
+<p style='margin:2px 0 2px 16px'>&bull; <b>User isolation (Admin, User A, User B, anonymous)</b>: Done with synthetic users in pentest (alice, bob, r4owner, r4guest, anonymous, admin). User A cannot read, download, export or change User B&#x27;s data; the only isolation break was R4-001 (integrity, not confidentiality).</p>
+<p style='margin:2px 0 2px 16px'>&bull; <b>API Browser parity</b>: R4-006: 14 endpoints compared with cookie and with the API token that the API Browser sends: same results, admin APIs refused for both (401 for a token, 403 for a cookie; both are a refusal). The API Browser is a static page that calls the same API; no server-side proxying exists, so no SSRF path through it.</p>
+<p style='margin:2px 0 2px 16px'>&bull; <b>Business logic</b>: Access after permission/ACL/group change (R3 + R4-002), after account disable (R3) and after account deletion plus re-creation of the same name (R4-003), parallel operations (R3-RACE), export after revocation (R3-001), delete by recipient (R4-001), sharing by non-owner (SHARE-*).</p>
+<p style='margin:2px 0 2px 16px'>&bull; <b>SMTP protocol and parser</b>: Fuzzer (sequences, bad commands, MIME mutations, long headers, bare LF, bad encodings), SMTP smuggling, size limits, 100+ connections, recipient limit; pentest SMTP-* and R3-MIME-* corpus.</p>
+<p style='margin:2px 0 2px 16px'>&bull; <b>Import parsers (.eml, .msg)</b>: New in round 4: 106 .msg mutants, Bcc/header/depth bombs, 25 MB and 100 file limits, anonymous import; no 5xx.</p>
+<p style='margin:2px 0 2px 16px'>&bull; <b>Injection / XSS / CSRF / traversal / deserialization</b>: SQL/Dynamic-LINQ payloads, XSS corpus in HTML mail with sandbox CSP, CSRF with and without Sec-Fetch-Site, traversal in file names and job ids, CodeQL and Semgrep. No System.Text.Json polymorphic or BinaryFormatter use found.</p>
+<p style='margin:2px 0 2px 16px'>&bull; <b>SSRF / outbound requests</b>: The only HttpClient in the server is the Entra OIDC client, which calls the fixed host login.microsoftonline.com with a GUID tenant id (validated on save); relay targets are administrator rules. The API Browser does not proxy requests.</p>
+<p style='margin:2px 0 2px 16px'>&bull; <b>CI/CD (stage 8)</b>: zizmor over all workflows plus manual review: token permissions, pinning, triggers, contexts, secrets (no secrets used by security workflows), artifacts (30-90 days retention, no secrets in them).</p>
+<h2>3. Tools that actually ran</h2>
+<table>
+<tr><th>Tool</th><th>Kind</th><th>Status</th><th>Result</th></tr>
+<tr><td>CodeQL security-extended (csharp, javascript-typescript)</td><td>SAST</td><td>RAN, PASSED</td><td>13 results, reviewed in the security report (0 new High)</td></tr>
+<tr><td>Semgrep 1.189.0 (p/security-audit, p/csharp, p/typescript)</td><td>SAST</td><td>RAN, PASSED</td><td>12 results, 0 scanner errors</td></tr>
+<tr><td>OSV-Scanner</td><td>SCA</td><td>RAN, PASSED</td><td>3 advisories, all in vendored WiX test data (not shipped), triaged</td></tr>
+<tr><td>npm audit (ClientApp, root), dotnet list package --vulnerable</td><td>SCA</td><td>RAN, PASSED</td><td>0 vulnerable packages</td></tr>
+<tr><td>Gitleaks (full history)</td><td>Secrets</td><td>RAN, PASSED</td><td>0 findings</td></tr>
+<tr><td>Trivy config (Dockerfiles)</td><td>Container</td><td>RAN, PASSED</td><td>3 misconfigurations, already triaged; the image is not scanned for OS CVEs</td></tr>
+<tr><td>Container smoke test (non-root, ports, data volume)</td><td>Container</td><td>RAN, PASSED</td><td></td></tr>
+<tr><td>OWASP ZAP baseline (passive) and API scan (active, plain user with API token)</td><td>DAST</td><td>RAN, PASSED</td><td>10 and 12 alerts, none High; CSP-not-set stays (Report-Only decision RA-009)</td></tr>
+<tr><td>tools/security/pentest.py</td><td>API/SMTP/IMAP/POP3/export</td><td>RAN, PASSED</td><td>208 checks, 208 passed, 0 failed, 0 errors; 11 of them are new round 4 checks</td></tr>
+<tr><td>tools/security/fuzz_smtp.py (mutational SMTP/MIME fuzzer, deterministic seed)</td><td>Fuzzing</td><td>RAN, PASSED</td><td>300 s run: 405 SMTP sequences, 368 MIME messages (361 accepted), 0 crashes, alive at the end. Final commit, 600 s run (50021130433): 820 SMTP sequences, 874 MIME messages (859 accepted), 0 crashes, alive at the end.</td></tr>
+<tr><td>Schemathesis 4.36.2 against the OpenAPI document (plain user token)</td><td>API fuzzing</td><td>RAN, PASSED</td><td>Final commit: 3650 cases, 3650 passed (no 5xx); earlier run 3581/3581; some admin-only operations return only 401/403 and 42 operations mostly rejected generated data (schema mismatch warning)</td></tr>
+<tr><td>CycloneDX SBOM (NuGet, npm)</td><td>SCA</td><td>RAN, PASSED</td><td>generated; not analysed further</td></tr>
+<tr><td>Mutated .msg containers through the import path (pentest R4-004)</td><td>Parser fuzzing</td><td>RAN, PASSED</td><td>106 deterministic mutants of a valid OLE file; no 5xx, stack trace or stall over 30 s</td></tr>
+<tr><td>zizmor 1.33.1 (workflow static analysis, offline, run locally in the sandbox)</td><td>CI/CD</td><td>RAN</td><td>before: 41 unpinned-uses, 2 template-injection, 1 dangerous-triggers, 1 archived-uses, 1 excessive-permissions, 5 cache-poisoning. After: 0 errors except 5 cache-poisoning (accepted, R4-CI-004) and 2 artipacked warnings (jobs that push)</td></tr>
+<tr><td>Unit tests (unit-tests job of &#x27;fork - Windows package&#x27;, ~1560 tests), PowerShell/Pester, MSI install test</td><td>Regression</td><td>RAN, PASSED</td><td>run 50018218642 green</td></tr>
+<tr><td>Manual review: sharing, import, MSG converter, delete paths, SignalR audience, Entra flow, workflows</td><td>Review</td><td>DONE</td><td>see Findings</td></tr>
+</table>
+<p>Runs: baseline demo 50018083609 on branch claude/r4-baseline-demo (same tests, R4-001 fix reverted); final 50018218566 (commit 900b38b, security workflow; one transient ZAP image pull failure re-run with rerun-failed-jobs); package 50018218642 (fork - Windows package: unit-tests, PowerShell, WiX, MSI install test); fuzz 50015511083 (security-audit-round-3 workflow, 300 s) and 50021130433 (final commit, 600 s, all jobs green).</p>
+<h2>4. Findings</h2>
+<h3>R4-001 [MEDIUM] A user a message was shared with could physically delete the owner&#x27;s copy</h3>
+<p style='margin:2px 0 2px 16px'>&bull; Risk: Medium, CVSS 4.3 (AV:N/AC:L/PR:L/UI:N/S:U/C:N/I:L/A:L, my estimate) (CWE-285, OWASP A01:2021)</p>
+<p style='margin:2px 0 2px 16px'>&bull; Location: Huherko.FakeSmtp/Data/MessagesRepository.cs: DeleteMessageInScope, DeleteAllMessagesInScope (used by DELETE api/messages/{id}, POST bulk/delete, DELETE api/messages/*, IMAP and POP3 delete)</p>
+<p style='margin:2px 0 2px 16px'>&bull; Cause: Delete used the caller&#x27;s read scope. ADR-089 added explicit grants to that scope, so every recipient with the delete permission could remove the database row for everyone.</p>
+<p style='margin:2px 0 2px 16px'>&bull; Impact: Integrity and availability of another user&#x27;s data: the owner (and all other recipients) lost an imported message that someone else had shared. Needs an account with access to the share and the delete permission (granted to users by default in the test setup).</p>
+<p style='margin:2px 0 2px 16px'>&bull; Evidence: Baseline branch claude/r4-baseline-demo, run 50018083609: FAIL R4-001-SHARED-DELETE -&gt; guest saw it=True; DELETE=200, bulk=200, delete-all=200; owner still sees it=False.</p>
+<p style='margin:2px 0 2px 16px'>&bull; Fix: Physical removal of a message that carries explicit grants is limited to the owner (self-grant) and administrators; recipients use bulk/trash to remove it from their own view. SMTP mail (no grants) is unchanged.</p>
+<p style='margin:2px 0 2px 16px'>&bull; Regression test: pentest R4-001-SHARED-DELETE and R4-001-SHARED-TRASH: FAIL on the baseline, PASS on the fix branch (run 50018218566).</p>
+<p style='margin:2px 0 2px 16px'>&bull; Status: <b>FIXED (on the audit branch, not merged)</b></p>
+<p style='margin:2px 0 2px 16px'>&bull; Note: On the baseline the follow-on checks R4-002, R4-003 and R4-004 also failed; that is only a consequence of the deleted test message.</p>
+<h3>R4-CI-001 [MEDIUM] rebase.yml ran an archived, unpinned third-party action with a repository token on any &#x27;/rebase&#x27; comment</h3>
+<p style='margin:2px 0 2px 16px'>&bull; Risk: Medium (CWE-829, OWASP A08:2021)</p>
+<p style='margin:2px 0 2px 16px'>&bull; Location: .github/workflows/rebase.yml</p>
+<p style='margin:2px 0 2px 16px'>&bull; Cause: issue_comment trigger, no permissions block, cirrus-actions/rebase@1.8 (mutable tag, archived repository), full-history checkout with GITHUB_TOKEN.</p>
+<p style='margin:2px 0 2px 16px'>&bull; Impact: A re-tagged or compromised action would run with the repository&#x27;s default token (push rights).</p>
+<p style='margin:2px 0 2px 16px'>&bull; Evidence: zizmor: dangerous-triggers, archived-uses, excessive-permissions, unpinned-uses.</p>
+<p style='margin:2px 0 2px 16px'>&bull; Fix: Workflow removed (upstream leftover). Can be re-added with a SHA-pinned action, <code>permissions: contents: write</code> and an <code>author_association</code> check if wanted.</p>
+<p style='margin:2px 0 2px 16px'>&bull; Regression test: zizmor re-run: these audits no longer fire.</p>
+<p style='margin:2px 0 2px 16px'>&bull; Status: <b>FIXED (on the audit branch)</b></p>
+<h3>R4-CI-002 [LOW] 41 action references pinned to mutable tags</h3>
+<p style='margin:2px 0 2px 16px'>&bull; Risk: Low (CWE-829, OWASP A08:2021)</p>
+<p style='margin:2px 0 2px 16px'>&bull; Location: fork-windows-package.yml, pr-title-check.yml, wiki-screenshots.yml, wix-update.yml</p>
+<p style='margin:2px 0 2px 16px'>&bull; Cause: Only security.yml was pinned to commit SHAs.</p>
+<p style='margin:2px 0 2px 16px'>&bull; Impact: A moved tag in an action repository changes what runs in the release build.</p>
+<p style='margin:2px 0 2px 16px'>&bull; Evidence: zizmor unpinned-uses: 41.</p>
+<p style='margin:2px 0 2px 16px'>&bull; Fix: All pinned to commit SHAs (version in a comment); build-only checkouts set persist-credentials: false.</p>
+<p style='margin:2px 0 2px 16px'>&bull; Regression test: zizmor unpinned-uses: 0; the unit-tests, PowerShell, WiX, build, smoke and MSI jobs ran green with the pinned actions.</p>
+<p style='margin:2px 0 2px 16px'>&bull; Status: <b>FIXED</b></p>
+<h3>R4-CI-003 [LOW] Workflow contexts expanded into script text</h3>
+<p style='margin:2px 0 2px 16px'>&bull; Risk: Low (CWE-94, OWASP A03:2021)</p>
+<p style='margin:2px 0 2px 16px'>&bull; Location: fork-windows-package.yml (version step: github.ref_name, run_number, sha), wix-update.yml (dispatch input tag)</p>
+<p style='margin:2px 0 2px 16px'>&bull; Cause: ${{ }} inside run: blocks.</p>
+<p style='margin:2px 0 2px 16px'>&bull; Impact: A branch name or dispatch input with a quote could run commands; only users with write access can set them.</p>
+<p style='margin:2px 0 2px 16px'>&bull; Evidence: zizmor template-injection (error).</p>
+<p style='margin:2px 0 2px 16px'>&bull; Fix: Values are passed through env.</p>
+<p style='margin:2px 0 2px 16px'>&bull; Regression test: zizmor: 0 errors; version step produced the same artifact names in the green run.</p>
+<p style='margin:2px 0 2px 16px'>&bull; Status: <b>FIXED</b></p>
+<h3>R4-CI-004 [LOW] Caches used in jobs that build release artifacts</h3>
+<p style='margin:2px 0 2px 16px'>&bull; Risk: Low (CWE-345, OWASP A08:2021)</p>
+<p style='margin:2px 0 2px 16px'>&bull; Location: fork-windows-package.yml (npm cache, WiX feed cache)</p>
+<p style='margin:2px 0 2px 16px'>&bull; Cause: actions/cache and setup-node cache restore data in release jobs.</p>
+<p style='margin:2px 0 2px 16px'>&bull; Impact: Only a person with write access could poison a cache that a tag build restores (no fork or pull_request triggers; branch caches are not readable from the default branch or tags).</p>
+<p style='margin:2px 0 2px 16px'>&bull; Evidence: zizmor cache-poisoning (5).</p>
+<p style='margin:2px 0 2px 16px'>&bull; Fix: None. ACCEPTED RISK, the owner should confirm (option: disable caches for tag builds).</p>
+<p style='margin:2px 0 2px 16px'>&bull; Regression test: n/a</p>
+<p style='margin:2px 0 2px 16px'>&bull; Status: <b>ACCEPTED (owner to confirm)</b></p>
+<h3>R4-P01 [LOW] Entra first sign-in link falls back from preferred_username/upn to the email claim</h3>
+<p style='margin:2px 0 2px 16px'>&bull; Risk: Low (CWE-290, OWASP A07:2021)</p>
+<p style='margin:2px 0 2px 16px'>&bull; Location: Server/Entra/EntraOidcClient.cs (Upn = preferred_username ?? upn ?? email); EntraSignInService.ResolveUserAsync</p>
+<p style='margin:2px 0 2px 16px'>&bull; Cause: A pending link is completed by the first token of the pinned tenant whose claim equals the expected UPN.</p>
+<p style='margin:2px 0 2px 16px'>&bull; Impact: The email claim is weaker than the UPN (guest accounts); theoretical, needs the pending link and a token from the same tenant.</p>
+<p style='margin:2px 0 2px 16px'>&bull; Evidence: Code review only.</p>
+<p style='margin:2px 0 2px 16px'>&bull; Fix: Not changed. Recommendation: match on preferred_username/upn only, or enter the object id when linking.</p>
+<p style='margin:2px 0 2px 16px'>&bull; Regression test: NOT TESTED (no real tenant)</p>
+<p style='margin:2px 0 2px 16px'>&bull; Status: <b>OPEN (potential)</b></p>
+<h3>R4-P02 [LOW] Entra redirect URI built from the Host header when none is configured</h3>
+<p style='margin:2px 0 2px 16px'>&bull; Risk: Low (CWE-601, OWASP A05:2021)</p>
+<p style='margin:2px 0 2px 16px'>&bull; Location: Controllers/EntraAuthController.cs ResolveRedirectUri</p>
+<p style='margin:2px 0 2px 16px'>&bull; Cause: Fallback to Request.Host.</p>
+<p style='margin:2px 0 2px 16px'>&bull; Impact: Microsoft rejects unregistered redirect URIs and the flow cookie is bound to the browser; not exploitable for code theft. Same as R3-P2.</p>
+<p style='margin:2px 0 2px 16px'>&bull; Evidence: Code review only.</p>
+<p style='margin:2px 0 2px 16px'>&bull; Fix: Not changed. Configure RedirectUri in production.</p>
+<p style='margin:2px 0 2px 16px'>&bull; Regression test: NOT TESTED (no real tenant)</p>
+<p style='margin:2px 0 2px 16px'>&bull; Status: <b>OPEN (potential)</b></p>
+<h2>5. Comparison with earlier audits</h2>
+<table>
+<tr><th>Audit</th><th>Result then</th><th>Round 4 verification</th></tr>
+<tr><td>Round 1 (SA-001..SA-012)</td><td>all fixed</td><td>Re-exercised by the pentest checks of the final run (error disclosure, headers, limits, non-root image, attachment names, export names): PASSED.</td></tr>
+<tr><td>Round 2 re-audit (RA-001..RA-009)</td><td>RA-001..RA-008 fixed, RA-009 (CSP Report-Only) accepted by the owner</td><td>BCC oracles, SMTP smuggling, XOAUTH2/passkey checks re-exercised: PASSED. RA-005/RA-006 still not load-tested.</td></tr>
+<tr><td>Round 3 (R3-001, R3-002)</td><td>fixed</td><td>R3-001-EXPORT-REVOKE/DISABLED, R3-MIME-* re-exercised: PASSED. R3-P1 resolved by ADR-089; that feature is where R4-001 was found.</td></tr>
+<tr><td>Round 4 (this report)</td><td>R4-001 Medium fixed; 4 CI/CD findings fixed or accepted; 2 potential Low open</td><td>The fix for R3-P1 (sharing) introduced R4-001: a fix of an earlier audit created a new problem, now closed.</td></tr>
+</table>
+<h2>6. Not tested</h2>
+<p style='margin:2px 0 2px 16px'>&bull; NOT TESTED: Microsoft Entra ID sign-in against a real tenant (including R4-P01 and R4-P02)</p>
+<p style='margin:2px 0 2px 16px'>&bull; NOT TESTED: Load/memory behaviour under many concurrent large SMTP sessions (RA-005, RA-006) on a dedicated runner</p>
+<p style='margin:2px 0 2px 16px'>&bull; NOT TESTED: Opening exported .msg/.pst files in Outlook; Windows installer paths beyond the CI MSI test</p>
+<p style='margin:2px 0 2px 16px'>&bull; NOT TESTED: Browser-level XSS of the SPA with a real browser against hostile mail (ZAP passive + sandbox/CSP checks only)</p>
+<p style='margin:2px 0 2px 16px'>&bull; NOT TESTED: IMAP/POP3/SMTP TLS modes (covered by unit/E2E tests only)</p>
+<p style='margin:2px 0 2px 16px'>&bull; NOT TESTED: OS package CVEs of the container image (Trivy ran in config mode only)</p>
+<p style='margin:2px 0 2px 16px'>&bull; NOT TESTED: Authenticated ZAP active scan as administrator (deliberately avoided: destructive operations)</p>
+<p style='margin:2px 0 2px 16px'>&bull; NOT TESTED dynamically: SignalR hub: message events are sent only to users in scope (code review, no live hub test)</p>
+<p style='margin:2px 0 2px 16px'>&bull; NOT TESTED: OSV-Scanner/CodeQL GitHub Security tab alerts were not opened in the GitHub UI</p>
+<p>INCOMPLETE events during this audit: the first CI run did not execute the new checks (my test script called them after its main guard), and one later run had a ZAP image pull fail; it passed after <code>rerun-failed-jobs</code>. The final run has no INCOMPLETE part. One intermediate run failed on R4-006 because a token gets 401 where a cookie gets 403; both are refusals, the check was corrected to compare refusal, not the code.</p>
+<h2>7. Recommendations</h2>
+<p style='margin:2px 0 2px 16px'>&bull; Merge the audit branch after review (PR); the change to MessagesRepository is small and covered by the pentest.</p>
+<p style='margin:2px 0 2px 16px'>&bull; Decide R4-CI-004: disable the npm/WiX cache for tag builds, or accept the risk in writing.</p>
+<p style='margin:2px 0 2px 16px'>&bull; Turn ContentSecurityPolicyMode to Enforce after one clean release (RA-009); it is also the only recurring ZAP Medium.</p>
+<p style='margin:2px 0 2px 16px'>&bull; Set Entra RedirectUri explicitly and link accounts by object id (R4-P01/P02); test once against a real tenant.</p>
+<p style='margin:2px 0 2px 16px'>&bull; Consider branch protection on master and required reviews for .github/workflows (this removes the &#x27;who can change a workflow&#x27; risk); enable Dependabot alerts or keep Renovate.</p>
+<p style='margin:2px 0 2px 16px'>&bull; Add a dedicated-runner load test for SMTP memory and slow connections (RA-005/006) before exposing the SMTP port beyond a trusted network.</p>
+<p style='margin:2px 0 2px 16px'>&bull; Add a C# unit test for PhysicallyDeletable (no dotnet in the audit sandbox, so only the CI pentest guards it today).</p>
+<p style='margin:2px 0 2px 16px'>&bull; Decide whether SMTP mail visible to several users through ACL rules should also be delete-per-user only (today one user with the delete permission removes it for everyone; by design since the first ACL stages).</p>
+<h2>8. Limits of this statement</h2>
+<p>The result describes what the listed tools and checks found on the stated commit. Absence of findings is not a guarantee of security.</p>
+</body></html>
