@@ -457,6 +457,7 @@ def run(a):
             return False, f"cannot create user: {st}"
         admin.json("PUT", f"/api/admin/users/{b['id']}", {"mustChangePassword": False})
         s = Session(a.base)
+        s.request("GET", "/api/account/me")
         codes = []
         for i in range(25):
             st, _ = s.json("POST", "/api/account/login", {"userName": "u6lock", "password": "bad" + str(i)})

@@ -22,7 +22,7 @@ async function check(id, module, name, fn) {
 }
 
 async function login(page, user, pw) {
-  await page.goto(base + '/login');
+  await page.goto(base + '/#/login');
   await page.fill('#login-username input, input#login-username', user);
   await page.fill('#login-password input, input#login-password', pw);
   await page.click('#login-submit');
@@ -48,7 +48,7 @@ watch(page);
   dp.on('requestfailed', r => console.log('  [diag requestfailed]', r.url(), r.failure()?.errorText));
   dp.on('response', r => { if (r.status() >= 400) console.log('  [diag response]', r.status(), r.url()); });
   dp.on('pageerror', e => console.log('  [diag pageerror]', String(e).slice(0, 300)));
-  const r = await dp.goto(base + '/login', { waitUntil: 'networkidle' });
+  const r = await dp.goto(base + '/#/login', { waitUntil: 'networkidle' });
   console.log('  [diag] login status', r.status(), 'url', dp.url(), 'ua', await dp.evaluate(() => navigator.userAgent));
   console.log('  [diag] body html', (await dp.content()).slice(0, 600).replace(/\s+/g, ' '));
   console.log('  [diag] login input present:', await dp.locator('#login-username').count());
@@ -113,7 +113,7 @@ await check('UI-ADMIN-VIEWS', 'ui-admin', `All ${adminRoutes.length} administrat
   const bad = [];
   for (const r of adminRoutes) {
     const before = serverErrors.length + consoleErrors.length;
-    await page.goto(base + r);
+    await page.goto(base + '/#' + r);
     await page.waitForLoadState('networkidle', { timeout: 20000 }).catch(() => {});
     await page.waitForTimeout(500);
     const len = (await page.locator('body').innerText()).trim().length;
@@ -124,7 +124,7 @@ await check('UI-ADMIN-VIEWS', 'ui-admin', `All ${adminRoutes.length} administrat
 });
 
 await check('UI-API-BROWSER', 'ui-admin', 'API Browser page loads and lists operations', async () => {
-  await page.goto(base + '/api-browser');
+  await page.goto(base + '/#/api-browser');
   await page.waitForLoadState('networkidle').catch(() => {});
   const t = await page.locator('body').innerText();
   await page.screenshot({ path: `${outDir}/ui-api-browser-admin.png` });
@@ -134,7 +134,7 @@ await check('UI-API-BROWSER', 'ui-admin', 'API Browser page loads and lists oper
 await check('UI-LOGOUT', 'ui-auth', 'Logout ends the session (protected route redirects to login)', async () => {
   await page.request.get(base + '/api/account/me');
   const r = await page.request.post(base + '/api/account/logout', { headers: { 'Sec-Fetch-Site': 'same-origin', 'X-XSRF-TOKEN': (await ctx.cookies()).find(c => c.name === 'XSRF-TOKEN')?.value ?? '' } });
-  await page.goto(base + '/users');
+  await page.goto(base + '/#/users');
   await page.waitForTimeout(1500);
   return { ok: page.url().includes('/login'), evidence: `logout HTTP ${r.status()}, now at ${page.url()}` };
 });
@@ -151,7 +151,7 @@ await check('UI-USER-LOGIN', 'ui-auth', 'Plain user signs in', async () => {
 await check('UI-USER-NO-ADMIN', 'ui-authz', 'Plain user gets no administrator content on admin routes and no admin API data', async () => {
   const leaks = [];
   for (const r of ['/users', '/audit', '/listeners', '/tls-certificate', '/relay-rules', '/entra', '/message-reads']) {
-    await upage.goto(base + r);
+    await upage.goto(base + '/#' + r);
     await upage.waitForTimeout(1200);
     const t = await upage.locator('body').innerText();
     if (/Create user|New user|Add user|Relay rule|Private key|Tenant ID/i.test(t) && !upage.url().includes('login')) leaks.push(r);
@@ -175,7 +175,7 @@ for (const [name, w, h] of [['phone', 375, 667], ['tablet', 768, 1024], ['laptop
     const c = await newContext({ viewport: { width: w, height: h } });
     const p = await c.newPage();
     watch(p);
-    await p.goto(base + '/login');
+    await p.goto(base + '/#/login');
     await p.waitForSelector('#login-submit', { timeout: 15000 });
     const o1 = await p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     await login(p, plainUser, plainPw);
