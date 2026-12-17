@@ -280,6 +280,34 @@
       "cve": "",
       "status": "fixed (passkey requirement and SSO-only switch both apply to mail protocols)",
       "retest": "unit tests MailPasskeyOAuth2Tests; not exercised by the pentest suite"
+    },
+    {
+      "id": "R3-001",
+      "severity": "High",
+      "classification": "confirmed",
+      "title": "Finished export stays downloadable after the owner's EXPORT_* permission is withdrawn or the account is disabled",
+      "location": "Huherko.FakeSmtp/Server/Export/ExportJobService.cs OpenDownloadAsync",
+      "description": "The download endpoint checked only job ownership and expiry. A user whose export right was withdrawn (or whose account was disabled) could still download previously generated PST/PDF/CSV/XLSX/EML/MSG files, including exports of other users' mailboxes made with EXPORT_OTHER_USERS, until the retention time ran out. Confirmed live: baseline run 49993154919 downloaded the file after revocation (HTTP 200).",
+      "cwe": "CWE-613",
+      "owasp": "A01:2021 Broken Access Control",
+      "cvss": "",
+      "cve": "",
+      "status": "fixed",
+      "retest": "pentest R3-001-EXPORT-REVOKE / R3-001-EXPORT-DISABLED (FAIL on the unfixed baseline, PASS with the fix) + ExportTests.Download_IsRefused_AfterTheOwnerLosesThePermissionOrIsDisabled_R3_001"
+    },
+    {
+      "id": "R3-002",
+      "severity": "Medium",
+      "classification": "confirmed",
+      "title": "Message detail answers HTTP 500 for messages with deeply nested MIME parts",
+      "location": "Huherko.FakeSmtp/ApiModel/Message.cs HandleMimeEntity; ApiModel/MimeEntityVisitor.cs",
+      "description": "The part tree was serialized without a depth limit while MVC's JSON MaxDepth is 32, so a message nested more than about 15 levels (accepted by SMTP) made GET api/messages/{id} fail with JsonException (HTTP 500) and could not be opened in the panel. Parts deeper than 12 levels are no longer listed and a warning is shown. Confirmed live by pentest R3-MIME-NO-5XX (500 for subjects 'deep' and 'R3 nested').",
+      "cwe": "CWE-674",
+      "owasp": "A04:2021 Insecure Design",
+      "cvss": "",
+      "cve": "",
+      "status": "fixed",
+      "retest": "pentest R3-MIME-NO-5XX + MimeParsingRegressionTests.DeeplyNestedMime_R3_002_IsSummarizedWithinTheJsonDepthLimit (40 and 300 levels)"
     }
   ]
 }
