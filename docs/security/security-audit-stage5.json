@@ -1,7 +1,7 @@
 {
   "report": "security-audit-stage5",
   "verdict": "PASS WITH WARNINGS",
-  "verdict_text": "PASS WITH WARNINGS. No Critical finding. One High finding (R5-007, unauthenticated memory exhaustion over SMTP, confirmed RA-005) and four Medium/Low findings were confirmed by tests that FAILED on the round 4 code and PASSED after the fix, in GitHub Actions. All nine findings of this round are fixed and re-tested. The verdict is not plain PASS because some items could not be tested in CI (real Entra tenant, Outlook, a real browser, distributed slow-client attacks), two potential Lows from round 4 remain open (R4-P01, R4-P02), the IMAP and POP3 listeners still allow clear-text login by default (opt-in switches exist), two HIGH CVEs in the base image (CVE-2026-150246 in the Ubuntu packages login.defs and passwd) have no fix upstream, and the CSP is still Report-Only (owner decision RA-009).",
+  "verdict_text": "PASS WITH WARNINGS. No Critical finding. One High finding (R5-007, unauthenticated memory exhaustion over SMTP, confirmed RA-005) and four Medium/Low findings were confirmed by tests that FAILED on the round 4 code and PASSED after the fix, in GitHub Actions. All nine findings of this round are fixed and re-tested. The verdict is not plain PASS because some items could not be tested in CI (real Entra tenant, Outlook, a real browser, distributed slow-client attacks), two potential Lows from round 4 remain open (R4-P01, R4-P02), the administrator can switch the new default of refusing clear-text IMAP/POP3 login off (accepted risk), two HIGH CVEs in the base image (CVE-2026-150246 in the Ubuntu packages login.defs and passwd) have no fix upstream, and the CSP is still Report-Only (owner decision RA-009).",
   "runs": {
     "date": "2026-12-17",
     "audited_base": "claude/project-thread-fsur1h (round 4, PR #3, not merged) at a00f999",
@@ -44,12 +44,12 @@
       "classification": "confirmed",
       "title": "IMAP accepted a clear-text password before STARTTLS when STARTTLS was the configured TLS mode",
       "location": "Huherko.FakeSmtp/Server/Imap/SessionHandler.cs (LOGIN, AUTHENTICATE PLAIN/XOAUTH2)",
-      "description": "Found by the new TLS tests: with ImapTlsMode=StartTls, LOGIN worked in clear text and LOGINDISABLED was not offered. POP3 already had Pop3SecureConnectionRequired. The new ImapSecureConnectionRequired (default false, like POP3, so existing installations keep working) refuses LOGIN/AUTHENTICATE until the connection is encrypted; the diagnostics warning for plaintext listeners now also covers the default IMAP listener with STARTTLS.",
+      "description": "Found by the new TLS tests: with ImapTlsMode=StartTls, LOGIN worked in clear text and LOGINDISABLED was not offered. POP3 already had Pop3SecureConnectionRequired. The new ImapSecureConnectionRequired (now default true for IMAP and POP3 by owner decision, switchable off by the administrator) refuses LOGIN/AUTHENTICATE until the connection is encrypted; the diagnostics warning for plaintext listeners now also covers the default IMAP listener with STARTTLS.",
       "cwe": "CWE-319",
       "owasp": "A02:2021 Cryptographic Failures",
       "cvss": "",
       "cve": "",
-      "status": "fixed (opt-in; default unchanged, see Residual Risk)",
+      "status": "fixed (default on since owner decision; administrator can switch it off to accept the risk)",
       "retest": "tls_mail_checks.py TLS-IMAP-STARTTLS-PLAINTEXT-LOGIN: FAIL without the setting (run 50044184808), PASS with it (run 50038409539); unit test DefaultImapWithStartTls_IsPlaintextCapableUnlessSecureConnectionIsRequired"
     },
     {
@@ -111,7 +111,7 @@
     {
       "check": "TLS-IMAP-STARTTLS-PLAINTEXT-LOGIN",
       "round4_code": "FAIL",
-      "fixed_code": "PASS (with ImapSecureConnectionRequired)",
+      "fixed_code": "PASS (default after the owner decision)",
       "meaning": "clear-text LOGIN before STARTTLS accepted"
     },
     {
@@ -239,7 +239,7 @@
     "TLS tests used a throw-away self-signed certificate; certificate chains of a real CA were not tested."
   ],
   "residual_risk": [
-    "IMAP (STARTTLS) and POP3 (STLS) accept clear-text login by default; switches ImapSecureConnectionRequired and Pop3SecureConnectionRequired exist. Default unchanged to avoid breaking installations (owner decision needed).",
+    "IMAP and POP3 now refuse clear-text login by default on listeners with a TLS mode (owner decision). An administrator can switch it off (accepted risk); listeners with TLS mode None cannot upgrade and stay clear-text with a diagnostics warning.",
     "MaxConnectionsPerClient does not stop a distributed attacker; the memory budget protects the process but the legitimate sender may get 452 during an attack.",
     "SignalR connections are re-checked every 20 s; a withdrawn right still works for up to 20 s.",
     "Two HIGH findings in the base image (CVE-2026-150246, Ubuntu login.defs/passwd) have no fix upstream; the image scan gate only fails for fixable ones. Rebuild regularly.",
@@ -247,7 +247,7 @@
   ],
   "recommendations": [
     "Merge PR #3 then PR #4 after review; release 1.0.20 only after the owner approves (tag is pushed by the owner).",
-    "Decide whether IMAP/POP3 should default to refusing plaintext login when a TLS mode is configured.",
+    "Keep the new default (clear-text IMAP/POP3 login refused when TLS is configured); document the switch for the administrators that accept the risk.",
     "Put the SMTP port behind a firewall or a front proxy when exposed beyond a trusted network (distributed clients).",
     "Run security-audit-round-5.yml weekly or before each release.",
     "Switch CSP to Enforce after one clean release; test Entra once on a real tenant."

@@ -67,11 +67,11 @@ jobs:
           done
           nohup dotnet out/app/Huherko.FakeSmtp.dll --baseappdatapath="$RUNNER_TEMP/tls-a" --db="$RUNNER_TEMP/tls-a/app.db" --urls=http://127.0.0.1:5101 \
             --smtpport=2601 --imapport=11993 --pop3port=11995 --hostname=localhost \
-            --imaptlsmode=ImplicitTls --pop3tlsmode=StartTls --pop3secureconnectionrequired \
+            --imaptlsmode=ImplicitTls --pop3tlsmode=StartTls \
             --tlscertificate="$PWD/out/tls/cert.pfx" --tlscertificatepassword=tlstest > out/tls-a.log 2>&1 &
           nohup dotnet out/app/Huherko.FakeSmtp.dll --baseappdatapath="$RUNNER_TEMP/tls-b" --db="$RUNNER_TEMP/tls-b/app.db" --urls=http://127.0.0.1:5102 \
             --smtpport=2602 --imapport=11143 --pop3port=11996 --hostname=localhost \
-            --imaptlsmode=StartTls --imapsecureconnectionrequired --pop3tlsmode=ImplicitTls \
+            --imaptlsmode=StartTls --pop3tlsmode=ImplicitTls \
             --tlscertificate="$PWD/out/tls/cert.pfx" --tlscertificatepassword=tlstest > out/tls-b.log 2>&1 &
           for port in 5101 5102; do
             for i in $(seq 1 60); do curl -fsS -o /dev/null "http://127.0.0.1:$port/api/account/me" && break; sleep 2; done

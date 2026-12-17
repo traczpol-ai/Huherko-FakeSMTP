@@ -6,6 +6,7 @@ using AwesomeAssertions;
 using MailKit.Net.Pop3;
 using MailKit.Security;
 using Huherko.FakeSmtp.DbModel;
+using Huherko.FakeSmtp.Server;
 using Huherko.FakeSmtp.Server.Settings;
 using Huherko.FakeSmtp.Tests.TestHelpers;
 using Xunit;
@@ -668,7 +669,7 @@ namespace Huherko.FakeSmtp.Tests.Acl
     /// <summary>Etap 9: <c>Pop3SecureConnectionRequired</c> (w upstream bez działania) blokuje USER/PASS bez TLS.</summary>
     public class Pop3AclSecureConnectionRequiredTests : IDisposable
     {
-        private readonly Pop3AclHarness harness = new Pop3AclHarness(o => o.Pop3SecureConnectionRequired = true);
+        private readonly Pop3AclHarness harness = new Pop3AclHarness(o => { o.Pop3SecureConnectionRequired = true; o.Pop3TlsMode = TlsMode.StartTls; });
 
         public void Dispose() => harness.Dispose();
 
@@ -682,6 +683,24 @@ namespace Huherko.FakeSmtp.Tests.Acl
             session.MultiLine("CAPA").Lines.Should().NotContain("USER");
             session.Command("USER alice").Should().StartWith("-ERR [AUTH] A secure connection is required");
             session.Command("PASS " + Pop3AclTests.AlicePassword).Should().StartWith("-ERR");
+        }
+    }
+
+    /// <summary>Round 5: the administrator can accept the risk (Pop3SecureConnectionRequired = false) and clear-text login works again.</summary>
+    public class Pop3AclSecureConnectionAcceptedRiskTests : IDisposable
+    {
+        private readonly Pop3AclHarness harness = new Pop3AclHarness(o => { o.Pop3SecureConnectionRequired = false; o.Pop3TlsMode = TlsMode.StartTls; });
+
+        public void Dispose() => harness.Dispose();
+
+        [Fact]
+        public void RequiredSwitchedOff_ClearTextLoginIsAccepted()
+        {
+            var alice = harness.World.CreateUser("alice");
+            harness.World.SetPassword(alice.Id, Pop3AclTests.AlicePassword);
+
+            using var session = harness.Raw();
+            session.Login("alice", Pop3AclTests.AlicePassword).Should().BeTrue();
         }
     }
 }

@@ -455,12 +455,12 @@
       "classification": "confirmed",
       "title": "IMAP accepted a clear-text password before STARTTLS when STARTTLS was the configured TLS mode",
       "location": "Huherko.FakeSmtp/Server/Imap/SessionHandler.cs (LOGIN, AUTHENTICATE PLAIN/XOAUTH2)",
-      "description": "Found by the new TLS tests: with ImapTlsMode=StartTls, LOGIN worked in clear text and LOGINDISABLED was not offered. POP3 already had Pop3SecureConnectionRequired. The new ImapSecureConnectionRequired (default false, like POP3, so existing installations keep working) refuses LOGIN/AUTHENTICATE until the connection is encrypted; the diagnostics warning for plaintext listeners now also covers the default IMAP listener with STARTTLS.",
+      "description": "Found by the new TLS tests: with ImapTlsMode=StartTls, LOGIN worked in clear text and LOGINDISABLED was not offered. POP3 already had Pop3SecureConnectionRequired. The new ImapSecureConnectionRequired (now default true for IMAP and POP3 by owner decision, switchable off by the administrator) refuses LOGIN/AUTHENTICATE until the connection is encrypted; the diagnostics warning for plaintext listeners now also covers the default IMAP listener with STARTTLS.",
       "cwe": "CWE-319",
       "owasp": "A02:2021 Cryptographic Failures",
       "cvss": "",
       "cve": "",
-      "status": "fixed (opt-in; default unchanged, see Residual Risk)",
+      "status": "fixed (default on since owner decision; administrator can switch it off to accept the risk)",
       "retest": "tls_mail_checks.py TLS-IMAP-STARTTLS-PLAINTEXT-LOGIN: FAIL without the setting (run 50044184808), PASS with it (run 50038409539); unit test DefaultImapWithStartTls_IsPlaintextCapableUnlessSecureConnectionIsRequired"
     },
     {

@@ -3,7 +3,7 @@
 <p>Date: 2026-12-17 · Base: claude/project-thread-fsur1h (round 4, PR #3, not merged) at a00f999 · Branch: claude/project-thread-3hinnj (PR #4, base = round 4 branch; NOT merged to master)</p>
 <p>All dynamic tests ran in GitHub Actions on loopback instances with temporary databases and synthetic users (and a memory-limited container). Nothing touched production or external services.</p>
 <h2>1. Executive Summary</h2>
-<p><b>Final verdict: PASS WITH WARNINGS. No Critical finding. One High finding (R5-007, unauthenticated memory exhaustion over SMTP, confirmed RA-005) and four Medium/Low findings were confirmed by tests that FAILED on the round 4 code and PASSED after the fix, in GitHub Actions. All nine findings of this round are fixed and re-tested. The verdict is not plain PASS because some items could not be tested in CI (real Entra tenant, Outlook, a real browser, distributed slow-client attacks), two potential Lows from round 4 remain open (R4-P01, R4-P02), the IMAP and POP3 listeners still allow clear-text login by default (opt-in switches exist), two HIGH CVEs in the base image (CVE-2026-150246 in the Ubuntu packages login.defs and passwd) have no fix upstream, and the CSP is still Report-Only (owner decision RA-009).</b></p>
+<p><b>Final verdict: PASS WITH WARNINGS. No Critical finding. One High finding (R5-007, unauthenticated memory exhaustion over SMTP, confirmed RA-005) and four Medium/Low findings were confirmed by tests that FAILED on the round 4 code and PASSED after the fix, in GitHub Actions. All nine findings of this round are fixed and re-tested. The verdict is not plain PASS because some items could not be tested in CI (real Entra tenant, Outlook, a real browser, distributed slow-client attacks), two potential Lows from round 4 remain open (R4-P01, R4-P02), the administrator can switch the new default of refusing clear-text IMAP/POP3 login off (accepted risk), two HIGH CVEs in the base image (CVE-2026-150246 in the Ubuntu packages login.defs and passwd) have no fix upstream, and the CSP is still Report-Only (owner decision RA-009).</b></p>
 <table>
 <tr><th>Severity</th><th>Count</th><th>IDs</th></tr>
 <tr><td>Critical</td><td>0</td><td>-</td></tr>
@@ -39,9 +39,9 @@
 <h3>R5-006 [LOW] IMAP accepted a clear-text password before STARTTLS when STARTTLS was the configured TLS mode</h3>
 <p style='margin:2px 0 2px 16px'>&bull; Class: confirmed (CWE-319, A02:2021 Cryptographic Failures)</p>
 <p style='margin:2px 0 2px 16px'>&bull; Location: Huherko.FakeSmtp/Server/Imap/SessionHandler.cs (LOGIN, AUTHENTICATE PLAIN/XOAUTH2)</p>
-<p style='margin:2px 0 2px 16px'>&bull; Description and fix: Found by the new TLS tests: with ImapTlsMode=StartTls, LOGIN worked in clear text and LOGINDISABLED was not offered. POP3 already had Pop3SecureConnectionRequired. The new ImapSecureConnectionRequired (default false, like POP3, so existing installations keep working) refuses LOGIN/AUTHENTICATE until the connection is encrypted; the diagnostics warning for plaintext listeners now also covers the default IMAP listener with STARTTLS.</p>
+<p style='margin:2px 0 2px 16px'>&bull; Description and fix: Found by the new TLS tests: with ImapTlsMode=StartTls, LOGIN worked in clear text and LOGINDISABLED was not offered. POP3 already had Pop3SecureConnectionRequired. The new ImapSecureConnectionRequired (now default true for IMAP and POP3 by owner decision, switchable off by the administrator) refuses LOGIN/AUTHENTICATE until the connection is encrypted; the diagnostics warning for plaintext listeners now also covers the default IMAP listener with STARTTLS.</p>
 <p style='margin:2px 0 2px 16px'>&bull; Re-test: tls_mail_checks.py TLS-IMAP-STARTTLS-PLAINTEXT-LOGIN: FAIL without the setting (run 50044184808), PASS with it (run 50038409539); unit test DefaultImapWithStartTls_IsPlaintextCapableUnlessSecureConnectionIsRequired</p>
-<p style='margin:2px 0 2px 16px'>&bull; Status: <b>fixed (opt-in; default unchanged, see Residual Risk)</b></p>
+<p style='margin:2px 0 2px 16px'>&bull; Status: <b>fixed (default on since owner decision; administrator can switch it off to accept the risk)</b></p>
 <h3>R5-008 [LOW] The Linux image contained an unused Go binary (/usr/bin/pebble) with 8 fixable HIGH CVEs</h3>
 <p style='margin:2px 0 2px 16px'>&bull; Class: confirmed (CWE-1104, A06:2021 Vulnerable and Outdated Components)</p>
 <p style='margin:2px 0 2px 16px'>&bull; Location: Dockerfile.linux (base image mcr.microsoft.com/dotnet/aspnet:11.0)</p>
@@ -53,7 +53,7 @@
 <tr><th>Check</th><th>Round 4 code</th><th>Fixed code</th><th>Meaning</th></tr>
 <tr><td>R5-001-HUB-R5ADMLOGOUT, -R5ADMDEMOTE, -R5DISABLED, -TOKEN, -PWCHANGE</td><td>FAIL (5)</td><td>PASS</td><td>connection stays open after the right was withdrawn</td></tr>
 <tr><td>R5-002-HUB-ORIGIN</td><td>FAIL</td><td>PASS</td><td>same-site and cross-site WebSocket upgrade returned 101</td></tr>
-<tr><td>TLS-IMAP-STARTTLS-PLAINTEXT-LOGIN</td><td>FAIL</td><td>PASS (with ImapSecureConnectionRequired)</td><td>clear-text LOGIN before STARTTLS accepted</td></tr>
+<tr><td>TLS-IMAP-STARTTLS-PLAINTEXT-LOGIN</td><td>FAIL</td><td>PASS (default after the owner decision)</td><td>clear-text LOGIN before STARTTLS accepted</td></tr>
 <tr><td>smtp_load big (100 x 30 MB, 768 MiB container)</td><td>FAIL: OOMKilled=true, peak 728 MiB, server dead</td><td>PASS: OOMKilled=false, peak 463 MiB, outcomes 250:2, 452:1, error:97, legit delivery OK</td><td>RA-005 confirmed</td></tr>
 <tr><td>smtp_load slow (100 slow-drip connections)</td><td>FAIL: legit sender got 421</td><td>PASS: 25 held, 75 refused, legit delivery OK, peak 191 MiB</td><td>RA-006 confirmed</td></tr>
 <tr><td>Trivy image</td><td>10 HIGH, 8 fixable (pebble)</td><td>2 HIGH, 0 fixable, 0 CRITICAL</td><td>R5-008</td></tr>
@@ -103,13 +103,13 @@
 <h2>6. Remediation</h2>
 <p style='margin:2px 0 2px 16px'>&bull; R5-001: fixed</p>
 <p style='margin:2px 0 2px 16px'>&bull; R5-002: fixed</p>
-<p style='margin:2px 0 2px 16px'>&bull; R5-006: fixed (opt-in; default unchanged, see Residual Risk)</p>
+<p style='margin:2px 0 2px 16px'>&bull; R5-006: fixed (default on since owner decision; administrator can switch it off to accept the risk)</p>
 <p style='margin:2px 0 2px 16px'>&bull; R5-007: fixed</p>
 <p style='margin:2px 0 2px 16px'>&bull; R5-008: fixed</p>
 <p style='margin:2px 0 2px 16px'>&bull; R5-009: fixed</p>
-<p>No feature was removed and no security mechanism was disabled. New settings: <code>ImapSecureConnectionRequired</code> (default false), <code>MaxConnectionsPerClient</code> (default 25); the SMTP in-flight budget is automatic.</p>
+<p>No feature was removed and no security mechanism was disabled. New settings: <code>ImapSecureConnectionRequired</code> (default true, like <code>Pop3SecureConnectionRequired</code>), <code>MaxConnectionsPerClient</code> (default 25); the SMTP in-flight budget is automatic.</p>
 <h2>7. Residual Risk</h2>
-<p style='margin:2px 0 2px 16px'>&bull; IMAP (STARTTLS) and POP3 (STLS) accept clear-text login by default; switches ImapSecureConnectionRequired and Pop3SecureConnectionRequired exist. Default unchanged to avoid breaking installations (owner decision needed).</p>
+<p style='margin:2px 0 2px 16px'>&bull; IMAP and POP3 now refuse clear-text login by default on listeners with a TLS mode (owner decision). An administrator can switch it off (accepted risk); listeners with TLS mode None cannot upgrade and stay clear-text with a diagnostics warning.</p>
 <p style='margin:2px 0 2px 16px'>&bull; MaxConnectionsPerClient does not stop a distributed attacker; the memory budget protects the process but the legitimate sender may get 452 during an attack.</p>
 <p style='margin:2px 0 2px 16px'>&bull; SignalR connections are re-checked every 20 s; a withdrawn right still works for up to 20 s.</p>
 <p style='margin:2px 0 2px 16px'>&bull; Two HIGH findings in the base image (CVE-2026-150246, Ubuntu login.defs/passwd) have no fix upstream; the image scan gate only fails for fixable ones. Rebuild regularly.</p>
@@ -120,11 +120,11 @@
 <p style='margin:2px 0 2px 16px'>&bull; Known flakes seen: ZAP startup (exit 3), MSI test &#x27;database.db-shm locked&#x27;, image pull; all cleared by <code>rerun-failed-jobs</code>, no code change.</p>
 <h2>9. Recommendations</h2>
 <p style='margin:2px 0 2px 16px'>&bull; Merge PR #3 then PR #4 after review; release 1.0.20 only after the owner approves (tag is pushed by the owner).</p>
-<p style='margin:2px 0 2px 16px'>&bull; Decide whether IMAP/POP3 should default to refusing plaintext login when a TLS mode is configured.</p>
+<p style='margin:2px 0 2px 16px'>&bull; Keep the new default (clear-text IMAP/POP3 login refused when TLS is configured); document the switch for the administrators that accept the risk.</p>
 <p style='margin:2px 0 2px 16px'>&bull; Put the SMTP port behind a firewall or a front proxy when exposed beyond a trusted network (distributed clients).</p>
 <p style='margin:2px 0 2px 16px'>&bull; Run security-audit-round-5.yml weekly or before each release.</p>
 <p style='margin:2px 0 2px 16px'>&bull; Switch CSP to Enforce after one clean release; test Entra once on a real tenant.</p>
 <h2>10. Final Verdict</h2>
-<p><b>PASS WITH WARNINGS.</b> No Critical finding. One High finding (R5-007, unauthenticated memory exhaustion over SMTP, confirmed RA-005) and four Medium/Low findings were confirmed by tests that FAILED on the round 4 code and PASSED after the fix, in GitHub Actions. All nine findings of this round are fixed and re-tested. The verdict is not plain PASS because some items could not be tested in CI (real Entra tenant, Outlook, a real browser, distributed slow-client attacks), two potential Lows from round 4 remain open (R4-P01, R4-P02), the IMAP and POP3 listeners still allow clear-text login by default (opt-in switches exist), two HIGH CVEs in the base image (CVE-2026-150246 in the Ubuntu packages login.defs and passwd) have no fix upstream, and the CSP is still Report-Only (owner decision RA-009).</p>
+<p><b>PASS WITH WARNINGS.</b> No Critical finding. One High finding (R5-007, unauthenticated memory exhaustion over SMTP, confirmed RA-005) and four Medium/Low findings were confirmed by tests that FAILED on the round 4 code and PASSED after the fix, in GitHub Actions. All nine findings of this round are fixed and re-tested. The verdict is not plain PASS because some items could not be tested in CI (real Entra tenant, Outlook, a real browser, distributed slow-client attacks), two potential Lows from round 4 remain open (R4-P01, R4-P02), the administrator can switch the new default of refusing clear-text IMAP/POP3 login off (accepted risk), two HIGH CVEs in the base image (CVE-2026-150246 in the Ubuntu packages login.defs and passwd) have no fix upstream, and the CSP is still Report-Only (owner decision RA-009).</p>
 <p>This statement covers only the tests that ran on the stated commits; it is not a guarantee of security.</p>
 </body></html>

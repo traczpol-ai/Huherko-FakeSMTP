@@ -93,7 +93,7 @@ services:
 
       #Specifies POP3 TLS mode (None, StartTls, ImplicitTls) and whether secure connection is required
       #"ServerOptions__Pop3TlsMode"=StartTls
-      #"ServerOptions__Pop3SecureConnectionRequired"=false
+      #"ServerOptions__Pop3SecureConnectionRequired"=false   # default true: clear-text POP3/IMAP passwords refused on listeners with TLS; false = accept the risk
 
 volumes:
   fakesmtp-data:

@@ -1070,7 +1070,8 @@ namespace Huherko.FakeSmtp.Server
             /// <summary>R5-006: przy ImapSecureConnectionRequired hasło ani token nie są przyjmowane w jawnym tekście.</summary>
             private bool SecureConnectionMissing()
             {
-                if (!this.serverOptions.CurrentValue.ImapSecureConnectionRequired || session.IsSecureConnection)
+                if (!this.serverOptions.CurrentValue.ImapSecureConnectionRequired || session.IsSecureConnection
+                    || session.Certificate == null)
                 {
                     return false;
                 }

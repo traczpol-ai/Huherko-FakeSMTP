@@ -87,7 +87,7 @@ mailbox. The Administrator sees all mailboxes.
 
 ## Round 5 settings
 
-- `ImapSecureConnectionRequired` (`--imapsecureconnectionrequired`, default false): IMAP LOGIN/AUTHENTICATE are refused until the connection is encrypted (like `Pop3SecureConnectionRequired`). Switch in Settings > IMAP.
+- `ImapSecureConnectionRequired` and `Pop3SecureConnectionRequired` (default **true**): IMAP LOGIN/AUTHENTICATE and POP3 USER/PASS are refused until the connection is encrypted (STARTTLS/STLS or implicit TLS). Applies to listeners with a TLS mode; listeners with TLS mode `None` cannot upgrade and are not affected. The administrator can accept the risk and switch each off in Settings (IMAP / POP3 tab) or with `ServerOptions__ImapSecureConnectionRequired=false`.
 - `MaxConnectionsPerClient` (`--maxconnectionsperclient=`, default 25, 0 = off): concurrent SMTP connections from one client address; the extra one gets `421 Too many connections`.
 - The SMTP in-flight message memory budget is automatic (1/8 of the memory available to the process, 64-512 MB); over budget the sender gets `452`.
 - Live-update (SignalR) connections are re-validated every 20 s and only same-origin connections are accepted on `/hubs`.

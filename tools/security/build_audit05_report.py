@@ -25,7 +25,7 @@ RUNS = {
 VERDICT_TEXT = ("PASS WITH WARNINGS. No Critical finding. One High finding (R5-007, unauthenticated memory exhaustion over SMTP, confirmed RA-005) and four Medium/Low findings were "
                 "confirmed by tests that FAILED on the round 4 code and PASSED after the fix, in GitHub Actions. All nine findings of this round are fixed and re-tested. "
                 "The verdict is not plain PASS because some items could not be tested in CI (real Entra tenant, Outlook, a real browser, distributed slow-client attacks), "
-                "two potential Lows from round 4 remain open (R4-P01, R4-P02), the IMAP and POP3 listeners still allow clear-text login by default (opt-in switches exist), "
+                "two potential Lows from round 4 remain open (R4-P01, R4-P02), the administrator can switch the new default of refusing clear-text IMAP/POP3 login off (accepted risk), "
                 "two HIGH CVEs in the base image (CVE-2026-150246 in the Ubuntu packages login.defs and passwd) have no fix upstream, and the CSP is still Report-Only (owner decision RA-009).")
 
 SCANNERS = [
@@ -46,7 +46,7 @@ SCANNERS = [
 BASELINE = [
     ("R5-001-HUB-R5ADMLOGOUT, -R5ADMDEMOTE, -R5DISABLED, -TOKEN, -PWCHANGE", "FAIL (5)", "PASS", "connection stays open after the right was withdrawn"),
     ("R5-002-HUB-ORIGIN", "FAIL", "PASS", "same-site and cross-site WebSocket upgrade returned 101"),
-    ("TLS-IMAP-STARTTLS-PLAINTEXT-LOGIN", "FAIL", "PASS (with ImapSecureConnectionRequired)", "clear-text LOGIN before STARTTLS accepted"),
+    ("TLS-IMAP-STARTTLS-PLAINTEXT-LOGIN", "FAIL", "PASS (default after the owner decision)", "clear-text LOGIN before STARTTLS accepted"),
     ("smtp_load big (100 x 30 MB, 768 MiB container)", "FAIL: OOMKilled=true, peak 728 MiB, server dead", "PASS: OOMKilled=false, peak 463 MiB, outcomes 250:2, 452:1, error:97, legit delivery OK", "RA-005 confirmed"),
     ("smtp_load slow (100 slow-drip connections)", "FAIL: legit sender got 421", "PASS: 25 held, 75 refused, legit delivery OK, peak 191 MiB", "RA-006 confirmed"),
     ("Trivy image", "10 HIGH, 8 fixable (pebble)", "2 HIGH, 0 fixable, 0 CRITICAL", "R5-008"),
@@ -74,7 +74,7 @@ NOT_TESTED = [
 ]
 
 RESIDUAL = [
-    "IMAP (STARTTLS) and POP3 (STLS) accept clear-text login by default; switches ImapSecureConnectionRequired and Pop3SecureConnectionRequired exist. Default unchanged to avoid breaking installations (owner decision needed).",
+    "IMAP and POP3 now refuse clear-text login by default on listeners with a TLS mode (owner decision). An administrator can switch it off (accepted risk); listeners with TLS mode None cannot upgrade and stay clear-text with a diagnostics warning.",
     "MaxConnectionsPerClient does not stop a distributed attacker; the memory budget protects the process but the legitimate sender may get 452 during an attack.",
     "SignalR connections are re-checked every 20 s; a withdrawn right still works for up to 20 s.",
     "Two HIGH findings in the base image (CVE-2026-150246, Ubuntu login.defs/passwd) have no fix upstream; the image scan gate only fails for fixable ones. Rebuild regularly.",
@@ -83,7 +83,7 @@ RESIDUAL = [
 
 RECOMMENDATIONS = [
     "Merge PR #3 then PR #4 after review; release 1.0.20 only after the owner approves (tag is pushed by the owner).",
-    "Decide whether IMAP/POP3 should default to refusing plaintext login when a TLS mode is configured.",
+    "Keep the new default (clear-text IMAP/POP3 login refused when TLS is configured); document the switch for the administrators that accept the risk.",
     "Put the SMTP port behind a firewall or a front proxy when exposed beyond a trusted network (distributed clients).",
     "Run security-audit-round-5.yml weekly or before each release.",
     "Switch CSP to Enforce after one clean release; test Entra once on a real tenant.",
@@ -130,7 +130,7 @@ def md():
     L += ["", "## 6. Remediation", ""]
     for f in F:
         L.append(f"- {f['id']}: {f['status']}")
-    L += ["", "No feature was removed and no security mechanism was disabled. New settings: `ImapSecureConnectionRequired` (default false), `MaxConnectionsPerClient` (default 25); the SMTP in-flight budget is automatic.", "",
+    L += ["", "No feature was removed and no security mechanism was disabled. New settings: `ImapSecureConnectionRequired` (default true, like `Pop3SecureConnectionRequired`), `MaxConnectionsPerClient` (default 25); the SMTP in-flight budget is automatic.", "",
           "## 7. Residual Risk", ""] + [f"- {r}" for r in RESIDUAL]
     L += ["", "## 8. GitHub Actions Results", "", f"- Baseline (round 4 code + new tests): {RUNS['baseline_demo']}", f"- Fixed code: {RUNS['fixed_runs']}",
           "- Known flakes seen: ZAP startup (exit 3), MSI test 'database.db-shm locked', image pull; all cleared by `rerun-failed-jobs`, no code change.", "",
