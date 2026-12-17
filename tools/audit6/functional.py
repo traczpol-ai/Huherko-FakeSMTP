@@ -62,7 +62,7 @@ def send(port, to, subject, body="x", html=None, attachments=(), extra=None, sen
         s.send_message(m, from_addr=sender, to_addrs=rcpts or [a.strip() for a in to.split(",")])
 
 
-def raw_dialog(port, lines, timeout=5):
+def raw_dialog(port, lines, timeout=5, pause=0.15):
     s = socket.create_connection(("127.0.0.1", port), timeout=timeout)
     out = b""
     try:
@@ -74,9 +74,9 @@ def raw_dialog(port, lines, timeout=5):
             except OSError:  # the server closed the connection (a legitimate reaction to abuse): keep what it said
                 out += b"\r\n[connection closed by server]\r\n"
                 break
-            time.sleep(0.15)
+            time.sleep(pause)
             try:
-                s.settimeout(1.0)
+                s.settimeout(1.0 if pause > 0.05 else 0.05)
                 chunk = s.recv(65536)
                 out += chunk
                 if not chunk:
@@ -318,7 +318,7 @@ def run(a):
     check("SMTP-EMPTY", "smtp", "Empty message body (no headers) does not break listing", empty_message)
 
     def rcpt_limit():
-        out = raw_dialog(port, ["EHLO t\r\n", "MAIL FROM:<a@b.c>\r\n"] + [f"RCPT TO:<r{i}@test.local>\r\n" for i in range(600)] + ["RSET\r\n", "QUIT\r\n"], timeout=10)
+        out = raw_dialog(port, ["EHLO t\r\n", "MAIL FROM:<a@b.c>\r\n"] + [f"RCPT TO:<r{i}@test.local>\r\n" for i in range(600)] + ["RSET\r\n", "QUIT\r\n"], timeout=10, pause=0.01)
         st, _ = admin.json("GET", "/api/server")
         codes = re.findall(r"^(\d{3})", out, re.M)
         limited = any(c in ("452", "451", "550", "554", "503") for c in codes[3:]) or "connection closed" in out
@@ -447,6 +447,89 @@ def run(a):
         txt = body.decode("utf-8", "replace")
         return st3 == 200 and "Zażółć" in txt and "Basic text" in txt, f"status={v and v.get('status')} download={st3} {len(body)} bytes"
     check("EXPORT-CSV-E2E", "export", "CSV export completes and contains stored messages incl. Polish subject", export_csv)
+
+    # ------------------------------------------------------------------ user folders, mail rules, audit, IMAP / POP3
+    def folders_flow():
+        st, f = user.json("POST", "/api/mail/folders", {"name": "Projekty żółć"})
+        if st not in (200, 201) or not f:
+            return False, f"create HTTP {st} {str(f)[:120]}"
+        st2, sub = user.json("POST", "/api/mail/folders", {"name": "Alfa", "parentId": f["id"]})
+        st3, lst = user.json("GET", "/api/mail/folders")
+        names = [x.get("path") for x in (lst or [])]
+        mid = find_msg(user, "Basic text")[0]["id"]
+        st4, mv = user.json("POST", "/api/messages/bulk/move", {"ids": [mid], "folderId": sub["id"]})
+        st5, inside = user.json("GET", "/api/messages?folderName=" + quote("Projekty żółć/Alfa") + "&pageSize=10")
+        st6, _ = ro.json("PUT", f"/api/mail/folders/{f['id']}", {"name": "stolen"})
+        st7, _ = ro.json("DELETE", f"/api/mail/folders/{f['id']}")
+        st8, _ = user.json("PUT", f"/api/mail/folders/{f['id']}", {"name": "Projekty2"})
+        st9, _ = user.json("DELETE", f"/api/mail/folders/{f['id']}")
+        ok = (st2 in (200, 201) and "Projekty żółć/Alfa" in names and st4 == 200 and st5 == 200 and inside and inside["rowCount"] == 1
+              and st6 in (403, 404) and st7 in (403, 404) and st8 == 200)
+        return ok, f"create={st}/{st2}, tree={names}, move={st4}, in folder={inside and inside['rowCount']}, foreign rename/delete={st6}/{st7}, rename={st8}, delete={st9}"
+    check("FOLDERS-CRUD", "folders", "User folders: create nested (Polish name), move a message in, rename, delete; another account cannot touch them", folders_flow)
+
+    def rules_flow():
+        st, f = user.json("POST", "/api/mail/folders", {"name": "RuleBox"})
+        rule = {"name": "audit6 rule", "isEnabled": True, "matchAll": True, "conditions": [{"field": "Subject", "operator": "Contains", "value": "RULE-ME-AUDIT6"}],
+                "actions": [{"type": "MoveToFolder", "folder": "RuleBox"}, {"type": "MarkRead"}]}
+        st1, r = user.json("POST", "/api/mail/rules", rule)
+        st_bad, _ = user.json("POST", "/api/mail/rules", {"name": "bad", "conditions": [{"field": "Nope", "operator": "Contains", "value": "x"}], "actions": []})
+        send(port, "u6@test.local", "RULE-ME-AUDIT6 please", "x")
+        time.sleep(1.5)
+        st2, inbox = user.json("GET", "/api/messages?searchTerms=RULE-ME-AUDIT6&pageSize=10")
+        st3, boxed = user.json("GET", "/api/messages?folderName=RuleBox&pageSize=10")
+        st4, _ = ro.json("DELETE", f"/api/mail/rules/{(r or {}).get('id', GUID0)}")
+        if r:
+            user.json("DELETE", f"/api/mail/rules/{r['id']}")
+        in_box = bool(boxed and any("RULE-ME-AUDIT6" in m["subject"] for m in boxed["results"]))
+        return st1 in (200, 201) and st_bad in (400, 422) and in_box and st4 in (403, 404), f"rule create={st1}, invalid rule={st_bad}, delivered into RuleBox={in_box}, foreign delete={st4}"
+    check("RULES-APPLY", "mail-rules", "A user mail rule moves a matching incoming message into the folder; invalid rule refused; foreign account cannot delete it", rules_flow)
+
+    def audit_flow():
+        st, page = admin.json("GET", "/api/admin/audit?pageSize=200")
+        total = (page or {}).get("total", 0)
+        text = json.dumps(page or {})
+        st2, _, csv = admin.request("GET", "/api/admin/audit/export")
+        leaked = [w for w in (pw, "password") if w in text and w == pw]
+        return st == 200 and total > 0 and ("user" in text.lower()) and not leaked and st2 == 200, f"audit total={total}, export HTTP {st2} ({len(csv)} bytes), user password in audit text={bool(leaked)}"
+    check("AUDIT-LOG", "audit", "Audit log records administrative actions, can be exported, and never contains a password", audit_flow)
+
+    def imap_flow():
+        import imaplib
+        m = imaplib.IMAP4("127.0.0.1", a.imap_port)
+        try:
+            typ, _ = m.login("u6user", pw)
+            typ2, cnt = m.select("INBOX")
+            typ3, found = m.search(None, "SUBJECT", "Basic")
+            ids = found[0].split()
+            typ4, data = m.fetch(ids[0], "(RFC822)") if ids else ("NO", [])
+            typ5, found_pl = m.search("UTF-8", "SUBJECT", "gęślą".encode("utf-8"))
+            m.logout()
+        finally:
+            try:
+                m.shutdown()
+            except Exception:  # noqa: BLE001
+                pass
+        raw = data[0][1] if data and data[0] else b""
+        return typ == "OK" and typ2 == "OK" and typ3 == "OK" and b"Subject: Basic text" in raw, f"login={typ}, select={typ2} ({cnt}), search={typ3} {len(ids)} hit(s), fetch {len(raw)} bytes, utf8 search={typ5} {found_pl}"
+    if a.imap_port:
+        check("IMAP-FLOW", "imap", "IMAP: login as user, SELECT, SEARCH by subject, FETCH RFC822 (own scope)", imap_flow)
+
+    def pop3_flow():
+        import poplib
+        p = poplib.POP3("127.0.0.1", a.pop3_port, timeout=15)
+        try:
+            p.user("u6user")
+            p.pass_(pw)
+            n, size = p.stat()
+            resp, lines, octets = p.retr(1)
+            body = b"\n".join(lines)
+            p.quit()
+        finally:
+            pass
+        return n > 0 and b"Subject:" in body, f"STAT={n} messages / {size} bytes, RETR 1 -> {octets} octets"
+    if a.pop3_port:
+        check("POP3-FLOW", "pop3", "POP3: login as user, STAT, RETR (own scope)", pop3_flow)
 
     # ------------------------------------------------------------------ authentication / session
     def login_bad():
@@ -749,6 +832,8 @@ def main():
     ap.add_argument("--base", required=True)
     ap.add_argument("--smtp-port", type=int, default=0)
     ap.add_argument("--max-message-size", type=int, default=2097152)
+    ap.add_argument("--imap-port", type=int, default=0)
+    ap.add_argument("--pop3-port", type=int, default=0)
     ap.add_argument("--admin", default="auditadmin")
     ap.add_argument("--admin-password", required=True)
     ap.add_argument("--inventory", default="out/inventory.json")

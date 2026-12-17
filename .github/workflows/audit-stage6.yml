@@ -151,7 +151,7 @@ jobs:
         id: functional
         continue-on-error: true
         run: |
-          python3 tools/audit6/functional.py --base http://127.0.0.1:5098 --smtp-port 2526 --max-message-size 2097152 \
+          python3 tools/audit6/functional.py --base http://127.0.0.1:5098 --smtp-port 2526 --imap-port 11143 --pop3-port 11110 --max-message-size 2097152 \
             --admin auditadmin --admin-password "$ADMIN_PW" --inventory out/inventory.json --db "$RUNNER_TEMP/a6data/app.db" --pid "$SERVER_PID" \
             --perf-messages 400 --soak-seconds 90 --state-out out/state.json --out out/functional.json
       - name: Browser UI tests (Chromium)

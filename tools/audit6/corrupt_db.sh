@@ -19,6 +19,7 @@ for i in $(seq 1 55); do
   sleep 1
 done
 kill $PID 2>/dev/null; wait $PID 2>/dev/null
+echo "--- first lines of the start-up log of the damaged copy ---"; head -n 25 "$WORK/log.txt" | cut -c1-220
 T=$(( $(date +%s) - T0 ))
 python3 - "$OUT" "$STATE" "$T" "$WORK/log.txt" <<'PY'
 import json, sys
