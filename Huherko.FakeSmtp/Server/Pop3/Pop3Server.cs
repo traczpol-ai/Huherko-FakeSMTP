@@ -490,6 +490,7 @@ namespace Huherko.FakeSmtp.Server.Pop3
 			{
 				{"USER", GetOverrideOrDefault("USER", () => new UserCommand())},
 				{"PASS", GetOverrideOrDefault("PASS", () => new PassCommand())},
+				{"AUTH", GetOverrideOrDefault("AUTH", () => new AuthCommand())},
 				{"STAT", GetOverrideOrDefault("STAT", () => new StatCommand())},
 				{"LIST", GetOverrideOrDefault("LIST", () => new ListCommand())},
 				{"RETR", GetOverrideOrDefault("RETR", () => new RetrCommand())},

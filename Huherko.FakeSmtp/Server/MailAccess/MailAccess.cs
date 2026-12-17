@@ -20,6 +20,9 @@ namespace Huherko.FakeSmtp.Server.MailAccess
     {
         Imap,
         Pop3,
+
+        /// <summary>Tylko do logowania tokenem OAuth2 w SMTP AUTH (RA-008); nie ma widoku skrzynki.</summary>
+        Smtp,
     }
 
     /// <summary>
@@ -341,6 +344,38 @@ namespace Huherko.FakeSmtp.Server.MailAccess
             }
 
             return (MailLoginOutcome.Failed, null);
+        }
+
+        /// <summary>
+        /// RA-008: logowanie OAuth2 (XOAUTH2) tokenem API konta zamiast hasła. Token musi być aktywny (nie unieważniony, nie wygasły,
+        /// konto włączone i niezablokowane), a jego właściciel musi być tym samym kontem co login z komendy AUTH. Konto z wymuszoną
+        /// zmianą hasła nie loguje się. Nie ma ścieżki anonimowej: zły token to zawsze odmowa.
+        /// </summary>
+        public static async Task<(MailLoginOutcome Outcome, MailIdentity Identity)> LoginWithTokenAsync(IApiTokenService tokens,
+            string userName, string accessToken, MailProtocol protocol, CancellationToken cancellationToken = default)
+        {
+            string channel = protocol == MailProtocol.Pop3 ? "POP3" : protocol == MailProtocol.Smtp ? "SMTP" : "IMAP";
+            if (tokens == null || string.IsNullOrEmpty(userName) || string.IsNullOrEmpty(accessToken))
+            {
+                return (MailLoginOutcome.Failed, null);
+            }
+
+            ApiTokenValidation validation = await tokens.ValidateAsync(accessToken, cancellationToken);
+            if (!validation.Succeeded
+                || !string.Equals(validation.User.NormalizedUserName, AppUser.NormalizeUserName(userName), StringComparison.Ordinal))
+            {
+                log.Warning("{Channel} OAuth2 login failed: invalid token or token owner differs from the login", channel);
+                return (MailLoginOutcome.Failed, null);
+            }
+
+            if (validation.User.MustChangePassword)
+            {
+                log.Warning("{Channel} OAuth2 login refused for account {UserId}: password change required", channel, validation.User.Id);
+                return (MailLoginOutcome.Failed, null);
+            }
+
+            log.Information("{Channel} OAuth2 login succeeded for account {UserId}", channel, validation.User.Id);
+            return (MailLoginOutcome.Succeeded, MailIdentity.ForUser(validation.User));
         }
     }
 }

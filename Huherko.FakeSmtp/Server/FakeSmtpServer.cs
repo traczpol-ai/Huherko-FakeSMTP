@@ -445,7 +445,17 @@ namespace Huherko.FakeSmtp.Server
                     var audience = serverOptions.CurrentValue.OAuth2Audience;
                     var issuer = serverOptions.CurrentValue.OAuth2Issuer;
 
-                    if (!string.IsNullOrWhiteSpace(authority))
+                    if (Server.Identity.ApiTokenFormat.TryParse(tokenCreds.AccessToken, out _))
+                    {
+                        // RA-008: token API konta (fakesmtp_...) jako token dostępu; jedyna droga SMTP dla kont z wymaganym passkey.
+                        var (tokenOutcome, _) = await Server.MailAccess.MailAuthenticator.LoginWithTokenAsync(
+                            scope.ServiceProvider.GetService<Server.Identity.IApiTokenService>(), tokenCreds.Username, tokenCreds.AccessToken,
+                            Server.MailAccess.MailProtocol.Smtp);
+                        result = tokenOutcome == Server.MailAccess.MailLoginOutcome.Failed ? AuthenticationResult.Failure : AuthenticationResult.Success;
+                        this.log.Information("SMTP OAuth2 API token authentication {outcome}. ClientAddress: {clientAddress}",
+                            result == AuthenticationResult.Success ? "successful" : "failed", e.Session.ClientAddress);
+                    }
+                    else if (!string.IsNullOrWhiteSpace(authority))
                     {
                         // Validate token with IDP
                         var (isValid, subject, error) = await oauth2TokenValidator.ValidateTokenAsync(

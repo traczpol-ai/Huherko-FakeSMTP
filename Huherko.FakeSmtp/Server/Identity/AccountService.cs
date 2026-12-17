@@ -203,6 +203,16 @@ namespace Huherko.FakeSmtp.Server.Identity
             user.GroupGrants = await UserGroupPermissions.LoadAsync(dbContext, user.Id, cancellationToken);
             await LoadPasskeyCountAsync(user, cancellationToken);
 
+            if (auditChannel != null && user.PasskeyEnforced)
+            {
+                // RA-008: konto z wymaganym passkey nie loguje się hasłem w IMAP/POP3/SMTP (hasło nie jest drugim czynnikiem).
+                // Klient pocztowy używa OAuth2 (XOAUTH2) z tokenem API konta.
+                logger.LogWarning("{Channel} password login refused for account {UserId}: passkey is required, use OAuth2 (XOAUTH2) with an API token", channel, user.Id);
+                await audit.RecordAsync(AttemptOn(AuditActions.LoginFailed, AuditOutcome.Denied, user, auditChannel, sourceIp)
+                    .With("reason", "passkey_required_use_oauth2"));
+                return Fail(LoginOutcome.InvalidCredentials);
+            }
+
             logger.LogInformation("{Channel} login succeeded for account {UserId}", channel, user.Id);
             if (auditChannel != null && user.MustChangePassword)
             {

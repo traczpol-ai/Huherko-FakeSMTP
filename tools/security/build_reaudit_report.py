@@ -19,7 +19,7 @@ RUN = {
 }
 
 STATUS = "FAIL"  # status of the audited commit cd9d90f6; see FIXED_NOTE for the state of the fix branch
-FIXED_NOTE = "2026-12-17: RA-001..RA-006 are fixed on branch claude/project-thread-pp7aka; the security workflow is green there (165/165). RA-007 was accepted by the owner (5 min lock); RA-008 and RA-009 remain open."
+FIXED_NOTE = "2026-12-17: RA-001..RA-006 are fixed on branch claude/project-thread-pp7aka; the security workflow is green there (165/165). RA-007 was accepted by the owner (5 min lock); RA-008 (passkey part) is fixed with OAuth2/XOAUTH2 API tokens for mail clients; RA-009 remains open."
 STATUS_REASON = ("Three Medium vulnerabilities in the per-user visibility of envelope-only (BCC) recipients were confirmed dynamically on a running instance, "
                  "and one Low SMTP framing weakness (SMTP smuggling). Nothing Critical or High was found.")
 
@@ -124,7 +124,7 @@ FINDINGS = [
         "recommendation": "Add per-source-IP and global throttling before the account counter, or progressive delay instead of a hard lock; keep audit entries.",
     },
     {
-        "id": "RA-008", "severity": "LOW", "classification": "Confirmed by code review (documented limitation)",
+        "id": "RA-008", "severity": "LOW", "classification": "Confirmed by code review; passkey part FIXED 2026-12-17 (password refused on IMAP/POP3/SMTP, OAuth2 XOAUTH2 with API tokens instead; unit tests only, SSO-only switch still not applied to mail protocols)",
         "title": "IMAP, POP3 and SMTP AUTH ignore the 'password sign-in disabled (SSO only)' policy and the passkey requirement",
         "location": "Server/MailAccess/MailAccess.cs MailAuthenticator; Server/SmtpAuth/SmtpPasswordAuthenticator.cs; policy enforced only in Controllers/AccountController.cs Login (IsLocalLoginAllowedAsync, passkey step)",
         "cwe": "CWE-308 / CWE-287", "cvss": "3.1 (AV:N/AC:H/PR:L/UI:N/S:U/C:L/I:N/A:N)",

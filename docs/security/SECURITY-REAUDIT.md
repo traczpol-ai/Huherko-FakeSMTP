@@ -9,7 +9,7 @@ PASS would not mean a guarantee of no vulnerabilities; FAIL means at least one u
 
 ## 1. Executive summary
 
-Three Medium vulnerabilities in the per-user visibility of envelope-only (BCC) recipients were confirmed dynamically on a running instance, and one Low SMTP framing weakness (SMTP smuggling). Nothing Critical or High was found. 2026-12-17: RA-001..RA-006 are fixed on branch claude/project-thread-pp7aka; the security workflow is green there (165/165). RA-007 was accepted by the owner (5 min lock); RA-008 and RA-009 remain open. Everything the first audit (SA-001..SA-012) reported as fixed was re-tested and holds, except that SA-008 (CSP) is only a Report-Only header, which is the same exposure ZAP still flags. The workflow really executed every scanner; a deliberately observed infrastructure failure (npm ECONNRESET) turned the report job red instead of being skipped silently.
+Three Medium vulnerabilities in the per-user visibility of envelope-only (BCC) recipients were confirmed dynamically on a running instance, and one Low SMTP framing weakness (SMTP smuggling). Nothing Critical or High was found. 2026-12-17: RA-001..RA-006 are fixed on branch claude/project-thread-pp7aka; the security workflow is green there (165/165). RA-007 was accepted by the owner (5 min lock); RA-008 (passkey part) is fixed with OAuth2/XOAUTH2 API tokens for mail clients; RA-009 remains open. Everything the first audit (SA-001..SA-012) reported as fixed was re-tested and holds, except that SA-008 (CSP) is only a Report-Only header, which is the same exposure ZAP still flags. The workflow really executed every scanner; a deliberately observed infrastructure failure (npm ECONNRESET) turned the report job red instead of being skipped silently.
 
 | Severity | Count | IDs |
 |---|---|---|
@@ -136,7 +136,7 @@ All scanners ran (verified per job: no skipped steps except the C# build step in
 
 ### RA-008 [LOW] IMAP, POP3 and SMTP AUTH ignore the 'password sign-in disabled (SSO only)' policy and the passkey requirement
 
-- **Classification:** Confirmed by code review (documented limitation)
+- **Classification:** Confirmed by code review; passkey part FIXED 2026-12-17 (password refused on IMAP/POP3/SMTP, OAuth2 XOAUTH2 with API tokens instead; unit tests only, SSO-only switch still not applied to mail protocols)
 - **Location:** `Server/MailAccess/MailAccess.cs MailAuthenticator; Server/SmtpAuth/SmtpPasswordAuthenticator.cs; policy enforced only in Controllers/AccountController.cs Login (IsLocalLoginAllowedAsync, passkey step)`
 - **CWE:** CWE-308 / CWE-287  **CVSS:** 3.1 (AV:N/AC:H/PR:L/UI:N/S:U/C:L/I:N/A:N)
 - **Description:** docs/passkeys.md and docs/entra-id.md say these protocols use local passwords only. An administrator who enables SSO-only or mandatory passkeys can still be bypassed with the old password over IMAP/POP3 (read access to the user's mail) and SMTP AUTH.
@@ -218,4 +218,4 @@ All scanners ran (verified per job: no skipped steps except the C# build step in
 
 ## 12. Final status: FAIL
 
-Three Medium vulnerabilities in the per-user visibility of envelope-only (BCC) recipients were confirmed dynamically on a running instance, and one Low SMTP framing weakness (SMTP smuggling). Nothing Critical or High was found. 2026-12-17: RA-001..RA-006 are fixed on branch claude/project-thread-pp7aka; the security workflow is green there (165/165). RA-007 was accepted by the owner (5 min lock); RA-008 and RA-009 remain open.
+Three Medium vulnerabilities in the per-user visibility of envelope-only (BCC) recipients were confirmed dynamically on a running instance, and one Low SMTP framing weakness (SMTP smuggling). Nothing Critical or High was found. 2026-12-17: RA-001..RA-006 are fixed on branch claude/project-thread-pp7aka; the security workflow is green there (165/165). RA-007 was accepted by the owner (5 min lock); RA-008 (passkey part) is fixed with OAuth2/XOAUTH2 API tokens for mail clients; RA-009 remains open.

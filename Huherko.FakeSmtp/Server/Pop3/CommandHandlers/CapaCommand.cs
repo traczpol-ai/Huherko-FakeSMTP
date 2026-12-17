@@ -17,6 +17,7 @@ namespace Huherko.FakeSmtp.Server.Pop3.CommandHandlers
 			if (!Pop3Security.RequiresTls(context))
 			{
 				context.Writer.Write("USER\r\n");
+				context.Writer.Write("SASL XOAUTH2\r\n");
 			}
 
 			context.Writer.Write("TOP\r\n");

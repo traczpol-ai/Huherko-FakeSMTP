@@ -46,6 +46,10 @@ namespace Huherko.FakeSmtp.Server
                 var plain = new AUTH_SASL_ServerMechanism_Plain(false);
                 plain.Authenticate += Session_AuthenticatePlain;
                 session.Authentications.Add(plain.Name, plain);
+                // RA-008: OAuth2 (XOAUTH2) z tokenem API konta; jedyna droga dla kont z wymaganym passkey.
+                var xoauth2 = new AUTH_SASL_ServerMechanism_XOAuth2(false);
+                xoauth2.Authenticate += Session_AuthenticateToken;
+                session.Authentications.Add(xoauth2.Name, xoauth2);
                 session.Fetch += Session_Fetch;
                 session.GetMessagesInfo += Session_GetMessagesInfo;
                 session.Capabilities.Remove("QUOTA");
@@ -1066,6 +1070,34 @@ namespace Huherko.FakeSmtp.Server
             private void Session_AuthenticatePlain(object sender, AUTH_e_Authenticate e)
             {
                 e.IsAuthenticated = AuthenticateAccount(e.UserName, e.Password);
+            }
+
+            private void Session_AuthenticateToken(object sender, AUTH_e_Authenticate e)
+            {
+                this.identity = null;
+                try
+                {
+                    using (var scope = this.serviceScopeFactory.CreateScope())
+                    {
+                        var tokens = scope.ServiceProvider.GetRequiredService<IApiTokenService>();
+                        var (outcome, loggedIn) = MailAuthenticator.LoginWithTokenAsync(tokens, e.UserName, e.Password, MailProtocol.Imap)
+                            .GetAwaiter().GetResult();
+                        if (outcome == MailLoginOutcome.Failed)
+                        {
+                            log.Warning("IMAP OAuth2 authentication failed. RemoteEndpoint: {remoteEndpoint}", session.RemoteEndPoint);
+                            e.IsAuthenticated = false;
+                            return;
+                        }
+
+                        this.identity = loggedIn;
+                        e.IsAuthenticated = true;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    log.Error(ex, "IMAP OAuth2 authentication error. RemoteEndpoint: {remoteEndpoint}", session.RemoteEndPoint);
+                    e.IsAuthenticated = false;
+                }
             }
 
             private void Session_Login(object sender, IMAP_e_Login e)

@@ -9,6 +9,7 @@ Requirements (unchanged since 1.0.8): Windows 10 1809 / Server 2019+, x64, Power
 ## [Unreleased]
 
 ### Added
+- **OAuth2 (XOAUTH2) for mail clients**: IMAP (`AUTHENTICATE XOAUTH2`), POP3 (`AUTH XOAUTH2`) and SMTP accept an account's API token as the access token. Accounts that require a passkey can no longer sign in to IMAP, POP3 or SMTP with a password (security re-audit RA-008); use OAuth2 with an API token. Administrators are exempt.
 - **Automated security testing** (`.github/workflows/security.yml`, [docs/security-testing.md](docs/security-testing.md)): CodeQL and Semgrep (SAST), OSV-Scanner, `npm audit` and `dotnet list package --vulnerable` (dependencies), Gitleaks (secrets), Trivy (Dockerfiles), OWASP ZAP baseline and 100+ API/SMTP penetration checks (`tools/security/pentest.py`) against a local throw-away instance. Runs on every pull request, every push to `master`, daily at 03:17 UTC and on demand; produces `security-report.html`, `.json` and `.md` as an artifact. An open Critical/High finding or a scanner that did not run fails the run.
 - **Server Log**, **Sessions**, **Audit** and **Read log**: a **days** box (default 1 = last 24 hours, remembered per browser) and a date-time range picker (From-To, overrides days). The number of rows shown stays selectable with the page size. `GET /api/ServerLog/entries` and `GET /api/Sessions` accept `days`, `from` and `to`.
 

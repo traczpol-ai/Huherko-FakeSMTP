@@ -45,8 +45,12 @@ cannot remove your last passkey; add another first. Register at least two (for e
 
 ## What is not covered
 
-IMAP, POP3 and SMTP sign-in use only the password (the protocols have no second step). **API tokens keep working without MFA**: creating a token needs a web
-session (so a passkey sign-in), but using a token never does. Entra ID sign-in is unchanged.
+IMAP, POP3 and SMTP have no second step, so for an account that **requires a passkey** (per user or globally; administrators are exempt) password sign-in is **refused**
+on all three protocols, even with the correct password (audit reason `passkey_required_use_oauth2`). Mail clients sign in with **OAuth2 (XOAUTH2)** instead and use an
+**API token** of the account as the access token: user name = the account login, "password" = the token (`fakesmtp_...`). Create the token in the web UI
+(this needs a passkey sign-in). Supported on IMAP (`AUTHENTICATE XOAUTH2`), POP3 (`AUTH XOAUTH2`, advertised as `SASL XOAUTH2` in CAPA) and SMTP (`AUTH XOAUTH2`; the
+mechanism must be in the enabled SMTP auth types). A revoked or expired token, a token of another account, a disabled or locked account and an account that must
+change its password are all refused. **API tokens keep working without MFA**, and Entra ID sign-in is unchanged.
 
 ## Configuration
 
