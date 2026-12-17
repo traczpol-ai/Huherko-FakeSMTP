@@ -42,6 +42,20 @@ const ctx = await newContext();
 const page = await ctx.newPage();
 watch(page);
 
+{ // diagnostics (not a test): what does the first page load look like in the CI browser?
+  const dp = await ctx.newPage();
+  dp.on('console', m => console.log('  [diag console]', m.type(), m.text().slice(0, 300)));
+  dp.on('requestfailed', r => console.log('  [diag requestfailed]', r.url(), r.failure()?.errorText));
+  dp.on('response', r => { if (r.status() >= 400) console.log('  [diag response]', r.status(), r.url()); });
+  dp.on('pageerror', e => console.log('  [diag pageerror]', String(e).slice(0, 300)));
+  const r = await dp.goto(base + '/login', { waitUntil: 'networkidle' });
+  console.log('  [diag] login status', r.status(), 'url', dp.url(), 'ua', await dp.evaluate(() => navigator.userAgent));
+  console.log('  [diag] body html', (await dp.content()).slice(0, 600).replace(/\s+/g, ' '));
+  console.log('  [diag] login input present:', await dp.locator('#login-username').count());
+  await dp.screenshot({ path: `${outDir}/ui-diagnostic.png` });
+  await dp.close();
+}
+
 await check('UI-LOGIN-BAD', 'ui-auth', 'Wrong password shows an error and stays on the login page', async () => {
   await login(page, adminUser, 'definitely-wrong');
   await page.waitForSelector('.login-error', { timeout: 10000 });
@@ -118,6 +132,7 @@ await check('UI-API-BROWSER', 'ui-admin', 'API Browser page loads and lists oper
 });
 
 await check('UI-LOGOUT', 'ui-auth', 'Logout ends the session (protected route redirects to login)', async () => {
+  await page.request.get(base + '/api/account/me');
   const r = await page.request.post(base + '/api/account/logout', { headers: { 'Sec-Fetch-Site': 'same-origin', 'X-XSRF-TOKEN': (await ctx.cookies()).find(c => c.name === 'XSRF-TOKEN')?.value ?? '' } });
   await page.goto(base + '/users');
   await page.waitForTimeout(1500);

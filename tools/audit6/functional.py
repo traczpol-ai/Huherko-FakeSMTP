@@ -69,13 +69,24 @@ def raw_dialog(port, lines, timeout=5):
         s.settimeout(timeout)
         out += s.recv(4096)
         for ln in lines:
-            s.sendall(ln if isinstance(ln, bytes) else ln.encode("utf-8"))
+            try:
+                s.sendall(ln if isinstance(ln, bytes) else ln.encode("utf-8"))
+            except OSError:  # the server closed the connection (a legitimate reaction to abuse): keep what it said
+                out += b"\r\n[connection closed by server]\r\n"
+                break
             time.sleep(0.15)
             try:
                 s.settimeout(1.0)
-                out += s.recv(65536)
+                chunk = s.recv(65536)
+                out += chunk
+                if not chunk:
+                    out += b"\r\n[connection closed by server]\r\n"
+                    break
             except socket.timeout:
                 pass
+            except OSError:
+                out += b"\r\n[connection closed by server]\r\n"
+                break
     finally:
         s.close()
     return out.decode("utf-8", "replace")
@@ -190,12 +201,14 @@ def run(a):
         out = raw_dialog(port, ["EHLO t\r\n", "BOGUS\r\n", "MAIL FROM:<a@b.c> SIZE=abc\r\n", "RCPT TO:<x@y.z>\r\n", "DATA\r\n", "MAIL\r\n", "RCPT TO:\r\n", "VRFY x\r\n", "RSET\r\n", "NOOP\r\n", "QUIT\r\n"])
         codes = re.findall(r"^(\d{3})", out, re.M)
         ok = "500" in codes or "502" in codes or "503" in codes or "501" in codes
-        return ok and not STACK_RE.search(out) and "221" in codes, f"codes={codes}"
-    check("SMTP-BAD-CMD", "smtp", "Invalid / out-of-order commands answered with 5xx, session still closes cleanly (221)", smtp_bad_cmds)
+        return ok and not STACK_RE.search(out) and ("221" in codes or "connection closed" in out), f"codes={codes}, closed_by_server={'connection closed' in out}"
+    check("SMTP-BAD-CMD", "smtp", "Invalid / out-of-order commands answered with 5xx; session ends with 221 or a server-side close", smtp_bad_cmds)
 
     def smtp_long_line():
         out = raw_dialog(port, ["EHLO t\r\n", "MAIL FROM:<" + "a" * 70000 + "@x.y>\r\n", "NOOP\r\n", "QUIT\r\n"])
-        return not STACK_RE.search(out), out[-160:].replace("\r\n", " | ")
+        codes = re.findall(r"^(\d{3})", out, re.M)
+        st, _ = admin.json("GET", "/api/server")
+        return not STACK_RE.search(out) and st == 200 and ("500" in codes or "501" in codes or "502" in codes or "554" in codes or "connection closed" in out), f"codes={codes}, server alive HTTP {st}"
     check("SMTP-LONG-LINE", "smtp", "Over-long command line does not crash the session", smtp_long_line)
 
     def smtp_abort():
@@ -356,9 +369,10 @@ def run(a):
     check("AUTH-FIXATION", "auth", "Session fixation: auth cookie is issued only after login", session_fixation)
 
     def sessions_list():
-        st, r = user.json("GET", "/api/account/sessions") if False else user.json("GET", "/api/sessions")
-        return st == 200, f"HTTP {st}"
-    check("AUTH-SESSIONS-LIST", "auth", "Session management list is available to the signed-in user", sessions_list)
+        st, r = admin.json("GET", "/api/sessions")
+        st2, _ = user.json("GET", "/api/sessions")
+        return st == 200 and st2 in (401, 403), f"SMTP session list: admin HTTP {st}, plain user HTTP {st2}"
+    check("AUTH-SESSIONS-LIST", "auth", "SMTP session list: administrator allowed, plain user refused", sessions_list)
 
     # ------------------------------------------------------------------ API sweep from the static inventory
     def fill(route):
@@ -374,7 +388,7 @@ def run(a):
         bad = []
         n = 0
         for e in eps:
-            if e["anonymous"] or skip_fragment.search(e["route"]):
+            if e["anonymous"] or skip_fragment.search(e["route"]) or e["route"] == "/":  # "/" is the public SPA shell
                 continue
             path = fill(e["route"])
             st, _, b = anon.request(e["verb"], path, body={} if e["verb"] in ("POST", "PUT", "PATCH") else None, xsrf=False)
@@ -438,13 +452,18 @@ def run(a):
     check("API-HEADERS", "api", "Security headers present (nosniff, CSP / report-only)", api_headers)
 
     def rate_limit():
+        st, b = admin.json("POST", "/api/admin/users", {"userName": "u6lock", "displayName": "lock", "role": "User", "password": pw, "confirmPassword": pw})
+        if st not in (200, 201):
+            return False, f"cannot create user: {st}"
+        admin.json("PUT", f"/api/admin/users/{b['id']}", {"mustChangePassword": False})
         s = Session(a.base)
         codes = []
         for i in range(25):
             st, _ = s.json("POST", "/api/account/login", {"userName": "u6lock", "password": "bad" + str(i)})
             codes.append(st)
-        return all(c in (401, 403, 423, 429) for c in codes) and codes[-1] != 200, f"last statuses={codes[-5:]}"
-    check("API-BRUTEFORCE", "api", "Repeated bad logins are throttled / locked (no 200, no 5xx)", rate_limit)
+        st_ok, _ = Session(a.base).login("u6lock", pw)
+        return all(c in (401, 403, 423, 429) for c in codes) and st_ok != 200, f"25 bad attempts -> last statuses {codes[-3:]}; correct password while locked -> HTTP {st_ok}"
+    check("API-BRUTEFORCE", "api", "Repeated bad logins lock the account: the correct password is refused afterwards (no 5xx)", rate_limit)
 
     # ------------------------------------------------------------------ database (SQLite file of the isolated instance)
     def db_integrity():
@@ -458,16 +477,21 @@ def run(a):
             idx = con.execute("select count(*) from sqlite_master where type='index'").fetchone()[0]
             n = con.execute("select count(*) from Messages").fetchone()[0] if "Messages" in tabs else -1
             orphans = 0
+            orphan_tables = {}
             for t in tabs:
                 cols = [c[1] for c in con.execute(f'pragma table_info("{t}")')]
-                if t != "Messages" and "MessageId" in cols:
-                    orphans += con.execute(f'select count(*) from "{t}" where MessageId not in (select Id from Messages)').fetchone()[0]
+                # *ReadEvent* is the append-only read log (audit trail): it deliberately keeps the id of a deleted message
+                if t != "Messages" and "MessageId" in cols and "ReadEvent" not in t:
+                    n_o = con.execute(f'select count(*) from "{t}" where MessageId is not null and MessageId not in (select Id from Messages)').fetchone()[0]
+                    if n_o:
+                        orphan_tables[t] = n_o
+                    orphans += n_o
             mig = con.execute("select count(*) from __EFMigrationsHistory").fetchone()[0] if "__EFMigrationsHistory" in tabs else 0
         finally:
             con.close()
         st, r = admin.json("GET", "/api/messages?pageSize=1")
         # the admin list hides other mailboxes/folders only by filter; messages in the DB must be >= what the inbox lists
-        return ic == [("ok",)] and not fk and orphans == 0 and n >= (r["rowCount"] if r else 0) and mig > 0, f"integrity={ic}, fk_violations={len(fk)}, orphan rows={orphans}, messages(db)={n}, inbox(api)={r and r['rowCount']}, indexes={idx}, migrations={mig}"
+        return ic == [("ok",)] and not fk and orphans == 0 and n >= (r["rowCount"] if r else 0) and mig > 0, f"integrity={ic}, fk_violations={len(fk)}, orphan rows={orphans} {orphan_tables}, messages(db)={n}, inbox(api)={r and r['rowCount']}, indexes={idx}, migrations={mig}"
     check("DB-INTEGRITY", "database", "SQLite integrity_check, foreign keys, orphan rows, API/DB message count, migrations applied", db_integrity)
 
     def db_concurrency():
@@ -601,7 +625,7 @@ def post_restart(a):
     st, _ = admin.login(a.admin, a.admin_password)
     st2, r = admin.json("GET", "/api/messages?pageSize=1")
     check("DB-RESTART", "database", "Messages and accounts persist across a restart (same count)", lambda: (st == 200 and r and r["rowCount"] == expected, f"login={st}, before={expected}, after={r and r['rowCount']}"))
-    st3, r3 = admin.json("GET", "/api/messages?searchTerms=gęślą")
+    st3, r3 = admin.json("GET", "/api/messages?searchTerms=" + quote("gęślą"))
     check("DB-RESTART-SEARCH", "database", "Search works after restart (Polish term)", lambda: (st3 == 200 and r3 and r3["rowCount"] >= 1, f"rows={r3 and r3['rowCount']}"))
 
 
