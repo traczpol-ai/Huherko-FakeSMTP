@@ -203,6 +203,19 @@ namespace Huherko.FakeSmtp.Server.Identity
             user.GroupGrants = await UserGroupPermissions.LoadAsync(dbContext, user.Id, cancellationToken);
             await LoadPasskeyCountAsync(user, cancellationToken);
 
+            // RA-008: tryb "tylko SSO" (logowanie hasłem wyłączone dla zwykłych użytkowników) obejmuje też protokoły pocztowe.
+            bool localLoginOff = auditChannel != null && !user.IsAdministrator
+                && !(await dbContext.EntraSettings.AsNoTracking().Where(x => x.Id == EntraSettings.SingletonId)
+                        .Select(x => (bool?)x.LocalLoginEnabled).SingleOrDefaultAsync(cancellationToken) ?? true)
+                && await dbContext.EntraTenants.AnyAsync(t => t.IsEnabled, cancellationToken);
+            if (localLoginOff)
+            {
+                logger.LogWarning("{Channel} password login refused for account {UserId}: password sign-in is disabled (SSO only), use OAuth2 (XOAUTH2) with an API token", channel, user.Id);
+                await audit.RecordAsync(AttemptOn(AuditActions.LoginFailed, AuditOutcome.Denied, user, auditChannel, sourceIp)
+                    .With("reason", "local_login_disabled"));
+                return Fail(LoginOutcome.InvalidCredentials);
+            }
+
             if (auditChannel != null && user.PasskeyEnforced)
             {
                 // RA-008: konto z wymaganym passkey nie loguje się hasłem w IMAP/POP3/SMTP (hasło nie jest drugim czynnikiem).

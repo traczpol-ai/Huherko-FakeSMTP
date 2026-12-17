@@ -35,7 +35,7 @@ For accounts that already exist, linking is explicit. For each local user the ad
 
 ## Password sign-in policy
 
-"Password sign-in" can be turned off for ordinary users once at least one tenant is enabled. Administrators can always sign in locally (emergency access), so a broken Entra configuration cannot lock everybody out. IMAP/POP3 keep using local passwords; Entra users who need those protocols need a local password set by an administrator.
+"Password sign-in" can be turned off for ordinary users once at least one tenant is enabled. Administrators can always sign in locally (emergency access), so a broken Entra configuration cannot lock everybody out. The same policy applies to IMAP, POP3 and SMTP AUTH: while password sign-in is off, ordinary users cannot use their password there either (audit reason `local_login_disabled`); mail clients sign in with OAuth2 (XOAUTH2) using an API token of the account (see [passkeys](passkeys.md)). Administrators keep password access.
 
 ## Security notes
 

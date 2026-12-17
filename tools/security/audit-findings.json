@@ -273,12 +273,12 @@
       "classification": "confirmed-by-code-review",
       "title": "IMAP, POP3 and SMTP AUTH ignore the passkey requirement",
       "location": "Server/Identity/AccountService.cs CheckPasswordSignInAsync; Server/MailAccess/MailAccess.cs LoginWithTokenAsync",
-      "description": "Password sign-in on the mail protocols bypassed the mandatory passkey. Owner decision 2026-12-17: refuse password sign-in on IMAP/POP3/SMTP for accounts that require a passkey and offer OAuth2 (XOAUTH2) with the account's own API token instead. The 'SSO only' local-login switch is still not applied to the mail protocols (documented).",
+      "description": "Password sign-in on the mail protocols bypassed the mandatory passkey. Owner decision 2026-12-17: refuse password sign-in on IMAP/POP3/SMTP for accounts that require a passkey and offer OAuth2 (XOAUTH2) with the account's own API token instead. The 'SSO only' local-login switch now applies to the mail protocols too.",
       "cwe": "CWE-308",
       "owasp": "A07:2021 Identification and Authentication Failures",
       "cvss": "3.1",
       "cve": "",
-      "status": "fixed (passkey part); SSO-only switch documented as not applied to mail protocols",
+      "status": "fixed (passkey requirement and SSO-only switch both apply to mail protocols)",
       "retest": "unit tests MailPasskeyOAuth2Tests; not exercised by the pentest suite"
     }
   ]

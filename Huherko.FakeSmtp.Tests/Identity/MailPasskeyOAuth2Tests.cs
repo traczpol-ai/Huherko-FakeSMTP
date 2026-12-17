@@ -52,6 +52,25 @@ namespace Huherko.FakeSmtp.Tests.Identity
         }
 
         [Fact]
+        public async Task PasswordLogin_IsRefused_WhenSsoOnly_ExceptForAdministrator()
+        {
+            var bob = User("bob", passkeyRequired: false);
+            var admin = User("root", passkeyRequired: false, role: Role.AdministratorId);
+            using (var setup = world.NewContext())
+            {
+                setup.EntraTenants.Add(new EntraTenant { Id = Guid.NewGuid(), Name = "T", TenantId = Guid.NewGuid().ToString(), ClientId = Guid.NewGuid().ToString(), IsEnabled = true });
+                setup.EntraSettings.Add(new EntraSettings { LocalLoginEnabled = false });
+                await setup.SaveChangesAsync();
+            }
+
+            using var db = world.NewContext();
+            (await MailAuthenticator.LoginAsync(Accounts(), db, bob.UserName, AccountServiceTests.Password, new ServerOptions(), MailProtocol.Imap, null))
+                .Outcome.Should().Be(MailLoginOutcome.Failed);
+            (await MailAuthenticator.LoginAsync(Accounts(), db, admin.UserName, AccountServiceTests.Password, new ServerOptions(), MailProtocol.Pop3, null))
+                .Outcome.Should().Be(MailLoginOutcome.Succeeded);
+        }
+
+        [Fact]
         public async Task PasswordLogin_StillWorks_WithoutPasskeyRequirement_AndForAdministrator()
         {
             var bob = User("bob", passkeyRequired: false);
