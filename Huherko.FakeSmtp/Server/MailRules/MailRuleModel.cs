@@ -66,6 +66,22 @@ namespace Huherko.FakeSmtp.Server.MailRules
                 ? Array.Empty<string>()
                 : AddressPattern.Matches(text).Select(m => m.Value.Trim('.').ToLowerInvariant()).Distinct().ToList();
 
+        /// <summary>
+        /// Jak <see cref="From(string,string,string,string,string)"/>, ale adresy z koperty (<paramref name="to"/>) trafiają do faktów tylko wtedy,
+        /// gdy principal może je widzieć (RA-001..RA-003): ukryci odbiorcy (BCC) nie mogą ani wyciec w szkicu reguły, ani być odgadywani regułą.
+        /// </summary>
+        public static MailRuleFacts From(string from, string to, string headerRecipients, string subject, string body,
+            Huherko.FakeSmtp.Server.Acl.AccessPrincipal principal)
+        {
+            if (principal == null || principal.CanViewAllRecipients)
+            {
+                return From(from, to, headerRecipients, subject, body);
+            }
+
+            string visibleEnvelope = string.Join(", ", Huherko.FakeSmtp.Server.Acl.RecipientVisibility.Filter(ExtractAddresses(to), principal, headerRecipients));
+            return From(from, visibleEnvelope, headerRecipients, subject, body);
+        }
+
         /// <summary>Odbiorcy widoczni w nagłówkach (<c>To</c> i pochodne), bez ukrytych odbiorców (BCC) z koperty.</summary>
         public static MailRuleFacts From(string from, string to, string headerRecipients, string subject, string body)
         {

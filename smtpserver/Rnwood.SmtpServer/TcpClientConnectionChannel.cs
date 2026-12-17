@@ -24,6 +24,22 @@ public class TcpClientConnectionChannel : IConnectionChannel
 
     private bool disposedValue; // To detect redundant calls
 
+    /// <summary>RA-006: absolute lifetime of one SMTP session; a client that drips one line per 29 s cannot hold a connection slot forever.</summary>
+    public static readonly TimeSpan MaxSessionDuration = TimeSpan.FromMinutes(15);
+
+    private readonly DateTime connectedAtUtc = DateTime.UtcNow;
+
+    private TimeSpan NextReadTimeout()
+    {
+        TimeSpan remaining = MaxSessionDuration - (DateTime.UtcNow - connectedAtUtc);
+        if (remaining <= TimeSpan.Zero)
+        {
+            throw new IOException("The session exceeded its maximum duration.");
+        }
+
+        return remaining < TimeSpan.FromSeconds(30) ? remaining : TimeSpan.FromSeconds(30);
+    }
+
     private SmtpStreamReader reader;
 
     private Stream stream;
@@ -141,7 +157,7 @@ public class TcpClientConnectionChannel : IConnectionChannel
     {
         try
         {
-            using (CancellationTokenSource cts = new CancellationTokenSource(TimeSpan.FromSeconds(30)))
+            using (CancellationTokenSource cts = new CancellationTokenSource(NextReadTimeout()))
             {
                 string text = await reader.ReadLineAsync(cts.Token).ConfigureAwait(false);
 
@@ -179,7 +195,7 @@ public class TcpClientConnectionChannel : IConnectionChannel
     {
         try
         {
-            using (CancellationTokenSource cts = new CancellationTokenSource(TimeSpan.FromSeconds(30)))
+            using (CancellationTokenSource cts = new CancellationTokenSource(NextReadTimeout()))
             {
                 byte[] data = await reader.ReadLineBytesAsync(cts.Token).ConfigureAwait(false);
 

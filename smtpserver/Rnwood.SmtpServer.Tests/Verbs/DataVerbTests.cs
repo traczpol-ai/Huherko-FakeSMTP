@@ -432,6 +432,33 @@ public class DataVerbTests
     }
 
     /// <summary>
+    /// RA-004: a "." line whose ending differs from the previous line's (LF then CRLF) must not end DATA (SMTP smuggling).
+    /// </summary>
+    [Fact]
+    public async Task Data_MixedLineEndingsBeforeDot_DoesNotEndMessage()
+    {
+        TestMocks mocks = new TestMocks();
+
+        MemoryMessageBuilder messageBuilder = new MemoryMessageBuilder();
+        mocks.Connection.SetupGet(c => c.CurrentMessage).Returns(messageBuilder);
+        mocks.ServerOptions.Setup(b => b.GetMaximumMessageSize(It.IsAny<IConnection>()))
+            .ReturnsAsync((long?)null);
+
+        string[] messageData = { "first", ".", "MAIL FROM:<x@y.z>", "." };
+        bool[] bare = { true, false, false, false };
+        int messageLine = 0;
+        mocks.Connection.Setup(c => c.ReadLineBytes())
+            .Returns(() => Task.FromResult(Encoding.UTF8.GetBytes(messageData[messageLine++])));
+        mocks.Connection.SetupGet(c => c.LastLineHadBareLineFeed).Returns(() => bare[messageLine - 1]);
+
+        DataVerb verb = new DataVerb();
+        await verb.Process(mocks.Connection.Object, new SmtpCommand("DATA"));
+
+        Assert.Equal(4, messageLine); // the first "." did not terminate; the last one did
+        mocks.Connection.Verify(c => c.CommitMessage(), Times.Once);
+    }
+
+    /// <summary>
     /// Tests that no bare line feeds are detected when all lines have proper CRLF.
     /// </summary>
     [Fact]

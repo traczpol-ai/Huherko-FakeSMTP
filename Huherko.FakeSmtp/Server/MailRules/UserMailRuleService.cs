@@ -268,7 +268,7 @@ namespace Huherko.FakeSmtp.Server.MailRules
                 return null;
             }
 
-            var facts = MailRuleFacts.From(row.From, row.To, row.HeaderRecipients, row.Subject, null);
+            var facts = MailRuleFacts.From(row.From, row.To, row.HeaderRecipients, row.Subject, null, principal);
             return new MailRuleDraft
             {
                 MessageId = messageId,
@@ -295,8 +295,7 @@ namespace Huherko.FakeSmtp.Server.MailRules
                 return 0;
             }
 
-            MailRuleFacts facts = MailRuleFacts.From(raw.From, raw.To, raw.HeaderRecipients, raw.Subject, raw.BodyText);
-            int executed = 0;
+                        int executed = 0;
             foreach (Guid userId in owners)
             {
                 try
@@ -307,6 +306,7 @@ namespace Huherko.FakeSmtp.Server.MailRules
                         continue;
                     }
 
+                    MailRuleFacts facts = MailRuleFacts.From(raw.From, raw.To, raw.HeaderRecipients, raw.Subject, raw.BodyText, principal);
                     bool canMarkRead = await CanMarkReadAsync(userId, principal, cancellationToken);
                     var rules = await dbContext.UserMailRules.AsNoTracking().Where(r => r.UserId == userId && r.IsEnabled)
                         .OrderBy(r => r.Priority).ThenBy(r => r.CreatedAt).ToListAsync(cancellationToken);
@@ -360,7 +360,7 @@ namespace Huherko.FakeSmtp.Server.MailRules
                 .ToListAsync(cancellationToken);
             return rows.Select(r => new Candidate
             {
-                Facts = MailRuleFacts.From(r.From, r.To, r.HeaderRecipients, r.Subject, r.BodyText),
+                Facts = MailRuleFacts.From(r.From, r.To, r.HeaderRecipients, r.Subject, r.BodyText, principal),
                 Sample = new MailRuleSample { Id = r.Id, From = r.From, Subject = r.Subject, ReceivedDate = r.ReceivedDate },
             }).ToList();
         }

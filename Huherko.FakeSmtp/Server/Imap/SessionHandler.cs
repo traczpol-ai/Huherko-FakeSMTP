@@ -695,7 +695,7 @@ namespace Huherko.FakeSmtp.Server
                 {
                     using (var command = OpenCommandScope())
                     {
-                        var condition = new ImapSearchTranslator(UserReadState.Unread(command.DbContext, command.View.Principal.UserId)).Translate(e.Criteria);
+                        var condition = new ImapSearchTranslator(UserReadState.Unread(command.DbContext, command.View.Principal.UserId), command.View.Principal).Translate(e.Criteria);
                         var folderName = ImapFolderNames.Normalize(this.session.SelectedFolderName ?? MailboxFolder.INBOX);
                         // Zakres ACL (User) albo mailbox/folder sesji jest pierwszym warunkiem, kryteria SEARCH dopiero po nim.
                         foreach (long uid in command.View.GetMessages(command.DbContext, folderName).Where(condition)

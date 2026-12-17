@@ -16,10 +16,14 @@ namespace Huherko.FakeSmtp.Server.Imap
         private readonly Expression<Func<DbModel.Message, bool>> unread;
 
         /// <param name="unread">Wyrażenie „nieprzeczytana” (stan użytkownika, ADR-058); domyślnie stan globalny.</param>
-        public ImapSearchTranslator(Expression<Func<DbModel.Message, bool>> unread = null)
+        /// <param name="principal">RA-003: gdy podany i bez prawa do widoku wszystkich odbiorców, SEARCH TO nie dotyka ukrytych adresów z koperty (BCC).</param>
+        public ImapSearchTranslator(Expression<Func<DbModel.Message, bool>> unread = null, Huherko.FakeSmtp.Server.Acl.AccessPrincipal principal = null)
         {
             this.unread = unread ?? (m => m.IsUnread);
+            this.principal = principal;
         }
+
+        private readonly Huherko.FakeSmtp.Server.Acl.AccessPrincipal principal;
 
         public Expression<Func<DbModel.Message, bool>> Translate(IMAP_Search_Key criteria)
         {
@@ -116,6 +120,11 @@ namespace Huherko.FakeSmtp.Server.Imap
 
         private Expression<Func<Message, bool>> HandleTo(IMAP_Search_Key_To to)
         {
+            if (principal != null && !principal.CanViewAllRecipients)
+            {
+                return Huherko.FakeSmtp.Server.Acl.RecipientVisibility.VisibleRecipientContains(principal, (to.Value ?? string.Empty).ToLowerInvariant(), deliveredOnly: false);
+            }
+
             return Contains(m => m.To, to.Value);
         }
 

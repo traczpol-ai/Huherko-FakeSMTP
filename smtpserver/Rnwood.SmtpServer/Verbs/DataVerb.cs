@@ -14,6 +14,11 @@ namespace Rnwood.SmtpServer.Verbs;
 /// </summary>
 public class DataVerb : IVerb
 {
+    /// <summary>RA-005: upper bound of bytes buffered by all DATA transactions together (default 512 MB); beyond it the sender gets 452.</summary>
+    public static long MaxInFlightBytes { get; set; } = 512L * 1024 * 1024;
+
+    private static long inFlightBytes;
+
     private readonly byte[] CRLF_BYTES = "\r\n"u8.ToArray();
 
     /// <inheritdoc />
@@ -43,18 +48,28 @@ public class DataVerb : IVerb
 
         long messageSize = 0;
         bool messageSizeExceeded = false;
+        bool memoryBudgetExceeded = false;
+        long reserved = 0;
 
         try
         {
             using (Stream messageStream = await connection.CurrentMessage.WriteData().ConfigureAwait(false))
             {
                 bool firstLine = true;
+                bool? previousLineBare = null;
 
                 do
                 {
                     byte[] data = await connection.ReadLineBytes().ConfigureAwait(false);
 
-                    if (!"."u8.ToArray().SequenceEqual(data))
+                    // RA-004 (SMTP smuggling): a lone "." ends DATA only when its line ending matches the previous line's
+                    // (CRLF.CRLF, or LF.LF from a client that uses LF throughout). A mixed <LF>.<CRLF> or <CRLF>.<LF> is data.
+                    bool thisLineBare = connection.LastLineHadBareLineFeed;
+                    bool isTerminator = "."u8.ToArray().SequenceEqual(data)
+                                        && !(previousLineBare.HasValue && previousLineBare.Value != thisLineBare);
+                    previousLineBare = thisLineBare;
+
+                    if (!isTerminator)
                     {
                         data = ProcessLine(data);
 
@@ -70,6 +85,16 @@ public class DataVerb : IVerb
                             messageSizeExceeded = true;
                             break;
                         }
+
+                        long chunk = additionalSize;
+                        if (System.Threading.Interlocked.Add(ref inFlightBytes, chunk) > MaxInFlightBytes)
+                        {
+                            System.Threading.Interlocked.Add(ref inFlightBytes, -chunk);
+                            memoryBudgetExceeded = true;
+                            break;
+                        }
+
+                        reserved += chunk;
 
                         if (!firstLine)
                         {
@@ -88,7 +113,7 @@ public class DataVerb : IVerb
                     firstLine = false;
                 } while (true);
 
-                if (!messageSizeExceeded)
+                if (!messageSizeExceeded && !memoryBudgetExceeded)
                 {
                     await messageStream.FlushAsync().ConfigureAwait(false);
                 }
@@ -98,6 +123,25 @@ public class DataVerb : IVerb
         {
             await connection.AbortMessage().ConfigureAwait(false);
             throw;
+        }
+        finally
+        {
+            System.Threading.Interlocked.Add(ref inFlightBytes, -reserved);
+        }
+
+        if (memoryBudgetExceeded)
+        {
+            await connection.AbortMessage().ConfigureAwait(false);
+            try
+            {
+                await connection.WriteResponse(new SmtpResponse(452, "Insufficient system storage, try again later")).ConfigureAwait(false);
+            }
+            finally
+            {
+                await connection.CloseConnection().ConfigureAwait(false);
+            }
+
+            return;
         }
 
         if (messageSizeExceeded)
