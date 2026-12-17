@@ -162,10 +162,11 @@ jobs:
           docker volume create load-data >/dev/null
           start_container() {
             docker rm -f load >/dev/null 2>&1 || true
-            docker run -d --name load --memory=768m --memory-swap=768m --cpus=1.5 --pids-limit=1024 \
-              -p 127.0.0.1:12526:2525 -v load-data:/fakesmtp huherko-fakesmtp:load >/dev/null
+            # host network so that the server sees the real (loopback) source addresses; the memory limit still applies to the container
+            docker run -d --name load --network host --memory=768m --memory-swap=768m --cpus=1.5 --pids-limit=1024 \
+              -v load-data:/fakesmtp huherko-fakesmtp:load >/dev/null
             for i in $(seq 1 60); do
-              python3 -c 'import socket,sys; s=socket.create_connection(("127.0.0.1",12526),timeout=3); sys.exit(0 if s.recv(50).startswith(b"220") else 1)' 2>/dev/null && return 0
+              python3 -c 'import socket,sys; s=socket.create_connection(("127.0.0.1",2525),timeout=3); sys.exit(0 if s.recv(50).startswith(b"220") else 1)' 2>/dev/null && return 0
               sleep 2
             done
             echo "::error::the container did not start"; docker logs load | tail -20; return 1
@@ -177,7 +178,7 @@ jobs:
             ( while true; do docker stats --no-stream --format '{{.MemUsage}}' load >> "out/mem-$scenario.txt" 2>/dev/null; sleep 2; done ) &
             SAMPLER=$!
             rc=0
-            python3 tools/security/smtp_load.py --scenario "$scenario" --smtp-port 12526 --connections 100 --size-mb 30 --slow-connections 100 --slow-seconds 90 \
+            python3 tools/security/smtp_load.py --scenario "$scenario" --smtp-port 2525 --connections 100 --size-mb 30 --slow-connections 100 --slow-seconds 90 \
               --timeout 900 --out "out/smtp-load-$scenario.json" || rc=$?
             kill $SAMPLER 2>/dev/null || true
             docker inspect -f '{{.State.OOMKilled}}' load | tee "out/oom-$scenario.txt"

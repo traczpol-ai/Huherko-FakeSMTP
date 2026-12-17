@@ -31,8 +31,9 @@ async def read_reply(r, timeout=20):
             return code, text
 
 
-async def open_session(port, rcpt):
-    r, w = await asyncio.wait_for(asyncio.open_connection("127.0.0.1", port), 10)
+async def open_session(port, rcpt, source=None):
+    kw = {"local_addr": (source, 0)} if source else {}
+    r, w = await asyncio.wait_for(asyncio.open_connection("127.0.0.1", port, **kw), 10)
     code, _ = await read_reply(r)
     if code != 220:
         raise RuntimeError(f"greeting {code}")
@@ -47,7 +48,8 @@ async def open_session(port, rcpt):
 
 async def big_sender(port, mb, idx, out):
     try:
-        r, w = await open_session(port, b"load%d@test.local" % idx)
+        # spread over 10 loopback addresses (10 connections each) so the per-client limit does not hide the memory test
+        r, w = await open_session(port, b"load%d@test.local" % idx, "127.0.1.%d" % (idx % 10 + 1))
     except Exception as e:  # noqa: BLE001
         out.append(("connect", repr(e)[:80]))
         return
@@ -97,10 +99,11 @@ async def slow_sender(port, seconds, idx, interval, out):
             pass
 
 
-async def legit_delivery(port, tag):
+async def legit_delivery(port, tag, source="127.0.0.2"):
+    """A legitimate client from ANOTHER address (127.0.0.2): the attacker holds connections from 127.0.0.1."""
     t0 = time.time()
     try:
-        r, w = await open_session(port, b"legit@test.local")
+        r, w = await open_session(port, b"legit@test.local", source)
         w.write(b"Subject: legit " + tag.encode() + b"\r\n\r\nhello\r\n.\r\n")
         await w.drain()
         code, _ = await read_reply(r, 20)

@@ -169,6 +169,7 @@ namespace Huherko.FakeSmtp.Server
 
             var smtpServer = new Rnwood.SmtpServer.SmtpServer(builder.Build());
             smtpServer.MaxConnections = Math.Max(0, serverOptionsValue.MaxConnections);
+            smtpServer.MaxConnectionsPerClient = Math.Max(0, serverOptionsValue.MaxConnectionsPerClient);
             smtpServer.MessageCompletedEventHandler += OnMessageCompleted;
             smtpServer.MessageReceivedEventHandler += OnMessageReceived;
             smtpServer.SessionCompletedEventHandler += OnSessionCompleted;

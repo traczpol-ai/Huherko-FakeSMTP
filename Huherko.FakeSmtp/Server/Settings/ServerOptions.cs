@@ -138,6 +138,9 @@ namespace Huherko.FakeSmtp.Server.Settings
         /// <summary>Security audit 2026-12 (SA-004): concurrent SMTP connections per listener; 0 = no limit.</summary>
         public int MaxConnections { get; set; } = 100;
 
+        /// <summary>R5-009: concurrent SMTP connections from one client address (0 = no limit); stops a slow-drip client from holding every <see cref="MaxConnections"/> slot.</summary>
+        public int MaxConnectionsPerClient { get; set; } = 25;
+
         /// <summary>Security audit 2026-12 (SA-005): max-age of the Strict-Transport-Security header sent on HTTPS requests (default 180 days); 0 = do not send.</summary>
         public int HstsMaxAgeSeconds { get; set; } = 15552000;
 

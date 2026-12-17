@@ -37,6 +37,21 @@ public class DataVerb : IVerb
     /// <inheritdoc />
     public virtual async Task Process(IConnection connection, SmtpCommand command)
     {
+        // R5-007: the reservation lives until the whole transaction is over (including OnMessageCompleted and the commit that parses and stores
+        // the message), not only while the data is read; otherwise finished messages that are still being processed no longer count.
+        long[] reserved = new long[1];
+        try
+        {
+            await ProcessData(connection, command, reserved).ConfigureAwait(false);
+        }
+        finally
+        {
+            System.Threading.Interlocked.Add(ref inFlightBytes, -reserved[0]);
+        }
+    }
+
+    private async Task ProcessData(IConnection connection, SmtpCommand command, long[] reservedBytes)
+    {
         if (connection.CurrentMessage == null)
         {
             await connection.WriteResponse(new SmtpResponse(
@@ -62,7 +77,6 @@ public class DataVerb : IVerb
         long messageSize = 0;
         bool messageSizeExceeded = false;
         bool memoryBudgetExceeded = false;
-        long reserved = 0;
 
         try
         {
@@ -107,7 +121,7 @@ public class DataVerb : IVerb
                             break;
                         }
 
-                        reserved += chunk;
+                        reservedBytes[0] += chunk;
 
                         if (!firstLine)
                         {
@@ -136,10 +150,6 @@ public class DataVerb : IVerb
         {
             await connection.AbortMessage().ConfigureAwait(false);
             throw;
-        }
-        finally
-        {
-            System.Threading.Interlocked.Add(ref inFlightBytes, -reserved);
         }
 
         if (memoryBudgetExceeded)

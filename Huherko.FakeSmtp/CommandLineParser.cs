@@ -84,6 +84,7 @@ namespace Huherko.FakeSmtp
                 { "messageretentiondays=", "Deletes messages older than this number of days (0 = keep forever)", data => map.Add(data, x => x.ServerOptions.MessageRetentionDays) },
                 { "auditretentiondays=", "Deletes audit log entries older than this number of days (0 = keep forever, otherwise at least 30)", data => map.Add(data, x => x.ServerOptions.AuditRetentionDays) },
                 { "maxmessagesize=", "Defines the maximum message size in bytes accepted by the SMTP server", data => map.Add(data, x => x.ServerOptions.MaxMessageSize) },
+                { "maxconnectionsperclient=", "Maximum concurrent SMTP connections from one client address (0 = no limit, default 25)", data => map.Add(data, x => x.ServerOptions.MaxConnectionsPerClient) },
                 { "maxconnections=", "Maximum concurrent SMTP connections per listener (0 = no limit, default 100)", data => map.Add(data, x => x.ServerOptions.MaxConnections) },
                 { "maxrecipients=", "Maximum recipients per message (0 = no limit, default 100)", data => map.Add(data, x => x.ServerOptions.MaxRecipientsPerMessage) },
                 { "hstsmaxage=", "max-age in seconds of the Strict-Transport-Security header sent on HTTPS requests (0 = off, default 15552000 = 180 days)", data => map.Add(data, x => x.ServerOptions.HstsMaxAgeSeconds) },
