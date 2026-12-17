@@ -1,0 +1,235 @@
+# Security audit round 5 (2026-12-17): everything in security.yml (CodeQL, Semgrep, OSV, npm audit, NuGet, Gitleaks, Trivy config, ZAP, pentest.py incl. R5 checks)
+# plus three things earlier rounds could not run: TLS tests of the IMAP and POP3 listeners (implicit TLS and STARTTLS/STLS), a CVE scan of the BUILT Linux
+# image (Trivy image scan) and the SMTP memory / slow-client load test (RA-005, RA-006) in a container with a hard memory limit.
+# Rules: read-only GITHUB_TOKEN, third-party actions pinned to commit SHAs, loopback-only isolated instances with synthetic data and a throw-away
+# self-signed certificate, no secrets, no pull_request_target, no deployment, hard time limits on every job.
+name: security-audit-round-5
+
+on:
+  workflow_dispatch:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-audit-round-5-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  DOTNET_NOLOGO: 'true'
+  DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
+
+jobs:
+  base:
+    name: base scanners and penetration tests
+    uses: ./.github/workflows/security.yml
+    permissions:
+      contents: read
+      security-events: write
+      actions: read
+
+  tls-mail:
+    name: "tls-mail (IMAP and POP3: implicit TLS and STARTTLS)"
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          dotnet-version: '11.0.x'
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '26'
+      - name: Publish the application
+        run: dotnet publish Huherko.FakeSmtp/Huherko.FakeSmtp.csproj -c Release -o out/app
+      - name: Throw-away certificate
+        run: |
+          set -euo pipefail
+          mkdir -p out/tls
+          openssl req -x509 -newkey rsa:2048 -nodes -keyout out/tls/key.pem -out out/tls/cert.pem -days 2 -subj "/CN=localhost" -addext "subjectAltName=DNS:localhost,IP:127.0.0.1"
+          openssl pkcs12 -export -inkey out/tls/key.pem -in out/tls/cert.pem -out out/tls/cert.pfx -passout pass:tlstest
+      - name: Instance A (IMAP implicit TLS, POP3 STARTTLS with TLS required) and instance B (IMAP STARTTLS, POP3 implicit TLS)
+        run: |
+          set -euo pipefail
+          PW="Tls-$(openssl rand -hex 12)-Aa1!"
+          echo "::add-mask::$PW"
+          echo "TLS_ADMIN_PW=$PW" >> "$GITHUB_ENV"
+          for inst in a b; do
+            DATA="$RUNNER_TEMP/tls-$inst"; mkdir -p "$DATA"
+            printf '%s\n%s\n' "$PW" "$PW" | dotnet out/app/Huherko.FakeSmtp.dll --bootstrap-admin --admin-user secadmin \
+              --baseappdatapath="$DATA" --db="$DATA/app.db" --hostname=localhost
+          done
+          nohup dotnet out/app/Huherko.FakeSmtp.dll --baseappdatapath="$RUNNER_TEMP/tls-a" --db="$RUNNER_TEMP/tls-a/app.db" --urls=http://127.0.0.1:5101 \
+            --smtpport=2601 --imapport=11993 --pop3port=11995 --hostname=localhost \
+            --imaptlsmode=ImplicitTls --pop3tlsmode=StartTls --pop3secureconnectionrequired \
+            --tlscertificate="$PWD/out/tls/cert.pfx" --tlscertificatepassword=tlstest > out/tls-a.log 2>&1 &
+          nohup dotnet out/app/Huherko.FakeSmtp.dll --baseappdatapath="$RUNNER_TEMP/tls-b" --db="$RUNNER_TEMP/tls-b/app.db" --urls=http://127.0.0.1:5102 \
+            --smtpport=2602 --imapport=11143 --pop3port=11996 --hostname=localhost \
+            --imaptlsmode=StartTls --pop3tlsmode=ImplicitTls \
+            --tlscertificate="$PWD/out/tls/cert.pfx" --tlscertificatepassword=tlstest > out/tls-b.log 2>&1 &
+          for port in 5101 5102; do
+            for i in $(seq 1 60); do curl -fsS -o /dev/null "http://127.0.0.1:$port/api/account/me" && break; sleep 2; done
+          done
+      - name: TLS tests (tools/security/tls_mail_checks.py)
+        run: |
+          rc=0
+          python3 tools/security/tls_mail_checks.py --imap-port 11993 --imap-mode implicit --pop3-port 11995 --pop3-mode starttls --pop3-secure-required \
+            --cafile out/tls/cert.pem --password "$TLS_ADMIN_PW" --out out/tls-mail-a.json || rc=$?
+          echo "instance A exit code: $rc"
+          rc=0
+          python3 tools/security/tls_mail_checks.py --imap-port 11143 --imap-mode starttls --pop3-port 11996 --pop3-mode implicit \
+            --cafile out/tls/cert.pem --password "$TLS_ADMIN_PW" --out out/tls-mail-b.json || rc=$?
+          echo "instance B exit code: $rc"
+          [ -s out/tls-mail-a.json ] && [ -s out/tls-mail-b.json ]
+      - name: Server log (for diagnosis; no secrets are logged)
+        if: always()
+        run: tail -n 40 out/tls-a.log out/tls-b.log || true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: round5-tls-mail
+          path: |
+            out/tls-mail-a.json
+            out/tls-mail-b.json
+          retention-days: 90
+          if-no-files-found: warn
+
+  image-scan:
+    name: image-scan (Trivy CVE scan of the built Linux image)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          dotnet-version: '11.0.x'
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '26'
+      - name: Publish and build the image
+        run: |
+          dotnet publish Huherko.FakeSmtp/Huherko.FakeSmtp.csproj -c Release -o out
+          docker build -f Dockerfile.linux -t huherko-fakesmtp:sectest .
+      - name: Trivy image scan (OS packages and application dependencies)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: huherko-fakesmtp:sectest
+          scanners: vuln
+          format: json
+          output: trivy-image.json
+          severity: UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL
+          exit-code: '0'
+        env:
+          TRIVY_SKIP_VERSION_CHECK: 'true'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: round5-trivy-image
+          path: trivy-image.json
+          retention-days: 90
+          if-no-files-found: warn
+
+  memory-load:
+    name: memory-load (SMTP memory and slow-client load, container limited to 768 MiB)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          dotnet-version: '11.0.x'
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '26'
+      - name: Publish and build the image
+        run: |
+          dotnet publish Huherko.FakeSmtp/Huherko.FakeSmtp.csproj -c Release -o out/app
+          mkdir -p out/img && cp -r out/app/. out/img/ && cp Dockerfile.linux out/Dockerfile.linux
+          docker build -f Dockerfile.linux -t huherko-fakesmtp:load out/img
+      - name: "Start the container with a hard memory limit (default settings: 50 MB message limit, 100 connections)"
+        run: |
+          set -euo pipefail
+          docker volume create load-data
+          docker run -d --name load --memory=768m --memory-swap=768m --cpus=1.5 --pids-limit=1024 \
+            -p 127.0.0.1:12526:2525 -v load-data:/fakesmtp huherko-fakesmtp:load
+          for i in $(seq 1 60); do
+            python3 - <<'PY' && break
+          import socket, sys
+          try:
+              s = socket.create_connection(("127.0.0.1", 12526), timeout=3); ok = s.recv(50).startswith(b"220")
+          except OSError:
+              ok = False
+          sys.exit(0 if ok else 1)
+          PY
+            sleep 2
+          done
+      - name: Load test (RA-005 big messages, RA-006 slow clients) with a memory sampler
+        run: |
+          set -uo pipefail
+          mkdir -p out
+          : > out/mem.txt
+          ( while true; do docker stats --no-stream --format '{{.MemUsage}}' load >> out/mem.txt 2>/dev/null; sleep 2; done ) &
+          SAMPLER=$!
+          rc=0
+          python3 tools/security/smtp_load.py --smtp-port 12526 --connections 100 --size-mb 30 --slow-connections 100 --slow-seconds 90 --timeout 900 --out out/smtp-load.json || rc=$?
+          kill $SAMPLER 2>/dev/null || true
+          docker inspect -f '{{.State.OOMKilled}}' load | tee out/oom.txt
+          docker inspect -f 'status={{.State.Status}} exit={{.State.ExitCode}}' load
+          sort -k1 -h out/mem.txt | tail -3
+          df -h / | tail -1
+          [ "$rc" = "0" ] && [ -s out/smtp-load.json ]
+      - name: Container log
+        if: always()
+        run: docker logs --tail 40 load || true
+      - name: Cleanup
+        if: always()
+        run: docker rm -f load >/dev/null 2>&1 || true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: round5-memory-load
+          path: |
+            out/smtp-load.json
+            out/mem.txt
+            out/oom.txt
+          retention-days: 90
+          if-no-files-found: warn
+
+  summary:
+    needs: [base, tls-mail, image-scan, memory-load]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        continue-on-error: true
+        with:
+          pattern: '*'
+          path: artifacts
+      - name: Round 5 summary and gate
+        env:
+          JOBS: ${{ toJSON(needs) }}
+        run: |
+          mkdir -p out
+          jobs=$(python3 -c 'import json,os;d=json.loads(os.environ["JOBS"]);print(json.dumps({k:v["result"] for k,v in d.items()}))')
+          rc=0
+          python3 tools/security/round5_summary.py --artifacts artifacts --jobs "$jobs" --out out || rc=$?
+          cat out/round5-summary.md >> "$GITHUB_STEP_SUMMARY"
+          cat out/round5-summary.md
+          exit $rc
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: round5-summary
+          path: out/round5-summary.md
+          retention-days: 90
