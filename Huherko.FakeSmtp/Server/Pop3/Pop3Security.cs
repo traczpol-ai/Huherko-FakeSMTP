@@ -9,6 +9,7 @@ namespace Huherko.FakeSmtp.Server.Pop3
 		public const string TlsRequiredResponse = "-ERR [AUTH] A secure connection is required, use STLS first";
 
 		public static bool RequiresTls(Pop3SessionContext context) =>
-			context.Options.Pop3SecureConnectionRequired && !context.IsSecure;
+			context.Options.Pop3SecureConnectionRequired && !context.IsSecure
+			&& context.Options.Pop3TlsMode != TlsMode.None;
 	}
 }

@@ -1,0 +1,255 @@
+{
+  "report": "security-audit-stage5",
+  "verdict": "PASS WITH WARNINGS",
+  "verdict_text": "PASS WITH WARNINGS. No Critical finding. One High finding (R5-007, unauthenticated memory exhaustion over SMTP, confirmed RA-005) and four Medium/Low findings were confirmed by tests that FAILED on the round 4 code and PASSED after the fix, in GitHub Actions. All nine findings of this round are fixed and re-tested. The verdict is not plain PASS because some items could not be tested in CI (real Entra tenant, Outlook, a real browser, distributed slow-client attacks), two potential Lows from round 4 remain open (R4-P01, R4-P02), the administrator can switch the new default of refusing clear-text IMAP/POP3 login off (accepted risk), two HIGH CVEs in the base image (CVE-2026-150246 in the Ubuntu packages login.defs and passwd) have no fix upstream, and the CSP is still Report-Only (owner decision RA-009).",
+  "runs": {
+    "date": "2026-12-17",
+    "audited_base": "claude/project-thread-fsur1h (round 4, PR #3, not merged) at a00f999",
+    "audit_branch": "claude/project-thread-3hinnj (PR #4, base = round 4 branch; NOT merged to master)",
+    "baseline_demo": "runs 50044184808 (round 5), 50044184830 (security), 50044184914 (round 3) at commit 2b38ca5 = round 4 application code with the new tests; the commit was reverted afterwards (history: eb2d6a0, 2b38ca5, reverted by e2a955e and 03c9a25)",
+    "fixed_runs": "round 5 50035521829, round 3 50036826744, security 50038409540 (earlier commits with the same fixes) and the final run set at f858d85: round 5 50046993850 and 50046999786, security 50046993768 and 50046999794, round 3 50046993814 and 50046999730, package (unit tests, MSI) 50046993825: all green"
+  },
+  "findings": [
+    {
+      "id": "R5-001",
+      "severity": "Medium",
+      "classification": "confirmed",
+      "title": "An open SignalR connection survived logout, session revocation, demotion, account disabling, password change and token revocation",
+      "location": "Huherko.FakeSmtp/Hubs/NotificationsHub.cs (authentication only at connect), fix: Hubs/HubConnectionRevalidator.cs",
+      "description": "SignalR validates the sign-in once when the WebSocket opens. A connection of an administrator stayed in the administrators group after logout, demotion or disabling and kept receiving the live server log and SMTP session events; a stolen cookie whose session the victim revoked kept its stream.",
+      "cwe": "CWE-613",
+      "owasp": "A07:2021 Identification and Authentication Failures",
+      "cvss": "",
+      "cve": "",
+      "status": "fixed",
+      "retest": "pentest R5-001-HUB-* (5 checks FAIL on the round 4 code in run 50044184830, PASS after the fix) + R5-001-HUB-VALID-STAYS (valid connections are not closed)"
+    },
+    {
+      "id": "R5-002",
+      "severity": "Medium",
+      "classification": "confirmed",
+      "title": "The notifications hub accepted WebSocket connections with the session cookie from another origin of the same site",
+      "location": "Huherko.FakeSmtp/Startup.cs (no Sec-Fetch-Site/Origin check outside /api), fix: Hubs/HubOriginPolicy.cs",
+      "description": "ADR-083 only covered /api. WebSockets are not subject to CORS and SameSite=Strict does not separate ports or sibling sub-domains, so a page of another application on the same host could open the hub with the victim's cookie and read live events (mailbox names, for administrators the server log and SMTP sessions).",
+      "cwe": "CWE-1385",
+      "owasp": "A01:2021 Broken Access Control",
+      "cvss": "",
+      "cve": "",
+      "status": "fixed",
+      "retest": "pentest R5-002-HUB-ORIGIN: FAIL on the round 4 code (status 101 for same-site and cross-site origins), PASS after the fix (403, same-origin still works)"
+    },
+    {
+      "id": "R5-006",
+      "severity": "Low",
+      "classification": "confirmed",
+      "title": "IMAP accepted a clear-text password before STARTTLS when STARTTLS was the configured TLS mode",
+      "location": "Huherko.FakeSmtp/Server/Imap/SessionHandler.cs (LOGIN, AUTHENTICATE PLAIN/XOAUTH2)",
+      "description": "Found by the new TLS tests: with ImapTlsMode=StartTls, LOGIN worked in clear text and LOGINDISABLED was not offered. POP3 already had Pop3SecureConnectionRequired. The new ImapSecureConnectionRequired (now default true for IMAP and POP3 by owner decision, switchable off by the administrator) refuses LOGIN/AUTHENTICATE until the connection is encrypted; the diagnostics warning for plaintext listeners now also covers the default IMAP listener with STARTTLS.",
+      "cwe": "CWE-319",
+      "owasp": "A02:2021 Cryptographic Failures",
+      "cvss": "",
+      "cve": "",
+      "status": "fixed (default on since owner decision; administrator can switch it off to accept the risk)",
+      "retest": "tls_mail_checks.py TLS-IMAP-STARTTLS-PLAINTEXT-LOGIN: FAIL without the setting (run 50044184808), PASS with it (run 50038409539); unit test DefaultImapWithStartTls_IsPlaintextCapableUnlessSecureConnectionIsRequired"
+    },
+    {
+      "id": "R5-007",
+      "severity": "High",
+      "classification": "confirmed",
+      "title": "One unauthenticated client could exhaust the memory of the process and get the container OOM-killed with 100 concurrent large SMTP messages (RA-005 confirmed)",
+      "location": "smtpserver/Rnwood.SmtpServer/Verbs/DataVerb.cs (in-flight budget of 512 MB raw bytes, released before the message was parsed and stored)",
+      "description": "A message in memory occupies about three times its size and the reservation was released as soon as the data was read, while parsing and storing still held the copies. 100 connections x 30 MB killed a container limited to 768 MiB (peak 728 MiB, OOMKilled=true, no recovery). The budget is now one eighth of the memory the process may use (64-512 MB) and is held until the message is stored; excess senders get 452.",
+      "cwe": "CWE-770",
+      "owasp": "A04:2021 Insecure Design",
+      "cvss": "",
+      "cve": "",
+      "status": "fixed",
+      "retest": "smtp_load.py scenario big: OOMKilled=true on the round 4 code (run 50044184808), OOMKilled=false, peak 463 MiB, server alive and delivering after the fix (run 50035521829)"
+    },
+    {
+      "id": "R5-008",
+      "severity": "Low",
+      "classification": "confirmed",
+      "title": "The Linux image contained an unused Go binary (/usr/bin/pebble) with 8 fixable HIGH CVEs",
+      "location": "Dockerfile.linux (base image mcr.microsoft.com/dotnet/aspnet:11.0)",
+      "description": "Trivy on the built image reported 8 HIGH CVEs with a fix (Go standard library and golang.org/x/net) in /usr/bin/pebble, which this image never starts (the entrypoint is dotnet). The binary is removed in the image.",
+      "cwe": "CWE-1104",
+      "owasp": "A06:2021 Vulnerable and Outdated Components",
+      "cvss": "",
+      "cve": "",
+      "status": "fixed",
+      "retest": "Trivy image scan: HIGH 10 (fixable 8) before, HIGH 2 (fixable 0) after (runs 50044184808 and 50035521829)"
+    },
+    {
+      "id": "R5-009",
+      "severity": "Medium",
+      "classification": "confirmed",
+      "title": "Slow-drip clients starved legitimate SMTP senders (RA-006 confirmed)",
+      "location": "smtpserver/Rnwood.SmtpServer/SmtpServer.cs (only a global connection limit)",
+      "description": "100 connections from one address that send one line every 5 seconds held all 100 slots for 90 seconds; a legitimate sender from another address got 421. New MaxConnectionsPerClient (default 25, 0 = off) limits one address.",
+      "cwe": "CWE-400",
+      "owasp": "A04:2021 Insecure Design",
+      "cvss": "",
+      "cve": "",
+      "status": "fixed",
+      "retest": "smtp_load.py scenario slow: legitimate delivery during the attack False on the round 4 code, True after the fix (25 held, 75 refused); unit test ConnectionsFromOneClientAboveThePerClientLimit_AreRefusedWith421"
+    }
+  ],
+  "baseline_vs_fixed": [
+    {
+      "check": "R5-001-HUB-R5ADMLOGOUT, -R5ADMDEMOTE, -R5DISABLED, -TOKEN, -PWCHANGE",
+      "round4_code": "FAIL (5)",
+      "fixed_code": "PASS",
+      "meaning": "connection stays open after the right was withdrawn"
+    },
+    {
+      "check": "R5-002-HUB-ORIGIN",
+      "round4_code": "FAIL",
+      "fixed_code": "PASS",
+      "meaning": "same-site and cross-site WebSocket upgrade returned 101"
+    },
+    {
+      "check": "TLS-IMAP-STARTTLS-PLAINTEXT-LOGIN",
+      "round4_code": "FAIL",
+      "fixed_code": "PASS (default after the owner decision)",
+      "meaning": "clear-text LOGIN before STARTTLS accepted"
+    },
+    {
+      "check": "smtp_load big (100 x 30 MB, 768 MiB container)",
+      "round4_code": "FAIL: OOMKilled=true, peak 728 MiB, server dead",
+      "fixed_code": "PASS: OOMKilled=false, peak 463 MiB, outcomes 250:2, 452:1, error:97, legit delivery OK",
+      "meaning": "RA-005 confirmed"
+    },
+    {
+      "check": "smtp_load slow (100 slow-drip connections)",
+      "round4_code": "FAIL: legit sender got 421",
+      "fixed_code": "PASS: 25 held, 75 refused, legit delivery OK, peak 191 MiB",
+      "meaning": "RA-006 confirmed"
+    },
+    {
+      "check": "Trivy image",
+      "round4_code": "10 HIGH, 8 fixable (pebble)",
+      "fixed_code": "2 HIGH, 0 fixable, 0 CRITICAL",
+      "meaning": "R5-008"
+    }
+  ],
+  "tools": [
+    {
+      "tool": "CodeQL (csharp, javascript-typescript)",
+      "kind": "SAST",
+      "status": "RAN, PASSED"
+    },
+    {
+      "tool": "Semgrep",
+      "kind": "SAST",
+      "status": "RAN, PASSED"
+    },
+    {
+      "tool": "OSV-Scanner, npm audit, dotnet list package --vulnerable",
+      "kind": "SCA",
+      "status": "RAN, PASSED"
+    },
+    {
+      "tool": "Gitleaks (history)",
+      "kind": "Secrets",
+      "status": "RAN, PASSED"
+    },
+    {
+      "tool": "Trivy config (Dockerfiles)",
+      "kind": "Container",
+      "status": "RAN, PASSED"
+    },
+    {
+      "tool": "Trivy image scan (built Linux image, OS and library CVEs) [new]",
+      "kind": "Container",
+      "status": "RAN, PASSED (gate: no fixable HIGH/CRITICAL)"
+    },
+    {
+      "tool": "OWASP ZAP baseline + API active scan (plain user)",
+      "kind": "DAST",
+      "status": "RAN, PASSED (known startup flake needs rerun-failed-jobs)"
+    },
+    {
+      "tool": "tools/security/pentest.py (219 checks, 11 new round 5 checks)",
+      "kind": "API/SMTP/IMAP/POP3/SignalR",
+      "status": "RAN, PASSED 219/219"
+    },
+    {
+      "tool": "tools/security/tls_mail_checks.py [new]: IMAP and POP3, implicit TLS and STARTTLS/STLS, two instances",
+      "kind": "TLS",
+      "status": "RAN, PASSED 30 checks, 0 failed"
+    },
+    {
+      "tool": "tools/security/smtp_load.py [new]: 100 x 30 MB and 100 slow connections, container 768 MiB / 1.5 CPU",
+      "kind": "Load",
+      "status": "RAN, PASSED"
+    },
+    {
+      "tool": "fuzz_smtp.py, Schemathesis, CycloneDX SBOM (round 3 workflow)",
+      "kind": "Fuzzing",
+      "status": "RAN, PASSED"
+    },
+    {
+      "tool": "Unit tests (unit-tests job), PowerShell/Pester, WiX, MSI install test",
+      "kind": "Regression",
+      "status": "RAN, PASSED (MSI test has a known flaky 'database.db-shm locked'; rerun-failed-jobs)"
+    }
+  ],
+  "coverage": [
+    {
+      "area": "Earlier audits (SA, RA, R3, R4)",
+      "result": "Every earlier regression check of pentest.py (208 checks) ran again and passed; R4-002 fix was merged from PR #3 and no longer reproduces (Schemathesis clean)."
+    },
+    {
+      "area": "Authentication, sessions, cookies",
+      "result": "R5-004 cookie replay after logout, R5-005 session fixation, hub revalidation after logout/revocation/demotion/disable/password change/token revocation."
+    },
+    {
+      "area": "Authorization, user isolation (Admin, User A, User B)",
+      "result": "Existing 200+ checks (IDOR/BOLA on messages, exports, rules, folders, tokens, shares) re-run on the new code; no regression."
+    },
+    {
+      "area": "Web / WebSocket",
+      "result": "R5-002 origin check on /hubs, R5-003 oversized SignalR frame closes the connection, 40 parallel connections accepted without harm."
+    },
+    {
+      "area": "SMTP / MIME",
+      "result": "Fuzzer, smuggling, size limits, per-address and global connection limits, memory budget under load."
+    },
+    {
+      "area": "IMAP / POP3 TLS",
+      "result": "Certificate and host name, TLS 1.2/1.3 only, no weak ciphers, plaintext port gives no greeting, STARTTLS/STLS advertised, plaintext login refused when required, STARTTLS command injection, second STARTTLS."
+    },
+    {
+      "area": "Container",
+      "result": "Trivy image scan with gate on fixable HIGH/CRITICAL; non-root smoke test."
+    },
+    {
+      "area": "Resilience",
+      "result": "Memory and slow-client load in an isolated container (768 MiB, 1.5 CPU, 1024 pids, host network, own port 2525)."
+    }
+  ],
+  "not_tested": [
+    "Microsoft Entra ID sign-in against a real tenant (R4-P01, R4-P02 stay open potential Lows). Not testable in CI.",
+    "Opening exported .msg/.pst files in Outlook.",
+    "Browser-level DOM XSS with a real browser against hostile mail.",
+    "Distributed slow-client or memory attacks from many source addresses (the per-address limit does not stop them).",
+    "Windows-specific behaviour beyond the CI MSI install test.",
+    "Authenticated ZAP active scan as administrator (deliberately avoided, destructive).",
+    "TLS tests used a throw-away self-signed certificate; certificate chains of a real CA were not tested."
+  ],
+  "residual_risk": [
+    "IMAP and POP3 now refuse clear-text login by default on listeners with a TLS mode (owner decision). An administrator can switch it off (accepted risk); listeners with TLS mode None cannot upgrade and stay clear-text with a diagnostics warning.",
+    "MaxConnectionsPerClient does not stop a distributed attacker; the memory budget protects the process but the legitimate sender may get 452 during an attack.",
+    "SignalR connections are re-checked every 20 s; a withdrawn right still works for up to 20 s.",
+    "Two HIGH findings in the base image (CVE-2026-150246, Ubuntu login.defs/passwd) have no fix upstream; the image scan gate only fails for fixable ones. Rebuild regularly.",
+    "CSP is Report-Only (RA-009). R4-P01/R4-P02 (Entra) and R4-CI-004 (cache in release jobs) remain open/accepted."
+  ],
+  "recommendations": [
+    "Merge PR #3 then PR #4 after review; release 1.0.20 only after the owner approves (tag is pushed by the owner).",
+    "Keep the new default (clear-text IMAP/POP3 login refused when TLS is configured); document the switch for the administrators that accept the risk.",
+    "Put the SMTP port behind a firewall or a front proxy when exposed beyond a trusted network (distributed clients).",
+    "Run security-audit-round-5.yml weekly or before each release.",
+    "Switch CSP to Enforce after one clean release; test Entra once on a real tenant."
+  ]
+}

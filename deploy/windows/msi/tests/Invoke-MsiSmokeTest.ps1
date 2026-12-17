@@ -121,6 +121,14 @@ function Get-ImapMessageCount([string] $User, [string] $Pass) {
     try {
         $s = $c.GetStream(); $rd = New-Object IO.StreamReader($s); $wr = New-Object IO.StreamWriter($s); $wr.NewLine = "`r`n"; $wr.AutoFlush = $true
         $null = $rd.ReadLine()
+        # Since round 5 IMAP refuses a clear-text password when the listener has TLS (default with a PFX certificate): STARTTLS first.
+        $wr.WriteLine('a0 STARTTLS')
+        do { $l = $rd.ReadLine() } while ($l -notmatch '^a0 ')
+        if ($l -match '^a0 OK') {
+            $ssl = New-Object Net.Security.SslStream($s, $false, ([Net.Security.RemoteCertificateValidationCallback] { $true }))
+            $ssl.AuthenticateAsClient('localhost')
+            $rd = New-Object IO.StreamReader($ssl); $wr = New-Object IO.StreamWriter($ssl); $wr.NewLine = "`r`n"; $wr.AutoFlush = $true
+        }
         $wr.WriteLine("a1 LOGIN `"$User`" `"$Pass`"")
         do { $l = $rd.ReadLine() } while ($l -notmatch '^a1 ')
         if ($l -notmatch '^a1 OK') { throw "IMAP LOGIN: $l" }

@@ -17,6 +17,9 @@ on:
         required: false
         default: ''
   pull_request:
+  push:
+    branches:
+      - 'claude/**'
 
 permissions:
   contents: read

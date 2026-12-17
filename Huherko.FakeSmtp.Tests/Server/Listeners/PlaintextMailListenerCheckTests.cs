@@ -40,6 +40,31 @@ namespace Huherko.FakeSmtp.Tests.Server.Listeners
             PlaintextMailListenerCheck.AcceptsPlaintextPasswordsFromNetwork(protocol, address, tls, isDefault, options).Should().Be(expected);
         }
 
+        [Theory]
+        [InlineData(false, true)]
+        [InlineData(true, false)]
+        public void DefaultImapWithStartTls_IsPlaintextCapableUnlessSecureConnectionIsRequired(bool imapRequired, bool expected)
+        {
+            var options = new ServerOptions { ImapSecureConnectionRequired = imapRequired };
+            PlaintextMailListenerCheck.AcceptsPlaintextPasswordsFromNetwork("IMAP", "0.0.0.0", "StartTls", true, options).Should().Be(expected);
+        }
+
+        [Fact]
+        public void MailSecureConnectionDefaults_AreOn_AndAdministratorCanSwitchThemOff()
+        {
+            // Owner decision (round 5): clear-text IMAP/POP3 login is refused by default on listeners with TLS; the
+            // administrator may turn it off (accepting the risk), which the diagnostics then report.
+            var defaults = new ServerOptions();
+            defaults.ImapSecureConnectionRequired.Should().BeTrue();
+            defaults.Pop3SecureConnectionRequired.Should().BeTrue();
+
+            var accepted = defaults with { ImapSecureConnectionRequired = false, Pop3SecureConnectionRequired = false };
+            PlaintextMailListenerCheck.AcceptsPlaintextPasswordsFromNetwork("IMAP", "0.0.0.0", "StartTls", true, defaults).Should().BeFalse();
+            PlaintextMailListenerCheck.AcceptsPlaintextPasswordsFromNetwork("POP3", "0.0.0.0", "StartTls", true, defaults).Should().BeFalse();
+            PlaintextMailListenerCheck.AcceptsPlaintextPasswordsFromNetwork("IMAP", "0.0.0.0", "StartTls", true, accepted).Should().BeTrue();
+            PlaintextMailListenerCheck.AcceptsPlaintextPasswordsFromNetwork("POP3", "0.0.0.0", "StartTls", true, accepted).Should().BeTrue();
+        }
+
         [Fact]
         public void SpecOverload_UsesEffectiveAddressOfDefaultListener()
         {
