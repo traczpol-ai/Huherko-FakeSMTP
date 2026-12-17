@@ -97,7 +97,7 @@ Fuzzing note: the fuzzer is black-box and Python-based because the project is .N
 | Scenario | What was attempted | Result |
 |---|---|---|
 | A. User without privileges | read/download/export other users' messages by id, admin APIs, mass assignment (`role`, `userId`, `exportFormats` etc.), self-promotion, demotion races | Refused everywhere (`IDOR-*`, `PRIV-ESC`, `R3-MASS-ASSIGN`, `R3-DEMOTION`) |
-| B. Hostile SMTP message | 29 XSS / MIME / header / encoding / size-lie / nested / many-part / 60 KB header messages; every read path and every attachment requested afterwards | One real defect (R3-002); no script execution, no header injection, no inline active attachments |
+| B. Hostile SMTP message | 45 XSS / MIME / header / encoding / size-lie / nested / many-part / 60 KB header messages; every read path and every attachment requested afterwards | One real defect (R3-002); no script execution, no header injection, no inline active attachments |
 | C. API attack | no / invalid / revoked token, parameter and id tampering, depth-bomb and truncated JSON, wrong content types, route and verb tampering, CORS, cross-site cookie use | Safe; no 5xx, no stack traces |
 | D. Logic attacks | export after revocation, access after ACL withdrawal, disabled account with live session/token/IMAP, 40-way parallel login guessing, 60-way parallel delete/read/export of the same messages | R3-001 confirmed and fixed; everything else holds |
 
