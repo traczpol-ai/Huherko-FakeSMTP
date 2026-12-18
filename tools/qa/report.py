@@ -84,6 +84,9 @@ def main():
     ap.add_argument("--pytest", required=True); ap.add_argument("--unit"); ap.add_argument("--e2e"); ap.add_argument("--smtplib-tests")
     ap.add_argument("--perf", default=""); ap.add_argument("--openapi", default=str(Path(__file__).parent / "inventory" / "openapi.json"))
     ap.add_argument("--out", required=True); ap.add_argument("--notes", default="")
+    ap.add_argument("--include", default="", help="comma separated id prefixes: report only these feature ids (no HTTP operations)")
+    ap.add_argument("--exclude", default="", help="comma separated id prefixes left out (covered by another workflow)")
+    ap.add_argument("--title", default="")
     ap.add_argument("--run-id", default=""); ap.add_argument("--run-url", default=""); ap.add_argument("--sha", default=""); ap.add_argument("--event", default="")
     ap.add_argument("--coverage", default="", help="JSON file with code coverage percentages {backend_line_pct, frontend_line_pct}")
     a = ap.parse_args()
@@ -114,7 +117,10 @@ def main():
             return None
         return "FAIL" if "FAIL" in parts else ("PASS" if "PASS" in parts else parts[0])
 
+    inc = tuple(x for x in a.include.split(",") if x); exc = tuple(x for x in a.exclude.split(",") if x)
     for fid, area, name, evidence, frags in FEATURES:
+        if (inc and not fid.startswith(inc)) or (exc and fid.startswith(exc)):
+            continue
         tests = by_cover.get(fid, [])
         unit = unit_summary(trx, frags) if frags else None
         st = status_of(tests, unit)
@@ -130,7 +136,7 @@ def main():
                      "unit_tests": unit[0] if unit else 0, "unit_failed": unit[2] if unit else 0, "reason": reason,
                      "test_ids": [t["id"].split("::", 1)[-1] for t in tests][:6]})
 
-    for op, grp in ops + extra_ops:
+    for op, grp in ([] if inc else ops + extra_ops):
         tests = by_cover.get(norm_op(op), [])
         unit = None
         low = op.lower()
@@ -320,7 +326,7 @@ def render_html(rep, rows, perf):
     body = "\n".join(out)
     rows_html = "".join(f"<tr><td>{html.escape(r['id'])}</td><td>{html.escape(r['area'])}</td><td class='{r['status'].replace(' ', '')}'>{r['status']}</td><td>{r['qa_tests']}</td><td>{r['unit_tests']}</td><td>{html.escape(r['reason'])}</td></tr>" for r in rows)
     css += ".PASS{color:#157f3b;font-weight:600}.FAIL{color:#c0262d;font-weight:700}.PARTIAL{color:#9a6a00}.NOTTESTED,.INCOMPLETE{color:#8a4b00;font-weight:600}"
-    return (f"<!doctype html><html lang='en'><head><meta charset='utf-8'><title>Huherko FakeSMTP stage 7 test report</title><style>{css}</style></head><body>{body}"
+    return (f"<!doctype html><html lang='en'><head><meta charset='utf-8'><title>Huherko FakeSMTP test report</title><style>{css}</style></head><body>{body}"
             f"<h2>Coverage matrix</h2><table><tr><th>Item</th><th>Area</th><th>Status</th><th>QA tests</th><th>xUnit tests</th><th>Note</th></tr>{rows_html}</table></body></html>")
 
 

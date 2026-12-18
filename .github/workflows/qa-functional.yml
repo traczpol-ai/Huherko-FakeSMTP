@@ -6,7 +6,8 @@
 #                  with code coverage (backend and frontend)
 #   daily 02:30  : like push (the daily run also catches environment drift: new runner images, new browser builds)
 #   manual       : `tier` input
-# Reliability (concurrency, integrity, backup, migration, volume) is in qa-reliability.yml; load, stress, soak and the
+# Reliability (concurrency, integrity, backup, migration, volume) is in qa-reliability.yml (its own report; those features are
+# left out of this coverage matrix); load, stress, soak and the
 # 100,000-message volume run are in qa-performance.yml (dedicated runner), never here.
 # The final job `report` merges every result, writes functional-tests.{html,json,md}, test-coverage.csv and
 # performance-results.json, and FAILS the workflow when a required suite did not run or any test failed.
@@ -309,7 +310,7 @@ jobs:
           e2e=$(find results/qa-xunit-integration -name e2e.trx | head -1)
           cov=$(find results/qa-unit-coverage -name coverage.json | head -1)
           python3 tools/qa/report.py --pytest merged.json ${unit:+--unit $unit} ${e2e:+--e2e $e2e} ${cov:+--coverage $cov} \
-            --run-id "$GITHUB_RUN_ID" --run-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
+            --exclude TEST.,PERF.memory --run-id "$GITHUB_RUN_ID" --run-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
             --sha "$GITHUB_SHA" --event "$GITHUB_EVENT_NAME" --out report
           { echo '## Functional tests'; sed -n '1,40p' report/functional-tests.md; } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7

@@ -23,11 +23,14 @@ def main():
     a = ap.parse_args()
     files = sorted({f for pat in a.results for f in glob.glob(pat)})
     merged, seen = [], set()
+    import os
     for f in files:
+        source = os.path.basename(f).removeprefix("qa-").removesuffix(".json")   # api, ui-firefox, compat-windows-latest ...
         for t in json.load(open(f)):
-            if t["id"] in seen and t["status"] != "FAIL":
+            key = (t["id"], source)           # the same test run in Firefox, WebKit or on another OS is a different execution
+            if key in seen:
                 continue
-            seen.add(t["id"]); merged.append(t)
+            seen.add(key); t["source"] = source; merged.append(t)
     json.dump(merged, open(a.out, "w"), indent=1, ensure_ascii=False)
     executed = collections.Counter(t["layer"] for t in merged if t["status"] in ("PASS", "FAIL"))
     status = collections.Counter(t["status"] for t in merged)
