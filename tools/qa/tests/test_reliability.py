@@ -358,7 +358,8 @@ def test_database_from_a_newer_release_is_refused_without_touching_data(own):
     con.commit(); con.close()
     with pytest.raises(RuntimeError) as e:
         own.start(timeout=30)       # refuses to start, and says why
-    assert "not recognized by this version" in str(e.value) and "FromTheFuture" in str(e.value)
+    log = own.log_path.read_text(errors="replace")   # the exception text is long; the error tail kept by the harness may cut it
+    assert "not recognized by this version" in log and "FromTheFuture" in log, log[-600:]
     con = sqlite3.connect(dbfile(own))
     try:
         assert con.execute("SELECT COUNT(*) FROM Messages").fetchone()[0] == 1, "data touched by the refused start"
