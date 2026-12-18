@@ -1,0 +1,570 @@
+{
+ "meta": {
+  "sha": "1fb4dd1059f60f362262abbfb5116ef02dc8991e",
+  "event": "pull_request",
+  "run": "50301803220"
+ },
+ "verdict": "PASS WITH WARNINGS",
+ "jobs": {
+  "tests": "success",
+  "siblings": "success"
+ },
+ "totals": {
+  "tests": 28,
+  "passed": 28,
+  "failed": 0,
+  "skipped": 0,
+  "incomplete": 0
+ },
+ "by_area": {
+  "authz": {
+   "PASS": 6,
+   "FAIL": 0,
+   "SKIPPED": 0,
+   "INCOMPLETE": 0,
+   "seconds": 24.4
+  },
+  "session": {
+   "PASS": 3,
+   "FAIL": 0,
+   "SKIPPED": 0,
+   "INCOMPLETE": 0,
+   "seconds": 7.1
+  },
+  "ratelimit": {
+   "PASS": 1,
+   "FAIL": 0,
+   "SKIPPED": 0,
+   "INCOMPLETE": 0,
+   "seconds": 1.9
+  },
+  "integrity": {
+   "PASS": 2,
+   "FAIL": 0,
+   "SKIPPED": 0,
+   "INCOMPLETE": 0,
+   "seconds": 11.3
+  },
+  "smtp": {
+   "PASS": 1,
+   "FAIL": 0,
+   "SKIPPED": 0,
+   "INCOMPLETE": 0,
+   "seconds": 3.9
+  },
+  "resilience": {
+   "PASS": 6,
+   "FAIL": 0,
+   "SKIPPED": 0,
+   "INCOMPLETE": 0,
+   "seconds": 58.5
+  },
+  "fuzz": {
+   "PASS": 3,
+   "FAIL": 0,
+   "SKIPPED": 0,
+   "INCOMPLETE": 0,
+   "seconds": 117.2
+  },
+  "ui": {
+   "PASS": 6,
+   "FAIL": 0,
+   "SKIPPED": 0,
+   "INCOMPLETE": 0,
+   "seconds": 19.4
+  }
+ },
+ "coverage": [
+  {
+   "module": "Web API: messages, attachments, exports (isolation)",
+   "tests": 4,
+   "status": "PASS",
+   "test_ids": [
+    "test_user_isolation_all_read_paths",
+    "test_concurrent_authorization_many_users_no_cross_leak",
+    "test_concurrent_delivery_bytes_and_hashes_survive_storage_api_and_exports",
+    "test_concurrent_delete_deliver_read_loses_nothing_and_deletion_is_real"
+   ]
+  },
+  {
+   "module": "Web API: admin surface, server settings",
+   "tests": 2,
+   "status": "PASS",
+   "test_ids": [
+    "test_admin_surface_closed_for_user_and_anonymous",
+    "test_server_settings_view_hides_secrets_from_plain_user"
+   ]
+  },
+  {
+   "module": "Authentication, sessions, tokens",
+   "tests": 7,
+   "status": "PASS",
+   "test_ids": [
+    "test_permission_change_takes_effect_during_active_session",
+    "test_invalid_expired_and_revoked_tokens",
+    "test_session_stress_concurrent_login_logout",
+    "test_idle_session_expiry_and_revocation_in_database",
+    "test_token_renewal_and_parallel_token_use",
+    "test_api_request_series_and_login_throttle",
+    "test_restart_keeps_permissions_tokens_and_disabled_state"
+   ]
+  },
+  {
+   "module": "SMTP server (protocol, limits, abuse)",
+   "tests": 3,
+   "status": "PASS",
+   "test_ids": [
+    "test_smtp_resource_protection_many_connections_sizes_and_limits",
+    "test_smtp_connections_dropped_mid_transfer_leave_no_partial_messages_and_no_leak",
+    "test_smtp_command_sequences_and_limits"
+   ]
+  },
+  {
+   "module": "MIME parsing and message storage",
+   "tests": 3,
+   "status": "PASS",
+   "test_ids": [
+    "test_concurrent_delivery_bytes_and_hashes_survive_storage_api_and_exports",
+    "test_hostile_mime_corpus_every_read_path",
+    "test_seeded_mutation_fuzz_time_limited"
+   ]
+  },
+  {
+   "module": "IMAP / POP3 read paths",
+   "tests": 2,
+   "status": "PASS",
+   "test_ids": [
+    "test_hostile_mime_corpus_every_read_path",
+    "test_seeded_mutation_fuzz_time_limited"
+   ]
+  },
+  {
+   "module": "Database and persistence",
+   "tests": 5,
+   "status": "PASS",
+   "test_ids": [
+    "test_concurrent_delete_deliver_read_loses_nothing_and_deletion_is_real",
+    "test_restart_keeps_permissions_tokens_and_disabled_state",
+    "test_disk_full_simulated_with_file_size_limit_then_recovery",
+    "test_data_directory_unavailable_then_restored",
+    "test_export_interrupted_by_kill_then_clean_restart_and_no_foreign_access"
+   ]
+  },
+  {
+   "module": "Resilience (memory, disk, restart, kill)",
+   "tests": 6,
+   "status": "PASS",
+   "test_ids": [
+    "test_restart_keeps_permissions_tokens_and_disabled_state",
+    "test_disk_full_simulated_with_file_size_limit_then_recovery",
+    "test_data_directory_unavailable_then_restored",
+    "test_memory_limited_instance_survives_parallel_large_messages",
+    "test_export_interrupted_by_kill_then_clean_restart_and_no_foreign_access",
+    "test_smtp_connections_dropped_mid_transfer_leave_no_partial_messages_and_no_leak"
+   ]
+  },
+  {
+   "module": "Web UI (browser)",
+   "tests": 6,
+   "status": "PASS",
+   "test_ids": [
+    "test_hostile_message_never_executes_script_and_never_leaves_origin",
+    "test_attachment_and_raw_endpoints_cannot_run_script_in_panel_origin",
+    "test_session_expiry_in_browser_returns_to_login_without_data",
+    "test_plain_user_cannot_reach_admin_screens_or_foreign_data_by_url",
+    "test_form_errors_are_shown_without_leaking_internals",
+    "test_security_headers_on_panel_pages"
+   ]
+  }
+ ],
+ "tests": [
+  {
+   "id": "test_user_isolation_all_read_paths",
+   "area": "authz",
+   "status": "PASS",
+   "seconds": 2.63,
+   "detail": "",
+   "evidence": "",
+   "suite": "authz-session"
+  },
+  {
+   "id": "test_concurrent_authorization_many_users_no_cross_leak",
+   "area": "authz",
+   "status": "PASS",
+   "seconds": 21.36,
+   "detail": "",
+   "evidence": "",
+   "suite": "authz-session"
+  },
+  {
+   "id": "test_permission_change_takes_effect_during_active_session",
+   "area": "authz",
+   "status": "PASS",
+   "seconds": 0.18,
+   "detail": "",
+   "evidence": "",
+   "suite": "authz-session"
+  },
+  {
+   "id": "test_admin_surface_closed_for_user_and_anonymous",
+   "area": "authz",
+   "status": "PASS",
+   "seconds": 0.09,
+   "detail": "",
+   "evidence": "",
+   "suite": "authz-session"
+  },
+  {
+   "id": "test_server_settings_view_hides_secrets_from_plain_user",
+   "area": "authz",
+   "status": "PASS",
+   "seconds": 0.03,
+   "detail": "",
+   "evidence": "",
+   "suite": "authz-session"
+  },
+  {
+   "id": "test_invalid_expired_and_revoked_tokens",
+   "area": "authz",
+   "status": "PASS",
+   "seconds": 0.12,
+   "detail": "",
+   "evidence": "",
+   "suite": "authz-session"
+  },
+  {
+   "id": "test_session_stress_concurrent_login_logout",
+   "area": "session",
+   "status": "PASS",
+   "seconds": 6.33,
+   "detail": "",
+   "evidence": "",
+   "suite": "authz-session"
+  },
+  {
+   "id": "test_idle_session_expiry_and_revocation_in_database",
+   "area": "session",
+   "status": "PASS",
+   "seconds": 0.38,
+   "detail": "",
+   "evidence": "",
+   "suite": "authz-session"
+  },
+  {
+   "id": "test_token_renewal_and_parallel_token_use",
+   "area": "session",
+   "status": "PASS",
+   "seconds": 0.43,
+   "detail": "",
+   "evidence": "",
+   "suite": "authz-session"
+  },
+  {
+   "id": "test_api_request_series_and_login_throttle",
+   "area": "ratelimit",
+   "status": "PASS",
+   "seconds": 1.85,
+   "detail": "",
+   "evidence": "",
+   "suite": "authz-session"
+  },
+  {
+   "id": "test_concurrent_delivery_bytes_and_hashes_survive_storage_api_and_exports",
+   "area": "integrity",
+   "status": "PASS",
+   "seconds": 8.67,
+   "detail": "",
+   "evidence": "",
+   "suite": "integrity-resilience"
+  },
+  {
+   "id": "test_concurrent_delete_deliver_read_loses_nothing_and_deletion_is_real",
+   "area": "integrity",
+   "status": "PASS",
+   "seconds": 2.57,
+   "detail": "",
+   "evidence": "",
+   "suite": "integrity-resilience"
+  },
+  {
+   "id": "test_smtp_resource_protection_many_connections_sizes_and_limits",
+   "area": "smtp",
+   "status": "PASS",
+   "seconds": 3.91,
+   "detail": "",
+   "evidence": "",
+   "suite": "integrity-resilience"
+  },
+  {
+   "id": "test_restart_keeps_permissions_tokens_and_disabled_state",
+   "area": "resilience",
+   "status": "PASS",
+   "seconds": 4.75,
+   "detail": "",
+   "evidence": "",
+   "suite": "integrity-resilience"
+  },
+  {
+   "id": "test_disk_full_simulated_with_file_size_limit_then_recovery",
+   "area": "resilience",
+   "status": "PASS",
+   "seconds": 12.29,
+   "detail": "",
+   "evidence": "",
+   "suite": "integrity-resilience"
+  },
+  {
+   "id": "test_data_directory_unavailable_then_restored",
+   "area": "resilience",
+   "status": "PASS",
+   "seconds": 4.15,
+   "detail": "",
+   "evidence": "",
+   "suite": "integrity-resilience"
+  },
+  {
+   "id": "test_memory_limited_instance_survives_parallel_large_messages",
+   "area": "resilience",
+   "status": "PASS",
+   "seconds": 11.55,
+   "detail": "",
+   "evidence": "",
+   "suite": "integrity-resilience"
+  },
+  {
+   "id": "test_export_interrupted_by_kill_then_clean_restart_and_no_foreign_access",
+   "area": "resilience",
+   "status": "PASS",
+   "seconds": 7.6,
+   "detail": "",
+   "evidence": "",
+   "suite": "integrity-resilience"
+  },
+  {
+   "id": "test_smtp_connections_dropped_mid_transfer_leave_no_partial_messages_and_no_leak",
+   "area": "resilience",
+   "status": "PASS",
+   "seconds": 18.11,
+   "detail": "",
+   "evidence": "",
+   "suite": "integrity-resilience"
+  },
+  {
+   "id": "test_hostile_mime_corpus_every_read_path",
+   "area": "fuzz",
+   "status": "PASS",
+   "seconds": 17.21,
+   "detail": "",
+   "evidence": "",
+   "suite": "mime-fuzz"
+  },
+  {
+   "id": "test_seeded_mutation_fuzz_time_limited",
+   "area": "fuzz",
+   "status": "PASS",
+   "seconds": 95.93,
+   "detail": "",
+   "evidence": "",
+   "suite": "mime-fuzz"
+  },
+  {
+   "id": "test_smtp_command_sequences_and_limits",
+   "area": "fuzz",
+   "status": "PASS",
+   "seconds": 4.09,
+   "detail": "",
+   "evidence": "",
+   "suite": "mime-fuzz"
+  },
+  {
+   "id": "test_hostile_message_never_executes_script_and_never_leaves_origin",
+   "area": "ui",
+   "status": "PASS",
+   "seconds": 10.22,
+   "detail": "",
+   "evidence": "",
+   "suite": "ui-security"
+  },
+  {
+   "id": "test_attachment_and_raw_endpoints_cannot_run_script_in_panel_origin",
+   "area": "ui",
+   "status": "PASS",
+   "seconds": 0.1,
+   "detail": "",
+   "evidence": "",
+   "suite": "ui-security"
+  },
+  {
+   "id": "test_session_expiry_in_browser_returns_to_login_without_data",
+   "area": "ui",
+   "status": "PASS",
+   "seconds": 1.07,
+   "detail": "",
+   "evidence": "",
+   "suite": "ui-security"
+  },
+  {
+   "id": "test_plain_user_cannot_reach_admin_screens_or_foreign_data_by_url",
+   "area": "ui",
+   "status": "PASS",
+   "seconds": 5.23,
+   "detail": "",
+   "evidence": "",
+   "suite": "ui-security"
+  },
+  {
+   "id": "test_form_errors_are_shown_without_leaking_internals",
+   "area": "ui",
+   "status": "PASS",
+   "seconds": 2.8,
+   "detail": "",
+   "evidence": "",
+   "suite": "ui-security"
+  },
+  {
+   "id": "test_security_headers_on_panel_pages",
+   "area": "ui",
+   "status": "PASS",
+   "seconds": 0.01,
+   "detail": "",
+   "evidence": "",
+   "suite": "ui-security"
+  }
+ ],
+ "metrics": {
+  "concurrent_authz": "6 users x 20 s, 8694 authorised requests, 0 cross-user leaks, 0 HTTP 5xx",
+  "ratelimit": "requests=600 http429=0 fails=[401, 401, 401, 401, 401, 401, 401, 401, 401, 401, 401, 401] correct_pw_after_lock=401",
+  "diskfull": "limit=682480 acked=4 refused=56 process_died=False",
+  "memory": "heap_limit=320MiB parallel=12x8MB ok=6 results=['ok', 'ok', 'SMTPDataError', 'ok', 'SMTPServerDisconnected', 'SMTPServerDisconnected', 'SMTPServerDisconnected', 'ok', 'SMTPServerDisconnected', 'ok', 'SMTPDataError', 'ok']",
+  "corpus": "cases=41 accepted=39 rejected=['long-header-1MB', 'encoded-word-bomb'] imap_fetched=41",
+  "fuzz": "seed=20261218 seconds=90 cases=520 accepted=476"
+ },
+ "heavy": [],
+ "siblings": {
+  "sha": "1fb4dd1059f60f362262abbfb5116ef02dc8991e",
+  "error": null,
+  "workflows": [
+   {
+    "workflow": "security (attempt 2; attempt 1 failed only at the ZAP start-up step \"ZAP produced no result file\", the known flake, all 1fb4dd10 pentest checks passed)",
+    "run_id": 50301803200,
+    "url": "https://github.com/traczpol-ai/Huherko-FakeSMTP/actions/runs/50301803200",
+    "event": "pull_request",
+    "status": "completed",
+    "conclusion": "success"
+   },
+   {
+    "workflow": "security-audit-round-5",
+    "run_id": 50301803337,
+    "url": "https://github.com/traczpol-ai/Huherko-FakeSMTP/actions/runs/50301803337",
+    "event": "pull_request",
+    "status": "completed",
+    "conclusion": "success"
+   },
+   {
+    "workflow": "QA - functional tests",
+    "run_id": 50301803294,
+    "url": "https://github.com/traczpol-ai/Huherko-FakeSMTP/actions/runs/50301803294",
+    "event": "pull_request",
+    "status": "completed",
+    "conclusion": "success"
+   },
+   {
+    "workflow": "audit-stage6",
+    "run_id": 50301803287,
+    "url": "https://github.com/traczpol-ai/Huherko-FakeSMTP/actions/runs/50301803287",
+    "event": "pull_request",
+    "status": "completed",
+    "conclusion": "success"
+   },
+   {
+    "workflow": "fork - Windows package (win-x64) (run on the push of the same SHA)",
+    "run_id": 50301794957,
+    "url": "https://github.com/traczpol-ai/Huherko-FakeSMTP/actions/runs/50301794957",
+    "event": "push",
+    "status": "completed",
+    "conclusion": "success"
+   },
+   {
+    "workflow": "security-stage8 (this run)",
+    "run_id": 50301803220,
+    "url": "https://github.com/traczpol-ai/Huherko-FakeSMTP/actions/runs/50301803220",
+    "event": "pull_request",
+    "status": "completed",
+    "conclusion": "success"
+   }
+  ]
+ },
+ "findings": [
+  {
+   "id": "S8-001",
+   "severity": "Medium",
+   "status": "fixed",
+   "module": "web/sessions",
+   "cwe": "CWE-362",
+   "title": "Concurrent logins/logouts of the same account answered HTTP 500 (DbUpdateConcurrencyException in WebSessionService)",
+   "detail": "Found by test_session_stress_concurrent_login_logout (8 threads x 25 cycles): 5 of 400 login requests failed with HTTP 500. Cause: PruneAsync loaded the stale session rows and deleted them with SaveChanges; two requests deleted the same rows and the second got 0 affected rows. Fix: set-based ExecuteDelete in PruneAsync, DbUpdateConcurrencyException handled in Validate/Revoke/RevokeAll. Regression: WebSessionTests.Create_PrunesRevokedAndIdleSessions_SetBased_KeepsLiveOnes and the stress test (400/400 OK after the fix). Availability only: no data exposure, no authorization bypass."
+  },
+  {
+   "id": "S8-002",
+   "severity": "Medium",
+   "status": "fixed",
+   "module": "imap",
+   "cwe": "CWE-835",
+   "title": "IMAP FETCH of a message with a multipart Content-Type without usable boundary (boundary=\"\") never got an answer; any exception in a command left it without a tagged response",
+   "detail": "Found by the hostile MIME corpus read through IMAP: the MIME parser threw ArgumentException, the exception escaped the FETCH event and the client waited until its own timeout (the connection stays open and occupies a session slot). Any mail can be sent by anybody who can reach the SMTP port, so one message makes the mailbox unreadable over IMAP for that message and hangs clients that fetch it. Fix: a multipart without boundary is kept as an opaque body (MIME_b_Provider), a parse failure in FETCH falls back to a plain text body, and an exception while processing a command now ends with a tagged NO (IMAP_Session.ProcessCmd). Regression: MimeParsingRobustnessTests (4 cases red before the fix, green after), corpus test with IMAP and POP3 read paths."
+  },
+  {
+   "id": "S8-003",
+   "severity": "Medium",
+   "status": "fixed",
+   "module": "imap",
+   "cwe": "CWE-93",
+   "title": "IMAP responses were built from message-controlled text without escaping: BODYSTRUCTURE parameters, content id/description, quoted strings and error texts could contain quotes or line breaks",
+   "detail": "Found by the seeded mutation fuzz with IMAP FETCH as an oracle (imaplib reported 'unexpected response'): header values such as a folded charset parameter put CR LF inside a quoted string, a value like \"a\" NIL \"b\" was passed through TextUtils.QuoteString unescaped because it starts and ends with a quote, and the generic error line echoed the exception text (which contains header values) as '* BAD Internal server error: ...'. A message author could therefore break or shape the FETCH response of the reader's IMAP client. Fix: all values in BODYSTRUCTURE go through QuoteString, QuoteString removes CR/LF and only passes through a value that really is one quoted string, status response text is single-line, the error text is no longer sent to the client. Regression: QuoteStringTests, ImapResponseInjectionTests, corpus entries ct-param-folded and ct-quote-injection, two fuzz seeds x 150 s clean after the fix (3 reproducing samples before it)."
+  },
+  {
+   "id": "S8-004",
+   "severity": "Low",
+   "status": "fixed",
+   "module": "web/headers",
+   "cwe": "CWE-200",
+   "title": "HTTP responses carried 'Server: Kestrel'",
+   "detail": "Fingerprinting aid only. Fix: Kestrel AddServerHeader=false. Checked by test_security_headers_on_panel_pages."
+  },
+  {
+   "id": "S8-005",
+   "severity": "Low",
+   "status": "open",
+   "module": "api",
+   "cwe": "CWE-770",
+   "title": "No per-request rate limit on the API: 600 authenticated requests in a row were all answered (no HTTP 429); the only throttle is the account lock after failed sign-ins",
+   "detail": "Owner decision RA-007 (round 4): lock after 5 failed attempts for 5 minutes, no per-IP limit; the panel is meant for a closed test network. 600 sequential requests produced 0 errors and no 5xx, so the server stays up; nothing was changed. Recommendation: reverse proxy rate limiting when the panel is exposed beyond a trusted network."
+  },
+  {
+   "id": "S8-006",
+   "severity": "Informational",
+   "status": "open",
+   "module": "imap",
+   "cwe": "",
+   "title": "BODYSTRUCTURE of a message whose Content-Type cannot be parsed (for example 'Content-Type: tain') is answered with a tagged NO",
+   "detail": "The message stays readable through the web panel, BODY[] and POP3; only the structure items of that message are refused. Chosen over silently inventing a structure."
+  }
+ ],
+ "open_findings": {
+  "Critical": 0,
+  "High": 0,
+  "Medium": 0,
+  "Low": 1,
+  "Informational": 1
+ },
+ "missing_inputs": [],
+ "not_covered": [
+  "Windows service, MSI installer and Desktop application (Windows-only; covered by the Windows workflow and Pester, not runnable on Linux runners).",
+  "A real Entra ID tenant, a WebAuthn authenticator and opening PST/MSG in Outlook (need external systems or a person).",
+  "Full disk was simulated with a per-process file size limit (RLIMIT_FSIZE) because a real full device needs root and a loop mount; the effect on the application (failed writes, SIGXFSZ) is the same, device-level behaviour is not covered.",
+  "Loss of the database connection was simulated by locking the file (stage 7 test_recovery) and by moving the data directory away; an external database server is not used by the product.",
+  "Memory limit was set with the .NET heap hard limit (320 MiB), not with a cgroup; the cgroup case is covered by the round 5 workflow (768 MiB container).",
+  "Long soak (hours) and k6 load phases are in qa-performance.yml (dedicated runner, manual/weekly); this stage did not repeat them. The heavy fuzz job of this workflow needs the dedicated `perf` runner and was not run by this change.",
+  "Distributed denial of service and network-level attacks are out of scope for a single-process test."
+ ]
+}
