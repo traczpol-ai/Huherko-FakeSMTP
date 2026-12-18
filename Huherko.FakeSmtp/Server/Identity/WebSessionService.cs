@@ -71,7 +71,17 @@ namespace Huherko.FakeSmtp.Server.Identity
             if (now - session.LastSeenAt >= TouchInterval)
             {
                 session.LastSeenAt = now;
-                await dbContext.SaveChangesAsync(cancellationToken);
+                try
+                {
+                    await dbContext.SaveChangesAsync(cancellationToken);
+                }
+                catch (DbUpdateConcurrencyException)
+                {
+                    // The row was revoked or pruned by a concurrent request between the read and the touch (S8-001): re-check, never a 500.
+                    dbContext.Entry(session).State = EntityState.Detached;
+                    WebSession current = await dbContext.WebSessions.AsNoTracking().SingleOrDefaultAsync(s => s.Id == sessionId, cancellationToken);
+                    return current != null && current.RevokedAt == null && current.UserId == userId;
+                }
             }
 
             return true;
@@ -86,7 +96,17 @@ namespace Huherko.FakeSmtp.Server.Identity
             }
 
             session.RevokedAt = UtcNow;
-            await dbContext.SaveChangesAsync(cancellationToken);
+            try
+            {
+                await dbContext.SaveChangesAsync(cancellationToken);
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                // Already pruned or revoked by a concurrent request (S8-001): the session is gone, which is what the caller wanted.
+                dbContext.Entry(session).State = EntityState.Detached;
+                return false;
+            }
+
             return true;
         }
 
@@ -99,7 +119,22 @@ namespace Huherko.FakeSmtp.Server.Identity
                 session.RevokedAt = now;
             }
 
-            await dbContext.SaveChangesAsync(cancellationToken);
+            try
+            {
+                await dbContext.SaveChangesAsync(cancellationToken);
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                // Some rows were pruned concurrently (S8-001): revoke what is still there with one set-based statement.
+                foreach (var session in sessions)
+                {
+                    dbContext.Entry(session).State = EntityState.Detached;
+                }
+
+                await dbContext.WebSessions.Where(s => s.UserId == userId && s.RevokedAt == null)
+                    .ExecuteUpdateAsync(set => set.SetProperty(s => s.RevokedAt, now), cancellationToken);
+            }
+
             return sessions.Count;
         }
 
@@ -107,13 +142,11 @@ namespace Huherko.FakeSmtp.Server.Identity
         private async Task PruneAsync(DateTime now, CancellationToken cancellationToken)
         {
             DateTime idleLimit = now - IdleTimeout;
-            var stale = await dbContext.WebSessions
+            // Set-based and idempotent (S8-001): two logins/logouts running at the same moment used to load the same stale rows,
+            // and the second SaveChanges failed with DbUpdateConcurrencyException (HTTP 500) because the first had deleted them.
+            await dbContext.WebSessions
                 .Where(s => s.RevokedAt != null || s.LastSeenAt < idleLimit)
-                .ToListAsync(cancellationToken);
-            if (stale.Count > 0)
-            {
-                dbContext.WebSessions.RemoveRange(stale);
-            }
+                .ExecuteDeleteAsync(cancellationToken);
         }
     }
 }

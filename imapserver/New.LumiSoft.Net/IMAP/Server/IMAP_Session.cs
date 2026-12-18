@@ -803,9 +803,10 @@ namespace LumiSoft.Net.IMAP.Server
                 else{
                     base.OnError(x);
 
-                    // Try to send "* BAD Internal server error."
+                    // Try to send "* BAD Internal server error." (S8-003: the exception text is NOT sent to the client: it can contain header values of a
+                    // received message including CR LF, which injected arbitrary response lines into the IMAP stream, and it discloses internals; it is logged above.)
                     try{
-                        m_pResponseSender.SendResponseAsync(new IMAP_r_u_ServerStatus("BAD","Internal server error: " + x.Message));
+                        m_pResponseSender.SendResponseAsync(new IMAP_r_u_ServerStatus("BAD","Internal server error."));
                     }
                     catch{
                         // Error is permanent.
@@ -884,6 +885,7 @@ namespace LumiSoft.Net.IMAP.Server
         private bool ProcessCmd(SmartStream.ReadLineAsyncOP op)
         {
             bool readNextCommand = true;
+            string failedCmdTag = null;
                         
             try{
                 // We are disposed already.
@@ -909,6 +911,7 @@ namespace LumiSoft.Net.IMAP.Server
                     return true;
                 }
                 string   cmdTag   = cmd_args[0];
+                failedCmdTag = cmdTag;
                 string   cmd      = cmd_args[1].ToUpperInvariant();
                 string   args     = cmd_args.Length == 3 ? cmd_args[2] : "";
         
@@ -1047,6 +1050,16 @@ namespace LumiSoft.Net.IMAP.Server
              }
              catch(Exception x){
                  OnError(x);
+
+                 // S8-002: an exception while a command was processed (for example a message that the MIME parser rejects during FETCH)
+                 // used to leave the command without any tagged response, so the client waited until its own timeout.
+                 if(failedCmdTag != null && !this.IsDisposed){
+                     try{
+                         m_pResponseSender.SendResponseAsync(new IMAP_r_ServerStatus(failedCmdTag,"NO","Internal server error: the command could not be completed."));
+                     }
+                     catch{
+                     }
+                 }
              }
 
              return readNextCommand;
@@ -5603,6 +5616,12 @@ namespace LumiSoft.Net.IMAP.Server
 		/// <param name="entity">Mime entity.</param>
 		/// <param name="bodystructure">Specifies if to construct BODY or BODYSTRUCTURE.</param>
 		/// <returns></returns>
+		/// <summary>S8-003: values come from a received message; they are always escaped and kept on one line (a raw quote or CR LF broke the response).</summary>
+		private static string QuoteForFetch(string value)
+		{
+			return TextUtils.QuoteString(value ?? "");
+		}
+
 		private string ConstructParts(MIME_Entity entity,bool bodystructure)
 		{
 			/* RFC 3501 7.4.2 BODYSTRUCTURE
@@ -5767,7 +5786,7 @@ namespace LumiSoft.Net.IMAP.Server
 			
 				// Add contentTypeSubMediaType
                 if(entity.ContentType != null && entity.ContentType.SubType != null){
-                    retVal.Append(" \"" + entity.ContentType.SubType + "\"");
+                    retVal.Append(" " + QuoteForFetch(entity.ContentType.SubType));
                 }
                 else{
                     retVal.Append(" NIL");
@@ -5783,7 +5802,7 @@ namespace LumiSoft.Net.IMAP.Server
 
 				// Add contentTypeMainMediaType
 				if(entity.ContentType != null && entity.ContentType.Type != null){
-					retVal.Append("\"" + entity.ContentType.Type + "\"");
+					retVal.Append(QuoteForFetch(entity.ContentType.Type));
 				}
 				else{
 					retVal.Append("NIL");
@@ -5791,7 +5810,7 @@ namespace LumiSoft.Net.IMAP.Server
 
                 // Add contentTypeSubMediaType
                 if(entity.ContentType != null && entity.ContentType.SubType != null){
-                    retVal.Append(" \"" + entity.ContentType.SubType + "\"");
+                    retVal.Append(" " + QuoteForFetch(entity.ContentType.SubType));
                 }
                 else{
                     retVal.Append(" NIL");
@@ -5811,7 +5830,7 @@ namespace LumiSoft.Net.IMAP.Server
                                 retVal.Append(" ");
                             }
 
-                            retVal.Append("\"" + parameter.Name + "\" \"" + wordEncoder.Encode(parameter.Value) + "\"");
+                            retVal.Append(QuoteForFetch(parameter.Name) + " " + QuoteForFetch(wordEncoder.Encode(parameter.Value)));
                         }
                         retVal.Append(")");
                     }
@@ -5826,7 +5845,7 @@ namespace LumiSoft.Net.IMAP.Server
 				// contentID
 				string contentID = entity.ContentID;
 				if(contentID != null){
-					retVal.Append(" \"" + wordEncoder.Encode(contentID) + "\""); 
+					retVal.Append(" " + QuoteForFetch(wordEncoder.Encode(contentID))); 
 				}
 				else{
 					retVal.Append(" NIL");
@@ -5835,7 +5854,7 @@ namespace LumiSoft.Net.IMAP.Server
 				// contentDescription
 				string contentDescription = entity.ContentDescription;
 				if(contentDescription != null){
-					retVal.Append(" \"" + wordEncoder.Encode(contentDescription) + "\""); 
+					retVal.Append(" " + QuoteForFetch(wordEncoder.Encode(contentDescription))); 
 				}
 				else{
 					retVal.Append(" NIL");
@@ -5843,7 +5862,7 @@ namespace LumiSoft.Net.IMAP.Server
 
 				// contentEncoding
 				if(entity.ContentTransferEncoding != null){
-					retVal.Append(" \"" + wordEncoder.Encode(entity.ContentTransferEncoding) + "\""); 
+					retVal.Append(" " + QuoteForFetch(wordEncoder.Encode(entity.ContentTransferEncoding))); 
 				}
 				else{
 					// If not specified, then must be 7bit.

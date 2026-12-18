@@ -1060,10 +1060,32 @@ namespace Huherko.FakeSmtp.Server
                         if (visible.TryGetValue(msgInfo.ID, out var dbMessage))
                         {
                             ApiModel.Message apiMessage = new ApiModel.Message(dbMessage);
-                            Mail_Message message = Mail_Message.ParseFromByte(apiMessage.Data);
-                            e.AddData(msgInfo, message);
+                            e.AddData(msgInfo, ParseForFetch(apiMessage.Data, msgInfo.ID));
                         }
                     }
+                }
+            }
+
+            /// <summary>
+            /// S8-002: an exception from the parser inside the FETCH event left the command without any tagged response (the client hung
+            /// until its own timeout). A message that cannot be parsed is answered as a plain text body with its headers removed instead.
+            /// </summary>
+            private Mail_Message ParseForFetch(byte[] data, string messageId)
+            {
+                try
+                {
+                    return Mail_Message.ParseFromByte(data);
+                }
+                catch (Exception ex)
+                {
+                    log.Warning(ex, "IMAP FETCH: message {messageId} cannot be parsed as MIME, answering it as plain text", messageId);
+                    string text = System.Text.Encoding.UTF8.GetString(data);
+                    int split = text.IndexOf("\r\n\r\n", StringComparison.Ordinal);
+                    string headers = split < 0 ? text : text.Substring(0, split);
+                    string body = split < 0 ? string.Empty : text.Substring(split);
+                    string safeHeaders = string.Join("\r\n", headers.Split(new[] { "\r\n" }, StringSplitOptions.None)
+                        .Where(l => !l.StartsWith("Content-", StringComparison.OrdinalIgnoreCase) && !l.StartsWith(" ") && !l.StartsWith("\t")));
+                    return Mail_Message.ParseFromByte(System.Text.Encoding.UTF8.GetBytes(safeHeaders + "\r\nContent-Type: text/plain; charset=utf-8" + (split < 0 ? "\r\n\r\n" : body)));
                 }
             }
 

@@ -19,8 +19,15 @@ namespace LumiSoft.Net
         /// <returns></returns>
         public static string QuoteString(string text)
         {
-            // String is already quoted-string.
-            if(text != null && text.StartsWith("\"") && text.EndsWith("\"")){
+            // S8-003: values come from received messages (header parameters, display names). CR and LF are not allowed inside a quoted string and
+            // would break the IMAP response of the whole FETCH (or let a message author shape the response); they become spaces.
+            if(text != null){
+                text = text.Replace('\r',' ').Replace('\n',' ');
+            }
+
+            // String is already quoted-string. Only when it really is one: an attacker-supplied value such as  "a" NIL "b"  starts and ends with a
+            // quote too, and returning it as it is would let the message author add elements to the response.
+            if(text != null && text.Length >= 2 && text.StartsWith("\"") && text.EndsWith("\"") && IsSingleQuotedString(text)){
                 return text;
             }
 
@@ -45,6 +52,26 @@ namespace LumiSoft.Net
 
 		#endregion
          
+        private static bool IsSingleQuotedString(string text)
+        {
+            for(int i=1;i<text.Length-1;i++){
+                if(text[i] == '\\'){
+                    i++;
+                }
+                else if(text[i] == '"'){
+                    return false;
+                }
+            }
+
+            // The closing quote must not be escaped.
+            int backslashes = 0;
+            for(int i=text.Length-2;i>0 && text[i] == '\\';i--){
+                backslashes++;
+            }
+
+            return backslashes % 2 == 0;
+        }
+
         #region static method UnQuoteString
 
         /// <summary>

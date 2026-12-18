@@ -105,6 +105,20 @@ namespace LumiSoft.Net.MIME
                 }
             }
 
+            // S8-002: a multipart entity without a usable boundary (missing or boundary="") used to throw from the parser; the exception left the IMAP FETCH
+            // of that message without any tagged response (the client waited until its own timeout). Such an entity is kept as an opaque body instead.
+            if(typeof(MIME_b_Multipart).IsAssignableFrom(bodyType)){
+                string boundary = null;
+                try{
+                    boundary = owner.ContentType == null ? null : owner.ContentType.Param_Boundary;
+                }
+                catch{
+                }
+                if(string.IsNullOrEmpty(boundary)){
+                    bodyType = typeof(MIME_b_Unknown);
+                }
+            }
+
             return (MIME_b)bodyType.GetMethod("Parse",System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.FlattenHierarchy).Invoke(null,new object[]{owner,defaultContentType,stream});
         }
 

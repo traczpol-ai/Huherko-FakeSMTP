@@ -8,7 +8,11 @@ Requirements (unchanged since 1.0.8): Windows 10 1809 / Server 2019+, x64, Power
 
 ## [Unreleased]
 
+### Fixed
+- Security stage 8 (independent tests under load and failure, [tools/stage8](tools/stage8), workflow `security-stage8`): concurrent logins and logouts of one account no longer answer HTTP 500 (S8-001); IMAP FETCH of a message whose multipart Content-Type has no usable boundary, or any command that fails inside the server, now gets an answer instead of hanging the client (S8-002); IMAP BODYSTRUCTURE/ENVELOPE values taken from a received message are escaped and kept on one line, and error texts are no longer echoed to the client, so a message can no longer break the reader's FETCH response (S8-003); the `Server: Kestrel` header is removed (S8-004). Open: no per-request API rate limit (S8-005, Low).
+
 ### Added
+- Security stage 8: workflow `security-stage8` (authorization under concurrency, session stress, SHA-256 integrity, failure injection, hostile MIME corpus and seeded fuzz with IMAP/POP3 read paths, hostile-message UI tests; a long fuzz job for the isolated runner) and the report `docs/security/security-stage8.{md,html,json}` with `security-stage8-coverage.csv`.
 - Audit stage 6: workflow `audit-stage6` (inventory, SMTP / API / UI / database / performance tests, restart and damaged-database tests, regression table) and the report `docs/security/audit-stage6.{md,html,json}`. No application code changed.
 
 ## [1.0.20] - 2026-12-17
