@@ -71,7 +71,24 @@ class Box:
     def api(self) -> Api:
         class S:  # harness.Api.login only needs .base
             base = self.base
-        return Api.login(S, "dockeradmin", "Docker-Admin-Pass-2026!", create_admin=True)
+        self.bootstrap("dockeradmin", "Docker-Admin-Pass-2026!")
+        return Api.login(S, "dockeradmin", "Docker-Admin-Pass-2026!")
+
+    def bootstrap(self, user, password):
+        """First administrator. Docker's port mapping makes the browser a remote client for the app, so (by design) the
+        form needs the one-time token from the file named on the page; the test reads it from the container."""
+        import html as _html
+        import re
+        s = requests.Session()
+        page = s.get(self.base + "/setup").text
+        if 'name="__RequestVerificationToken"' not in page:
+            return                                    # bootstrap already closed (container restarted with the same volume)
+        csrf = _html.unescape(re.search(r'name="__RequestVerificationToken" value="([^"]+)"', page).group(1))
+        path = _html.unescape(re.search(r"file <code>([^<]+)</code>", page).group(1))
+        token = docker("exec", self.name, "cat", path).strip()
+        r = s.post(self.base + "/setup", data={"__RequestVerificationToken": csrf, "login": user, "password": password,
+                                               "confirmPassword": password, "token": token})
+        assert r.status_code == 200, f"setup: {r.status_code} {r.text[:300]}"
 
     def send(self, subject):
         m = EmailMessage(); m["From"] = "d@a.test"; m["To"] = "d@b.test"; m["Subject"] = subject; m.set_content("docker " + subject)
