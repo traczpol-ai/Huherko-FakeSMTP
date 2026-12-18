@@ -60,6 +60,19 @@ def percentile(v, q):
     return None
 
 
+# HTTP operation prefix -> xUnit class fragments that exercise it functionally (service/E2E level)
+OP_XUNIT = [("/api/admin/tls-certificate", ["E2ETests_TlsCertificate", "TlsCertificate"]),
+            ("/api/admin/relay-rules", ["RelayRule"]),
+            ("/api/admin/entra", ["Entra"]),
+            ("/api/account/passkeys", ["Passkey"]),
+            ("/api/admin/passkeys", ["Passkey"]),
+            ("/api/admin/listeners", ["Listener"]),
+            ("/api/admin/audit", ["Audit"]),
+            ("/api/admin/branding", ["Branding"]),
+            ("/api/admin/user-groups", ["UserGroup"]),
+            ("/api/admin/object-groups", ["ObjectGroup"])]
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--pytest", required=True); ap.add_argument("--unit"); ap.add_argument("--e2e"); ap.add_argument("--smtplib-tests")
@@ -111,7 +124,13 @@ def main():
 
     for op, grp in ops + extra_ops:
         tests = by_cover.get(norm_op(op), [])
-        st = status_of(tests, None)
+        unit = None
+        low = op.lower()
+        for prefix, frags in OP_XUNIT:
+            if prefix in low:
+                unit = unit_summary(trx, frags)
+                break
+        st = status_of(tests, unit if unit and unit[0] else None)
         reason = ""
         if st is None:
             if sweep_ok:
@@ -123,7 +142,8 @@ def main():
         if "passkeys" in op.lower() and st == "PARTIAL":
             reason = "needs a WebAuthn authenticator; service logic covered by xUnit PasskeyTests; contract sweep passed"
         rows.append({"id": op, "kind": "http", "area": "API/" + grp, "name": op, "evidence": "OpenAPI", "status": st,
-                     "qa_tests": len(tests), "qa_failed": sum(t["status"] == "FAIL" for t in tests), "unit_tests": 0, "unit_failed": 0,
+                     "qa_tests": len(tests), "qa_failed": sum(t["status"] == "FAIL" for t in tests),
+                     "unit_tests": unit[0] if unit and unit[0] and st != "PARTIAL" else 0, "unit_failed": unit[2] if unit and unit[0] else 0,
                      "reason": reason, "test_ids": [t["id"].split("::", 1)[-1] for t in tests][:6]})
 
     counts = collections.Counter(r["status"] for r in rows)
