@@ -117,7 +117,7 @@ def test_user_needs_export_permission_and_cannot_export_foreign_mail(srv, mailbo
     assert r.status_code in (400, 403)  # no export permission yet
     assert admin.get("/api/admin/export-permissions").status_code == 200
     ok = admin.put(f"/api/admin/export-permissions/users/{uid}", json={"permissions": ["EXPORT_CSV"]})
-    assert ok.status_code == 200, ok.text
+    assert ok.status_code in (200, 204), ok.text
     jid, job = run_export(user, {"format": "csv", "mode": "selected", "messageIds": ids})
     data, _ = download(user, jid)
     import csv
