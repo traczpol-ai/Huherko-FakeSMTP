@@ -230,6 +230,9 @@ jobs:
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -239,6 +242,18 @@ jobs:
         with:
           pattern: audit6-*
           path: artifacts
+      - name: Find the security workflow run for this commit (regression evidence)
+        id: sec
+        run: |
+          echo "run=$(python3 -c 'import json,glob;f=glob.glob("artifacts/**/siblings.json",recursive=True);d=json.load(open(f[0])) if f else {"workflows":[]};print(next((w["run_id"] for w in d["workflows"] if w["workflow"]=="security" and w["run_id"]),""))')" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        if: steps.sec.outputs.run != ''
+        continue-on-error: true
+        with:
+          name: security-dast
+          run-id: ${{ steps.sec.outputs.run }}
+          github-token: ${{ github.token }}
+          path: artifacts/security-dast
       - name: Build the report and apply the gate
         env:
           JOBS: ${{ toJSON(needs) }}
@@ -246,12 +261,12 @@ jobs:
           jobs=$(python3 -c 'import json,os;d=json.loads(os.environ["JOBS"]);print(json.dumps({k:v["result"] for k,v in d.items()}))')
           mkdir -p out
           rc=0
-          python3 tools/audit6/report.py --artifacts artifacts --jobs "$jobs" --findings tools/audit6/findings.json --out out \
+          python3 tools/audit6/report.py --artifacts artifacts --jobs "$jobs" --findings tools/audit6/findings.json --prior tools/security/audit-findings.json --out out \
             --meta "{\"sha\":\"$GITHUB_SHA\",\"event\":\"$GITHUB_EVENT_NAME\",\"run\":\"$GITHUB_RUN_ID\"}" || rc=$?
           cat out/audit-stage6.md >> "$GITHUB_STEP_SUMMARY"
           cat out/audit-stage6.md
           echo "=====RESULTS-JSON-BEGIN====="
-          python3 -c 'import json;d=json.load(open("out/audit-stage6.json"));print(json.dumps({"tests":d["tests"],"metrics":d["metrics"],"siblings":d["siblings"]},ensure_ascii=False))'
+          python3 -c 'import json;print(json.dumps(json.load(open("out/audit-stage6.json")),ensure_ascii=False))'
           echo "=====RESULTS-JSON-END====="
           exit $rc
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
