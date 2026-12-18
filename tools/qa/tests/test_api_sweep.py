@@ -37,7 +37,7 @@ def fill(path, op):
 
 def test_every_operation_in_the_document_is_listed(admin):
     ops = list(operations(admin))
-    assert len(ops) >= 125
+    assert len(ops) >= 170
 
 
 @pytest.mark.covers("API.sweep.anonymous")
