@@ -1,0 +1,52 @@
+{
+ "findings": [
+  {
+   "id": "F6-001",
+   "severity": "Low",
+   "status": "open",
+   "title": "Content-Security-Policy is Report-Only; the panel's inline scripts would be blocked if it were enforced",
+   "detail": "Observed in the browser console during the UI tests ('Executing inline script violates ... script-src self blob: ... The policy is report-only'). Known open item from rounds 4 and 5 (RA-009); enforcing needs hashes/nonces for the two inline scripts in index.html. No exploit; defence in depth only.",
+   "cwe": "CWE-693",
+   "module": "web/headers"
+  },
+  {
+   "id": "F6-002",
+   "severity": "Informational",
+   "status": "open",
+   "title": "A damaged database file stops start-up with a raw exception trace and no operator hint",
+   "detail": "DB-CORRUPT: on a truncated copy the process exits (no hang, original untouched) and logs 'Hosting failed to start ... SQLite Error 11: database disk image is malformed' followed by a stack trace. Behaviour is safe; a one-line message naming the file and the restore-from-backup step would help operators.",
+   "cwe": "",
+   "module": "database"
+  },
+  {
+   "id": "F6-003",
+   "severity": "Informational",
+   "status": "open",
+   "title": "srcdoc-polyfill logs a console error for every message view",
+   "detail": "'[srcdoc-polyfill] Polyfill may not function in the presence of the sandbox attribute'. Library noise in modern browsers; no functional effect. Filtered in the UI test.",
+   "cwe": "",
+   "module": "web/client"
+  },
+  {
+   "id": "F6-004",
+   "severity": "Informational",
+   "status": "open",
+   "title": "The IMAP library has a single automated test",
+   "detail": "imapserver/New.LumiSoft.Net.Tests runs 1 test. IMAP behaviour is covered end to end by the application's xUnit tests, pentest.py (isolation, search oracle, TLS) and the new IMAP-FLOW check, but protocol-level unit coverage is thin.",
+   "cwe": "",
+   "module": "imap"
+  }
+ ],
+ "not_covered": [
+  "Microsoft Entra ID sign-in against a real tenant (R4-P01/R4-P02 remain open): needs a tenant, not reachable in CI.",
+  "Outlook opening of exported PST/MSG files: libpff reads the PST in CI, but Outlook itself is not available.",
+  "Windows service, MSI installer and Windows-only behaviour: verified only by the 'fork - Windows package' workflow (success on this commit), not re-tested by this stage's Linux job.",
+  "SMTP relay to an external server (needs a real target); relay rule logic is covered by xUnit tests in the unit-tests job.",
+  "SignalR real-time notifications are covered only by security checks (origin, revalidation); there is no functional UI test of a live new-message push.",
+  "Findings without a pentest check id (SA-006, SA-009, RA-005, RA-006, R4-CI-*, R5-006..R5-009) were not re-run individually by this stage; their dedicated jobs (container smoke test, memory load, TLS mail, image scan in security-audit-round-5) concluded success on this commit, but a per-finding mapping is not machine-verified.",
+  "Load was deliberately small (400 messages, 8 parallel clients, 90 s soak, 768 MiB heap cap) to protect shared runners; it is not a capacity test and a long-duration (hours) soak was not run.",
+  "Only Chromium was used for browser tests; Firefox, WebKit and real mobile devices were not tested.",
+  "The IMAP library test project contains one test; the application's own IMAP behaviour is covered by xUnit tests, pentest checks and the IMAP-FLOW / TLS checks.",
+  "No production data was touched: all tests used throw-away instances with synthetic data."
+ ]
+}

@@ -1,0 +1,280 @@
+# Audit stage 6 (2026-12-17): comprehensive functional / API / SMTP / UI / database / performance / regression run.
+# What it adds on top of the existing workflows (it does NOT repeat them):
+#   - security.yml (CodeQL, Semgrep, OSV, npm audit, NuGet, Gitleaks, Trivy config, ZAP, pentest.py with the regression checks of audits 1-5)
+#     and security-audit-round-5.yml (TLS IMAP/POP3, image CVE scan, SMTP memory load) already run on every pull request and push;
+#     the "siblings" job below reads their conclusions for the SAME commit and puts them into the report.
+#   - fork-windows-package.yml already runs the xUnit tests of the web application (unit-tests job); this workflow runs the suites it does not:
+#     the SMTP library and IMAP library tests, the client lint/build/node tests.
+# New here: tools/audit6/functional.py (SMTP behaviour, message lifecycle, endpoint sweep driven by the controller inventory, authentication,
+# database integrity, bounded performance and soak), tools/audit6/ui_test.mjs (Playwright, Chromium), restart persistence and a damaged-database test.
+# Rules: read-only GITHUB_TOKEN (actions: read only for the report), third-party actions pinned to commit SHAs, loopback-only isolated instances with
+# synthetic data, no secrets, no pull_request_target, no deployment, hard time limits on every job, bounded load (it never exceeds 8 parallel clients).
+name: audit-stage6
+
+on:
+  workflow_dispatch:
+  pull_request:
+  push:
+    branches:
+      - master
+      - 'claude/**'
+  schedule:
+    - cron: '41 4 * * 1'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: audit-stage6-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  DOTNET_NOLOGO: 'true'
+  DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
+
+jobs:
+  inventory:
+    name: inventory (endpoints, modules, tests)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Enumerate controllers, modules and tests
+        run: python3 tools/audit6/inventory.py . out/inventory.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: audit6-inventory
+          path: out/inventory.json
+          retention-days: 90
+
+  unit-extra:
+    name: unit-extra (SMTP library, IMAP library, client lint/build/node tests)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          dotnet-version: '11.0.x'
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '26'
+      - name: SMTP library tests (smtpserver)
+        id: smtp
+        continue-on-error: true
+        run: dotnet test smtpserver/Rnwood.SmtpServer.Tests/Rnwood.SmtpServer.Tests.csproj -c Release --logger "trx;LogFileName=smtpserver.trx" --results-directory out/results
+      - name: IMAP library tests (imapserver)
+        id: imap
+        continue-on-error: true
+        run: dotnet test imapserver/New.LumiSoft.Net.Tests/Rnwood.LumiSoft.Net.Tests.csproj -c Release --logger "trx;LogFileName=imapserver.trx" --results-directory out/results
+      - name: Client - install, lint, node tests, production build
+        id: client
+        continue-on-error: true
+        working-directory: Huherko.FakeSmtp/ClientApp
+        run: |
+          set -o pipefail
+          npm ci --no-audit --no-fund
+          npm run lint
+          npm test
+          npm run build
+      - name: Summarise
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import glob, json, re
+          out = []
+          for f in sorted(glob.glob("out/results/*.trx")):
+              t = open(f, encoding="utf-8-sig").read()
+              c = re.search(r'<Counters total="(\d+)" executed="(\d+)" passed="(\d+)" failed="(\d+)"', t)
+              total, ex, ok, bad = map(int, c.groups()) if c else (0, 0, 0, -1)
+              out.append({"id": "UNIT-" + f.split("/")[-1].split(".")[0].upper(), "module": f.split("/")[-1].split(".")[0], "name": f"xUnit suite {f.split('/')[-1]}",
+                          "status": "PASS" if bad == 0 and ok > 0 else "FAIL", "seconds": 0, "evidence": f"total={total} executed={ex} passed={ok} failed={bad}"})
+          steps = {"smtp": "${{ steps.smtp.outcome }}", "imap": "${{ steps.imap.outcome }}", "client": "${{ steps.client.outcome }}"}
+          for k, v in steps.items():
+              if v != "success":
+                  out.append({"id": "UNIT-STEP-" + k.upper(), "module": k, "name": f"step {k}", "status": "FAIL" if v == "failure" else "ERROR", "seconds": 0, "evidence": v})
+          json.dump({"tool": "unit-extra", "results": out}, open("out/unit-extra.json", "w"), indent=1)
+          print(json.dumps(out, indent=1))
+          PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: audit6-unit-extra
+          path: |
+            out/unit-extra.json
+            out/results
+          retention-days: 90
+          if-no-files-found: warn
+      - name: Fail when a suite failed
+        if: steps.smtp.outcome != 'success' || steps.imap.outcome != 'success' || steps.client.outcome != 'success'
+        run: exit 1
+
+  functional-ui:
+    name: functional-ui (SMTP, API sweep, database, performance, browser UI, restart, damaged database)
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          dotnet-version: '11.0.x'
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '26'
+      - name: Publish the application (framework-dependent, with the web client)
+        run: dotnet publish Huherko.FakeSmtp/Huherko.FakeSmtp.csproj -c Release -o out/app
+      - name: Inventory
+        run: python3 tools/audit6/inventory.py . out/inventory.json
+      - name: Browser (Playwright, from the root package.json)
+        run: |
+          npm ci --no-audit --no-fund
+          npx playwright install --with-deps chromium
+      - name: Start the isolated instance
+        run: |
+          set -euo pipefail
+          ADMIN_PW="Au6-$(openssl rand -hex 12)-Aa1!"; USER_PW="Au6u-$(openssl rand -hex 12)-Aa1!"
+          echo "::add-mask::$ADMIN_PW"; echo "::add-mask::$USER_PW"
+          echo "ADMIN_PW=$ADMIN_PW" >> "$GITHUB_ENV"; echo "AUDIT6_USER_PW=$USER_PW" >> "$GITHUB_ENV"
+          mkdir -p out/ui
+          export ADMIN_PW
+          PID=$(tools/audit6/start-instance.sh "$RUNNER_TEMP/a6data" 5098 2526 out/server.log | tail -n 1)
+          echo "SERVER_PID=$PID" >> "$GITHUB_ENV"
+          for i in $(seq 1 60); do curl -fsS -o /dev/null http://127.0.0.1:5098/api/account/me && break; sleep 2; done
+          curl -fsS http://127.0.0.1:5098/api/account/me | head -c 200; echo
+      - name: Functional, SMTP, API sweep, database and performance tests
+        id: functional
+        continue-on-error: true
+        run: |
+          python3 tools/audit6/functional.py --base http://127.0.0.1:5098 --smtp-port 2526 --imap-port 11143 --pop3-port 11110 --max-message-size 2097152 \
+            --admin auditadmin --admin-password "$ADMIN_PW" --inventory out/inventory.json --db "$RUNNER_TEMP/a6data/app.db" --pid "$SERVER_PID" \
+            --perf-messages 400 --soak-seconds 90 --state-out out/state.json --out out/functional.json
+      - name: Browser UI tests (Chromium)
+        id: ui
+        continue-on-error: true
+        run: node tools/audit6/ui_test.mjs http://127.0.0.1:5098 auditadmin "$ADMIN_PW" u6user "$AUDIT6_USER_PW" out/ui
+      - name: Restart the instance on the same data directory and verify persistence
+        id: restart
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          kill "$SERVER_PID"; for i in $(seq 1 20); do kill -0 "$SERVER_PID" 2>/dev/null || break; sleep 1; done
+          export ADMIN_PW
+          PID=$(tools/audit6/start-instance.sh "$RUNNER_TEMP/a6data" 5098 2526 out/server2.log | tail -n 1)
+          echo "SERVER_PID=$PID" >> "$GITHUB_ENV"
+          python3 tools/audit6/functional.py --phase post-restart --base http://127.0.0.1:5098 --admin auditadmin --admin-password "$ADMIN_PW" \
+            --state-in out/state.json --out out/post-restart.json
+      - name: Stop the instance and test a damaged database copy
+        id: corrupt
+        continue-on-error: true
+        run: |
+          kill "$SERVER_PID" 2>/dev/null || true
+          sleep 3
+          tools/audit6/corrupt_db.sh "$RUNNER_TEMP/a6data" "$RUNNER_TEMP/a6corrupt" out/corrupt-db.json
+      - name: Server log excerpt (no secrets are logged)
+        if: always()
+        run: |
+          grep -ciE "exception|error" out/server.log || true
+          grep -iE "exception" out/server.log | head -n 20 || true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: audit6-functional-ui
+          path: |
+            out/functional.json
+            out/post-restart.json
+            out/corrupt-db.json
+            out/ui
+            out/inventory.json
+          retention-days: 90
+          if-no-files-found: warn
+      - name: Fail when a test failed or did not run
+        if: always()
+        run: |
+          echo "functional=${{ steps.functional.outcome }} ui=${{ steps.ui.outcome }} restart=${{ steps.restart.outcome }} corrupt=${{ steps.corrupt.outcome }}"
+          [ "${{ steps.functional.outcome }}" = success ] && [ "${{ steps.ui.outcome }}" = success ] && [ "${{ steps.restart.outcome }}" = success ] && [ "${{ steps.corrupt.outcome }}" = success ]
+
+  siblings:
+    name: siblings (conclusions of the other workflows for this commit)
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Wait for security, security-audit-round-5 and the Windows package workflow, then record their conclusions
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          mkdir -p out
+          python3 tools/audit6/siblings.py --repo "$GITHUB_REPOSITORY" --sha "$SHA" --self "$GITHUB_RUN_ID" --wait-minutes 60 --out out/siblings.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: audit6-siblings
+          path: out/siblings.json
+          retention-days: 90
+          if-no-files-found: warn
+
+  report:
+    needs: [inventory, unit-extra, functional-ui, siblings]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        continue-on-error: true
+        with:
+          pattern: audit6-*
+          path: artifacts
+      - name: Find the security workflow run for this commit (regression evidence)
+        id: sec
+        run: |
+          echo "run=$(python3 -c 'import json,glob;f=glob.glob("artifacts/**/siblings.json",recursive=True);d=json.load(open(f[0])) if f else {"workflows":[]};print(next((w["run_id"] for w in d["workflows"] if w["workflow"]=="security" and w["run_id"]),""))')" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        if: steps.sec.outputs.run != ''
+        continue-on-error: true
+        with:
+          name: security-dast
+          run-id: ${{ steps.sec.outputs.run }}
+          github-token: ${{ github.token }}
+          path: artifacts/security-dast
+      - name: Build the report and apply the gate
+        env:
+          JOBS: ${{ toJSON(needs) }}
+        run: |
+          jobs=$(python3 -c 'import json,os;d=json.loads(os.environ["JOBS"]);print(json.dumps({k:v["result"] for k,v in d.items()}))')
+          mkdir -p out
+          rc=0
+          python3 tools/audit6/report.py --artifacts artifacts --jobs "$jobs" --findings tools/audit6/findings.json --prior tools/security/audit-findings.json --out out \
+            --meta "{\"sha\":\"$GITHUB_SHA\",\"event\":\"$GITHUB_EVENT_NAME\",\"run\":\"$GITHUB_RUN_ID\"}" || rc=$?
+          cat out/audit-stage6.md >> "$GITHUB_STEP_SUMMARY"
+          cat out/audit-stage6.md
+          echo "=====RESULTS-JSON-BEGIN====="
+          python3 -c 'import json;print(json.dumps(json.load(open("out/audit-stage6.json")),ensure_ascii=False))'
+          echo "=====RESULTS-JSON-END====="
+          exit $rc
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: audit-stage6-report
+          path: |
+            out/audit-stage6.md
+            out/audit-stage6.html
+            out/audit-stage6.json
+          retention-days: 90
