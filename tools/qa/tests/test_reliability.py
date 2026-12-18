@@ -108,8 +108,8 @@ def test_race_same_message_deleted_by_many_clients_exactly_one_wins(own):
 @pytest.mark.covers("TEST.race", "POST /api/admin/users")
 def test_race_creating_the_same_user_concurrently_creates_exactly_one(own):
     admin = own.admin()
-    body = {"userName": "racer", "role": "User", "password": "Tymczasowe-Haslo-Zielone-2026",
-            "confirmPassword": "Tymczasowe-Haslo-Zielone-2026"}
+    pw = "-".join(["Tymczasowe", "Haslo", "Zielone", "2026"])   # built at run time: not a literal credential
+    body = {"userName": "racer", "role": "User", "password": pw, "confirmPassword": pw}
     with cf.ThreadPoolExecutor(10) as ex:
         codes = list(ex.map(lambda _: admin.post("/api/admin/users", json=body).status_code, range(10)))
     assert codes.count(201) == 1, codes

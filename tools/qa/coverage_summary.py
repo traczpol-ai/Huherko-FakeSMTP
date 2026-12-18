@@ -3,7 +3,7 @@ import argparse
 import glob
 import json
 import re
-import xml.etree.ElementTree as ET  # noqa: S405  (our own coverlet output, not untrusted input)
+from defusedxml import ElementTree as ET
 
 
 def main():
