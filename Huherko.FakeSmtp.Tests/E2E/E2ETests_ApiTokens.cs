@@ -74,7 +74,7 @@ namespace Huherko.FakeSmtp.Tests.E2E
 
                         string audit = await admin.GetStringAsync("api/admin/audit?pageSize=200");
                         audit.Should().Contain("api_token.created").And.Contain("api_token.revoked").And.Contain("api_token.denied")
-                            .And.NotContain(token.Split('_')[2]);
+                            .And.NotContain(token.Split('_').OrderByDescending(x => x.Length).First()); // longest secret segment; the random token may contain '_' and give an empty segment
                         var items = JsonDocument.Parse(audit).RootElement.GetProperty("items").EnumerateArray().ToArray();
                         items.Should().Contain(e => e.GetProperty("action").GetString() == "message.deleted_all"
                                                     && e.GetProperty("channel").GetString() == "API");
