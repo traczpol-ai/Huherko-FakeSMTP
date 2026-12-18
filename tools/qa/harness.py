@@ -58,6 +58,22 @@ class Server:
 
     # ---- lifecycle -------------------------------------------------------------------------------------------
     def start(self, timeout: float = 90.0) -> "Server":
+        """Starts the process. A free port found a moment earlier can be taken by another process before the application binds
+        it (seen on busy CI runners); on a first start with harness-chosen ports that is retried with new ports. Any other
+        exit is reported as it is."""
+        for attempt in range(4):
+            try:
+                return self._start(timeout)
+            except RuntimeError as ex:
+                first = not getattr(self, "_started_once", False)
+                chosen = not any(a.split("=")[0].lower() in ("--urls", "--smtpport", "--imapport", "--pop3port") for a in self.extra_args)
+                if attempt == 3 or not (first and chosen and "address already in use" in str(ex).lower()):
+                    raise
+                self.http_port, self.smtp_port, self.imap_port, self.pop3_port = (free_port() for _ in range(4))
+                self.base = f"http://127.0.0.1:{self.http_port}"
+        raise AssertionError("unreachable")
+
+    def _start(self, timeout: float) -> "Server":
         base = [
             f"--urls={self.base}", f"--smtpport={self.smtp_port}", f"--imapport={self.imap_port}",
             f"--pop3port={self.pop3_port}", "--disableipv6", f"--baseappdatapath={self.dir / 'data'}",
@@ -76,6 +92,7 @@ class Server:
                 raise RuntimeError(f"application exited with {self.proc.returncode}:\n{self.tail()}")
             try:
                 if requests.get(self.base + "/api/Version", timeout=2).status_code in (200, 401):
+                    self._started_once = True
                     return self
             except requests.RequestException:
                 pass
