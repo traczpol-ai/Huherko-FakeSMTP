@@ -8,6 +8,9 @@ Requirements (unchanged since 1.0.8): Windows 10 1809 / Server 2019+, x64, Power
 
 ## [Unreleased]
 
+### Added
+- Audit stage 6: workflow `audit-stage6` (inventory, SMTP / API / UI / database / performance tests, restart and damaged-database tests, regression table) and the report `docs/security/audit-stage6.{md,html,json}`. No application code changed.
+
 ## [1.0.20] - 2026-12-17
 
 ### Breaking changes

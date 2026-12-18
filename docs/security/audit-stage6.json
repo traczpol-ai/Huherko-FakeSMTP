@@ -1,0 +1,1479 @@
+{
+ "meta": {
+  "sha": "684cdee36aadbc74d442bdc788248e089bd367da",
+  "event": "push",
+  "run": "50197643568"
+ },
+ "verdict": "PASS WITH WARNINGS",
+ "jobs": {
+  "inventory": "success",
+  "unit-extra": "success",
+  "functional-ui": "success",
+  "siblings": "success"
+ },
+ "inventory": {
+  "summary": {
+   "endpoints": 178,
+   "anonymous": 12,
+   "controllers": 38
+  },
+  "tests": {
+   "dotnet_test_files": 189,
+   "dotnet_test_methods": 1126,
+   "smtpserver_test_files": 43,
+   "node_tests": 12
+  },
+  "frontend": {
+   "components": 0,
+   "views": 54,
+   "hubs": [
+    "ConnectedUsersRegistry.cs",
+    "HubConnectionRevalidator.cs",
+    "HubOriginPolicy.cs",
+    "NotificationsHub.cs",
+    "NotificationsSender.cs"
+   ]
+  },
+  "backend_modules": {
+   "Server/Acl": 15,
+   "Server/Audit": 7,
+   "Server/Auth": 1,
+   "Server/Branding": 1,
+   "Server/CertificateHelper.cs": 1,
+   "Server/Deployment": 1,
+   "Server/Diagnostics": 1,
+   "Server/Entra": 3,
+   "Server/Export": 19,
+   "Server/FakeSmtpServer.cs": 1,
+   "Server/Html": 5,
+   "Server/IFakeSmtpServer.cs": 1,
+   "Server/Identity": 21,
+   "Server/Imap": 3,
+   "Server/ImapServer.cs": 1,
+   "Server/ImportedMessage.cs": 1,
+   "Server/Listeners": 8,
+   "Server/Mail": 2,
+   "Server/MailAccess": 2,
+   "Server/MailRules": 2,
+   "Server/MailboxRouter.cs": 1,
+   "Server/MessageConverter.cs": 1,
+   "Server/MimeMetadata.cs": 1,
+   "Server/MimeProcessingService.cs": 1,
+   "Server/Pop3": 20,
+   "Server/Pop3ProtocolHelper.cs": 1,
+   "Server/Pop3Server.cs": 1,
+   "Server/ProductBranding.cs": 1,
+   "Server/RecipientLimit.cs": 1,
+   "Server/Relay": 7,
+   "Server/RelayResult.cs": 1,
+   "Server/Retention": 1,
+   "Server/SSCertGenerator.cs": 1,
+   "Server/ScriptingHost.cs": 1,
+   "Server/Search": 2,
+   "Server/Sending": 1,
+   "Server/Settings": 9,
+   "Server/SmtpAuth": 1,
+   "Server/TaskQueue.cs": 1,
+   "Server/Tls": 4,
+   "Server/TlsMode.cs": 1,
+   "Server/Transfer": 4
+  }
+ },
+ "tests": [
+  {
+   "id": "SMTP-BASIC",
+   "module": "smtp",
+   "name": "Plain text message is received and listed",
+   "status": "PASS",
+   "seconds": 0.783,
+   "evidence": "1 message(s)",
+   "suite": "functional"
+  },
+  {
+   "id": "SMTP-UTF8",
+   "module": "smtp",
+   "name": "Polish characters (UTF-8) survive storage, search, HTML and plain-text view",
+   "status": "PASS",
+   "seconds": 0.222,
+   "evidence": "subject='Zażółć gęślą jaźń ĄĆĘŁŃÓŚŹŻ' html=200 plain=200",
+   "suite": "functional"
+  },
+  {
+   "id": "SMTP-MULTI-RCPT",
+   "module": "smtp",
+   "name": "Message with several recipients (incl. BCC) is stored",
+   "status": "PASS",
+   "seconds": 0.125,
+   "evidence": "1 stored entr(ies), to=['u6@test.local', 'other1@test.local', 'other2@test.local', 'bcc@test.local']",
+   "suite": "functional"
+  },
+  {
+   "id": "SMTP-ATTACH",
+   "module": "smtp",
+   "name": "Attachments (also non-ASCII file name) round-trip byte-for-byte",
+   "status": "PASS",
+   "seconds": 0.143,
+   "evidence": "download HTTP 200, 300000 bytes, filename='rapor-żółć.bin'",
+   "suite": "functional"
+  },
+  {
+   "id": "MSG-DOWNLOAD",
+   "module": "messages",
+   "name": "Original .eml download",
+   "status": "PASS",
+   "seconds": 0.014,
+   "evidence": "HTTP 200, 411294 bytes",
+   "suite": "functional"
+  },
+  {
+   "id": "SMTP-HTML",
+   "module": "smtp",
+   "name": "HTML-only message is shown and sanitised",
+   "status": "PASS",
+   "seconds": 0.021,
+   "evidence": "HTTP 200",
+   "suite": "functional"
+  },
+  {
+   "id": "SMTP-LARGE-OK",
+   "module": "smtp",
+   "name": "Message within the size limit (~1.4 MB) is accepted",
+   "status": "PASS",
+   "seconds": 0.23,
+   "evidence": "1 MB attachment stored",
+   "suite": "functional"
+  },
+  {
+   "id": "SMTP-TOO-LARGE",
+   "module": "smtp",
+   "name": "Message above MaxMessageSize is refused and not stored",
+   "status": "PASS",
+   "seconds": 2.105,
+   "evidence": "refused: SMTPSenderRefused(552, b'Message exceeds fixes size limit', 'sender@test.local')",
+   "suite": "functional"
+  },
+  {
+   "id": "SMTP-BAD-CMD",
+   "module": "smtp",
+   "name": "Invalid / out-of-order commands answered with 5xx; session ends with 221 or a server-side close",
+   "status": "PASS",
+   "seconds": 0.968,
+   "evidence": "codes=['220', '250', '250', '250', '250', '250', '250', '500', '501', '503', '503'], closed_by_server=True",
+   "suite": "functional"
+  },
+  {
+   "id": "SMTP-LONG-LINE",
+   "module": "smtp",
+   "name": "Over-long command line does not crash the session",
+   "status": "PASS",
+   "seconds": 0.337,
+   "evidence": "codes=['220', '250', '250', '250', '250', '250', '250'], server alive HTTP 200",
+   "suite": "functional"
+  },
+  {
+   "id": "SMTP-ABORT",
+   "module": "smtp",
+   "name": "Connection dropped in the middle of DATA leaves no message and does not harm the server",
+   "status": "PASS",
+   "seconds": 2.919,
+   "evidence": "server still answers: HTTP 200; partial message not stored",
+   "suite": "functional"
+  },
+  {
+   "id": "SMTP-CONCURRENT",
+   "module": "smtp",
+   "name": "60 messages over 20 parallel connections are all stored, none duplicated or lost",
+   "status": "PASS",
+   "seconds": 2.388,
+   "evidence": "sent 60, stored 60",
+   "suite": "functional"
+  },
+  {
+   "id": "SMTP-IDLE",
+   "module": "smtp",
+   "name": "Idle connections do not block new clients",
+   "status": "PASS",
+   "seconds": 0.063,
+   "evidence": "10 idle connections open, new message still accepted",
+   "suite": "functional"
+  },
+  {
+   "id": "SMTP-MIME-NESTED",
+   "module": "smtp",
+   "name": "300-level nested multipart: handled (stored and viewable, or refused), server stays healthy",
+   "status": "PASS",
+   "seconds": 0.102,
+   "evidence": "accepted; views=[200, 404, 200, 200, 200, 200, 200]; server HTTP 200",
+   "suite": "functional"
+  },
+  {
+   "id": "SMTP-MIME-BAD-CHARSET",
+   "module": "smtp",
+   "name": "Unknown charset / broken base64 / bad encoded-word: no crash, no 5xx on any view",
+   "status": "PASS",
+   "seconds": 0.026,
+   "evidence": "accepted; views=[200, 404, 200, 200, 200, 200, 200]",
+   "suite": "functional"
+  },
+  {
+   "id": "SMTP-8BIT",
+   "module": "smtp",
+   "name": "Undeclared 8-bit / invalid UTF-8 body: stored and viewable or refused, never 5xx",
+   "status": "PASS",
+   "seconds": 0.094,
+   "evidence": "accepted; views=[200, 404, 200, 200, 200, 200, 200]",
+   "suite": "functional"
+  },
+  {
+   "id": "SMTP-MIME-ODD-HEADERS",
+   "module": "smtp",
+   "name": "Duplicate / 9 kB / invalid headers, multipart without boundary: no crash, no 5xx",
+   "status": "PASS",
+   "seconds": 0.022,
+   "evidence": "accepted; views=[200, 404, 404, 200, 200, 200, 200]",
+   "suite": "functional"
+  },
+  {
+   "id": "SMTP-EMPTY",
+   "module": "smtp",
+   "name": "Empty message body (no headers) does not break listing",
+   "status": "PASS",
+   "seconds": 0.015,
+   "evidence": "accepted; list HTTP 200",
+   "suite": "functional"
+  },
+  {
+   "id": "SMTP-RCPT-LIMIT",
+   "module": "smtp",
+   "name": "600 RCPT TO in one transaction is limited (MaxRecipientsPerMessage) instead of accepted without bound",
+   "status": "PASS",
+   "seconds": 6.155,
+   "evidence": "610 replies, limiting reply seen=True, server HTTP 200",
+   "suite": "functional"
+  },
+  {
+   "id": "AUTHZ-NO-PERMISSION",
+   "module": "authz",
+   "name": "A user without delete/mark-read permission is refused on every destructive message operation (403) and nothing is deleted",
+   "status": "PASS",
+   "seconds": 0.018,
+   "evidence": "statuses={'delete': 403, 'deleteAll': 403, 'bulkDelete': 403, 'markRead': 403, 'bulkMarkRead': 403, 'markAllRead': 403}, message still present=True",
+   "suite": "functional"
+  },
+  {
+   "id": "AUTHZ-DELETE-ALL-SCOPE",
+   "module": "authz",
+   "name": "'Delete all' by a permitted user removes only messages inside the user's own ACL scope",
+   "status": "PASS",
+   "seconds": 0.856,
+   "evidence": "delete-all as scoped user: HTTP 200; own 3->0; total 75->72 (only own scope removed)",
+   "suite": "functional"
+  },
+  {
+   "id": "MSG-SORT-PAGE",
+   "module": "messages",
+   "name": "Sorting and paging are consistent (no overlap, correct order, correct counts)",
+   "status": "PASS",
+   "seconds": 0.011,
+   "evidence": "rows=72 pages=15",
+   "suite": "functional"
+  },
+  {
+   "id": "MSG-BOUNDS",
+   "module": "messages",
+   "name": "Boundary / invalid list parameters give 200 or 400 and never 5xx or a stack trace",
+   "status": "PASS",
+   "seconds": 0.023,
+   "evidence": "[('pageSize=0', 400), ('pageSize=-1', 400), ('pageSize=100000', 400), ('page=0', 400), ('page=-3', 400), ('page=99999999', 200), ('sortColumn=nope', 400), ('sortColumn=subject;DROP', 400), ('pageSize=abc', 400), ('searchTerms=aaaaaaaaaaaaaaaaaa', 200)]",
+   "suite": "functional"
+  },
+  {
+   "id": "MSG-SEARCH-INJECT",
+   "module": "messages",
+   "name": "Search input with SQL / wildcard / template metacharacters is handled safely",
+   "status": "PASS",
+   "seconds": 0.024,
+   "evidence": "bad=[]; table intact rows=72",
+   "suite": "functional"
+  },
+  {
+   "id": "MSG-MARKREAD",
+   "module": "messages",
+   "name": "Mark as read and counters answer consistently",
+   "status": "PASS",
+   "seconds": 0.106,
+   "evidence": "markRead=200, counts=200",
+   "suite": "functional"
+  },
+  {
+   "id": "MSG-DELETE",
+   "module": "messages",
+   "name": "Delete removes the message (404 afterwards); repeated delete does not fail with 5xx",
+   "status": "PASS",
+   "seconds": 0.404,
+   "evidence": "delete=200, then get=404, repeated delete=404",
+   "suite": "functional"
+  },
+  {
+   "id": "MSG-BAD-ID",
+   "module": "messages",
+   "name": "Malformed / unknown message ids -> 400/404",
+   "status": "PASS",
+   "seconds": 0.007,
+   "evidence": "[('/api/messages/not-a-guid', 400), ('/api/messages/00000000-0000-0000-0000-000000000000', 404), ('/api/messages/00000000-0000-0000-0000-000000000000/html', 404), ('/api/messages/00000000-0000-0000-0000-000000000000/part/zzz/content', 404), ('/api/messages/%00', 400), ('/api/messages/../../etc/passwd', 404)]",
+   "suite": "functional"
+  },
+  {
+   "id": "MSG-USER-SCOPE",
+   "module": "acl",
+   "name": "A plain user sees only messages matching own ACL rule (and does see those)",
+   "status": "PASS",
+   "seconds": 0.019,
+   "evidence": "user sees 72 messages (rule u6@test.local), CONC=60",
+   "suite": "functional"
+  },
+  {
+   "id": "MSG-IMPORT",
+   "module": "import",
+   "name": "Import of an .eml via PUT /api/messages",
+   "status": "PASS",
+   "seconds": 0.024,
+   "evidence": "HTTP 200",
+   "suite": "functional"
+  },
+  {
+   "id": "EXPORT-CSV-E2E",
+   "module": "export",
+   "name": "CSV export completes and contains stored messages incl. Polish subject",
+   "status": "PASS",
+   "seconds": 1.091,
+   "evidence": "status=Completed download=200 14988 bytes",
+   "suite": "functional"
+  },
+  {
+   "id": "FOLDERS-CRUD",
+   "module": "folders",
+   "name": "User folders: create nested (Polish name), move a message in, rename, delete; another account cannot touch them",
+   "status": "PASS",
+   "seconds": 0.14,
+   "evidence": "create=200/200, tree=['Inbox', 'Drafts', 'Sent Items', 'Deleted Items', 'Junk Email', 'Archive', 'Projekty żółć', 'Projekty żółć/Alfa'], move=200, in folder=1, foreign rename/delete=404/404, rename=200, delete=200",
+   "suite": "functional"
+  },
+  {
+   "id": "RULES-APPLY",
+   "module": "mail-rules",
+   "name": "A user mail rule moves a matching incoming message into the folder; invalid rule refused; foreign account cannot delete it",
+   "status": "PASS",
+   "seconds": 1.867,
+   "evidence": "rule create=200, invalid rule=400, delivered into RuleBox=True, foreign delete=404",
+   "suite": "functional"
+  },
+  {
+   "id": "AUDIT-LOG",
+   "module": "audit",
+   "name": "Audit log records administrative actions, can be exported, and never contains a password",
+   "status": "PASS",
+   "seconds": 0.079,
+   "evidence": "audit total=22, export HTTP 200 (6309 bytes), user password in audit text=False",
+   "suite": "functional"
+  },
+  {
+   "id": "IMAP-FLOW",
+   "module": "imap",
+   "name": "IMAP: login as user, SELECT, SEARCH by subject, FETCH RFC822 (own scope)",
+   "status": "PASS",
+   "seconds": 0.661,
+   "evidence": "login=OK, select=OK ([b'71']), ascii search=OK [b'67'], utf8 search=OK [b'1'], fetch 683 bytes",
+   "suite": "functional"
+  },
+  {
+   "id": "POP3-FLOW",
+   "module": "pop3",
+   "name": "POP3: login as user, STAT, RETR (own scope)",
+   "status": "PASS",
+   "seconds": 0.46,
+   "evidence": "STAT=71 messages / 1820802 bytes, RETR 1 -> 681 octets",
+   "suite": "functional"
+  },
+  {
+   "id": "AUTH-BAD-LOGIN",
+   "module": "auth",
+   "name": "Invalid / malformed login bodies never succeed and never 5xx",
+   "status": "PASS",
+   "seconds": 0.408,
+   "evidence": "statuses=[400, 401, 401, 401, 400, 400]",
+   "suite": "functional"
+  },
+  {
+   "id": "AUTH-SESSION",
+   "module": "auth",
+   "name": "Login -> reload (me) -> logout -> access refused -> login again",
+   "status": "PASS",
+   "seconds": 0.12,
+   "evidence": "login=200, me=200, after logout=401, relogin=200/200",
+   "suite": "functional"
+  },
+  {
+   "id": "AUTH-FIXATION",
+   "module": "auth",
+   "name": "Session fixation: auth cookie is issued only after login",
+   "status": "PASS",
+   "seconds": 0.046,
+   "evidence": "auth cookie issued fresh on login",
+   "suite": "functional"
+  },
+  {
+   "id": "AUTH-SESSIONS-LIST",
+   "module": "auth",
+   "name": "SMTP session list: administrator allowed, plain user refused",
+   "status": "PASS",
+   "seconds": 0.012,
+   "evidence": "SMTP session list: admin HTTP 200, plain user HTTP 403",
+   "suite": "functional"
+  },
+  {
+   "id": "API-SWEEP-ANON",
+   "module": "api",
+   "name": "Every non-anonymous endpoint in the inventory refuses an anonymous caller",
+   "status": "PASS",
+   "seconds": 0.069,
+   "evidence": "159 protected endpoints probed anonymously; unexpected: []",
+   "suite": "functional"
+  },
+  {
+   "id": "API-SWEEP-USER",
+   "module": "api",
+   "name": "Every /api/admin/* endpoint refuses a plain user (403/401)",
+   "status": "PASS",
+   "seconds": 0.058,
+   "evidence": "69 admin endpoints probed as plain user; not refused: []",
+   "suite": "functional"
+  },
+  {
+   "id": "API-SWEEP-ADMIN-MALFORMED",
+   "module": "api",
+   "name": "Malformed bodies / ids on every endpoint (as admin) never yield 5xx or stack traces",
+   "status": "PASS",
+   "seconds": 2.436,
+   "evidence": "574 malformed requests as admin; 5xx/stack traces: []",
+   "suite": "functional"
+  },
+  {
+   "id": "API-TOKEN",
+   "module": "api",
+   "name": "API token of a plain user reads own scope; admin API and token self-service refused",
+   "status": "PASS",
+   "seconds": 0.181,
+   "evidence": "read=200, admin=401, token-creates-token=401",
+   "suite": "functional"
+  },
+  {
+   "id": "API-HEADERS",
+   "module": "api",
+   "name": "Security headers present (nosniff, CSP / report-only)",
+   "status": "PASS",
+   "seconds": 0.004,
+   "evidence": "api headers missing=[]; ui status=200, csp=True",
+   "suite": "functional"
+  },
+  {
+   "id": "API-BRUTEFORCE",
+   "module": "api",
+   "name": "Repeated bad logins lock the account: the correct password is refused afterwards (no 5xx)",
+   "status": "PASS",
+   "seconds": 0.394,
+   "evidence": "25 bad attempts -> last statuses [401, 401, 401]; correct password while locked -> HTTP 401",
+   "suite": "functional"
+  },
+  {
+   "id": "DB-INTEGRITY",
+   "module": "database",
+   "name": "SQLite integrity_check, foreign keys, orphan rows, API/DB message count, migrations applied",
+   "status": "PASS",
+   "seconds": 0.008,
+   "evidence": "integrity=[('ok',)], fk_violations=0, orphan rows=0 {}, messages(db)=74, inbox(api)=74, indexes=80, migrations=47",
+   "suite": "functional"
+  },
+  {
+   "id": "DB-CONCURRENCY",
+   "module": "database",
+   "name": "Parallel SMTP writes, searches and deletes: no 5xx, server healthy",
+   "status": "PASS",
+   "seconds": 1.21,
+   "evidence": "5xx during parallel write/read/delete: []",
+   "suite": "functional"
+  },
+  {
+   "id": "PERF-SMTP",
+   "module": "performance",
+   "name": "SMTP intake: stepwise parallelism 4 then 8, all stored, p95 < 3 s",
+   "status": "PASS",
+   "seconds": 5.853,
+   "evidence": "400 msgs in 5.8s = 68.5/s, p95=347 ms, stored=400",
+   "suite": "functional"
+  },
+  {
+   "id": "PERF-API",
+   "module": "performance",
+   "name": "API latency (30 sequential calls each; p95 < 2 s) with the stored data",
+   "status": "PASS",
+   "seconds": 1.792,
+   "evidence": "{\"list\": {\"p50\": 11, \"p95\": 16, \"max\": 16}, \"list_sorted\": {\"p50\": 11, \"p95\": 15, \"max\": 15}, \"search\": {\"p50\": 14, \"p95\": 16, \"max\": 19}, \"counts\": {\"p50\": 19, \"p95\": 21, \"max\": 23}, \"server\": {\"p50\": 1, \"p95\": 3, \"max\": 7}, \"me\": {\"p50\": 1, \"p95\": 1, \"max\": 2}}",
+   "suite": "functional"
+  },
+  {
+   "id": "PERF-API-PARALLEL",
+   "module": "performance",
+   "name": "16 parallel clients listing messages: all 200",
+   "status": "PASS",
+   "seconds": 0.889,
+   "evidence": "160 list calls over 16 threads: p95=126 ms, statuses={200}",
+   "suite": "functional"
+  },
+  {
+   "id": "PERF-PANEL-LOAD",
+   "module": "performance",
+   "name": "Panel entry page and branding load",
+   "status": "PASS",
+   "seconds": 0.005,
+   "evidence": "index+branding in 5 ms",
+   "suite": "functional"
+  },
+  {
+   "id": "PERF-SOAK",
+   "module": "performance",
+   "name": "Soak 90 s (SMTP + API in a loop): no errors, bounded memory growth",
+   "status": "PASS",
+   "seconds": 90.044,
+   "evidence": "986 iterations in 90s, 5xx=0, RSS first/last=[427.2]/[392.5] MiB",
+   "suite": "functional"
+  },
+  {
+   "id": "DB-RESTART",
+   "module": "database",
+   "name": "Messages and accounts persist across a restart (same count)",
+   "status": "PASS",
+   "seconds": 0.0,
+   "evidence": "login=200, before=1465, after=1465",
+   "suite": "post-restart"
+  },
+  {
+   "id": "DB-RESTART-SEARCH",
+   "module": "database",
+   "name": "Search works after restart (Polish term)",
+   "status": "PASS",
+   "seconds": 0.0,
+   "evidence": "rows=1",
+   "suite": "post-restart"
+  },
+  {
+   "id": "DB-CORRUPT",
+   "module": "database",
+   "name": "Damaged (truncated) database copy: start-up fails or runs, never hangs, and the log names the problem",
+   "status": "PASS",
+   "seconds": 1,
+   "evidence": "state=exited; explained_in_log=True; last log: 'IEnumerable`1 args, Boolean isDesktopApp, Action`1 fixedOptions) in /home/runner/work/Huherko-FakeSMTP/Huherko-FakeSMTP/Huherko.FakeSmtp/Program.cs:line 286\\n   at Huherko.FakeSmtp.Program.Main(String[] args) in /home/runner/work/Huherko-FakeSMTP/Huherko-FakeSMTP/Huherko.FakeSmtp/Program.cs:line 171\\n'",
+   "suite": "corrupt-db"
+  },
+  {
+   "id": "UI-LOGIN-BAD",
+   "module": "ui-auth",
+   "name": "Wrong password shows an error and stays on the login page",
+   "status": "PASS",
+   "seconds": 0.283,
+   "evidence": "http://127.0.0.1:5098/#/login",
+   "suite": "ui"
+  },
+  {
+   "id": "UI-LOGIN",
+   "module": "ui-auth",
+   "name": "Administrator signs in and sees the message list",
+   "status": "PASS",
+   "seconds": 0.694,
+   "evidence": "60 rows",
+   "suite": "ui"
+  },
+  {
+   "id": "UI-RELOAD",
+   "module": "ui-auth",
+   "name": "Reload keeps the session (still signed in, list shown)",
+   "status": "PASS",
+   "seconds": 0.482,
+   "evidence": "http://127.0.0.1:5098/#/",
+   "suite": "ui"
+  },
+  {
+   "id": "UI-SEARCH",
+   "module": "ui-messages",
+   "name": "Search narrows the list (Polish term) and clearing restores it",
+   "status": "PASS",
+   "seconds": 3.031,
+   "evidence": "filtered=31, all=60",
+   "suite": "ui"
+  },
+  {
+   "id": "UI-SORT",
+   "module": "ui-messages",
+   "name": "Clicking the Subject header sorts the list",
+   "status": "PASS",
+   "seconds": 2.555,
+   "evidence": "first=\t\n12/18/2026, 1:03:54 AM\n\t\nodd@test.local\n\t\nu6@test.local\n\t\n\t\n\t||\t\n12/18/2026, 1 second=\t\n12/18/2026, 1:03:45 AM\n\t\nsender@test.local\n\t\nu6@test.local\n\t\n\t\nZażółć gęślą ja",
+   "suite": "ui"
+  },
+  {
+   "id": "UI-OPEN-MESSAGE",
+   "module": "ui-messages",
+   "name": "Opening a message shows its content pane",
+   "status": "PASS",
+   "seconds": 2.152,
+   "evidence": "http://127.0.0.1:5098/#/messages/mailbox/Default/folder/Inbox/message/470338d6-d866-4bb2-bf80-e7a38be024c0",
+   "suite": "ui"
+  },
+  {
+   "id": "UI-ADMIN-VIEWS",
+   "module": "ui-admin",
+   "name": "All 19 administrator views render (no blank page, no 5xx, no uncaught error)",
+   "status": "PASS",
+   "seconds": 9.707,
+   "evidence": "ok",
+   "suite": "ui"
+  },
+  {
+   "id": "UI-API-BROWSER",
+   "module": "ui-admin",
+   "name": "API Browser page loads and lists operations",
+   "status": "PASS",
+   "seconds": 0.069,
+   "evidence": "Version: 3.3.0-dev+684cdee36aadbc74d442bdc788248e089bd367da SMTP server listening on port 2526 External relay: OFF Set",
+   "suite": "ui"
+  },
+  {
+   "id": "UI-LOGOUT",
+   "module": "ui-auth",
+   "name": "Logout ends the session (protected route redirects to login)",
+   "status": "PASS",
+   "seconds": 1.529,
+   "evidence": "logout HTTP 200, now at http://127.0.0.1:5098/#/login?redirect=%2Fusers",
+   "suite": "ui"
+  },
+  {
+   "id": "UI-USER-LOGIN",
+   "module": "ui-auth",
+   "name": "Plain user signs in",
+   "status": "PASS",
+   "seconds": 0.409,
+   "evidence": "http://127.0.0.1:5098/#/",
+   "suite": "ui"
+  },
+  {
+   "id": "UI-USER-NO-ADMIN",
+   "module": "ui-authz",
+   "name": "Plain user gets no administrator content on admin routes and no admin API data",
+   "status": "PASS",
+   "seconds": 8.499,
+   "evidence": "leaks=, /api/admin/users=403",
+   "suite": "ui"
+  },
+  {
+   "id": "UI-USER-API-BROWSER",
+   "module": "ui-authz",
+   "name": "Operations offered by the API Browser are refused by the server for a user without permissions (read-only account)",
+   "status": "PASS",
+   "seconds": 0.463,
+   "evidence": "GET /api/admin/users=403, GET /api/admin/audit=403, GET /api/admin/listeners=403, DELETE /api/messages/*=403, POST /api/messages/markAllRead=403",
+   "suite": "ui"
+  },
+  {
+   "id": "UI-RESPONSIVE-PHONE",
+   "module": "ui-responsive",
+   "name": "phone 375x667: no horizontal page overflow on login and message list",
+   "status": "PASS",
+   "seconds": 1.471,
+   "evidence": "overflow px: login=0, list=0",
+   "suite": "ui"
+  },
+  {
+   "id": "UI-RESPONSIVE-TABLET",
+   "module": "ui-responsive",
+   "name": "tablet 768x1024: no horizontal page overflow on login and message list",
+   "status": "PASS",
+   "seconds": 1.482,
+   "evidence": "overflow px: login=0, list=0",
+   "suite": "ui"
+  },
+  {
+   "id": "UI-RESPONSIVE-LAPTOP",
+   "module": "ui-responsive",
+   "name": "laptop 1280x720: no horizontal page overflow on login and message list",
+   "status": "PASS",
+   "seconds": 1.507,
+   "evidence": "overflow px: login=0, list=0",
+   "suite": "ui"
+  },
+  {
+   "id": "UI-NO-5XX",
+   "module": "ui-health",
+   "name": "No HTTP 5xx and no uncaught browser errors seen during all UI tests",
+   "status": "PASS",
+   "seconds": 0,
+   "evidence": "{\"serverErrors\":[],\"consoleErrors\":[]}",
+   "suite": "ui"
+  },
+  {
+   "id": "UNIT-IMAPSERVER",
+   "module": "imapserver",
+   "name": "xUnit suite imapserver.trx",
+   "status": "PASS",
+   "seconds": 0,
+   "evidence": "total=1 executed=1 passed=1 failed=0",
+   "suite": "unit-extra"
+  },
+  {
+   "id": "UNIT-SMTPSERVER",
+   "module": "smtpserver",
+   "name": "xUnit suite smtpserver.trx",
+   "status": "PASS",
+   "seconds": 0,
+   "evidence": "total=249 executed=248 passed=248 failed=0",
+   "suite": "unit-extra"
+  }
+ ],
+ "regression": [
+  {
+   "id": "SA-001",
+   "severity": "Medium",
+   "status": "fixed",
+   "title": "Developer exception page enabled in every environment",
+   "pentest_checks": [
+    "ERR-DISCLOSURE=PASS (x1)",
+    "ID-TAMPER=PASS (x7)",
+    "MALFORMED-JSON=PASS (x1)"
+   ],
+   "xunit_classes": [
+    "BaselineResponsePolicyTests"
+   ],
+   "result": "PASS"
+  },
+  {
+   "id": "SA-002",
+   "severity": "Medium",
+   "status": "fixed",
+   "title": "No anti-clickjacking / referrer headers on the panel",
+   "pentest_checks": [
+    "HDR-FRAME=PASS (x1)",
+    "HDR-REFERRER=PASS (x1)"
+   ],
+   "xunit_classes": [
+    "BaselineResponsePolicyTests"
+   ],
+   "result": "PASS"
+  },
+  {
+   "id": "SA-003",
+   "severity": "Low",
+   "status": "fixed",
+   "title": "Missing-file exception message written to the response",
+   "pentest_checks": [],
+   "xunit_classes": [
+    "BaselineResponsePolicyTests"
+   ],
+   "result": "xUnit only"
+  },
+  {
+   "id": "SA-004",
+   "severity": "Medium",
+   "status": "fixed",
+   "title": "No cap on concurrent SMTP connections or recipients per message",
+   "pentest_checks": [
+    "SMTP-CONN-LIMIT=PASS (x1)",
+    "SMTP-RCPT-LIMIT=PASS (x1)"
+   ],
+   "xunit_classes": [
+    "SmtpLimitsTests"
+   ],
+   "result": "PASS"
+  },
+  {
+   "id": "SA-005",
+   "severity": "Low",
+   "status": "fixed",
+   "title": "HSTS not sent",
+   "pentest_checks": [],
+   "xunit_classes": [
+    "BaselineResponsePolicyTests"
+   ],
+   "result": "xUnit only"
+  },
+  {
+   "id": "SA-006",
+   "severity": "Low",
+   "status": "fixed",
+   "title": "css-what advisories (stack exhaustion, selector re-emission) in the compatibility check",
+   "pentest_checks": [],
+   "xunit_classes": [],
+   "result": "no automated retest"
+  },
+  {
+   "id": "SA-007",
+   "severity": "Low",
+   "status": "fixed",
+   "title": "Attachment file name from the sender passed unchanged to Content-Disposition",
+   "pentest_checks": [
+    "ATTACH-DISPOSITION=PASS (x1)"
+   ],
+   "xunit_classes": [
+    "SafeDownloadNameTests"
+   ],
+   "result": "PASS"
+  },
+  {
+   "id": "SA-008",
+   "severity": "Medium",
+   "status": "fixed (report-only)",
+   "title": "No Content-Security-Policy on the panel (single-page app)",
+   "pentest_checks": [],
+   "xunit_classes": [
+    "PanelContentSecurityPolicyTests"
+   ],
+   "result": "xUnit only"
+  },
+  {
+   "id": "SA-009",
+   "severity": "Medium",
+   "status": "fixed",
+   "title": "Linux container runs as root",
+   "pentest_checks": [],
+   "xunit_classes": [],
+   "result": "no automated retest"
+  },
+  {
+   "id": "SA-010",
+   "severity": "Medium",
+   "status": "fixed",
+   "title": "SMTP: declared SIZE above the limit was accepted at MAIL FROM (parameter errors silently ignored)",
+   "pentest_checks": [
+    "SMTP-SIZE-DECLARED=PASS (x1)"
+   ],
+   "xunit_classes": [
+    "ParameterProcessorMapTests"
+   ],
+   "result": "PASS"
+  },
+  {
+   "id": "SA-011",
+   "severity": "Medium",
+   "status": "fixed",
+   "title": "POP3: unbounded command line, no idle timeout, no connection cap (IMAP: no connection cap)",
+   "pentest_checks": [
+    "IMAP-CONN-LIMIT=PASS (x1)",
+    "POP3-CONN-LIMIT=PASS (x1)",
+    "POP3-LONG-LINE=PASS (x1)"
+   ],
+   "xunit_classes": [
+    "Pop3LineLimitTests"
+   ],
+   "result": "PASS"
+  },
+  {
+   "id": "SA-012",
+   "severity": "Low",
+   "status": "fixed",
+   "title": "EML/MSG export archive entry names kept ':' quotes and wildcards from the subject on non-Windows hosts",
+   "pentest_checks": [
+    "EXPORT-EML=PASS (x1)",
+    "EXPORT-MSG=PASS (x1)"
+   ],
+   "xunit_classes": [
+    "ExportFileNameTests"
+   ],
+   "result": "PASS"
+  },
+  {
+   "id": "RA-001",
+   "severity": "Medium",
+   "status": "fixed",
+   "title": "Mail-rule draft disclosed envelope-only (BCC) recipients",
+   "pentest_checks": [
+    "BCC-RULE-DRAFT=PASS (x1)"
+   ],
+   "xunit_classes": [
+    "MailRuleHiddenRecipientTests"
+   ],
+   "result": "PASS"
+  },
+  {
+   "id": "RA-002",
+   "severity": "Medium",
+   "status": "fixed",
+   "title": "Mail-rule test/run was an oracle for hidden recipients",
+   "pentest_checks": [
+    "BCC-RULE-ORACLE=PASS (x1)"
+   ],
+   "xunit_classes": [
+    "MailRuleHiddenRecipientTests"
+   ],
+   "result": "PASS"
+  },
+  {
+   "id": "RA-003",
+   "severity": "Medium",
+   "status": "fixed",
+   "title": "IMAP SEARCH TO matched hidden recipients",
+   "pentest_checks": [
+    "BCC-IMAP-SEARCH=PASS (x1)"
+   ],
+   "xunit_classes": [],
+   "result": "PASS"
+  },
+  {
+   "id": "RA-004",
+   "severity": "Low",
+   "status": "fixed",
+   "title": "SMTP smuggling: LF.CRLF ended DATA",
+   "pentest_checks": [
+    "SMTP-SMUGGLING=PASS (x1)"
+   ],
+   "xunit_classes": [
+    "DataVerbTests"
+   ],
+   "result": "PASS"
+  },
+  {
+   "id": "RA-005",
+   "severity": "Medium",
+   "status": "fixed",
+   "title": "Aggregate in-flight SMTP memory unbounded",
+   "pentest_checks": [],
+   "xunit_classes": [],
+   "result": "no automated retest"
+  },
+  {
+   "id": "RA-006",
+   "severity": "Low",
+   "status": "fixed",
+   "title": "No absolute SMTP session lifetime",
+   "pentest_checks": [],
+   "xunit_classes": [],
+   "result": "no automated retest"
+  },
+  {
+   "id": "RA-007",
+   "severity": "Low",
+   "status": "accepted by the owner 2026-12-17 (lock kept for all accounts",
+   "title": "Unauthenticated account lockout (denial of service against a known login)",
+   "pentest_checks": [
+    "BRUTE-FORCE=PASS (x1)"
+   ],
+   "xunit_classes": [],
+   "result": "PASS"
+  },
+  {
+   "id": "RA-008",
+   "severity": "Low",
+   "status": "fixed (passkey requirement and SSO-only switch both apply to",
+   "title": "IMAP, POP3 and SMTP AUTH ignore the passkey requirement",
+   "pentest_checks": [],
+   "xunit_classes": [
+    "MailPasskeyOAuth2Tests"
+   ],
+   "result": "xUnit only"
+  },
+  {
+   "id": "R3-001",
+   "severity": "High",
+   "status": "fixed",
+   "title": "Finished export stays downloadable after the owner's EXPORT_* permission is withdrawn or the account is disabl",
+   "pentest_checks": [
+    "R3-001-EXPORT-DISABLED=PASS (x1)",
+    "R3-001-EXPORT-REVOKE=PASS (x1)"
+   ],
+   "xunit_classes": [
+    "ExportTests"
+   ],
+   "result": "PASS"
+  },
+  {
+   "id": "R3-002",
+   "severity": "Medium",
+   "status": "fixed",
+   "title": "Message detail answers HTTP 500 for messages with deeply nested MIME parts",
+   "pentest_checks": [
+    "R3-MIME-NO-5XX=PASS (x1)"
+   ],
+   "xunit_classes": [
+    "MimeParsingRegressionTests"
+   ],
+   "result": "PASS"
+  },
+  {
+   "id": "R4-001",
+   "severity": "Medium",
+   "status": "fixed",
+   "title": "A user a message was shared with could physically delete the owner's copy",
+   "pentest_checks": [
+    "R4-001-SHARED-DELETE=PASS (x1)",
+    "R4-001-SHARED-TRASH=PASS (x1)"
+   ],
+   "xunit_classes": [],
+   "result": "PASS"
+  },
+  {
+   "id": "R4-CI-001",
+   "severity": "Medium",
+   "status": "fixed",
+   "title": "rebase.yml: issue_comment workflow ran an archived, unpinned third-party action with a repository token",
+   "pentest_checks": [],
+   "xunit_classes": [],
+   "result": "no automated retest"
+  },
+  {
+   "id": "R4-CI-002",
+   "severity": "Low",
+   "status": "fixed",
+   "title": "41 uses: references to GitHub Actions were pinned to mutable tags, not commit SHAs",
+   "pentest_checks": [],
+   "xunit_classes": [],
+   "result": "no automated retest"
+  },
+  {
+   "id": "R4-CI-003",
+   "severity": "Low",
+   "status": "fixed",
+   "title": "Workflow contexts expanded into script text (github.ref_name, workflow_dispatch input)",
+   "pentest_checks": [],
+   "xunit_classes": [],
+   "result": "no automated retest"
+  },
+  {
+   "id": "R4-CI-004",
+   "severity": "Low",
+   "status": "accepted",
+   "title": "actions/cache and setup-node cache are used in jobs that build release artifacts",
+   "pentest_checks": [],
+   "xunit_classes": [],
+   "result": "no automated retest"
+  },
+  {
+   "id": "R4-P01",
+   "severity": "Low",
+   "status": "open",
+   "title": "Entra first sign-in link matches preferred_username, then upn, then email",
+   "pentest_checks": [],
+   "xunit_classes": [],
+   "result": "no automated retest"
+  },
+  {
+   "id": "R4-P02",
+   "severity": "Low",
+   "status": "open",
+   "title": "Entra redirect URI falls back to the request Host header when none is configured",
+   "pentest_checks": [],
+   "xunit_classes": [],
+   "result": "no automated retest"
+  },
+  {
+   "id": "R4-002",
+   "severity": "Low",
+   "status": "fixed",
+   "title": "A form field name with unbalanced brackets made POST api/messages/import answer HTTP 500",
+   "pentest_checks": [
+    "R4-008-FORM-KEY=PASS (x1)"
+   ],
+   "xunit_classes": [
+    "BaselineResponsePolicyTests"
+   ],
+   "result": "PASS"
+  },
+  {
+   "id": "R5-001",
+   "severity": "Medium",
+   "status": "fixed",
+   "title": "An open SignalR connection survived logout, session revocation, demotion, account disabling, password change a",
+   "pentest_checks": [
+    "R5-001-HUB-VALID-STAYS=PASS (x1)"
+   ],
+   "xunit_classes": [],
+   "result": "PASS"
+  },
+  {
+   "id": "R5-002",
+   "severity": "Medium",
+   "status": "fixed",
+   "title": "The notifications hub accepted WebSocket connections with the session cookie from another origin of the same s",
+   "pentest_checks": [
+    "R5-002-HUB-ORIGIN=PASS (x1)"
+   ],
+   "xunit_classes": [],
+   "result": "PASS"
+  },
+  {
+   "id": "R5-006",
+   "severity": "Low",
+   "status": "fixed (default on since owner decision; administrator can sw",
+   "title": "IMAP accepted a clear-text password before STARTTLS when STARTTLS was the configured TLS mode",
+   "pentest_checks": [],
+   "xunit_classes": [],
+   "result": "no automated retest"
+  },
+  {
+   "id": "R5-007",
+   "severity": "High",
+   "status": "fixed",
+   "title": "One unauthenticated client could exhaust the memory of the process and get the container OOM-killed with 100 c",
+   "pentest_checks": [],
+   "xunit_classes": [],
+   "result": "no automated retest"
+  },
+  {
+   "id": "R5-008",
+   "severity": "Low",
+   "status": "fixed",
+   "title": "The Linux image contained an unused Go binary (/usr/bin/pebble) with 8 fixable HIGH CVEs",
+   "pentest_checks": [],
+   "xunit_classes": [],
+   "result": "no automated retest"
+  },
+  {
+   "id": "R5-009",
+   "severity": "Medium",
+   "status": "fixed",
+   "title": "Slow-drip clients starved legitimate SMTP senders (RA-006 confirmed)",
+   "pentest_checks": [],
+   "xunit_classes": [],
+   "result": "no automated retest"
+  }
+ ],
+ "pentest_checks_total": 220,
+ "by_module": {
+  "smtp": {
+   "pass": 18,
+   "fail": 0,
+   "error": 0,
+   "seconds": 16.71
+  },
+  "messages": {
+   "pass": 7,
+   "fail": 0,
+   "error": 0,
+   "seconds": 0.58
+  },
+  "authz": {
+   "pass": 2,
+   "fail": 0,
+   "error": 0,
+   "seconds": 0.88
+  },
+  "acl": {
+   "pass": 1,
+   "fail": 0,
+   "error": 0,
+   "seconds": 0.02
+  },
+  "import": {
+   "pass": 1,
+   "fail": 0,
+   "error": 0,
+   "seconds": 0.02
+  },
+  "export": {
+   "pass": 1,
+   "fail": 0,
+   "error": 0,
+   "seconds": 1.09
+  },
+  "folders": {
+   "pass": 1,
+   "fail": 0,
+   "error": 0,
+   "seconds": 0.14
+  },
+  "mail-rules": {
+   "pass": 1,
+   "fail": 0,
+   "error": 0,
+   "seconds": 1.87
+  },
+  "audit": {
+   "pass": 1,
+   "fail": 0,
+   "error": 0,
+   "seconds": 0.08
+  },
+  "imap": {
+   "pass": 1,
+   "fail": 0,
+   "error": 0,
+   "seconds": 0.66
+  },
+  "pop3": {
+   "pass": 1,
+   "fail": 0,
+   "error": 0,
+   "seconds": 0.46
+  },
+  "auth": {
+   "pass": 4,
+   "fail": 0,
+   "error": 0,
+   "seconds": 0.59
+  },
+  "api": {
+   "pass": 6,
+   "fail": 0,
+   "error": 0,
+   "seconds": 3.14
+  },
+  "database": {
+   "pass": 5,
+   "fail": 0,
+   "error": 0,
+   "seconds": 2.22
+  },
+  "performance": {
+   "pass": 5,
+   "fail": 0,
+   "error": 0,
+   "seconds": 98.58
+  },
+  "ui-auth": {
+   "pass": 5,
+   "fail": 0,
+   "error": 0,
+   "seconds": 3.39
+  },
+  "ui-messages": {
+   "pass": 3,
+   "fail": 0,
+   "error": 0,
+   "seconds": 7.73
+  },
+  "ui-admin": {
+   "pass": 2,
+   "fail": 0,
+   "error": 0,
+   "seconds": 9.78
+  },
+  "ui-authz": {
+   "pass": 2,
+   "fail": 0,
+   "error": 0,
+   "seconds": 8.96
+  },
+  "ui-responsive": {
+   "pass": 3,
+   "fail": 0,
+   "error": 0,
+   "seconds": 4.46
+  },
+  "ui-health": {
+   "pass": 1,
+   "fail": 0,
+   "error": 0,
+   "seconds": 0.0
+  },
+  "imapserver": {
+   "pass": 1,
+   "fail": 0,
+   "error": 0,
+   "seconds": 0.0
+  },
+  "smtpserver": {
+   "pass": 1,
+   "fail": 0,
+   "error": 0,
+   "seconds": 0.0
+  }
+ },
+ "metrics": {
+  "smtp_messages": 400,
+  "smtp_throughput_msg_s": 68.5,
+  "smtp_latency_ms_p50": 32,
+  "smtp_latency_ms_p95": 347,
+  "smtp_stored": 400,
+  "api_latency_ms": {
+   "list": {
+    "p50": 11,
+    "p95": 16,
+    "max": 16
+   },
+   "list_sorted": {
+    "p50": 11,
+    "p95": 15,
+    "max": 15
+   },
+   "search": {
+    "p50": 14,
+    "p95": 16,
+    "max": 19
+   },
+   "counts": {
+    "p50": 19,
+    "p95": 21,
+    "max": 23
+   },
+   "server": {
+    "p50": 1,
+    "p95": 3,
+    "max": 7
+   },
+   "me": {
+    "p50": 1,
+    "p95": 1,
+    "max": 2
+   }
+  },
+  "api_parallel_list_ms_p95": 126,
+  "panel_index_ms": 5,
+  "soak_iterations": 986,
+  "soak_rss_mib_samples": [
+   427.2,
+   432.2,
+   433.7,
+   426.7,
+   432.0,
+   435.2,
+   406.4,
+   402.4,
+   393.9,
+   403.8,
+   388.0,
+   392.0,
+   390.6,
+   389.6,
+   391.5,
+   390.6,
+   388.6,
+   387.1,
+   385.1,
+   384.4,
+   387.5,
+   387.5,
+   391.4,
+   390.3,
+   388.8,
+   392.9,
+   388.4,
+   387.1,
+   387.4,
+   387.2,
+   388.7,
+   390.8,
+   387.3,
+   390.9,
+   389.2,
+   390.7,
+   390.8,
+   390.8,
+   390.2,
+   388.6,
+   387.1,
+   390.9,
+   390.6,
+   394.0,
+   391.5,
+   394.2,
+   392.6,
+   391.6,
+   392.5
+  ],
+  "server_rss_mib_start": 403.7,
+  "server_rss_mib_end": 388.6,
+  "server_cpu_seconds_total": 53.5,
+  "server_cpu_seconds_start": 20.89,
+  "messages_in_inbox_at_end": 1465
+ },
+ "siblings": {
+  "sha": "684cdee36aadbc74d442bdc788248e089bd367da",
+  "error": null,
+  "workflows": [
+   {
+    "workflow": "security",
+    "run_id": 50197643641,
+    "url": "https://github.com/traczpol-ai/Huherko-FakeSMTP/actions/runs/50197643641",
+    "event": "push",
+    "status": "completed",
+    "conclusion": "success"
+   },
+   {
+    "workflow": "security-audit-round-5",
+    "run_id": 50197643774,
+    "url": "https://github.com/traczpol-ai/Huherko-FakeSMTP/actions/runs/50197643774",
+    "event": "push",
+    "status": "completed",
+    "conclusion": "success"
+   },
+   {
+    "workflow": "fork - Windows package (win-x64)",
+    "run_id": 50197643495,
+    "url": "https://github.com/traczpol-ai/Huherko-FakeSMTP/actions/runs/50197643495",
+    "event": "push",
+    "status": "completed",
+    "conclusion": "success"
+   }
+  ]
+ },
+ "findings": [
+  {
+   "id": "F6-001",
+   "severity": "Low",
+   "status": "open",
+   "title": "Content-Security-Policy is Report-Only; the panel's inline scripts would be blocked if it were enforced",
+   "detail": "Observed in the browser console during the UI tests ('Executing inline script violates ... script-src self blob: ... The policy is report-only'). Known open item from rounds 4 and 5 (RA-009); enforcing needs hashes/nonces for the two inline scripts in index.html. No exploit; defence in depth only.",
+   "cwe": "CWE-693",
+   "module": "web/headers"
+  },
+  {
+   "id": "F6-002",
+   "severity": "Informational",
+   "status": "open",
+   "title": "A damaged database file stops start-up with a raw exception trace and no operator hint",
+   "detail": "DB-CORRUPT: on a truncated copy the process exits (no hang, original untouched) and logs 'Hosting failed to start ... SQLite Error 11: database disk image is malformed' followed by a stack trace. Behaviour is safe; a one-line message naming the file and the restore-from-backup step would help operators.",
+   "cwe": "",
+   "module": "database"
+  },
+  {
+   "id": "F6-003",
+   "severity": "Informational",
+   "status": "open",
+   "title": "srcdoc-polyfill logs a console error for every message view",
+   "detail": "'[srcdoc-polyfill] Polyfill may not function in the presence of the sandbox attribute'. Library noise in modern browsers; no functional effect. Filtered in the UI test.",
+   "cwe": "",
+   "module": "web/client"
+  },
+  {
+   "id": "F6-004",
+   "severity": "Informational",
+   "status": "open",
+   "title": "The IMAP library has a single automated test",
+   "detail": "imapserver/New.LumiSoft.Net.Tests runs 1 test. IMAP behaviour is covered end to end by the application's xUnit tests, pentest.py (isolation, search oracle, TLS) and the new IMAP-FLOW check, but protocol-level unit coverage is thin.",
+   "cwe": "",
+   "module": "imap"
+  }
+ ],
+ "open_findings": {
+  "Critical": 0,
+  "High": 0,
+  "Medium": 0,
+  "Low": 1,
+  "Informational": 3
+ },
+ "missing_inputs": [],
+ "totals": {
+  "tests": 73,
+  "passed": 73,
+  "failed": 0,
+  "errors": 0
+ },
+ "not_covered": [
+  "Microsoft Entra ID sign-in against a real tenant (R4-P01/R4-P02 remain open): needs a tenant, not reachable in CI.",
+  "Outlook opening of exported PST/MSG files: libpff reads the PST in CI, but Outlook itself is not available.",
+  "Windows service, MSI installer and Windows-only behaviour: verified only by the 'fork - Windows package' workflow (success on this commit), not re-tested by this stage's Linux job.",
+  "SMTP relay to an external server (needs a real target); relay rule logic is covered by xUnit tests in the unit-tests job.",
+  "SignalR real-time notifications are covered only by security checks (origin, revalidation); there is no functional UI test of a live new-message push.",
+  "Findings without a pentest check id (SA-006, SA-009, RA-005, RA-006, R4-CI-*, R5-006..R5-009) were not re-run individually by this stage; their dedicated jobs (container smoke test, memory load, TLS mail, image scan in security-audit-round-5) concluded success on this commit, but a per-finding mapping is not machine-verified.",
+  "Load was deliberately small (400 messages, 8 parallel clients, 90 s soak, 768 MiB heap cap) to protect shared runners; it is not a capacity test and a long-duration (hours) soak was not run.",
+  "Only Chromium was used for browser tests; Firefox, WebKit and real mobile devices were not tested.",
+  "The IMAP library test project contains one test; the application's own IMAP behaviour is covered by xUnit tests, pentest checks and the IMAP-FLOW / TLS checks.",
+  "No production data was touched: all tests used throw-away instances with synthetic data."
+ ]
+}

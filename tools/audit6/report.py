@@ -17,6 +17,8 @@ if a.from_json:
     _r = json.load(open(a.from_json))
     a.artifacts = "/nonexistent"
 jobs = json.loads(a.jobs) if not a.from_json else _r["jobs"]
+if a.from_json:
+    a.meta = json.dumps(_r["meta"])
 
 
 def load(name):
@@ -51,7 +53,9 @@ for label, fn in (("functional", "functional.json"), ("post-restart", "post-rest
         tests.append(r)
     metrics.update(d.get("metrics", {}))
 sib = load("siblings.json") or {"workflows": [], "error": "siblings.json missing"}
-findings = json.load(open(a.findings))["findings"]
+_ff = json.load(open(a.findings))
+findings = _ff["findings"]
+not_covered = _r.get("not_covered", []) if a.from_json else _ff.get("not_covered", [])
 openf = [f for f in findings if f.get("status", "open") == "open"]
 sev_open = {s: sum(1 for f in openf if f["severity"] == s) for s in ("Critical", "High", "Medium", "Low", "Informational")}
 if a.from_json:
@@ -80,7 +84,7 @@ for t in tests:
     m[{"PASS": "pass", "FAIL": "fail", "ERROR": "error"}[t["status"]]] += 1
     m["seconds"] = round(m["seconds"] + t.get("seconds", 0), 2)
 report = {"meta": json.loads(a.meta), "verdict": verdict, "jobs": jobs, "inventory": inv and {"summary": inv["summary"], "tests": inv["tests"], "frontend": inv["frontend"], "backend_modules": inv["backend_modules"]},
-          "tests": tests, "regression": regression, "pentest_checks_total": _pen_total, "by_module": by_module, "metrics": metrics, "siblings": sib, "findings": findings, "open_findings": sev_open, "missing_inputs": missing,
+          "tests": tests, "regression": regression, "pentest_checks_total": _pen_total, "by_module": by_module, "metrics": metrics, "siblings": sib, "findings": findings, "open_findings": sev_open, "missing_inputs": missing, "not_covered": not_covered,
           "totals": {"tests": len(tests), "passed": sum(t["status"] == "PASS" for t in tests), "failed": len(failed), "errors": len(errored)}}
 os.makedirs(a.out, exist_ok=True)
 if not a.from_json:
@@ -117,7 +121,9 @@ for r in regression:
 L += ["", "## F. Other workflows for the same commit", "| Workflow | Status | Conclusion | Link |", "|---|---|---|---|"]
 for w in sib["workflows"]:
     L.append(f"| {w['workflow']} | {w['status']} | {w['conclusion']} | {w['url'] or '-'} |")
-L += ["", "## All tests", "| Result | ID | Module | Name | Seconds | Evidence |", "|---|---|---|---|---|---|"]
+L += ["", "## G. Unresolved issues and what was NOT tested"] + [f"- {x}" for x in not_covered] + [f"- Open finding {f['id']} ({f['severity']}): {f['title']}" for f in openf]
+L += ["", f"## H. Final verdict: {verdict}", "PASS = nothing open; PASS WITH WARNINGS = no failed test and no open Critical/High/Medium, but open Low/Informational items or untested areas listed in G; FAIL = a failed test or open Critical/High; INCOMPLETE = a test did not run.",
+      "", "## All tests", "| Result | ID | Module | Name | Seconds | Evidence |", "|---|---|---|---|---|---|"]
 for t in tests:
     L.append(f"| {t['status']} | {t['id']} | {t['module']} | {t['name']} | {t.get('seconds', 0)} | {t['evidence'][:160].replace('|', '/')} |")
 open(os.path.join(a.out, "audit-stage6.md"), "w", encoding="utf-8").write("\n".join(L) + "\n")
@@ -128,6 +134,7 @@ frows = "".join(f"<tr><td>{html.escape(f['id'])}</td><td>{html.escape(f['severit
 srows = "".join(f"<tr><td>{html.escape(w['workflow'])}</td><td>{w['status']}</td><td>{w['conclusion']}</td><td>{html.escape(w['url'] or '-')}</td></tr>" for w in sib["workflows"])
 mrows = "".join(f"<tr><td>{html.escape(m)}</td><td>{v['pass']}</td><td>{v['fail']}</td><td>{v['error']}</td><td>{v['seconds']}</td></tr>" for m, v in sorted(by_module.items()))
 rrows = "".join(f"<tr><td>{html.escape(r['id'])}</td><td>{r['severity']}</td><td>{html.escape(r['status'])}</td><td>{r['result']}</td><td>{html.escape(', '.join(r['pentest_checks']) or ', '.join(r['xunit_classes']) or '-')}</td></tr>" for r in regression)
+nc_html = "".join(f"<li>{html.escape(x)}</li>" for x in not_covered)
 perf = "".join(f"<li>{html.escape(k)}: <code>{html.escape(json.dumps(v))}</code></li>" for k, v in sorted(metrics.items()))
 open(os.path.join(a.out, "audit-stage6.html"), "w", encoding="utf-8").write(f"""<!doctype html><html lang="en"><meta charset="utf-8"><title>Huherko-FakeSMTP audit stage 6</title>
 <style>body{{font:14px system-ui,sans-serif;margin:2rem;max-width:1200px}}table{{border-collapse:collapse;width:100%;margin:1rem 0}}td,th{{border:1px solid #d0d7de;padding:4px 8px;text-align:left;vertical-align:top}}th{{background:#f6f8fa}}.v{{display:inline-block;padding:4px 14px;border-radius:12px;color:#fff;background:{color};font-weight:600}}</style>
@@ -137,7 +144,7 @@ open(os.path.join(a.out, "audit-stage6.html"), "w", encoding="utf-8").write(f"""
 <h2>Security findings</h2><table><tr><th>ID</th><th>Severity</th><th>Status</th><th>Title</th></tr>{frows}</table>
 <h2>Regression of earlier findings</h2><table><tr><th>Finding</th><th>Severity</th><th>Fix status</th><th>Result</th><th>Evidence</th></tr>{rrows}</table>
 <h2>Performance</h2><ul>{perf}</ul>
-<h2>Other workflows (same commit)</h2><table><tr><th>Workflow</th><th>Status</th><th>Conclusion</th><th>Link</th></tr>{srows}</table>
+<h2>Unresolved issues and not tested</h2><ul>{nc_html}</ul><h2>Final verdict: {verdict}</h2><h2>Other workflows (same commit)</h2><table><tr><th>Workflow</th><th>Status</th><th>Conclusion</th><th>Link</th></tr>{srows}</table>
 <h2>All tests</h2><table><tr><th>Result</th><th>ID</th><th>Module</th><th>Name</th><th>s</th><th>Evidence</th></tr>{rows}</table></html>""")
 print(verdict)
 raise SystemExit({"PASS": 0, "PASS WITH WARNINGS": 0, "FAIL": 1, "INCOMPLETE": 2}[verdict])

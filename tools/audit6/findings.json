@@ -36,5 +36,17 @@
    "cwe": "",
    "module": "imap"
   }
+ ],
+ "not_covered": [
+  "Microsoft Entra ID sign-in against a real tenant (R4-P01/R4-P02 remain open): needs a tenant, not reachable in CI.",
+  "Outlook opening of exported PST/MSG files: libpff reads the PST in CI, but Outlook itself is not available.",
+  "Windows service, MSI installer and Windows-only behaviour: verified only by the 'fork - Windows package' workflow (success on this commit), not re-tested by this stage's Linux job.",
+  "SMTP relay to an external server (needs a real target); relay rule logic is covered by xUnit tests in the unit-tests job.",
+  "SignalR real-time notifications are covered only by security checks (origin, revalidation); there is no functional UI test of a live new-message push.",
+  "Findings without a pentest check id (SA-006, SA-009, RA-005, RA-006, R4-CI-*, R5-006..R5-009) were not re-run individually by this stage; their dedicated jobs (container smoke test, memory load, TLS mail, image scan in security-audit-round-5) concluded success on this commit, but a per-finding mapping is not machine-verified.",
+  "Load was deliberately small (400 messages, 8 parallel clients, 90 s soak, 768 MiB heap cap) to protect shared runners; it is not a capacity test and a long-duration (hours) soak was not run.",
+  "Only Chromium was used for browser tests; Firefox, WebKit and real mobile devices were not tested.",
+  "The IMAP library test project contains one test; the application's own IMAP behaviour is covered by xUnit tests, pentest checks and the IMAP-FLOW / TLS checks.",
+  "No production data was touched: all tests used throw-away instances with synthetic data."
  ]
 }
