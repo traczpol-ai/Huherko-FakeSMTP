@@ -183,8 +183,14 @@ def test_smtp_sessions_are_recorded_and_deletable(srv, admin):
     assert sess["results"], sess
     sid = sess["results"][0]["id"]
     assert admin.get(f"/api/Sessions/{sid}").status_code == 200
-    log = admin.get(f"/api/Sessions/{sid}/log")
-    assert log.status_code == 200 and "MAIL FROM" in log.text.upper()
+    # the session log is written while the session is still closing (QUIT is processed after the client got 250): poll, do not assume
+    deadline = time.time() + 15
+    while True:
+        log = admin.get(f"/api/Sessions/{sid}/log")
+        if (log.status_code == 200 and "MAIL FROM" in log.text.upper()) or time.time() > deadline:
+            break
+        time.sleep(0.3)
+    assert log.status_code == 200 and "MAIL FROM" in log.text.upper(), f"session log after 15 s: {log.text[:200]!r}"
     assert admin.delete(f"/api/Sessions/{sid}").status_code in (200, 204)
     assert admin.get(f"/api/Sessions/{sid}").status_code == 404
     assert admin.delete("/api/Sessions/*").status_code in (200, 204)
