@@ -158,7 +158,9 @@ def test_sorting_ascending_and_descending_by_column(page, column, key):
         seen[direction] = [m["subject"] for m in body["results"]]
         assert all(sj in " ".join(shown) for sj in seen[direction])
         if column == "Subject":
-            expect(page.locator(ROWS).first).to_contain_text("UI message 00" if direction == "ascending" else "UI message 11")
+            want = "UI message 00" if direction == "ascending" else "UI message 11"
+            assert body["results"][0]["subject"].startswith(want)  # server-side order is authoritative
+            expect(page.locator(ROWS).first).to_contain_text(want, timeout=10000)
     assert seen["ascending"] != seen["descending"]
 
 

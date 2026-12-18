@@ -1542,7 +1542,7 @@
 
                 this.initialMailboxLoadDone = true;
                 this.lastSort = sortColumn;
-                this.lastSortDescending = this.selectedSortDescending;
+                this.lastSortDescending = sortDescending;
                 await this.refreshCounts();
             } catch (e: any) {
                 if (!this.tryShowCriteriaErrors(e)) {
