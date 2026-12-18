@@ -35,7 +35,11 @@ def ui_server():
 @pytest.fixture(scope="module")
 def browser():
     with sync_playwright() as p:
-        b = p.chromium.launch(executable_path=CHROME, args=["--no-sandbox"]) if CHROME else p.chromium.launch(args=["--no-sandbox"])
+        name = os.environ.get("QA_BROWSER", "chromium")   # chromium | firefox | webkit (stage 9 compatibility matrix)
+        if name == "chromium":
+            b = p.chromium.launch(executable_path=CHROME, args=["--no-sandbox"]) if CHROME else p.chromium.launch(args=["--no-sandbox"])
+        else:
+            b = getattr(p, name).launch()
         yield b
         b.close()
 

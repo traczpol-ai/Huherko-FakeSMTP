@@ -102,6 +102,17 @@ FEATURES = [
     ("UI.responsive", "Web panel", "Responsive layout (360-1920 px)", "css", []),
     ("UI.user_role_view", "Web panel", "Role User view / forced password change", "router.ts", []),
     ("UI.api_browser_wiki", "Web panel", "API browser and wiki pages (pages render without errors)", "components/apibrowser.vue, wiki.vue", []),
+    # ---- stage 9: reliability and compatibility ----------------------------------------------------------------
+    ("TEST.concurrency", "Reliability", "Concurrent API and SMTP clients, no 5xx, no loss", "Server/TaskQueue.cs, controllers", []),
+    ("TEST.race", "Reliability", "Races on the same object (delete/delete, create/create, read/delete)", "controllers, Identity", []),
+    ("TEST.integrity", "Reliability", "Stored data equals sent data; DB consistent after kill -9", "Data, MimeProcessingService", []),
+    ("TEST.backup_restore", "Reliability", "Cold and online backup, restore into a fresh instance", "Data", []),
+    ("TEST.migration", "Reliability", "Pending migrations applied on start, idempotent, data kept", "Migrations, Startup.cs", ["DBMigrations."]),
+    ("TEST.rollback", "Reliability", "Restore of the pre-upgrade copy; newer database refused untouched", "Startup.cs ValidateDatabaseVersionCompatibility", []),
+    ("TEST.resource_exhaustion", "Reliability", "Connection flood, oversize mail, recipient/header flood, memory bound", "smtpserver, ServerOptions", []),
+    ("TEST.volume", "Reliability", "10,000 (and on the dedicated runner 100,000) messages stored, listed, searched", "Controllers/MessagesController.cs", []),
+    ("TEST.compat", "Reliability", "curl, smtplib HELO/EHLO/8BITMIME clients", "smtpserver", []),
+    ("PERF.memory", "Performance", "Memory bounded over large messages", "Server", []),
     # ---- not runnable in the Linux sandbox ----------------------------------------------------------------------
     ("WIN.service_msi", "Windows", "Windows service and MSI installer", "deploy/windows", []),
     ("WIN.desktop_app", "Windows", "Desktop application (tray)", "Huherko.FakeSmtp.Desktop", []),

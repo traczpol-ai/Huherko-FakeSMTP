@@ -1,0 +1,15 @@
+{
+  "stryker-config": {
+    "project": "Huherko.FakeSmtp.csproj",
+    "test-projects": ["Huherko.FakeSmtp.Tests.csproj"],
+    "mutate": [
+      "**/Server/Acl/AclAddressNormalizer.cs",
+      "**/Server/Acl/AccessRuleValueNormalizer.cs",
+      "**/Server/Acl/ExpressionCore.cs"
+    ],
+    "test-case-filter": "FullyQualifiedName~Acl&FullyQualifiedName!~E2E",
+    "reporters": ["json", "markdown", "progress"],
+    "thresholds": { "high": 85, "low": 70, "break": 60 },
+    "concurrency": 3
+  }
+}

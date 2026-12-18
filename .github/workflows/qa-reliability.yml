@@ -1,0 +1,73 @@
+# Stage 9: reliability tests against throw-away application instances (tools/qa/tests/test_reliability.py, test_volume_compat.py):
+# concurrency, race conditions, data integrity, backup and restore, database migration, upgrade and rollback,
+# resource exhaustion, volume (10,000 messages). Destructive steps (kill -9, damaged database files, connection
+# floods) only touch the instance a test starts itself, in a temporary directory. The heavy variants (100,000
+# messages, 60-minute soak) run in qa-performance.yml on the dedicated runner, not here.
+name: QA - reliability tests
+
+on:
+  push:
+    branches:
+      - master
+  schedule:
+    - cron: '45 3 * * *'   # daily
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qa-reliability-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_NOLOGO: 'true'
+  DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
+
+jobs:
+  reliability:
+    name: ${{ matrix.suite }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - suite: concurrency-integrity-backup-migration-resources
+            files: tests/test_reliability.py
+          - suite: volume-10000
+            files: tests/test_volume_compat.py -k volume
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          dotnet-version: '11.0.x'
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '26'
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ~/.nuget/packages
+          key: nuget-linux-rel-${{ hashFiles('**/*.csproj') }}
+          restore-keys: nuget-linux-rel-
+      - name: Publish
+        run: dotnet publish Huherko.FakeSmtp/Huherko.FakeSmtp.csproj -c Release -o out/app
+      - name: Python dependencies
+        run: python3 -m pip install -r tools/qa/requirements.txt
+      - name: Run
+        working-directory: tools/qa
+        env:
+          FAKESMTP_APP: ${{ github.workspace }}/out/app/Huherko.FakeSmtp.dll
+          QA_RESULTS: ${{ github.workspace }}/out/qa-reliability-${{ matrix.suite }}.json
+          QA_VOLUME: '10000'
+        run: python3 -m pytest ${{ matrix.files }} -q --timeout=900
+      - name: Gate (a suite that did not run is a failure, skips are not PASS)
+        if: always()
+        run: python3 tools/qa/gate.py --out out/merged.json --results 'out/qa-reliability-*.json' --require ${{ matrix.suite == 'volume-10000' && 'volume:1' || 'reliability:15' }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: qa-reliability-${{ matrix.suite }}
+          path: out/qa-reliability-*.json

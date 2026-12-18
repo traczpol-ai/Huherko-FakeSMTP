@@ -13,6 +13,12 @@ on:
       soak_minutes:
         description: 'Soak duration in minutes (0 = skip, 60 = full test)'
         default: '0'
+      volume:
+        description: 'Volume test: number of messages (0 = skip, 10000 or 100000)'
+        default: '0'
+      heavy_reliability:
+        description: 'Also run resource-exhaustion and recovery reliability tests (true/false)'
+        default: 'false'
   schedule:
     - cron: '17 3 * * 0'   # weekly, Sunday 03:17 UTC, shorter soak
 
@@ -60,10 +66,33 @@ jobs:
           limit=""
           if command -v systemd-run >/dev/null 2>&1; then limit="systemd-run --user --scope -q -p CPUQuota=400% -p MemoryMax=8G"; fi
           $limit python3 perf/run_perf.py --phases "$PHASES" --soak-minutes "$SOAK" --out "$GITHUB_WORKSPACE/out/perf-results.json"
+      - name: Volume test (messages stored, listed, searched, restart)
+        if: ${{ github.event.inputs.volume != '' && github.event.inputs.volume != '0' }}
+        working-directory: tools/qa
+        env:
+          FAKESMTP_APP: ${{ github.workspace }}/out/app/Huherko.FakeSmtp.dll
+          QA_RESULTS: ${{ github.workspace }}/out/qa-volume.json
+          QA_VOLUME: ${{ github.event.inputs.volume }}
+        run: python3 -m pytest tests/test_volume_compat.py -k volume -q --timeout=7000
+      - name: Heavy reliability tests (resource exhaustion, recovery)
+        if: ${{ github.event.inputs.heavy_reliability == 'true' }}
+        working-directory: tools/qa
+        env:
+          FAKESMTP_APP: ${{ github.workspace }}/out/app/Huherko.FakeSmtp.dll
+          QA_RESULTS: ${{ github.workspace }}/out/qa-heavy-reliability.json
+        run: python3 -m pytest tests/test_reliability.py tests/test_recovery.py -q --timeout=900
+      - name: performance-results.json
+        if: always()
+        run: |
+          mkdir -p out
+          [ -f out/perf-results.json ] && cp out/perf-results.json out/performance-results.json || echo '{"status":"NOT RUN"}' > out/performance-results.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
         with:
           name: qa-performance
           path: |
             out/perf-results.json
+            out/performance-results.json
+            out/qa-volume.json
+            out/qa-heavy-reliability.json
             tools/qa/perf/out
