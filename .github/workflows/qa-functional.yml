@@ -300,6 +300,7 @@ jobs:
       - name: Report
         if: always()
         run: |
+          python3 -m pip install --quiet defusedxml
           mkdir -p report
           [ -f merged.json ] || echo '[]' > merged.json
           unit=$(find results/qa-unit-coverage -name unit.trx | head -1)
