@@ -9,6 +9,13 @@ on:
   push:
     branches:
       - master
+  pull_request:
+    paths:
+      - 'tools/qa/**'
+      - '.github/workflows/qa-reliability.yml'
+      - 'Huherko.FakeSmtp/Data/**'
+      - 'Huherko.FakeSmtp/Migrations/**'
+      - 'smtpserver/**'
   schedule:
     - cron: '45 3 * * *'   # daily
   workflow_dispatch:
