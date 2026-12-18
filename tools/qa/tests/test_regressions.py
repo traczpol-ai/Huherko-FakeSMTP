@@ -32,3 +32,13 @@ def test_qa001_part_source_keeps_utf8_text(srv, clean):
     texts = [clean.get(f"/api/Messages/{mid}/part/{p['id']}/raw").text for p in flat if p.get("id")]
     joined = "\n".join(texts)
     assert "zażółć" in joined and "gęślą" in joined
+
+
+@pytest.mark.covers("BUG.QA-O4", "PUT /api/admin/branding/name")
+def test_qa_o4_branding_name_is_not_reset_by_a_body_without_instance_name(srv, admin):
+    assert admin.put("/api/admin/branding/name", json={"instanceName": "Keep Me"}).status_code == 200
+    for body in ({"instance_name": "typo"}, {}, {"instanceName": None}):
+        assert admin.put("/api/admin/branding/name", json=body).status_code == 400, body
+    assert "Keep Me" in admin.get("/api/admin/branding").text  # still there
+    assert admin.put("/api/admin/branding/name", json={"instanceName": ""}).status_code == 200  # explicit reset still works
+    assert "Keep Me" not in admin.get("/api/admin/branding").text

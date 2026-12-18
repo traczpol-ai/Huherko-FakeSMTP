@@ -121,13 +121,21 @@ BUGS = [
     {"id": "QA-004", "status": "FIXED", "area": "Web panel", "title": "Toolbar Delete button always failed with \"t.map is not a function\"",
      "cause": "v-on:click=\"trashSelected\" passed the MouseEvent as the optional target-list argument",
      "fix": "handler called with parentheses and the argument checked with Array.isArray", "tests": ["tests/test_ui.py::test_delete_selected_message"]},
+    {"id": "QA-005", "status": "FIXED", "area": "Web panel", "title": "Message list kept the previous row order when the sort changed while a refresh was running",
+     "cause": "messagelist.vue stored the live sort direction as 'last sort' after a refresh, so the next refresh only merged rows instead of replacing them",
+     "fix": "the copy taken at the start of the refresh is stored", "tests": ["tests/test_ui.py::test_sorting_ascending_and_descending_by_column"]},
+    {"id": "QA-006", "status": "FIXED", "area": "Database / performance", "title": "No index for the list order (QA-O3): every list scanned and sorted the whole folder",
+     "cause": "Messages had no index on ReceivedDate", "fix": "migration AddMessageFolderReceivedDateIndex: index (MailboxFolderId, ReceivedDate)", "tests": ["tests/test_scale_regression.py"]},
+    {"id": "QA-007", "status": "FIXED", "area": "API", "title": "PUT /api/admin/branding/name reset the name silently when the body had no instanceName (QA-O4)",
+     "cause": "null InstanceName meant reset", "fix": "400 unless instanceName is sent; an empty string still resets", "tests": ["tests/test_regressions.py::test_qa_o4_*"]},
+    {"id": "QA-008", "status": "FIXED", "area": "Test suite", "title": "Five E2E xUnit tests were stale (ADR-058/059 per-user folders and deletes, reply content type, loopback IP, HTML part)",
+     "cause": "tests still described pre-ADR-058 behaviour; the main CI never ran the E2E suite", "fix": "tests updated to the documented behaviour; the QA workflow runs the E2E job as a gate",
+     "tests": ["E2ETests_ImapAcl", "E2ETests_Pop3Acl", "E2ETests_WebAuth", "E2ETests_ApiCacheHeaders", "E2ETests_AuditAndRetention"]},
 ]
 
 OBSERVATIONS = [
     {"id": "QA-O1", "title": "The stored message source lacks the final line break before the DATA terminator (harmless for MIME readers); not changed."},
     {"id": "QA-O2", "title": "SMTP delivery throughput is about 240 messages/s regardless of connection count: storage is serialised by a single worker queue (by design); not changed."},
-    {"id": "QA-O3", "title": "There is no database index on Messages.ReceivedDate; list latency still grows with mailbox size (about 75 ms at 12,500 messages, 450 ms before QA-003 was fixed). An index needs a migration, left as a recommendation (a later stage)."},
-    {"id": "QA-O4", "title": "PUT /api/admin/branding/name silently resets the name when the body has an unknown property name (null InstanceName means reset)."},
     {"id": "QA-O5", "title": "The Messages/Sessions tabs keep their hidden tables in the DOM; selectors must be scoped to the active pane (test-only note)."},
     {"id": "QA-O6", "title": "Plain-text IMAP/POP3 login is refused only when the listener can offer TLS; a listener with TLS mode None accepts it and logs a warning (by design)."},
 ]

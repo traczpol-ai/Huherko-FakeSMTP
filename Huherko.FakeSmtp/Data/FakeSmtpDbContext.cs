@@ -43,6 +43,10 @@ namespace Huherko.FakeSmtp.Data
                 .HasIndex(f => new { f.MailboxId, f.Name })
                 .IsUnique();
 
+            // QA-O3: the message list sorts by ReceivedDate inside one folder; without this index every list scanned and sorted the folder.
+            modelBuilder.Entity<Message>()
+                .HasIndex(m => new { m.MailboxFolderId, m.ReceivedDate });
+
             // Keep legacy relationship for backwards compatibility
             modelBuilder.Entity<Mailbox>()
                 .HasMany<Message>()
