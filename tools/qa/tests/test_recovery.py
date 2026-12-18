@@ -87,7 +87,10 @@ def test_interrupted_large_transfer_stores_nothing_and_next_one_works(own):
         line = f.readline()
         while line[3:4] == b"-":
             line = f.readline()
-    f.write(b"Subject: cut\r\n\r\n" + b"x" * 3_000_000); f.flush()
+    try:
+        f.write(b"Subject: cut\r\n\r\n" + b"x" * 3_000_000); f.flush()
+    except (BrokenPipeError, ConnectionResetError):
+        pass  # the server may already have dropped the oversized/aborted transfer: that is an acceptable outcome
     s.close()  # connection lost before the terminating dot
     time.sleep(1.5)
     assert admin.messages()["rowCount"] == 0

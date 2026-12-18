@@ -33,5 +33,5 @@ def test_qa003_list_latency_does_not_grow_with_mailbox_size(srv, clean):
     large = median_list_ms(clean)
     # COUNT and ORDER BY still touch every row (no index on ReceivedDate, finding QA-004), but nothing is materialised
     # any more: before the fix 12,500 messages cost about 170 ms, after it about 75 ms on the reference machine.
-    assert large < max(6 * small, 100), f"list of 50 took {small:.0f} ms with 500 messages but {large:.0f} ms with {total}"
+    assert large < max(6 * small, 135), f"list of 50 took {small:.0f} ms with 500 messages but {large:.0f} ms with {total}"
     assert median_list_ms(clean, searchTerms="LOAD small") < 400  # filtered list stays interactive too

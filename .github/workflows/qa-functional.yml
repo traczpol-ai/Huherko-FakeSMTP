@@ -58,13 +58,16 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
         with:
           dotnet-version: '11.0.x'
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '26'
       - name: Run
         run: >
-          dotnet test Huherko.FakeSmtp.Tests/Huherko.FakeSmtp.Tests.csproj -c Release -p:SkipClientApp=true
+          dotnet test Huherko.FakeSmtp.Tests/Huherko.FakeSmtp.Tests.csproj -c Release
           --filter "FullyQualifiedName~E2E&FullyQualifiedName!~WebUI&FullyQualifiedName!~MemoryLeak"
           --logger "trx;LogFileName=e2e.trx" --results-directory out/test-results
         env:
-          SMTP4DEV_E2E_ARGS: --disableipv6
+          FAKESMTP_E2E_ARGS: --disableipv6
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
         with:
