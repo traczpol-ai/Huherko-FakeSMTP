@@ -43,7 +43,7 @@
    "module": "api",
    "cwe": "CWE-770",
    "title": "No per-request rate limit on the API (600 sequential authenticated requests were all answered; the only throttle was the account lock after failed sign-ins)",
-   "detail": "Owner asked for an API limit. Fix: sliding-window limit (1 minute) in ApiRateLimitMiddleware: ApiRateLimitPerMinute per signed-in account (default 1200) and ApiAnonymousRateLimitPerMinute per client address for requests without an identity (default 120), 0 = off, HTTP 429 with Retry-After, other accounts keep their own budget, static files and the hub are not counted, counters live in memory. Tests: ApiRateLimiterTests (5, xUnit) and test_api_rate_limit_429_per_account_per_address_and_recovery (black box, includes recovery after the window). The scanner and load workflows (security, round 3/5, audit-stage6, qa-performance) switch the limit off with SERVEROPTIONS__APIRATELIMITPERMINUTE=0 because they drive the instance far above normal use."
+   "detail": "Owner asked for an API limit. Fix: sliding-window limit (1 minute) in ApiRateLimitMiddleware: ApiRateLimitPerMinute per signed-in account (default 1200) and ApiAnonymousRateLimitPerMinute per client address for requests without an identity (default 600), 0 = off, HTTP 429 with Retry-After, other accounts keep their own budget, static files and the hub are not counted, counters live in memory. Tests: ApiRateLimiterTests (5, xUnit) and test_api_rate_limit_429_per_account_per_address_and_recovery (black box, includes recovery after the window). The scanner and load workflows (security, round 3/5, audit-stage6, qa-performance) switch the limit off with SERVEROPTIONS__APIRATELIMITPERMINUTE=0 because they drive the instance far above normal use."
   },
   {
    "id": "S8-006",

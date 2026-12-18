@@ -24,7 +24,7 @@ configured in the settings (ADR-034).
 | `MaxConnections` | no limit | 100 per listener | `0` = no limit; extra clients get `421` |
 | `MaxRecipientsPerMessage` | no limit | 100 | `0` = no limit; the extra recipient gets `452` |
 | `ApiRateLimitPerMinute` | no limit | 1200 | API requests per minute and signed-in account (cookie or API token); over the limit: HTTP `429` with `Retry-After`; `0` = no limit |
-| `ApiAnonymousRateLimitPerMinute` | no limit | 120 | API requests per minute and client address without an identity (sign-in, set-up); `0` = no limit |
+| `ApiAnonymousRateLimitPerMinute` | no limit | 600 | API requests per minute and client address without an identity (sign-in, set-up); `0` = no limit |
 | `HstsMaxAgeSeconds` | not sent | 15552000 (180 days) | sent on HTTPS requests only; `0` = off |
 | `ContentSecurityPolicyMode` | none | `ReportOnly` | `ReportOnly`, `Enforce` or `Off`; see [panel-csp.md](panel-csp.md) |
 | `NumberOfMessagesToKeep` | 100 (silently deletes older ones) | `0` = no limit | explicit, audited retention |

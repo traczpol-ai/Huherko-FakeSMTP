@@ -145,7 +145,7 @@ namespace Huherko.FakeSmtp.Server.Settings
         public int ApiRateLimitPerMinute { get; set; } = 1200;
 
         /// <summary>S8-005: API requests per minute and client address for callers without an identity (sign-in, set-up); 0 = no limit.</summary>
-        public int ApiAnonymousRateLimitPerMinute { get; set; } = 120;
+        public int ApiAnonymousRateLimitPerMinute { get; set; } = 600;
 
         /// <summary>Security audit 2026-12 (SA-005): max-age of the Strict-Transport-Security header sent on HTTPS requests (default 180 days); 0 = do not send.</summary>
         public int HstsMaxAgeSeconds { get; set; } = 15552000;

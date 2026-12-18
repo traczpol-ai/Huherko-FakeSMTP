@@ -8,7 +8,7 @@ namespace Huherko.FakeSmtp.Server.Http
 {
     /// <summary>
     /// S8-005: per request limit for <c>/api/*</c>. Signed-in callers are counted per account (<c>ApiRateLimitPerMinute</c>, default 1200),
-    /// callers without an identity (sign-in, setup, probes) per client address (<c>ApiAnonymousRateLimitPerMinute</c>, default 120).
+    /// callers without an identity (sign-in, setup, probes) per client address (<c>ApiAnonymousRateLimitPerMinute</c>, default 600).
     /// 0 switches a limit off. Over the limit the answer is HTTP 429 with <c>Retry-After</c>. Static files and the SignalR hub are not counted.
     /// Runs after authentication, so the key is the verified account and a forged cookie only costs its sender's own address budget.
     /// </summary>
