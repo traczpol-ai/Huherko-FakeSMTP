@@ -251,7 +251,9 @@ jobs:
         env:
           PST_SAMPLE_DIR: ${{ github.workspace }}/out/pst-samples
       - name: Coverage summary
-        run: python3 tools/qa/coverage_summary.py --cobertura "out/test-results/*/coverage.cobertura.xml" --node out-frontend-coverage.txt --out out/coverage.json
+        run: |
+          python3 -m pip install --quiet defusedxml
+          python3 tools/qa/coverage_summary.py --cobertura "out/test-results/*/coverage.cobertura.xml" --node out-frontend-coverage.txt --out out/coverage.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
         with:

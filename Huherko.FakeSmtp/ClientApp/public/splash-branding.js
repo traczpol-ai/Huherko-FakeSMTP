@@ -1,7 +1,7 @@
 // Branding z poprzedniej wizyty (klucz jak w brandingRules.ts): własna nazwa/logo od pierwszej klatki, bez mignięcia nazwy domyślnej.
 (function () {
     var b = null;
-    try { b = JSON.parse(window.localStorage.getItem("fakesmtp-branding")); } catch (e) { }
+    try { b = JSON.parse(window.localStorage.getItem("fakesmtp-branding")); } catch (e) { /* storage unavailable or invalid JSON: keep defaults */ }
     if (!b || typeof b.productName !== "string" || !b.productName.trim()) return;
     document.title = b.productName;
     var logos = document.getElementById("splashlogos");
