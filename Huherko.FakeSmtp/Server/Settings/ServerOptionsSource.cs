@@ -99,6 +99,10 @@ namespace Huherko.FakeSmtp.Server.Settings
         /// <summary>R5-009: concurrent SMTP connections from one client address (0 = no limit).</summary>
         public int? MaxConnectionsPerClient { get; set; }
 
+        public int? ApiRateLimitPerMinute { get; set; }
+
+        public int? ApiAnonymousRateLimitPerMinute { get; set; }
+
         public int? HstsMaxAgeSeconds { get; set; }
 
         public string ContentSecurityPolicyMode { get; set; }

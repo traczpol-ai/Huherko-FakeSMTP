@@ -31,6 +31,9 @@ concurrency:
 env:
   DOTNET_NOLOGO: 'true'
   DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
+  # S8-005: this workflow drives the instance with scanners / load far above normal use; the API rate limit is tested by security-stage8 (default values).
+  SERVEROPTIONS__APIRATELIMITPERMINUTE: '0'
+  SERVEROPTIONS__APIANONYMOUSRATELIMITPERMINUTE: '0'
 
 jobs:
   inventory:

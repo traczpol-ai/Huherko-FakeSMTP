@@ -49,6 +49,25 @@ namespace Huherko.FakeSmtp.Tests.Identity
         }
 
         [Fact]
+        public async Task Create_PrunesRevokedAndIdleSessions_SetBased_KeepsLiveOnes()
+        {
+            // S8-001: pruning is one set-based DELETE, so two logins running at the same moment cannot fail with DbUpdateConcurrencyException.
+            var alice = await AddUser("alice");
+            Guid revoked = await With(s => s.CreateAsync(alice.Id, "127.0.0.1"));
+            Guid idle = await With(s => s.CreateAsync(alice.Id, "127.0.0.1"));
+            await With(s => s.RevokeAsync(revoked));
+            clock.Advance(WebSessionService.IdleTimeout + TimeSpan.FromMinutes(1));
+            Guid live = await With(s => s.CreateAsync(alice.Id, "127.0.0.1"));
+            Guid next = await With(s => s.CreateAsync(alice.Id, "127.0.0.1"));
+
+            await using var context = NewContext();
+            var ids = await context.WebSessions.Select(x => x.Id).ToListAsync();
+            ids.Should().BeEquivalentTo(new[] { live, next }, "revoked and idle rows are gone, live ones stay");
+            (await With(s => s.ValidateAsync(idle, alice.Id))).Should().BeFalse();
+            (await With(s => s.RevokeAsync(revoked))).Should().BeFalse("revoking an already pruned session is not an error");
+        }
+
+        [Fact]
         public async Task Session_IsValidForOwner_UntilRevoked_OtherSessionsSurvive()
         {
             var alice = await AddUser("alice");

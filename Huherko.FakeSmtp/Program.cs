@@ -536,6 +536,7 @@ namespace Huherko.FakeSmtp
                 // ADR-052: https:// z Urls używa certyfikatu TLS serwera, gdy ServerOptions:WebHttps = true.
                 c.ConfigureKestrel(kestrel =>
                 {
+                    kestrel.AddServerHeader = false; // S8-004: no "Server: Kestrel" fingerprint
                     kestrel.ConfigureHttpsDefaults(https =>
                     {
                         https.ServerCertificateSelector = (_, _) =>

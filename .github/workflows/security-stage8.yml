@@ -1,0 +1,203 @@
+# Stage 8 (2026-12-18): independent security, resilience and integrity tests (tools/stage8, black-box against the real application process).
+# It does NOT repeat the scanners and pentest checks that already run on every pull request (security.yml: CodeQL, Semgrep, OSV, Gitleaks, Trivy, ZAP,
+# pentest.py; security-audit-round-5.yml; audit-stage6.yml; qa-functional.yml). The `siblings` job only reads their conclusions for the same commit.
+# New here: authorization under concurrency, session stress, token handling, SHA-256 integrity, failure injection (file size limit = full disk, missing
+# data directory, heap limit, kill during export/delivery), hostile MIME/SMTP corpus with IMAP/POP3 read paths, seeded mutation fuzz, hostile-message UI tests.
+# Pull requests run the bounded set below on GitHub-hosted runners; the long fuzz run goes to the isolated runner (job `heavy`, manual or weekly).
+# Rules: read-only token, third-party actions pinned to commit SHAs, loopback-only throw-away instances with synthetic data, no secrets, hard time limits.
+name: security-stage8
+
+on:
+  workflow_dispatch:
+    inputs:
+      fuzz_seconds:
+        description: 'Seconds of mutation fuzzing per seed in the heavy job'
+        default: '1200'
+  pull_request:
+  push:
+    branches:
+      - master
+      - 'claude/**'
+  schedule:
+    - cron: '23 3 * * 3'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-stage8-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  DOTNET_NOLOGO: 'true'
+  DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
+
+jobs:
+  build:
+    name: Build application
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          dotnet-version: '11.0.x'
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '26'
+      - run: dotnet publish Huherko.FakeSmtp/Huherko.FakeSmtp.csproj -c Release -o out/app
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: stage8-app
+          path: out/app
+          retention-days: 3
+
+  tests:
+    name: ${{ matrix.suite }}
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - suite: authz-session
+            file: test_authz_session.py
+          - suite: integrity-resilience
+            file: test_integrity_resilience.py
+          - suite: mime-fuzz
+            file: test_mime_fuzz.py
+          - suite: ui-security
+            file: test_ui_security.py
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          dotnet-version: '11.0.x'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: stage8-app
+          path: out/app
+      - name: Python dependencies
+        run: |
+          python3 -m pip install -r tools/qa/requirements.txt
+          python3 -m playwright install --with-deps chromium
+      - name: Run
+        working-directory: tools/stage8
+        env:
+          FAKESMTP_APP: ${{ github.workspace }}/out/app/Huherko.FakeSmtp.dll
+          S8_RESULTS: ${{ github.workspace }}/out/stage8-${{ matrix.suite }}.json
+          S8_FUZZ_SECONDS: '90'
+        run: python3 -m pytest ${{ matrix.file }} -q --junitxml=${{ github.workspace }}/out/stage8-${{ matrix.suite }}.xml
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: stage8-results-${{ matrix.suite }}
+          path: |
+            out/*.json
+            out/*.xml
+          retention-days: 90
+
+  heavy:
+    # Long mutation fuzzing with several seeds. Never on a shared runner: manual or weekly, dedicated runner label `perf` (same as qa-performance.yml).
+    name: Heavy fuzz (isolated runner)
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
+    runs-on: [self-hosted, linux, x64, perf]
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          dotnet-version: '11.0.x'
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '26'
+      - run: python3 -m pip install -r tools/qa/requirements.txt
+      - run: dotnet publish Huherko.FakeSmtp/Huherko.FakeSmtp.csproj -c Release -o out/app
+      - name: Fuzz with three seeds
+        working-directory: tools/stage8
+        env:
+          FAKESMTP_APP: ${{ github.workspace }}/out/app/Huherko.FakeSmtp.dll
+          S8_FUZZ_SECONDS: ${{ github.event.inputs.fuzz_seconds || '900' }}
+        run: |
+          for seed in 20261218 31337 8675309; do
+            S8_SEED=$seed S8_RESULTS="${{ github.workspace }}/out/heavy-$seed.json" python3 -m pytest test_mime_fuzz.py -q -k mutation
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: stage8-heavy
+          path: out/heavy-*.json
+          retention-days: 90
+
+  siblings:
+    name: Other workflows for the same commit
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p out
+          python3 tools/stage8/siblings.py --repo "$GITHUB_REPOSITORY" --sha "${{ github.event.pull_request.head.sha || github.sha }}" --self "$GITHUB_RUN_ID" --wait-minutes 70 --out out/siblings.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: stage8-siblings
+          path: out/siblings.json
+          retention-days: 90
+
+  report:
+    needs: [tests, siblings]
+    if: always() && github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        continue-on-error: true
+        with:
+          pattern: stage8-*
+          path: artifacts
+      - name: Report and gate
+        env:
+          JOBS: ${{ toJSON(needs) }}
+        run: |
+          jobs=$(python3 -c 'import json,os;d=json.loads(os.environ["JOBS"]);print(json.dumps({k:v["result"] for k,v in d.items()}))')
+          mkdir -p out
+          rc=0
+          python3 tools/stage8/report.py --artifacts artifacts --jobs "$jobs" --findings tools/stage8/findings.json --out out \
+            --meta "{\"sha\":\"${{ github.event.pull_request.head.sha || github.sha }}\",\"event\":\"$GITHUB_EVENT_NAME\",\"run\":\"$GITHUB_RUN_ID\"}" || rc=$?
+          cat out/security-stage8.md >> "$GITHUB_STEP_SUMMARY"
+          echo "=====RESULTS-JSON-BEGIN====="
+          python3 -c 'import json;print(json.dumps(json.load(open("out/security-stage8.json")),ensure_ascii=False))'
+          echo "=====RESULTS-JSON-END====="
+          exit $rc
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: security-stage8-report
+          path: |
+            out/security-stage8.md
+            out/security-stage8.html
+            out/security-stage8.json
+            out/security-stage8-coverage.csv
+          retention-days: 90

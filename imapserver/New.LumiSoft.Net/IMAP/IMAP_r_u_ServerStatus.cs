@@ -93,7 +93,7 @@ namespace LumiSoft.Net.IMAP
             if(m_pOptionalResponse != null){
                 retVal.Append("[" + m_pOptionalResponse.ToString() + "] ");
             }
-            retVal.Append(m_ResponseText + "\r\n");
+            retVal.Append((m_ResponseText ?? "").Replace("\r"," ").Replace("\n"," ") + "\r\n"); // S8-003: free text must never carry a line break (response injection)
 
             return retVal.ToString();
         }

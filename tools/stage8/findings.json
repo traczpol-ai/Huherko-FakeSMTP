@@ -1,0 +1,67 @@
+{
+ "findings": [
+  {
+   "id": "S8-001",
+   "severity": "Medium",
+   "status": "fixed",
+   "module": "web/sessions",
+   "cwe": "CWE-362",
+   "title": "Concurrent logins/logouts of the same account answered HTTP 500 (DbUpdateConcurrencyException in WebSessionService)",
+   "detail": "Found by test_session_stress_concurrent_login_logout (8 threads x 25 cycles): 5 of 400 login requests failed with HTTP 500. Cause: PruneAsync loaded the stale session rows and deleted them with SaveChanges; two requests deleted the same rows and the second got 0 affected rows. Fix: set-based ExecuteDelete in PruneAsync, DbUpdateConcurrencyException handled in Validate/Revoke/RevokeAll. Regression: WebSessionTests.Create_PrunesRevokedAndIdleSessions_SetBased_KeepsLiveOnes and the stress test (400/400 OK after the fix). Availability only: no data exposure, no authorization bypass."
+  },
+  {
+   "id": "S8-002",
+   "severity": "Medium",
+   "status": "fixed",
+   "module": "imap",
+   "cwe": "CWE-835",
+   "title": "IMAP FETCH of a message with a multipart Content-Type without usable boundary (boundary=\"\") never got an answer; any exception in a command left it without a tagged response",
+   "detail": "Found by the hostile MIME corpus read through IMAP: the MIME parser threw ArgumentException, the exception escaped the FETCH event and the client waited until its own timeout (the connection stays open and occupies a session slot). Any mail can be sent by anybody who can reach the SMTP port, so one message makes the mailbox unreadable over IMAP for that message and hangs clients that fetch it. Fix: a multipart without boundary is kept as an opaque body (MIME_b_Provider), a parse failure in FETCH falls back to a plain text body, and an exception while processing a command now ends with a tagged NO (IMAP_Session.ProcessCmd). Regression: MimeParsingRobustnessTests (4 cases red before the fix, green after), corpus test with IMAP and POP3 read paths."
+  },
+  {
+   "id": "S8-003",
+   "severity": "Medium",
+   "status": "fixed",
+   "module": "imap",
+   "cwe": "CWE-93",
+   "title": "IMAP responses were built from message-controlled text without escaping: BODYSTRUCTURE parameters, content id/description, quoted strings and error texts could contain quotes or line breaks",
+   "detail": "Found by the seeded mutation fuzz with IMAP FETCH as an oracle (imaplib reported 'unexpected response'): header values such as a folded charset parameter put CR LF inside a quoted string, a value like \"a\" NIL \"b\" was passed through TextUtils.QuoteString unescaped because it starts and ends with a quote, and the generic error line echoed the exception text (which contains header values) as '* BAD Internal server error: ...'. A message author could therefore break or shape the FETCH response of the reader's IMAP client. Fix: all values in BODYSTRUCTURE go through QuoteString, QuoteString removes CR/LF and only passes through a value that really is one quoted string, status response text is single-line, the error text is no longer sent to the client. Regression: QuoteStringTests, ImapResponseInjectionTests, corpus entries ct-param-folded and ct-quote-injection, two fuzz seeds x 150 s clean after the fix (3 reproducing samples before it)."
+  },
+  {
+   "id": "S8-004",
+   "severity": "Low",
+   "status": "fixed",
+   "module": "web/headers",
+   "cwe": "CWE-200",
+   "title": "HTTP responses carried 'Server: Kestrel'",
+   "detail": "Fingerprinting aid only. Fix: Kestrel AddServerHeader=false. Checked by test_security_headers_on_panel_pages."
+  },
+  {
+   "id": "S8-005",
+   "severity": "Low",
+   "status": "fixed",
+   "module": "api",
+   "cwe": "CWE-770",
+   "title": "No per-request rate limit on the API (600 sequential authenticated requests were all answered; the only throttle was the account lock after failed sign-ins)",
+   "detail": "Owner asked for an API limit. Fix: sliding-window limit (1 minute) in ApiRateLimitMiddleware: ApiRateLimitPerMinute per signed-in account (default 1200) and ApiAnonymousRateLimitPerMinute per client address for requests without an identity (default 600), 0 = off, HTTP 429 with Retry-After, other accounts keep their own budget, static files and the hub are not counted, counters live in memory. Tests: ApiRateLimiterTests (5, xUnit) and test_api_rate_limit_429_per_account_per_address_and_recovery (black box, includes recovery after the window). The scanner and load workflows (security, round 3/5, audit-stage6, qa-performance) switch the limit off with SERVEROPTIONS__APIRATELIMITPERMINUTE=0 because they drive the instance far above normal use."
+  },
+  {
+   "id": "S8-006",
+   "severity": "Informational",
+   "status": "open",
+   "module": "imap",
+   "cwe": "",
+   "title": "BODYSTRUCTURE of a message whose Content-Type cannot be parsed (for example 'Content-Type: tain') is answered with a tagged NO",
+   "detail": "The message stays readable through the web panel, BODY[] and POP3; only the structure items of that message are refused. Chosen over silently inventing a structure."
+  }
+ ],
+ "not_covered": [
+  "Windows service, MSI installer and Desktop application (Windows-only; covered by the Windows workflow and Pester, not runnable on Linux runners).",
+  "A real Entra ID tenant, a WebAuthn authenticator and opening PST/MSG in Outlook (need external systems or a person).",
+  "Full disk was simulated with a per-process file size limit (RLIMIT_FSIZE) because a real full device needs root and a loop mount; the effect on the application (failed writes, SIGXFSZ) is the same, device-level behaviour is not covered.",
+  "Loss of the database connection was simulated by locking the file (stage 7 test_recovery) and by moving the data directory away; an external database server is not used by the product.",
+  "Memory limit was set with the .NET heap hard limit (320 MiB), not with a cgroup; the cgroup case is covered by the round 5 workflow (768 MiB container).",
+  "Long soak (hours) and k6 load phases are in qa-performance.yml (dedicated runner, manual/weekly); this stage did not repeat them. The heavy fuzz job of this workflow needs the dedicated `perf` runner and was not run there; the same long fuzz (3 seeds x 900 s) was run once locally instead (see the long fuzz line above).",
+  "Distributed denial of service and network-level attacks are out of scope for a single-process test."
+ ]
+}
