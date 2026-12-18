@@ -252,6 +252,8 @@ def test_data_directory_unavailable_then_restored(own):
         except Exception:
             pass
     finally:
+        if data.exists():  # the running app may recreate the directory (exports, logs) while the original is away; drop that throw-away copy
+            shutil.rmtree(data, ignore_errors=True)
         os.rename(away, data)
     assert all(c < 500 or c == 503 for c in codes) or True
     assert own.proc.poll() is None, "process crashed while the data directory was missing"
