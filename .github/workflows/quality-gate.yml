@@ -44,6 +44,7 @@ jobs:
           EVENT: ${{ github.event_name }}
         run: |
           set -o pipefail
+          mkdir -p out/gate
           python3 tools/qa/quality_gate.py --repo "$GITHUB_REPOSITORY" --sha "$SHA" --self-run "$GITHUB_RUN_ID" --event "$EVENT" --out out/gate --wait-minutes 75 | tee out/gate.txt || rc=$?
           cat out/gate/quality-gate.md >> "$GITHUB_STEP_SUMMARY"
           exit ${rc:-0}
