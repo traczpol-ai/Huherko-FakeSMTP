@@ -806,7 +806,7 @@ namespace LumiSoft.Net.IMAP.Server
                     // Try to send "* BAD Internal server error." (S8-003: the exception text is NOT sent to the client: it can contain header values of a
                     // received message including CR LF, which injected arbitrary response lines into the IMAP stream, and it discloses internals; it is logged above.)
                     try{
-                        m_pResponseSender.SendResponseAsync(new IMAP_r_u_ServerStatus("BAD","Internal server error."));
+                        m_pResponseSender.SendResponseAsync(new IMAP_r_u_ServerStatus("BAD",x is LumiSoft.Net.IO.LineSizeExceededException ? "Command line too long (LineSizeExceeded)." : "Internal server error."));
                     }
                     catch{
                         // Error is permanent.
