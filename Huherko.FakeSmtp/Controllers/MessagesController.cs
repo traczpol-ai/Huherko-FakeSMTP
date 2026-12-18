@@ -226,10 +226,9 @@ namespace Huherko.FakeSmtp.Controllers
             query = query.OrderBy(sortProperty + (sortIsDescending ? " DESC" : "") + ", Id" + (sortIsDescending ? " DESC" : ""));
 
             // O1 (ADR-037): adresy koperty niewidoczne dla User bez uprawnienia są usuwane z To i DeliveredTo.
-            var paged = query
-                .AsEnumerable()
-                .Select(m => RecipientVisibility.Apply(new MessageSummary(m), principal, m.HeaderRecipients))
-                .GetPaged(page, pageSize);
+            // QA-003: COUNT + one page in SQL; the visibility mapping runs only for the rows of the requested page.
+            var paged = query.GetPaged(page, pageSize,
+                m => RecipientVisibility.Apply(new MessageSummary(m), principal, m.HeaderRecipients));
             await AuditAdminListAsync(principal, paged.Results.Select(m => m.Id), mailboxName, folderName);
             return paged;
         }
