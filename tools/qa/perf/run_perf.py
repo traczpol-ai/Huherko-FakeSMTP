@@ -211,6 +211,18 @@ def main():
                         time.sleep(0.5)
                 th = threading.Thread(target=trickle); th.start()
                 t0 = time.time()
+
+                def checkpoint():  # an interrupted soak (environment restart) still leaves honest partial data
+                    while not stop.is_set():
+                        snap_c = [x for x in mon.samples if x["t"] >= t0]
+                        if snap_c:
+                            cpu = [x["cpu_pct"] for x in snap_c]
+                            Path(a.out + ".checkpoint.json").write_text(json.dumps({
+                                "elapsed_s": round(time.time() - t0), "planned_s": dur, "smtp_sent": len(sent), "smtp_errors": len(errs),
+                                "cpu_avg": round(sum(cpu) / len(cpu), 1), "rss_first_mb": round(snap_c[0]["rss_mb"], 1), "rss_last_mb": round(snap_c[-1]["rss_mb"], 1),
+                                "rss_max_mb": round(max(x["rss_mb"] for x in snap_c), 1), "fds_last": snap_c[-1]["fds"], "threads_last": snap_c[-1]["threads"]}))
+                        time.sleep(30)
+                threading.Thread(target=checkpoint, daemon=True).start()
                 r = k6({**base, "VUS": 10, "THINK": 1, "DURATION": f"{dur}s"}, "soak")
                 stop.set(); th.join(30)
                 time.sleep(3)

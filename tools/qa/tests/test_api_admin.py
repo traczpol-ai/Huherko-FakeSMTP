@@ -175,7 +175,7 @@ def test_audit_log_records_admin_actions_and_exports(srv, admin):
     assert admin.get("/api/admin/audit", params={"pageSize": 0}).status_code in (200, 400)
 
 
-@pytest.mark.covers("GET /api/Sessions", "GET /api/Sessions/{id}", "GET /api/Sessions/{id}/log", "DELETE /api/Sessions/{id}", "DELETE /api/Sessions/*")
+@pytest.mark.covers("SMTP.session_log", "GET /api/Sessions", "GET /api/Sessions/{id}", "GET /api/Sessions/{id}/log", "DELETE /api/Sessions/{id}", "DELETE /api/Sessions/*")
 def test_smtp_sessions_are_recorded_and_deletable(srv, admin):
     send(srv, make_message(subject="session"))
     admin.wait_messages(1)
