@@ -94,7 +94,15 @@ def test_login_error_then_success_then_logout(page):
     assert page.locator("#maintabs").count() == 0
     page.fill("#login-username", ADMIN_USER); page.fill("#login-password", ADMIN_PASSWORD); page.click("#login-submit")
     expect(page.locator("#maintabs")).to_be_visible()
-    page.locator(".el-header .el-dropdown .el-button").click()
+    # Firefox: a click that lands while the header is still hydrating can toggle the dropdown open and shut again; retry the opening click
+    for attempt in range(3):
+        page.locator(".el-header .el-dropdown .el-button").click()
+        try:
+            expect(page.locator("#logout-menuitem")).to_be_visible(timeout=3000)
+            break
+        except AssertionError:
+            if attempt == 2:
+                raise
     page.locator("#logout-menuitem").click()
     expect(page.locator("#login-username")).to_be_visible()
     page.goto(page.base + "/#/messages")  # protected route after logout goes back to the login form
