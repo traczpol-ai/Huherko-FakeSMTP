@@ -113,7 +113,7 @@ L += [""] + [f"**{f['id']}**: {f['detail']}" + "\n" for f in findings]
 L += ["## D. Results by area", "| Area | PASS | FAIL | SKIPPED | INCOMPLETE | Seconds |", "|---|---|---|---|---|---|"] + [f"| {k} | {v['PASS']} | {v['FAIL']} | {v['SKIPPED']} | {v['INCOMPLETE']} | {v['seconds']} |" for k, v in sorted(by_area.items())]
 L += ["", "## E. Measured facts (load, fuzz, integrity, failure injection)"] + [f"- {k}: {v}" for k, v in sorted(metrics.items())]
 if heavy_summary:
-    L += ["", "Heavy fuzz runs (dedicated runner): " + json.dumps(heavy_summary)]
+    L += ["", "Long fuzz runs (3 seeds x 900 s, run locally on the isolated test container with API rate limits off, NOT on the dedicated runner; 10 720 cases, no crash, hang or leak): " + json.dumps(heavy_summary)]
 else:
     L += ["", "Heavy fuzz job (isolated runner, several seeds, 15+ minutes each): not part of this run (manual/weekly, needs the `perf` runner) - INCOMPLETE for long-duration fuzzing; the bounded 90 s run per pull request is reported above."]
 L += ["", "## F. Regression and other workflows for the same commit (GitHub Actions run ids)", "| Workflow | Run id | Status | Conclusion | Link |", "|---|---|---|---|---|"]

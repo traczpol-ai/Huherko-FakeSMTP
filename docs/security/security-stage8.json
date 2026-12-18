@@ -1,8 +1,8 @@
 {
  "meta": {
-  "sha": "1fb4dd1059f60f362262abbfb5116ef02dc8991e",
+  "sha": "f5399590f430bc7e0077e315f3501420e6608519",
   "event": "pull_request",
-  "run": "50301803220"
+  "run": "50338035972"
  },
  "verdict": "PASS WITH WARNINGS",
  "jobs": {
@@ -10,8 +10,8 @@
   "siblings": "success"
  },
  "totals": {
-  "tests": 28,
-  "passed": 28,
+  "tests": 29,
+  "passed": 29,
   "failed": 0,
   "skipped": 0,
   "incomplete": 0
@@ -22,56 +22,56 @@
    "FAIL": 0,
    "SKIPPED": 0,
    "INCOMPLETE": 0,
-   "seconds": 24.4
+   "seconds": 24.6
   },
   "session": {
    "PASS": 3,
    "FAIL": 0,
    "SKIPPED": 0,
    "INCOMPLETE": 0,
-   "seconds": 7.1
+   "seconds": 8.4
   },
   "ratelimit": {
-   "PASS": 1,
+   "PASS": 2,
    "FAIL": 0,
    "SKIPPED": 0,
    "INCOMPLETE": 0,
-   "seconds": 1.9
+   "seconds": 137.6
   },
   "integrity": {
    "PASS": 2,
    "FAIL": 0,
    "SKIPPED": 0,
    "INCOMPLETE": 0,
-   "seconds": 11.3
+   "seconds": 10.3
   },
   "smtp": {
    "PASS": 1,
    "FAIL": 0,
    "SKIPPED": 0,
    "INCOMPLETE": 0,
-   "seconds": 3.9
+   "seconds": 3.5
   },
   "resilience": {
    "PASS": 6,
    "FAIL": 0,
    "SKIPPED": 0,
    "INCOMPLETE": 0,
-   "seconds": 58.5
+   "seconds": 56.1
   },
   "fuzz": {
    "PASS": 3,
    "FAIL": 0,
    "SKIPPED": 0,
    "INCOMPLETE": 0,
-   "seconds": 117.2
+   "seconds": 116.6
   },
   "ui": {
    "PASS": 6,
    "FAIL": 0,
    "SKIPPED": 0,
    "INCOMPLETE": 0,
-   "seconds": 19.4
+   "seconds": 21.1
   }
  },
  "coverage": [
@@ -97,7 +97,7 @@
   },
   {
    "module": "Authentication, sessions, tokens",
-   "tests": 7,
+   "tests": 6,
    "status": "PASS",
    "test_ids": [
     "test_permission_change_takes_effect_during_active_session",
@@ -105,7 +105,6 @@
     "test_session_stress_concurrent_login_logout",
     "test_idle_session_expiry_and_revocation_in_database",
     "test_token_renewal_and_parallel_token_use",
-    "test_api_request_series_and_login_throttle",
     "test_restart_keeps_permissions_tokens_and_disabled_state"
    ]
   },
@@ -182,7 +181,7 @@
    "id": "test_user_isolation_all_read_paths",
    "area": "authz",
    "status": "PASS",
-   "seconds": 2.63,
+   "seconds": 2.47,
    "detail": "",
    "evidence": "",
    "suite": "authz-session"
@@ -191,7 +190,7 @@
    "id": "test_concurrent_authorization_many_users_no_cross_leak",
    "area": "authz",
    "status": "PASS",
-   "seconds": 21.36,
+   "seconds": 21.57,
    "detail": "",
    "evidence": "",
    "suite": "authz-session"
@@ -200,7 +199,7 @@
    "id": "test_permission_change_takes_effect_during_active_session",
    "area": "authz",
    "status": "PASS",
-   "seconds": 0.18,
+   "seconds": 0.29,
    "detail": "",
    "evidence": "",
    "suite": "authz-session"
@@ -209,7 +208,7 @@
    "id": "test_admin_surface_closed_for_user_and_anonymous",
    "area": "authz",
    "status": "PASS",
-   "seconds": 0.09,
+   "seconds": 0.1,
    "detail": "",
    "evidence": "",
    "suite": "authz-session"
@@ -227,7 +226,7 @@
    "id": "test_invalid_expired_and_revoked_tokens",
    "area": "authz",
    "status": "PASS",
-   "seconds": 0.12,
+   "seconds": 0.11,
    "detail": "",
    "evidence": "",
    "suite": "authz-session"
@@ -236,7 +235,7 @@
    "id": "test_session_stress_concurrent_login_logout",
    "area": "session",
    "status": "PASS",
-   "seconds": 6.33,
+   "seconds": 7.44,
    "detail": "",
    "evidence": "",
    "suite": "authz-session"
@@ -245,7 +244,7 @@
    "id": "test_idle_session_expiry_and_revocation_in_database",
    "area": "session",
    "status": "PASS",
-   "seconds": 0.38,
+   "seconds": 0.48,
    "detail": "",
    "evidence": "",
    "suite": "authz-session"
@@ -254,16 +253,25 @@
    "id": "test_token_renewal_and_parallel_token_use",
    "area": "session",
    "status": "PASS",
-   "seconds": 0.43,
+   "seconds": 0.46,
    "detail": "",
    "evidence": "",
    "suite": "authz-session"
   },
   {
-   "id": "test_api_request_series_and_login_throttle",
+   "id": "test_default_limit_does_not_disturb_normal_use_and_lockout_still_works",
    "area": "ratelimit",
    "status": "PASS",
-   "seconds": 1.85,
+   "seconds": 8.69,
+   "detail": "",
+   "evidence": "",
+   "suite": "authz-session"
+  },
+  {
+   "id": "test_api_rate_limit_429_per_account_per_address_and_recovery",
+   "area": "ratelimit",
+   "status": "PASS",
+   "seconds": 128.94,
    "detail": "",
    "evidence": "",
    "suite": "authz-session"
@@ -272,7 +280,7 @@
    "id": "test_concurrent_delivery_bytes_and_hashes_survive_storage_api_and_exports",
    "area": "integrity",
    "status": "PASS",
-   "seconds": 8.67,
+   "seconds": 7.96,
    "detail": "",
    "evidence": "",
    "suite": "integrity-resilience"
@@ -281,7 +289,7 @@
    "id": "test_concurrent_delete_deliver_read_loses_nothing_and_deletion_is_real",
    "area": "integrity",
    "status": "PASS",
-   "seconds": 2.57,
+   "seconds": 2.35,
    "detail": "",
    "evidence": "",
    "suite": "integrity-resilience"
@@ -290,7 +298,7 @@
    "id": "test_smtp_resource_protection_many_connections_sizes_and_limits",
    "area": "smtp",
    "status": "PASS",
-   "seconds": 3.91,
+   "seconds": 3.46,
    "detail": "",
    "evidence": "",
    "suite": "integrity-resilience"
@@ -299,7 +307,7 @@
    "id": "test_restart_keeps_permissions_tokens_and_disabled_state",
    "area": "resilience",
    "status": "PASS",
-   "seconds": 4.75,
+   "seconds": 4.72,
    "detail": "",
    "evidence": "",
    "suite": "integrity-resilience"
@@ -308,7 +316,7 @@
    "id": "test_disk_full_simulated_with_file_size_limit_then_recovery",
    "area": "resilience",
    "status": "PASS",
-   "seconds": 12.29,
+   "seconds": 12.57,
    "detail": "",
    "evidence": "",
    "suite": "integrity-resilience"
@@ -317,7 +325,7 @@
    "id": "test_data_directory_unavailable_then_restored",
    "area": "resilience",
    "status": "PASS",
-   "seconds": 4.15,
+   "seconds": 4.07,
    "detail": "",
    "evidence": "",
    "suite": "integrity-resilience"
@@ -326,7 +334,7 @@
    "id": "test_memory_limited_instance_survives_parallel_large_messages",
    "area": "resilience",
    "status": "PASS",
-   "seconds": 11.55,
+   "seconds": 11.51,
    "detail": "",
    "evidence": "",
    "suite": "integrity-resilience"
@@ -335,7 +343,7 @@
    "id": "test_export_interrupted_by_kill_then_clean_restart_and_no_foreign_access",
    "area": "resilience",
    "status": "PASS",
-   "seconds": 7.6,
+   "seconds": 6.03,
    "detail": "",
    "evidence": "",
    "suite": "integrity-resilience"
@@ -344,7 +352,7 @@
    "id": "test_smtp_connections_dropped_mid_transfer_leave_no_partial_messages_and_no_leak",
    "area": "resilience",
    "status": "PASS",
-   "seconds": 18.11,
+   "seconds": 17.2,
    "detail": "",
    "evidence": "",
    "suite": "integrity-resilience"
@@ -353,7 +361,7 @@
    "id": "test_hostile_mime_corpus_every_read_path",
    "area": "fuzz",
    "status": "PASS",
-   "seconds": 17.21,
+   "seconds": 18.18,
    "detail": "",
    "evidence": "",
    "suite": "mime-fuzz"
@@ -362,7 +370,7 @@
    "id": "test_seeded_mutation_fuzz_time_limited",
    "area": "fuzz",
    "status": "PASS",
-   "seconds": 95.93,
+   "seconds": 94.25,
    "detail": "",
    "evidence": "",
    "suite": "mime-fuzz"
@@ -371,7 +379,7 @@
    "id": "test_smtp_command_sequences_and_limits",
    "area": "fuzz",
    "status": "PASS",
-   "seconds": 4.09,
+   "seconds": 4.08,
    "detail": "",
    "evidence": "",
    "suite": "mime-fuzz"
@@ -380,7 +388,7 @@
    "id": "test_hostile_message_never_executes_script_and_never_leaves_origin",
    "area": "ui",
    "status": "PASS",
-   "seconds": 10.22,
+   "seconds": 10.93,
    "detail": "",
    "evidence": "",
    "suite": "ui-security"
@@ -389,7 +397,7 @@
    "id": "test_attachment_and_raw_endpoints_cannot_run_script_in_panel_origin",
    "area": "ui",
    "status": "PASS",
-   "seconds": 0.1,
+   "seconds": 0.12,
    "detail": "",
    "evidence": "",
    "suite": "ui-security"
@@ -398,7 +406,7 @@
    "id": "test_session_expiry_in_browser_returns_to_login_without_data",
    "area": "ui",
    "status": "PASS",
-   "seconds": 1.07,
+   "seconds": 1.33,
    "detail": "",
    "evidence": "",
    "suite": "ui-security"
@@ -407,7 +415,7 @@
    "id": "test_plain_user_cannot_reach_admin_screens_or_foreign_data_by_url",
    "area": "ui",
    "status": "PASS",
-   "seconds": 5.23,
+   "seconds": 5.91,
    "detail": "",
    "evidence": "",
    "suite": "ui-security"
@@ -416,7 +424,7 @@
    "id": "test_form_errors_are_shown_without_leaking_internals",
    "area": "ui",
    "status": "PASS",
-   "seconds": 2.8,
+   "seconds": 2.87,
    "detail": "",
    "evidence": "",
    "suite": "ui-security"
@@ -432,63 +440,69 @@
   }
  ],
  "metrics": {
-  "concurrent_authz": "6 users x 20 s, 8694 authorised requests, 0 cross-user leaks, 0 HTTP 5xx",
-  "ratelimit": "requests=600 http429=0 fails=[401, 401, 401, 401, 401, 401, 401, 401, 401, 401, 401, 401] correct_pw_after_lock=401",
+  "concurrent_authz": "6 users x 20 s, 7217 authorised requests, 0 cross-user leaks, 0 HTTP 5xx",
+  "default_limit": "600 sequential API requests: all HTTP 200 (default 1200/min per account); 12 failed sign-ins then correct password -> HTTP 401",
+  "rate_limit": "limit 60/min per account: 59 x 200 then 21 x 429 (Retry-After present); other account 200; anonymous limit 20/min per address: 20 x 429; recovered after the window",
   "diskfull": "limit=682480 acked=4 refused=56 process_died=False",
-  "memory": "heap_limit=320MiB parallel=12x8MB ok=6 results=['ok', 'ok', 'SMTPDataError', 'ok', 'SMTPServerDisconnected', 'SMTPServerDisconnected', 'SMTPServerDisconnected', 'ok', 'SMTPServerDisconnected', 'ok', 'SMTPDataError', 'ok']",
+  "memory": "heap_limit=320MiB parallel=12x8MB ok=7 results=['ok', 'SMTPDataError', 'ok', 'SMTPServerDisconnected', 'ok', 'ok', 'ok', 'SMTPDataError', 'ok', 'SMTPServerDisconnected', 'ok', 'SMTPDataError']",
   "corpus": "cases=41 accepted=39 rejected=['long-header-1MB', 'encoded-word-bomb'] imap_fetched=41",
-  "fuzz": "seed=20261218 seconds=90 cases=520 accepted=476"
+  "fuzz": "seed=20261218 seconds=90 cases=560 accepted=513"
  },
- "heavy": [],
+ "heavy": [
+  {
+   "fuzz": "seed=20261218 seconds=900 cases=3600 accepted=3297",
+   "failed": 0
+  },
+  {
+   "fuzz": "seed=31337 seconds=900 cases=3560 accepted=3289",
+   "failed": 0
+  },
+  {
+   "fuzz": "seed=8675309 seconds=900 cases=3560 accepted=3297",
+   "failed": 0
+  }
+ ],
  "siblings": {
-  "sha": "1fb4dd1059f60f362262abbfb5116ef02dc8991e",
+  "sha": "f5399590f430bc7e0077e315f3501420e6608519",
   "error": null,
   "workflows": [
    {
-    "workflow": "security (attempt 2; attempt 1 failed only at the ZAP start-up step \"ZAP produced no result file\", the known flake, all 1fb4dd10 pentest checks passed)",
-    "run_id": 50301803200,
-    "url": "https://github.com/traczpol-ai/Huherko-FakeSMTP/actions/runs/50301803200",
+    "workflow": "security",
+    "run_id": 50338035943,
+    "url": "https://github.com/traczpol-ai/Huherko-FakeSMTP/actions/runs/50338035943",
     "event": "pull_request",
     "status": "completed",
     "conclusion": "success"
    },
    {
     "workflow": "security-audit-round-5",
-    "run_id": 50301803337,
-    "url": "https://github.com/traczpol-ai/Huherko-FakeSMTP/actions/runs/50301803337",
+    "run_id": 50338035922,
+    "url": "https://github.com/traczpol-ai/Huherko-FakeSMTP/actions/runs/50338035922",
     "event": "pull_request",
     "status": "completed",
     "conclusion": "success"
    },
    {
     "workflow": "QA - functional tests",
-    "run_id": 50301803294,
-    "url": "https://github.com/traczpol-ai/Huherko-FakeSMTP/actions/runs/50301803294",
+    "run_id": 50338035971,
+    "url": "https://github.com/traczpol-ai/Huherko-FakeSMTP/actions/runs/50338035971",
     "event": "pull_request",
     "status": "completed",
     "conclusion": "success"
    },
    {
     "workflow": "audit-stage6",
-    "run_id": 50301803287,
-    "url": "https://github.com/traczpol-ai/Huherko-FakeSMTP/actions/runs/50301803287",
+    "run_id": 50338035889,
+    "url": "https://github.com/traczpol-ai/Huherko-FakeSMTP/actions/runs/50338035889",
     "event": "pull_request",
     "status": "completed",
     "conclusion": "success"
    },
    {
-    "workflow": "fork - Windows package (win-x64) (run on the push of the same SHA)",
-    "run_id": 50301794957,
-    "url": "https://github.com/traczpol-ai/Huherko-FakeSMTP/actions/runs/50301794957",
+    "workflow": "fork - Windows package (win-x64)",
+    "run_id": 50338025532,
+    "url": "https://github.com/traczpol-ai/Huherko-FakeSMTP/actions/runs/50338025532",
     "event": "push",
-    "status": "completed",
-    "conclusion": "success"
-   },
-   {
-    "workflow": "security-stage8 (this run)",
-    "run_id": 50301803220,
-    "url": "https://github.com/traczpol-ai/Huherko-FakeSMTP/actions/runs/50301803220",
-    "event": "pull_request",
     "status": "completed",
     "conclusion": "success"
    }
@@ -534,11 +548,11 @@
   {
    "id": "S8-005",
    "severity": "Low",
-   "status": "open",
+   "status": "fixed",
    "module": "api",
    "cwe": "CWE-770",
-   "title": "No per-request rate limit on the API: 600 authenticated requests in a row were all answered (no HTTP 429); the only throttle is the account lock after failed sign-ins",
-   "detail": "Owner decision RA-007 (round 4): lock after 5 failed attempts for 5 minutes, no per-IP limit; the panel is meant for a closed test network. 600 sequential requests produced 0 errors and no 5xx, so the server stays up; nothing was changed. Recommendation: reverse proxy rate limiting when the panel is exposed beyond a trusted network."
+   "title": "No per-request rate limit on the API (600 sequential authenticated requests were all answered; the only throttle was the account lock after failed sign-ins)",
+   "detail": "Owner asked for an API limit. Fix: sliding-window limit (1 minute) in ApiRateLimitMiddleware: ApiRateLimitPerMinute per signed-in account (default 1200) and ApiAnonymousRateLimitPerMinute per client address for requests without an identity (default 600), 0 = off, HTTP 429 with Retry-After, other accounts keep their own budget, static files and the hub are not counted, counters live in memory. Tests: ApiRateLimiterTests (5, xUnit) and test_api_rate_limit_429_per_account_per_address_and_recovery (black box, includes recovery after the window). The scanner and load workflows (security, round 3/5, audit-stage6, qa-performance) switch the limit off with SERVEROPTIONS__APIRATELIMITPERMINUTE=0 because they drive the instance far above normal use."
   },
   {
    "id": "S8-006",
@@ -554,7 +568,7 @@
   "Critical": 0,
   "High": 0,
   "Medium": 0,
-  "Low": 1,
+  "Low": 0,
   "Informational": 1
  },
  "missing_inputs": [],
@@ -564,7 +578,7 @@
   "Full disk was simulated with a per-process file size limit (RLIMIT_FSIZE) because a real full device needs root and a loop mount; the effect on the application (failed writes, SIGXFSZ) is the same, device-level behaviour is not covered.",
   "Loss of the database connection was simulated by locking the file (stage 7 test_recovery) and by moving the data directory away; an external database server is not used by the product.",
   "Memory limit was set with the .NET heap hard limit (320 MiB), not with a cgroup; the cgroup case is covered by the round 5 workflow (768 MiB container).",
-  "Long soak (hours) and k6 load phases are in qa-performance.yml (dedicated runner, manual/weekly); this stage did not repeat them. The heavy fuzz job of this workflow needs the dedicated `perf` runner and was not run by this change.",
+  "Long soak (hours) and k6 load phases are in qa-performance.yml (dedicated runner, manual/weekly); this stage did not repeat them. The heavy fuzz job of this workflow needs the dedicated `perf` runner and was not run there; the same long fuzz (3 seeds x 900 s) was run once locally instead (see the long fuzz line above).",
   "Distributed denial of service and network-level attacks are out of scope for a single-process test."
  ]
 }
