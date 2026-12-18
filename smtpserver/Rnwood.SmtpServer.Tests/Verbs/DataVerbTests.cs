@@ -92,6 +92,53 @@ public class DataVerbTests
     }
 
     /// <summary>
+    ///     QA-002: the message is committed before "250 Mail accepted" is written, so an acknowledged message is
+    ///     already stored.
+    /// </summary>
+    [Fact]
+    public async Task Data_CommitsMessageBeforeAcknowledging()
+    {
+        TestMocks mocks = new TestMocks();
+        mocks.Connection.SetupGet(c => c.CurrentMessage).Returns(new MemoryMessageBuilder());
+        mocks.ServerOptions.Setup(b => b.GetMaximumMessageSize(It.IsAny<IConnection>())).ReturnsAsync((long?)null);
+        string[] messageData = { "hello", "." };
+        int messageLine = 0;
+        mocks.Connection.Setup(c => c.ReadLineBytes())
+            .Returns(() => Task.FromResult(Encoding.UTF8.GetBytes(messageData[messageLine++])));
+
+        await new DataVerb().Process(mocks.Connection.Object, new SmtpCommand("DATA"));
+
+        var invocations = mocks.Connection.Invocations.ToList();
+        int commit = invocations.FindIndex(i => i.Method.Name == nameof(IConnection.CommitMessage));
+        int ok = invocations.FindIndex(i => i.Method.Name == nameof(IConnection.WriteResponse)
+            && ((SmtpResponse)i.Arguments[0]).Code == (int)StandardSmtpResponseCode.OK);
+        Assert.True(commit >= 0 && ok >= 0);
+        Assert.True(commit < ok, "CommitMessage must run before the 250 reply");
+    }
+
+    /// <summary>
+    ///     QA-002: when storing fails, the client never receives 250 (it retries instead of assuming success).
+    /// </summary>
+    [Fact]
+    public async Task Data_CommitFailure_IsNotAcknowledged()
+    {
+        TestMocks mocks = new TestMocks();
+        mocks.Connection.SetupGet(c => c.CurrentMessage).Returns(new MemoryMessageBuilder());
+        mocks.ServerOptions.Setup(b => b.GetMaximumMessageSize(It.IsAny<IConnection>())).ReturnsAsync((long?)null);
+        string[] messageData = { "hello", "." };
+        int messageLine = 0;
+        mocks.Connection.Setup(c => c.ReadLineBytes())
+            .Returns(() => Task.FromResult(Encoding.UTF8.GetBytes(messageData[messageLine++])));
+        mocks.Connection.Setup(c => c.CommitMessage()).ThrowsAsync(new IOException("disk full"));
+
+        await Assert.ThrowsAsync<IOException>(() => new DataVerb().Process(mocks.Connection.Object, new SmtpCommand("DATA")));
+
+        Assert.DoesNotContain(mocks.Connection.Invocations, i => i.Method.Name == nameof(IConnection.WriteResponse)
+            && ((SmtpResponse)i.Arguments[0]).Code == (int)StandardSmtpResponseCode.OK);
+        mocks.Connection.Verify(c => c.AbortMessage(), Times.Once);
+    }
+
+    /// <summary>
     ///     The Data_DoubleDots_Unescaped
     /// </summary>
     /// <returns>A <see cref="Task{T}" /> representing the async operation</returns>

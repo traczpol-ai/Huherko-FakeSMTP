@@ -233,6 +233,29 @@ namespace Huherko.FakeSmtp.ApiModel
             return !string.IsNullOrEmpty(result.SessionEncoding) ? Encoding.GetEncoding(result.SessionEncoding) : Encoding.Latin1;
         }
 
+        /// <summary>
+        /// Decodes the whole message source (headers and bodies) to text. A multipart message has no charset of its
+        /// own and the session encoding is Latin-1 unless the client declared BODY=8BITMIME, so decoding 8-bit UTF-8
+        /// parts with it produced mojibake ("ą" became "Ä", QA-001). Without a declared charset a source that is valid
+        /// UTF-8 is read as UTF-8; anything else keeps the previous behaviour (session encoding).
+        /// </summary>
+        internal static string DecodeSourceText(Message message, byte[] data, Encoding declaredCharset)
+        {
+            if (declaredCharset != null)
+            {
+                return declaredCharset.GetString(data);
+            }
+
+            try
+            {
+                return new UTF8Encoding(false, true).GetString(data);
+            }
+            catch (DecoderFallbackException)
+            {
+                return GetSessionEncodingOrAssumed(message).GetString(data);
+            }
+        }
+
 
         internal static string GetPartSource(Message message, string id)
         {

@@ -1004,8 +1004,7 @@ namespace Huherko.FakeSmtp.Controllers
         public async Task<string> GetMessageSourceRaw(Guid id)
         {
             ApiModel.Message message = await GetMessage(id);
-            var encoding = message.MimeMessage?.Body?.ContentType.CharsetEncoding ?? ApiModel.Message.GetSessionEncodingOrAssumed(message);
-            return encoding.GetString(message.Data);
+            return ApiModel.Message.DecodeSourceText(message, message.Data, message.MimeMessage?.Body?.ContentType.CharsetEncoding);
         }
 
         /// <summary>
@@ -1039,7 +1038,7 @@ namespace Huherko.FakeSmtp.Controllers
 
             if (message.MimeMessage == null)
             {
-                return Content(ApiModel.Message.GetSessionEncodingOrAssumed(message).GetString(message.Data));
+                return Content(ApiModel.Message.DecodeSourceText(message, message.Data, null));
             }
 
             string plaintext = message.MimeMessage?.TextBody;

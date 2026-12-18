@@ -188,9 +188,14 @@ public class DataVerb : IVerb
         try
         {
             await connection.Server.Options.OnMessageCompleted(connection).ConfigureAwait(false);
+
+            // QA-002: the message is committed (stored by the application) BEFORE the 250 reply. Acknowledging first
+            // let a crash or a storage failure lose mail the client already considered delivered (RFC 5321 4.1.1.4:
+            // 250 means the receiver took responsibility for the message). A failure while committing now reaches
+            // the client as an error (or a dropped connection) so it retries instead of assuming success.
+            await connection.CommitMessage().ConfigureAwait(false);
             await connection.WriteResponse(new SmtpResponse(StandardSmtpResponseCode.OK, "Mail accepted"))
                 .ConfigureAwait(false);
-            await connection.CommitMessage().ConfigureAwait(false);
         }
         catch (SmtpServerException ex)
         {
