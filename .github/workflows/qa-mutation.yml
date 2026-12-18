@@ -1,11 +1,11 @@
 # Stage 9: mutation tests. Stryker.NET mutates the pure access-control logic (address and rule normalisers, expression core)
-# and re-runs the xUnit tests that target it; a surviving mutant means a test does not check a result. Weekly and manual
-# (CPU heavy, hundreds of rebuilds); it does not touch any running service.
+# and re-runs the xUnit tests that target it; a surviving mutant means a test does not check a result. Manual only (CPU heavy,
+# hundreds of rebuilds). STATUS: INCOMPLETE. Stryker 5.2 on .NET 11 reports every mutant as survived (0 %, including trivially
+# killable ones) although the tests pass, so the score is not trustworthy yet and the break threshold is 0. Do not read the
+# score as a quality measure until this is resolved; the workflow exists to re-check after Stryker updates.
 name: QA - mutation tests
 
 on:
-  schedule:
-    - cron: '20 4 * * 1'   # Monday
   workflow_dispatch:
 
 permissions:

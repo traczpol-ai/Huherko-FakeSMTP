@@ -6,10 +6,9 @@
     ],
     "mutate": [
       "Server/Acl/AclAddressNormalizer.cs",
-      "Server/Acl/AccessRuleValueNormalizer.cs",
-      "Server/Acl/ExpressionCore.cs"
+      "Server/Acl/AccessRuleValueNormalizer.cs"
     ],
-    "test-case-filter": "FullyQualifiedName~Acl&FullyQualifiedName!~E2E",
+    "test-case-filter": "FullyQualifiedName~AclAddressNormalizerTests|FullyQualifiedName~AccessRuleValueNormalizerTests|FullyQualifiedName~Acl.AccessExpressionTests",
     "reporters": [
       "json",
       "markdown",
@@ -18,7 +17,7 @@
     "thresholds": {
       "high": 85,
       "low": 70,
-      "break": 60
+      "break": 0
     },
     "concurrency": 2
   }

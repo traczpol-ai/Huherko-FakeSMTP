@@ -142,6 +142,9 @@ BUGS = [
     {"id": "QA-008", "status": "FIXED", "area": "Test suite", "title": "Five E2E xUnit tests were stale (ADR-058/059 per-user folders and deletes, reply content type, loopback IP, HTML part)",
      "cause": "tests still described pre-ADR-058 behaviour; the main CI never ran the E2E suite", "fix": "tests updated to the documented behaviour; the QA workflow runs the E2E job as a gate",
      "tests": ["E2ETests_ImapAcl", "E2ETests_Pop3Acl", "E2ETests_WebAuth", "E2ETests_ApiCacheHeaders", "E2ETests_AuditAndRetention"]},
+    {"id": "QA-009", "status": "FIXED", "area": "Web panel", "title": "index.html contained two inline scripts that violated the panel's own Content-Security-Policy (script-src 'self')",
+     "cause": "theme and branding splash scripts were inline; Firefox and WebKit logged a violation on every page load, the UI suite failed there (23 of 39 tests), an enforced CSP would have broken the flash-free theme",
+     "fix": "scripts moved to public/splash-theme.js and public/splash-branding.js; node:test tests read the files and assert no inline script remains", "tests": ["tests/test_regressions.py::test_qa009_*", "ClientApp/tests/splashtheme.test.ts"]},
 ]
 
 OBSERVATIONS = [
