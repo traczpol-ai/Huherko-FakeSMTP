@@ -150,9 +150,12 @@ def test_extra_smtp_listener_receives_mail_and_can_be_removed(srv, admin):
 def test_server_settings_roundtrip_and_validation(srv, admin):
     cur = admin.get("/api/Server").json()
     assert cur["isRunning"] and cur["port"] == srv.smtp_port
-    r = admin.post("/api/Server", json={**cur, "numberOfMessagesToKeep": 7})
-    assert r.status_code in (200, 204, 403, 409), r.text  # editable only when settings dir is configured
-    assert admin.post("/api/Server", json={**cur, "maxMessageSize": -1}).status_code in (400, 403, 409, 200)
+    try:
+        r = admin.post("/api/Server", json={**cur, "numberOfMessagesToKeep": 7})
+        assert r.status_code in (200, 204, 403, 409), r.text  # editable only when settings dir is configured
+        assert admin.post("/api/Server", json={**cur, "maxMessageSize": -1}).status_code in (400, 403, 409, 200)
+    finally:  # restore: the retention limit would otherwise trim every later test's mailbox (it does work as designed)
+        admin.post("/api/Server", json=cur)
 
 
 @pytest.mark.covers("GET /api/admin/audit", "GET /api/admin/audit/{id}", "GET /api/admin/audit/filters", "GET /api/admin/audit/export")
