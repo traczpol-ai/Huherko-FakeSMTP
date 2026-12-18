@@ -159,7 +159,7 @@ namespace Huherko.FakeSmtp.Tests.E2E
 
                         var failed = events.First(e => e.GetProperty("action").GetString() == "auth.login.failed");
                         failed.GetProperty("targetName").GetString().Should().Be(E2EAuthHelper.AdminUser);
-                        failed.GetProperty("sourceIp").GetString().Should().Be("127.0.0.1");
+                        System.Net.IPAddress.IsLoopback(System.Net.IPAddress.Parse(failed.GetProperty("sourceIp").GetString())).Should().BeTrue(); // 127.0.0.1 or ::1 or ::ffff:127.0.0.1 depending on how localhost resolved
                         failed.GetProperty("channel").GetString().Should().Be("Web");
 
                         var settings = events.First(e => e.GetProperty("action").GetString() == "settings.updated");

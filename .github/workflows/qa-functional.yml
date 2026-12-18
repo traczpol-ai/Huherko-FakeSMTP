@@ -49,9 +49,6 @@ jobs:
   xunit-integration:
     # Existing xUnit E2E tests that start the real process (SMTP, IMAP, POP3, API), without the browser tests.
     name: Integration tests (xUnit, process based)
-    # Informational until the pre-existing failures are triaged: 4-5 E2E tests (ApiCacheHeaders, WebAuth antiforgery, ImapAcl, Pop3Acl,
-    # AuditAndRetention sourceIp) already fail on unmodified master; the main CI never ran the E2E suite. They are listed in the QA report.
-    continue-on-error: true
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:

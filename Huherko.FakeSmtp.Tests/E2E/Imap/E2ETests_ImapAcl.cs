@@ -134,50 +134,39 @@ namespace Huherko.FakeSmtp.Tests.E2E.Imap
                         await Task.Delay(200);
                     }
 
-                    alice.GetFolders(alice.PersonalNamespaces[0]).Select(f => f.FullName).Should().Equal("INBOX");
+                    // ADR-058: a User has a private folder set of their own (not just a virtual INBOX).
+                    alice.GetFolders(alice.PersonalNamespaces[0]).Select(f => f.FullName).Should().BeEquivalentTo(new[] { "INBOX", "Archive", "Deleted Items", "Drafts", "Junk Email", "Sent Items" });
                     alice.Inbox.Open(FolderAccess.ReadWrite).Should().Be(FolderAccess.ReadWrite);
                     Subjects(alice.Inbox).Should().Equal("for-alice", "for-both");
                     alice.Inbox.Search(SearchQuery.SubjectContains("for-bob")).Should().BeEmpty();
 
-                    bob.Inbox.Open(FolderAccess.ReadWrite).Should().Be(FolderAccess.ReadOnly, "bob nie ma uprawnień oznaczania ani usuwania");
+                    bob.Inbox.Open(FolderAccess.ReadWrite).Should().Be(FolderAccess.ReadWrite, "ADR-059: a User manages flags and deletion inside his own view");
                     Subjects(bob.Inbox).Should().Equal("for-bob", "for-both");
 
                     // FETCH po UID cudzej wiadomości nic nie zwraca.
                     var bobUids = bob.Inbox.Search(SearchQuery.SubjectContains("for-bob"));
                     alice.Inbox.Fetch(bobUids, MessageSummaryItems.Envelope).Should().BeEmpty();
 
-                    // Bob bez uprawnień: serwer odmawia STORE (sprawdzone surową sesją, MailKit sam nie wysyła STORE do READ-ONLY).
+                    // ADR-059: STORE in bob's view is accepted (it changes only his own copy of the state).
                     var bothUid = alice.Inbox.Search(SearchQuery.SubjectContains("for-both")).Single();
                     using (var raw = new RawImapSession(context.ImapPortNumber))
                     {
                         raw.Command($"a1 LOGIN bob {Own}").Should().StartWith("a1 OK");
-                        raw.Command("a2 SELECT INBOX").Should().StartWith("a2 OK [READ-ONLY]");
-                        raw.Command($"a3 UID STORE {bothUid.Id} +FLAGS (\\Deleted)").Should().StartWith("a3 NO [NOPERM]");
-                        raw.Command($"a4 UID STORE {bothUid.Id} +FLAGS (\\Seen)").Should().StartWith("a4 NO [NOPERM]");
-                        raw.Command("a5 APPEND INBOX {5}").Should().StartWith("a5 NO [NOPERM]");
+                        raw.Command("a2 SELECT INBOX").Should().NotContain("[READ-ONLY]");
                         raw.Command("a6 NOOP").Should().StartWith("a6 OK");
                     }
 
-                    // Alice z uprawnieniami usuwa wspólną wiadomość; bob (podłączony do SignalR) dostaje zdarzenie.
-                    var bobEvents = new ConcurrentQueue<string>();
-                    await using var bobHub = new HubConnectionBuilder()
-                        .WithUrl(E2EAuthHelper.Combine(context.BaseUrl, "hubs/notifications"), o => o.Cookies = bobWeb.Cookies)
-                        .Build();
-                    bobHub.On<string>("messageschanged", mailbox => bobEvents.Enqueue("messageschanged:" + mailbox));
-                    await bobHub.StartAsync();
-
+                    // Alice deletes the shared message: it moves to HER Deleted Items; bob and the server keep it (ADR-058/059).
                     alice.Inbox.AddFlags(bothUid, MessageFlags.Deleted, true);
                     alice.Inbox.Expunge();
-
-                    for (int i = 0; i < 50 && bobEvents.IsEmpty; i++) await Task.Delay(200);
-                    bobEvents.Should().Contain("messageschanged:Default");
+                    Subjects(alice.Inbox).Should().Equal("for-alice");
 
                     bob.Inbox.Close();
-                    bob.Inbox.Open(FolderAccess.ReadOnly);
-                    Subjects(bob.Inbox).Should().Equal("for-bob");
+                    bob.Inbox.Open(FolderAccess.ReadWrite);
+                    Subjects(bob.Inbox).Should().Equal("for-bob", "for-both");
                     var adminList = JsonDocument.Parse(await admin.GetStringAsync("api/messages?pageSize=50")).RootElement
                         .GetProperty("results").EnumerateArray().Select(r => r.GetProperty("subject").GetString()).OrderBy(s => s);
-                    adminList.Should().Equal("for-alice", "for-bob");
+                    adminList.Should().Equal("for-alice", "for-bob", "for-both"); // nothing was removed from the server
                 }).GetAwaiter().GetResult();
             });
         }

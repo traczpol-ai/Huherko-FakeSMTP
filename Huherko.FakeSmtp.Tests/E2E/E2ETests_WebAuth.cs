@@ -113,7 +113,7 @@ namespace Huherko.FakeSmtp.Tests.E2E
 
                     var noTokenReply = new HttpRequestMessage(HttpMethod.Post, "api/messages/" + Guid.NewGuid() + "/reply")
                     {
-                        Content = new StringContent("{}", System.Text.Encoding.UTF8, "application/json"),
+                        Content = new StringContent("<p>hi</p>", System.Text.Encoding.UTF8, "text/html"), // the endpoint consumes text/html or multipart only; JSON would be a 415 before the CSRF check
                     };
                     (await client.SendAsync(noTokenReply)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
 

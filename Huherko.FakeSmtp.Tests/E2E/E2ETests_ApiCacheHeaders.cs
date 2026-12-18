@@ -38,7 +38,7 @@ namespace Huherko.FakeSmtp.Tests.E2E
                         message.From.Add(MailboxAddress.Parse("sender@sender.example"));
                         message.To.Add(MailboxAddress.Parse("rcpt@example.com"));
                         message.Subject = "cache-check";
-                        message.Body = new TextPart("plain") { Text = "Body cache-check" };
+                        message.Body = new BodyBuilder { TextBody = "Body cache-check", HtmlBody = "<p>Body cache-check</p>" }.ToMessageBody(); // /html answers 404 for a message without an HTML part
                         smtp.Connect("localhost", context.SmtpPortNumber, SecureSocketOptions.StartTls, new CancellationTokenSource(TimeSpan.FromSeconds(10)).Token);
                         smtp.Send(message);
                         smtp.Disconnect(true);

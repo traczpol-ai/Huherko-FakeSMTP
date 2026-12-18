@@ -133,18 +133,12 @@ namespace Huherko.FakeSmtp.Tests.E2E.Pop3
                         bob.Authenticate("bob", Own);
                         Subjects(bob).Should().Equal("for-bob", "for-both");
 
-                        // Bob bez uprawnienia usuwania: DELE odrzucone przez serwer.
-                        Action delete = () => bob.DeleteMessage(0);
-                        delete.Should().Throw<Pop3CommandException>();
+                        // ADR-059: a User deletes only from his own view (into his Deleted Items), so DELE is accepted without the
+                        // server-side delete permission. It only marks the message; RSET takes the mark off again.
+                        bob.DeleteMessage(0);
+                        bob.Reset();
                         bob.Disconnect(true);
                     }
-
-                    var bobEvents = new ConcurrentQueue<string>();
-                    await using var bobHub = new HubConnectionBuilder()
-                        .WithUrl(E2EAuthHelper.Combine(context.BaseUrl, "hubs/notifications"), o => o.Cookies = bobCookies)
-                        .Build();
-                    bobHub.On<string>("messageschanged", mailbox => bobEvents.Enqueue("messageschanged:" + mailbox));
-                    await bobHub.StartAsync();
 
                     using (var alice = Pop3Connect(context))
                     {
@@ -155,19 +149,16 @@ namespace Huherko.FakeSmtp.Tests.E2E.Pop3
                         alice.Disconnect(true);
                     }
 
-                    for (int i = 0; i < 50 && bobEvents.IsEmpty; i++) await Task.Delay(200);
-                    bobEvents.Should().Contain("messageschanged:Default");
-
                     using (var bob = Pop3Connect(context))
                     {
                         bob.Authenticate("bob", Own);
-                        Subjects(bob).Should().Equal("for-bob");
+                        Subjects(bob).Should().Equal("for-bob", "for-both"); // alice's delete is private to her view (ADR-059)
                         bob.Disconnect(true);
                     }
 
                     var adminList = JsonDocument.Parse(await admin.GetStringAsync("api/messages?pageSize=50")).RootElement
                         .GetProperty("results").EnumerateArray().Select(r => r.GetProperty("subject").GetString()).OrderBy(s => s);
-                    adminList.Should().Equal("for-alice", "for-bob");
+                    adminList.Should().Equal("for-alice", "for-bob", "for-both"); // nothing was removed from the server
                 }).GetAwaiter().GetResult();
             }, options);
         }
