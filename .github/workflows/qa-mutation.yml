@@ -1,0 +1,45 @@
+# Stage 9: mutation tests. Stryker.NET mutates the pure access-control logic (address and rule normalisers, expression core)
+# and re-runs the xUnit tests that target it; a surviving mutant means a test does not check a result. Manual only (CPU heavy,
+# hundreds of rebuilds). STATUS: INCOMPLETE. Stryker 5.2 on .NET 11 reports every mutant as survived (0 %, including trivially
+# killable ones) although the tests pass, so the score is not trustworthy yet and the break threshold is 0. Do not read the
+# score as a quality measure until this is resolved; the workflow exists to re-check after Stryker updates.
+name: QA - mutation tests
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_NOLOGO: 'true'
+  DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
+  SkipClientApp: 'true'
+
+jobs:
+  stryker:
+    name: Stryker.NET (access-control logic)
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          dotnet-version: '11.0.x'
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ~/.nuget/packages
+          key: nuget-linux-mut-${{ hashFiles('**/*.csproj') }}
+          restore-keys: nuget-linux-mut-
+      - name: Restore tools
+        run: dotnet tool restore
+      - name: Mutation run (fails below the break threshold in stryker-config.json)
+        working-directory: Huherko.FakeSmtp.Tests
+        run: dotnet tool run dotnet-stryker -f stryker-config.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: mutation-report
+          path: Huherko.FakeSmtp.Tests/StrykerOutput

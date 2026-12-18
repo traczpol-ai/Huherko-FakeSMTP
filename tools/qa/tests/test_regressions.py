@@ -42,3 +42,19 @@ def test_qa_o4_branding_name_is_not_reset_by_a_body_without_instance_name(srv, a
     assert "Keep Me" in admin.get("/api/admin/branding").text  # still there
     assert admin.put("/api/admin/branding/name", json={"instanceName": ""}).status_code == 200  # explicit reset still works
     assert "Keep Me" not in admin.get("/api/admin/branding").text
+
+
+@pytest.mark.covers("BUG.QA-009", "UI.login_logout")
+def test_qa009_panel_page_has_no_inline_script_blocked_by_its_own_csp(srv):
+    """QA-009: index.html carried two inline scripts although the panel CSP is script-src 'self'; Firefox and WebKit logged a
+    violation on every page load (and an enforced CSP would have broken the flash-free theme)."""
+    import re
+    import requests
+    r = requests.get(srv.base + "/")
+    assert r.status_code == 200
+    csp = r.headers.get("Content-Security-Policy-Report-Only") or r.headers.get("Content-Security-Policy", "")
+    assert "script-src 'self'" in csp and "'unsafe-inline'" not in csp.split("script-src")[1].split(";")[0]
+    inline = re.findall(r"<script(?![^>]*\bsrc=)[^>]*>", r.text)
+    assert inline == [], f"inline scripts violate the CSP: {inline}"
+    for name in ("splash-theme.js", "splash-branding.js"):
+        assert requests.get(srv.base + "/" + name).status_code == 200

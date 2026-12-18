@@ -264,3 +264,4 @@ out/
 .chrome-debug-profile*
 .edge-debug-profile*
 __pycache__/
+StrykerOutput/

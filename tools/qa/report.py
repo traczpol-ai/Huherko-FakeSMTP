@@ -84,6 +84,11 @@ def main():
     ap.add_argument("--pytest", required=True); ap.add_argument("--unit"); ap.add_argument("--e2e"); ap.add_argument("--smtplib-tests")
     ap.add_argument("--perf", default=""); ap.add_argument("--openapi", default=str(Path(__file__).parent / "inventory" / "openapi.json"))
     ap.add_argument("--out", required=True); ap.add_argument("--notes", default="")
+    ap.add_argument("--include", default="", help="comma separated id prefixes: report only these feature ids (no HTTP operations)")
+    ap.add_argument("--exclude", default="", help="comma separated id prefixes left out (covered by another workflow)")
+    ap.add_argument("--title", default="")
+    ap.add_argument("--run-id", default=""); ap.add_argument("--run-url", default=""); ap.add_argument("--sha", default=""); ap.add_argument("--event", default="")
+    ap.add_argument("--coverage", default="", help="JSON file with code coverage percentages {backend_line_pct, frontend_line_pct}")
     a = ap.parse_args()
     out = Path(a.out); out.mkdir(parents=True, exist_ok=True)
 
@@ -112,7 +117,10 @@ def main():
             return None
         return "FAIL" if "FAIL" in parts else ("PASS" if "PASS" in parts else parts[0])
 
+    inc = tuple(x for x in a.include.split(",") if x); exc = tuple(x for x in a.exclude.split(",") if x)
     for fid, area, name, evidence, frags in FEATURES:
+        if (inc and not fid.startswith(inc)) or (exc and fid.startswith(exc)):
+            continue
         tests = by_cover.get(fid, [])
         unit = unit_summary(trx, frags) if frags else None
         st = status_of(tests, unit)
@@ -128,7 +136,7 @@ def main():
                      "unit_tests": unit[0] if unit else 0, "unit_failed": unit[2] if unit else 0, "reason": reason,
                      "test_ids": [t["id"].split("::", 1)[-1] for t in tests][:6]})
 
-    for op, grp in ops + extra_ops:
+    for op, grp in ([] if inc else ops + extra_ops):
         tests = by_cover.get(norm_op(op), [])
         unit = None
         low = op.lower()
@@ -172,7 +180,14 @@ def main():
             if d.get("seed"): perf["seed"] = d["seed"]
             perf.setdefault("server_log_errors", []).extend(d.get("server_log_errors", []))
 
+    cov = json.load(open(a.coverage)) if a.coverage and Path(a.coverage).exists() else {}
+    durations = collections.defaultdict(float)
+    for t in py:
+        durations[t["layer"]] += t.get("duration", 0)
     report = {"generated": datetime.now(timezone.utc).isoformat(timespec="seconds"), "notes": a.notes,
+              "github_actions": {"run_id": a.run_id, "run_url": a.run_url, "sha": a.sha, "event": a.event},
+              "code_coverage": cov, "duration_seconds_by_layer": {k: round(v, 1) for k, v in durations.items()},
+              "tests_prepared": len(py) + len(trx), "tests_executed": sum(1 for t in py if t["status"] in ("PASS", "FAIL")) + len(trx),
               "totals": {"qa_blackbox": dict(qa), "qa_total": len(py), "xunit_total": len(trx), "xunit": dict(xu), "features_total": total,
                          "feature_status": dict(counts), "functional_coverage_pct": pct(covered), "functional_plus_partial_pct": pct(covered + counts["PARTIAL"])},
               "qa_layers": {k: dict(v) for k, v in qa_layers.items()}, "features": rows, "tests": py, "performance": perf,
@@ -188,6 +203,13 @@ def main():
     md = render_md(report, rows, perf)
     (out / "functional-test-report.md").write_text(md)
     (out / "functional-test-report.html").write_text(render_html(report, rows, perf))
+    # stage 9 names
+    import shutil
+    shutil.copy(out / "functional-test-report.json", out / "functional-tests.json")
+    shutil.copy(out / "functional-test-report.md", out / "functional-tests.md")
+    shutil.copy(out / "functional-test-report.html", out / "functional-tests.html")
+    shutil.copy(out / "test-coverage-matrix.csv", out / "test-coverage.csv")
+    (out / "performance-results.json").write_text(json.dumps(perf or {"status": "NOT RUN in this workflow (dedicated runner)"}, indent=1))
     print(json.dumps(report["totals"], indent=1))
 
 
@@ -219,7 +241,10 @@ def fmt_perf_table(perf):
 
 def render_md(rep, rows, perf):
     t = rep["totals"]
-    L = [f"# Huherko FakeSMTP: functional, integration and performance test report (stage 7)", "", f"Generated {rep['generated']}.", ""]
+    L = [f"# Huherko FakeSMTP: functional, integration and performance test report ", "", f"Generated {rep['generated']}.", ""]
+    g = rep.get("github_actions") or {}
+    if g.get("run_id"):
+        L += [f"GitHub Actions run: [{g['run_id']}]({g.get('run_url', '')}), commit `{g.get('sha', '')[:10]}`, event `{g.get('event', '')}`.", ""]
     if rep["notes"]:
         L += [rep["notes"], ""]
     L += ["## Summary", "",
@@ -227,6 +252,8 @@ def render_md(rep, rows, perf):
           f"- Existing xUnit suite re-run on the final code: **{t['xunit_total']} tests**, {t['xunit']}",
           f"- Functional inventory: **{t['features_total']} items** (API operations from OpenAPI plus features found in the code): {t['feature_status']}",
           f"- Functional coverage: **{t['functional_coverage_pct']} %** PASS with a functional test; {t['functional_plus_partial_pct']} % including items covered only by the contract sweep (PARTIAL).",
+          f"- Tests prepared: **{rep.get('tests_prepared')}**, executed: **{rep.get('tests_executed')}**; time per layer (s): {rep.get('duration_seconds_by_layer')}",
+          f"- Code coverage: {rep.get('code_coverage') or 'not measured in this run'}",
           f"- Bugs found and fixed: **{len(rep['bugs_fixed'])}**; open issues: **{len(rep['open_issues'])}**.", ""]
     L += ["## Test layers (black-box)", "", "| Layer | PASS | FAIL | SKIPPED | INCOMPLETE |", "|---|---|---|---|---|"]
     for k, v in rep["qa_layers"].items():
@@ -299,7 +326,7 @@ def render_html(rep, rows, perf):
     body = "\n".join(out)
     rows_html = "".join(f"<tr><td>{html.escape(r['id'])}</td><td>{html.escape(r['area'])}</td><td class='{r['status'].replace(' ', '')}'>{r['status']}</td><td>{r['qa_tests']}</td><td>{r['unit_tests']}</td><td>{html.escape(r['reason'])}</td></tr>" for r in rows)
     css += ".PASS{color:#157f3b;font-weight:600}.FAIL{color:#c0262d;font-weight:700}.PARTIAL{color:#9a6a00}.NOTTESTED,.INCOMPLETE{color:#8a4b00;font-weight:600}"
-    return (f"<!doctype html><html lang='en'><head><meta charset='utf-8'><title>Huherko FakeSMTP stage 7 test report</title><style>{css}</style></head><body>{body}"
+    return (f"<!doctype html><html lang='en'><head><meta charset='utf-8'><title>Huherko FakeSMTP test report</title><style>{css}</style></head><body>{body}"
             f"<h2>Coverage matrix</h2><table><tr><th>Item</th><th>Area</th><th>Status</th><th>QA tests</th><th>xUnit tests</th><th>Note</th></tr>{rows_html}</table></body></html>")
 
 

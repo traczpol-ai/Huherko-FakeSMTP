@@ -11,7 +11,7 @@ paths = ['''(^|/)third_party/''']
 [[allowlists]]
 description = "Synthetic passwords and tokens in test projects (generic-api-key rule only; every other rule still applies to tests)."
 targetRules = ['generic-api-key']
-paths = ['''(^|/)[^/]*Tests?(/|\.ps1$)''', '''(^|/)Rnwood\.Smtp4dev\.Tests/''']
+paths = ['''(^|/)[^/]*Tests?(/|\.ps1$)''', '''(^|/)tools/(qa|stage8)/tests/''', '''(^|/)Rnwood\.Smtp4dev\.Tests/''']
 
 [[allowlists]]
 description = "History of the upstream smtp4dev project that this fork started from: old directory names, sample projects and a test TLS key (public upstream test fixtures)."

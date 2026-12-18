@@ -31,8 +31,7 @@ test("restoring default overwrites the custom cache", () => {
 });
 
 // Skrypt startowy w index.html czyta ten sam klucz i podmienia tytuł oraz splash, zanim załaduje się aplikacja.
-const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
-const script = /<script type="text\/javascript">((?:(?!<\/script>)[\s\S])*?fakesmtp-branding(?:(?!<\/script>)[\s\S])*?)<\/script>/.exec(html)![1];
+const script = readFileSync(new URL("../public/splash-branding.js", import.meta.url), "utf8");
 
 function splash(stored: object | null) {
     const children: any[] = [];

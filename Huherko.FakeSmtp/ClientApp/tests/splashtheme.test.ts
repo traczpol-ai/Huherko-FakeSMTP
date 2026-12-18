@@ -4,8 +4,13 @@ import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 
 // The inline script in index.html runs before the app loads; it must honour the stored theme (no black flash on refresh).
+// The script lives in public/splash-theme.js (not inline: the panel Content-Security-Policy allows script-src 'self' only).
+const script = readFileSync(new URL("../public/splash-theme.js", import.meta.url), "utf8");
 const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
-const script = /<script type="text\/javascript">([\s\S]*?)<\/script>/.exec(html)![1];
+test("index.html loads the theme script from a file and has no inline script", () => {
+    assert.ok(html.includes('src="/splash-theme.js"'));
+    assert.equal((html.match(/<script(?![^>]*\bsrc=)[^>]*>/g) ?? []).length, 0);
+});
 
 function run(stored: object | null, systemDark: boolean): string[] {
     const classes = new Set<string>();
