@@ -252,9 +252,21 @@ def test_token_renewal_and_parallel_token_use(world):
 
 
 @pytest.mark.area("ratelimit")
-def test_default_limit_does_not_disturb_normal_use_and_lockout_still_works(world):
+def test_default_limit_does_not_disturb_normal_use_and_lockout_still_works():
     """600 requests in a row stay far below the default (1200 per minute and account); repeated failed sign-ins still lock the account."""
-    w = world
+    srv = Server().start()  # default limits
+    try:
+        _default_limit_body(srv)
+    finally:
+        srv.cleanup()
+
+
+def _default_limit_body(srv):
+    admin = srv.admin()
+    ua = make_user(admin, "user-a", "a@s8.test")
+    w = type("W", (), {})()
+    w.srv, w.admin = srv, admin
+    w.a = Api.login(srv, "user-a", PW)
     c = Api.bearer(w.srv, w.a.create_token("series"))
     codes = [c.get("/api/Messages?pageSize=1").status_code for _ in range(600)]
     assert set(codes) == {200}, {x for x in codes if x != 200}

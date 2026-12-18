@@ -141,7 +141,7 @@ def imap_problems(srv, timeout=20):
 
 @pytest.fixture(scope="module")
 def fz():
-    s = Server().start()
+    s = Server(env={"SERVEROPTIONS__APIRATELIMITPERMINUTE": "0", "SERVEROPTIONS__APIANONYMOUSRATELIMITPERMINUTE": "0"}).start()
     admin = s.admin()
     yield s, admin
     s.cleanup()

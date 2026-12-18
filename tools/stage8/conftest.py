@@ -37,7 +37,9 @@ def make_user(admin, name, rcpt=None, **flags):
 @pytest.fixture(scope="module")
 def world():
     """Administrator, User-A (sees a@s8.test) and User-B (sees b@s8.test) on one isolated instance."""
-    s = Server().start()
+    # The shared instance runs without API rate limits: these tests hammer one account and one address on purpose.
+    # The limiter itself is covered by two dedicated tests that start their own instances (defaults / low limits).
+    s = Server(env={"SERVEROPTIONS__APIRATELIMITPERMINUTE": "0", "SERVEROPTIONS__APIANONYMOUSRATELIMITPERMINUTE": "0"}).start()
     admin = s.admin()
     ua = make_user(admin, "user-a", "a@s8.test")
     ub = make_user(admin, "user-b", "b@s8.test")
