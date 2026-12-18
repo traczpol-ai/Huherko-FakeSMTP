@@ -1,0 +1,77 @@
+# Stage 10, section 5B: tests in an isolated Docker environment. The Linux image from Dockerfile.linux is built from the
+# published application and tested as an installation from scratch: empty volume, first start, HEALTHCHECK, first administrator,
+# delivery, restart, crash recovery (docker kill), configuration through environment variables, read-only root file system.
+# The tests never touch anything but their own containers and volumes; ports are published on 127.0.0.1 only.
+#
+#   pull request : when the image, the Dockerfiles or the tests change
+#   daily 05:15  : always (catches base-image changes)
+name: QA - docker
+
+on:
+  pull_request:
+    paths:
+      - 'Dockerfile.linux*'
+      - 'docker-compose.yml'
+      - 'tools/qa/docker/**'
+      - 'tools/qa/harness.py'
+      - '.github/workflows/qa-docker.yml'
+  push:
+    branches:
+      - master
+    paths:
+      - 'Dockerfile.linux*'
+      - 'tools/qa/docker/**'
+  schedule:
+    - cron: '15 5 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qa-docker-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_NOLOGO: 'true'
+  DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
+
+jobs:
+  image:
+    name: Fresh installation in Docker
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          dotnet-version: '11.0.x'
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '26'
+      - name: Publish and build the image
+        run: |
+          dotnet publish Huherko.FakeSmtp/Huherko.FakeSmtp.csproj -c Release -o out
+          docker build -f Dockerfile.linux -t huherko-fakesmtp:qa .
+      - name: Python dependencies
+        run: python3 -m pip install -r tools/qa/requirements.txt
+      - name: Run the container tests
+        env:
+          QA_IMAGE: huherko-fakesmtp:qa
+          QA_RESULTS: ${{ github.workspace }}/out-results/qa-docker.json
+        run: |
+          mkdir -p out-results
+          python3 -m pytest tools/qa/docker -q --timeout=900
+      - name: Gate (the suite must have run)
+        if: always()
+        run: python3 tools/qa/gate.py --out out-results/merged.json --results 'out-results/qa-docker.json' --require docker:5
+      - name: Docker logs on failure
+        if: failure()
+        run: docker ps -a; for c in $(docker ps -aq); do docker logs --tail 60 "$c" || true; done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: qa-docker-results
+          path: out-results

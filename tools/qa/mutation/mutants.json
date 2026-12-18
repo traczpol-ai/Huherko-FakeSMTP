@@ -1,0 +1,148 @@
+[
+ {
+  "id": "M01-data-needs-recipient",
+  "file": "smtpserver/Rnwood.SmtpServer/Verbs/DataVerb.cs",
+  "find": "connection.CurrentMessage.Recipients.Count == 0",
+  "replace": "connection.CurrentMessage.Recipients.Count == -1",
+  "why": "DATA without a recipient is accepted again (RFC 5321 4.1.4)",
+  "suite": "qa",
+  "tests": [
+   "tests/test_protocol_conformance.py",
+   "-k",
+   "sequence"
+  ]
+ },
+ {
+  "id": "M02-ehlo-size-syntax",
+  "file": "smtpserver/Rnwood.SmtpServer/Extensions/SizeExtension.cs",
+  "find": "\"SIZE {0}\"",
+  "replace": "\"SIZE={0}\"",
+  "why": "EHLO advertises SIZE in the non-RFC form again",
+  "suite": "qa",
+  "tests": [
+   "tests/test_protocol_conformance.py",
+   "-k",
+   "ehlo or size"
+  ]
+ },
+ {
+  "id": "M03-dot-unstuffing",
+  "file": "smtpserver/Rnwood.SmtpServer/Verbs/DataVerb.cs",
+  "find": "return data.Skip(1).ToArray();",
+  "replace": "return data;",
+  "why": "leading dots of message lines are no longer un-stuffed",
+  "suite": "qa",
+  "tests": [
+   "tests/test_protocol_conformance.py",
+   "-k",
+   "dot_stuffing"
+  ]
+ },
+ {
+  "id": "M04-size-limit-boundary",
+  "file": "smtpserver/Rnwood.SmtpServer/Verbs/DataVerb.cs",
+  "find": "additionalSize > maxMessageSize.Value - messageSize",
+  "replace": "additionalSize >= maxMessageSize.Value - messageSize",
+  "why": "a message of exactly MaxMessageSize bytes is rejected (off by one)",
+  "suite": "qa",
+  "tests": [
+   "tests/test_configuration_observability.py",
+   "-k",
+   "size"
+  ]
+ },
+ {
+  "id": "M05-smuggling-guard",
+  "file": "smtpserver/Rnwood.SmtpServer/Verbs/DataVerb.cs",
+  "find": "&& !(previousLineBare.HasValue && previousLineBare.Value != thisLineBare);",
+  "replace": ";",
+  "why": "SMTP smuggling guard (RA-004) removed: mixed line endings end DATA",
+  "suite": "stage8",
+  "tests": [
+   "test_mime_fuzz.py",
+   "-k",
+   "smuggling"
+  ]
+ },
+ {
+  "id": "M06-rate-limit-boundary",
+  "file": "Huherko.FakeSmtp/Server/Http/ApiRateLimiter.cs",
+  "find": "if (total >= limitPerMinute)",
+  "replace": "if (total > limitPerMinute)",
+  "why": "API rate limit lets one request more through than configured",
+  "suite": "qa",
+  "tests": [
+   "tests/test_configuration_observability.py",
+   "-k",
+   "rate_limit"
+  ]
+ },
+ {
+  "id": "M07-admin-policy",
+  "file": "Huherko.FakeSmtp/Server/Identity/AppAuthentication.cs",
+  "find": ".RequireRole(Role.AdministratorName)\n                .Build());\n            options.AddPolicy(CanMarkMessagesReadPolicy",
+  "replace": ".Build());\n            options.AddPolicy(CanMarkMessagesReadPolicy",
+  "why": "every signed-in user passes the administrator-only policy",
+  "suite": "qa",
+  "tests": [
+   "tests/test_api_admin.py",
+   "tests/test_admin_more.py"
+  ],
+  "runs": [
+   {
+    "suite": "qa",
+    "tests": [
+     "tests/test_api_admin.py",
+     "tests/test_admin_more.py"
+    ]
+   },
+   {
+    "suite": "stage8",
+    "tests": [
+     "test_authz_session.py",
+     "-k",
+     "admin_surface"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "M08-retention-off-by-one",
+  "file": "Huherko.FakeSmtp/Server/FakeSmtpServer.cs",
+  "find": ".Skip(serverOptions.CurrentValue.NumberOfMessagesToKeep)\n                .Select(m => m.Id)\n                .ToList();",
+  "replace": ".Skip(serverOptions.CurrentValue.NumberOfMessagesToKeep + 1)\n                .Select(m => m.Id)\n                .ToList();",
+  "why": "one message more than NumberOfMessagesToKeep is kept",
+  "suite": "qa",
+  "tests": [
+   "tests/test_configuration_observability.py",
+   "-k",
+   "messages_to_keep or env_equals"
+  ]
+ },
+ {
+  "id": "M09-health-always-ok",
+  "file": "Huherko.FakeSmtp/Controllers/HealthController.cs",
+  "find": "smtpServer.IsRunning ? \"ok\" : \"degraded\"",
+  "replace": "\"ok\"",
+  "why": "health says ok although no SMTP listener runs",
+  "suite": "qa",
+  "tests": [
+   "tests/test_configuration_observability.py",
+   "-k",
+   "occupied or health"
+  ]
+ },
+ {
+  "id": "M10-wrong-password-accepted",
+  "file": "Huherko.FakeSmtp/Server/Identity/AppPasswordHasher.cs",
+  "find": "                default:\n                    return PasswordCheckResult.Failed;",
+  "replace": "                default:\n                    return PasswordCheckResult.Success;",
+  "why": "a wrong password is accepted",
+  "suite": "qa",
+  "tests": [
+   "tests/test_api_admin.py",
+   "-k",
+   "login or password"
+  ]
+ }
+]

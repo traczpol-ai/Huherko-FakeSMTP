@@ -1,0 +1,54 @@
+# Stage 10, section 7: the central Quality Gate. One job, one required status check ("Quality Gate").
+#
+# It does not run tests itself. It waits for the other workflows of the same commit, reads their real conclusions through the
+# GitHub API and applies tools/qa/gate-policy.json: a required workflow or job that failed, was cancelled, was skipped, or never
+# ran is a BLOCK (a missing result is not a pass). Scheduled heavy suites (performance, mutation, weekly campaign, docker) never
+# block a pull request; their last result on master is printed in the summary.
+#
+# Branch protection / ruleset (needs repository admin, NOT applied by this repository's automation): see docs/branch-protection.md.
+name: Quality Gate
+
+on:
+  pull_request:
+  push:
+    branches:
+      - master
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: 'Commit to evaluate (default: the workflow commit)'
+        required: false
+
+permissions:
+  contents: read
+  actions: read
+  checks: read
+
+concurrency:
+  group: quality-gate-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: true
+
+jobs:
+  gate:
+    name: Quality Gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Evaluate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.event.inputs.sha || github.event.pull_request.head.sha || github.sha }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          set -o pipefail
+          python3 tools/qa/quality_gate.py --repo "$GITHUB_REPOSITORY" --sha "$SHA" --self-run "$GITHUB_RUN_ID" --event "$EVENT" --out out/gate --wait-minutes 75 | tee out/gate.txt || rc=$?
+          cat out/gate/quality-gate.md >> "$GITHUB_STEP_SUMMARY"
+          exit ${rc:-0}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: quality-gate
+          path: out/gate

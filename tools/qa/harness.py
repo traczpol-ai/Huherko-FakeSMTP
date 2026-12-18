@@ -58,11 +58,13 @@ class Server:
 
     # ---- lifecycle -------------------------------------------------------------------------------------------
     def start(self, timeout: float = 90.0) -> "Server":
-        cmd = find_app() + [
+        base = [
             f"--urls={self.base}", f"--smtpport={self.smtp_port}", f"--imapport={self.imap_port}",
             f"--pop3port={self.pop3_port}", "--disableipv6", f"--baseappdatapath={self.dir / 'data'}",
             "--db=qa.db",
-        ] + self.extra_args
+        ]
+        overridden = {a.split("=")[0].lower() for a in self.extra_args}      # an option given by the test replaces the default
+        cmd = find_app() + [a for a in base if a.split("=")[0].lower() not in overridden] + self.extra_args
         env = dict(os.environ, **self.env)
         env.setdefault("DOTNET_CLI_TELEMETRY_OPTOUT", "1")
         cwd = self.workdir or str(Path(find_app()[-1]).parent)

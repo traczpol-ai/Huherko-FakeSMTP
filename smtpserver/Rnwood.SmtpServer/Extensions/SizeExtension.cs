@@ -48,11 +48,11 @@ public class SizeExtension : IExtension
             long? maxMessageSize =
                 await Connection.Server.Options.GetMaximumMessageSize(Connection).ConfigureAwait(false);
 
-            // If the max message size is non-negative, place it in the optional parameter of the SIZE keyword
+            // RFC 1870 section 4: the advertised maximum follows the keyword after a space ("SIZE 52428800"), not an equals sign.
             bool shouldReportMaximumMessageSize = maxMessageSize.HasValue && maxMessageSize >= 0;
             if (shouldReportMaximumMessageSize)
             {
-                return new[] { string.Format(CultureInfo.InvariantCulture, "SIZE={0}", maxMessageSize.Value) };
+                return new[] { string.Format(CultureInfo.InvariantCulture, "SIZE {0}", maxMessageSize.Value) };
             }
 
             return new[] { "SIZE" };

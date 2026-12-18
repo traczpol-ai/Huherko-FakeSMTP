@@ -14,7 +14,7 @@ import requests
 pytestmark = pytest.mark.layer("api")
 
 PUBLIC = {"POST /api/account/login", "POST /api/account/login/passkey", "GET /api/branding", "GET /api/branding/logo", "GET /api/ClientSettings",
-          "GET /api/account/entra/status", "GET /api/account/entra/login", "GET /api/account/entra/callback", "GET /api/Version",
+          "GET /api/account/entra/status", "GET /api/account/entra/login", "GET /api/account/entra/callback", "GET /api/Version", "GET /api/health",
           "GET /api/account/me", "POST /api/account/passkeys/options", "POST /api/account/logout"}
 SKIP_ADMIN = {"POST /api/account/logout"}  # would end the shared session
 

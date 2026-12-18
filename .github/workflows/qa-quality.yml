@@ -1,0 +1,246 @@
+# Stage 10: contract, protocol conformance, idempotency, configuration, observability, property-based and differential tests,
+# build reproducibility and flaky-test detection (tools/qa). All run against throw-away application instances that a test starts
+# itself; nothing here is heavy, so everything runs on GitHub-hosted runners.
+#
+#   pull request : contract-conformance-idempotency, configuration-observability, property-differential (25 examples, fixed seed)
+#   push (main)  : the same plus reproducible build and the gate self-tests
+#   daily 04:30  : property-differential with 300 random examples (new seed every day), a light load check, flaky detection
+#   manual       : `examples` input
+# The final job `Report and gate` fails when a required suite did not run, a test failed, or a layer executed fewer tests than its minimum.
+name: QA - quality tests
+
+on:
+  pull_request:
+  push:
+    branches:
+      - master
+      - feature/multi-user-access-control
+      - 'claude/**'
+  schedule:
+    - cron: '30 4 * * *'
+  workflow_dispatch:
+    inputs:
+      examples:
+        description: 'Hypothesis examples per property test'
+        default: '300'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qa-quality-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_NOLOGO: 'true'
+  DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
+
+jobs:
+  build:
+    name: Build application
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          dotnet-version: '11.0.x'
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '26'
+      - run: dotnet publish Huherko.FakeSmtp/Huherko.FakeSmtp.csproj -c Release -o out/app
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: qa-quality-app
+          path: out/app
+          retention-days: 3
+
+  tests:
+    name: ${{ matrix.suite }}
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - suite: contract-conformance-idempotency
+            files: tests/test_contract.py tests/test_protocol_conformance.py tests/test_idempotency.py
+          - suite: configuration-observability
+            files: tests/test_configuration_observability.py
+          - suite: property-differential
+            files: tests/test_property_differential.py
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          dotnet-version: '11.0.x'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: qa-quality-app
+          path: out/app
+      - name: Python dependencies
+        run: python3 -m pip install -r tools/qa/requirements.txt
+      - name: Run tests
+        working-directory: tools/qa
+        env:
+          FAKESMTP_APP: ${{ github.workspace }}/out/app/Huherko.FakeSmtp.dll
+          QA_RESULTS: ${{ github.workspace }}/out/qa-quality-${{ matrix.suite }}.json
+          # pull requests: few examples, fixed seed (a failure is reproducible); daily and manual: many, random seed
+          QA_PROPERTY_EXAMPLES: ${{ github.event_name == 'schedule' && '300' || github.event_name == 'workflow_dispatch' && github.event.inputs.examples || '25' }}
+          QA_DERANDOMIZE: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '0' || '1' }}
+        run: python3 -m pytest ${{ matrix.files }} -q --timeout=900 --junitxml=${{ github.workspace }}/out/qa-quality-${{ matrix.suite }}.xml
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: qa-quality-results-${{ matrix.suite }}
+          path: |
+            out/qa-quality-*.json
+            out/qa-quality-*.xml
+            tools/qa/.hypothesis
+
+  gate-selftest:
+    # The decision logic of the central Quality Gate is itself tested: every blocking condition of the policy must block.
+    name: Quality Gate self-tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - run: python3 -m pip install pytest
+      - run: python3 -m pytest tools/qa/selftest -q
+
+  reproducible-build:
+    name: Reproducible build
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          dotnet-version: '11.0.x'
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '26'
+      - name: Build twice from scratch and compare SHA-256 of assemblies and client files
+        run: python3 tools/qa/repro_build.py --out out/repro
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: qa-repro-build
+          path: out/repro/repro-build.json
+
+  light-load:
+    # A bounded load check (5 virtual users for one minute, 600 SMTP messages) on the shared runner. It detects gross regressions
+    # and feeds performance-history.json; the numbers are NOT comparable with the dedicated-runner baselines (different hardware).
+    name: Light load check
+    needs: build
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          dotnet-version: '11.0.x'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: qa-quality-app
+          path: out/app
+      - name: Install k6 and Python dependencies
+        env:
+          K6_VERSION: v0.57.0
+        run: |
+          python3 -m pip install -r tools/qa/requirements.txt
+          curl -sSL "https://github.com/grafana/k6/releases/download/${K6_VERSION}/k6-${K6_VERSION}-linux-amd64.tar.gz" | tar xz -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/k6-${K6_VERSION}-linux-amd64" >> "$GITHUB_PATH"
+      - name: Run (normal load and 600 SMTP messages)
+        env:
+          FAKESMTP_APP: ${{ github.workspace }}/out/app/Huherko.FakeSmtp.dll
+        run: python3 tools/qa/perf/run_perf.py --phases normal,smtp --smtp-levels 10 --phase-seconds 30 --out out/perf-light.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: qa-light-load
+          path: out/perf-light.json
+
+  report:
+    name: Report and gate
+    needs: [build, tests, gate-selftest, reproducible-build, light-load]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write        # only to append the history to the qa-history branch (scheduled runs on the default branch)
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          path: results
+      - name: Gate
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          python3 - <<'PY'
+          import json, os, sys
+          needs = json.loads(os.environ["NEEDS"])
+          event = os.environ["EVENT"]
+          optional = {"reproducible-build": event == "pull_request", "light-load": event not in ("schedule", "workflow_dispatch")}
+          bad = []
+          for name, n in needs.items():
+              ok = n["result"] == "success" or (n["result"] == "skipped" and optional.get(name, False))
+              print(f"{name}: {n['result']}")
+              if not ok:
+                  bad.append(f"{name}={n['result']}")
+          if bad:
+              print("::error::required jobs did not succeed: " + ", ".join(bad)); sys.exit(1)
+          PY
+          python3 tools/qa/gate.py --out merged.json --results 'results/qa-quality-results-*/qa-quality-*.json' \
+            --require contract:5 conformance:20 idempotency:7 config:10 property:5 | tee gate.txt
+      - name: Report
+        if: always()
+        run: |
+          python3 -m pip install --quiet defusedxml
+          mkdir -p report
+          [ -f merged.json ] || echo '[]' > merged.json
+          python3 tools/qa/report.py --pytest merged.json --include CONTRACT.,PROP.,DIFF.,RFC,IDEM.,CONFIG.,OBS. --title "Stage 10 quality tests" \
+            --run-id "$GITHUB_RUN_ID" --run-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
+            --sha "$GITHUB_SHA" --event "$GITHUB_EVENT_NAME" --out report
+          { echo '## Stage 10 quality tests'; sed -n '1,40p' report/functional-tests.md; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Append to the result history (qa-history branch, default branch only)
+        if: always() && github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
+        continue-on-error: true
+        run: |
+          git fetch origin qa-history:qa-history 2>/dev/null && git checkout qa-history || git checkout --orphan qa-history
+          git rm -rf . >/dev/null 2>&1 || true
+          git checkout "$GITHUB_SHA" -- tools/qa/history.py
+          git show origin/qa-history:test-history.json > test-history.json 2>/dev/null || true
+          python3 tools/qa/history.py add-tests --history test-history.json --results merged.json --run-id "$GITHUB_RUN_ID" --sha "$GITHUB_SHA" --event "$GITHUB_EVENT_NAME"
+          f=$(find results -name perf-light.json | head -1)
+          if [ -n "$f" ]; then
+            python3 tools/qa/history.py add-perf --history performance-history.json --perf "$f" --run-id "$GITHUB_RUN_ID" --sha "$GITHUB_SHA" --runner "github-hosted ubuntu-latest (light load, not comparable with the dedicated runner)"
+          fi
+          python3 tools/qa/history.py flips --history test-history.json | tee flips.json
+          git config user.name "github-actions"; git config user.email "actions@users.noreply.github.com"
+          git add test-history.json performance-history.json 2>/dev/null || git add test-history.json
+          git commit -m "history: run $GITHUB_RUN_ID" && git push origin qa-history
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: quality-tests-report
+          path: |
+            report
+            gate.txt

@@ -9,6 +9,8 @@ Requirements (unchanged since 1.0.8): Windows 10 1809 / Server 2019+, x64, Power
 ## [Unreleased]
 
 ### Fixed
+- QA stage 10: SMTP `DATA` without a valid recipient now answers `503 Bad sequence of commands` (RFC 5321 4.1.4) instead of accepting the message (QA-011); the EHLO keyword is `SIZE <n>` instead of `SIZE=<n>` (RFC 1870, QA-010); the `qa-*` reports no longer fail on master because a sibling workflow does not run on push (QA-013).
+- Linux Docker image: added a `HEALTHCHECK` using the new anonymous `GET /api/health` (database and SMTP state, `503` when the database is unreachable) (QA-012).
 - Security stage 8 (independent tests under load and failure, [tools/stage8](tools/stage8), workflow `security-stage8`): concurrent logins and logouts of one account no longer answer HTTP 500 (S8-001); IMAP FETCH of a message whose multipart Content-Type has no usable boundary, or any command that fails inside the server, now gets an answer instead of hanging the client (S8-002); IMAP BODYSTRUCTURE/ENVELOPE values taken from a received message are escaped and kept on one line, and error texts are no longer echoed to the client, so a message can no longer break the reader's FETCH response (S8-003); the `Server: Kestrel` header is removed (S8-004).
 
 ### Added

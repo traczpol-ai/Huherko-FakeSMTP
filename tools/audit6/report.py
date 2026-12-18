@@ -66,13 +66,13 @@ if a.from_json:
 failed = [t for t in tests if t["status"] == "FAIL"]
 errored = [t for t in tests if t["status"] == "ERROR"]
 jobs_bad = {k: v for k, v in jobs.items() if v not in ("success",)}
-sib_bad = [w for w in sib["workflows"] if w["conclusion"] != "success"]
+sib_bad = [w for w in sib["workflows"] if w["conclusion"] != "success" and w["status"] != "not found"]   # a workflow that does not run for this event is not a failure
 reg_fail = [r for r in regression if r["result"] == "FAIL"]
 if pen is None and not a.from_json:
     missing.append("pentest.json (security workflow artifact)")
 if failed or reg_fail or sev_open["Critical"] or sev_open["High"]:
     verdict = "FAIL"
-elif errored or missing or inv is None or sib.get("error") or any(w["status"] != "completed" for w in sib["workflows"]) or any(v in ("cancelled", "skipped") for v in jobs.values()):
+elif errored or missing or inv is None or sib.get("error") or any(w["status"] not in ("completed", "not found") for w in sib["workflows"]) or any(v in ("cancelled", "skipped") for v in jobs.values()):
     verdict = "INCOMPLETE"
 elif sev_open["Medium"] or sev_open["Low"] or sib_bad:
     verdict = "PASS WITH WARNINGS"
