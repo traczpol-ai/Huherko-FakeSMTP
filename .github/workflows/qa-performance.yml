@@ -1,0 +1,66 @@
+# Stage 7: load, peak, SMTP stress, spike, soak and recovery tests (tools/qa/perf). These are destructive for load
+# (they fill the mailbox of their OWN throw-away instance) and must not run on shared GitHub-hosted runners or
+# against production: the job targets a dedicated, isolated self-hosted runner labelled `perf`, limited to a fixed
+# CPU and memory budget. Manual or weekly.
+name: QA - performance tests (dedicated runner)
+
+on:
+  workflow_dispatch:
+    inputs:
+      phases:
+        description: 'Phases: normal,peak,smtp,spike,recovery,scale (soak is set by the minutes below)'
+        default: 'normal,peak,smtp,spike,recovery,scale'
+      soak_minutes:
+        description: 'Soak duration in minutes (0 = skip, 60 = full test)'
+        default: '0'
+  schedule:
+    - cron: '17 3 * * 0'   # weekly, Sunday 03:17 UTC, shorter soak
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_NOLOGO: 'true'
+  DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
+  K6_VERSION: 'v1.4.0'
+
+jobs:
+  perf:
+    name: Performance (isolated runner)
+    # Never ubuntu-latest: the stress phases saturate the CPU of the machine they run on.
+    runs-on: [self-hosted, linux, x64, perf]
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          dotnet-version: '11.0.x'
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '26'
+      - name: Tools
+        run: |
+          python3 -m pip install -r tools/qa/requirements.txt
+          curl -sSL "https://github.com/grafana/k6/releases/download/${K6_VERSION}/k6-${K6_VERSION}-linux-amd64.tar.gz" | tar xz -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/k6-${K6_VERSION}-linux-amd64" >> "$GITHUB_PATH"
+      - name: Publish
+        run: dotnet publish Huherko.FakeSmtp/Huherko.FakeSmtp.csproj -c Release -o out/app
+      - name: "Run (fixed resource budget, 4 CPUs and 8 GB)"
+        working-directory: tools/qa
+        env:
+          FAKESMTP_APP: ${{ github.workspace }}/out/app/Huherko.FakeSmtp.dll
+          PHASES: ${{ github.event.inputs.phases || 'normal,peak,smtp,spike,recovery,scale' }}
+          SOAK: ${{ github.event.inputs.soak_minutes || (github.event_name == 'schedule' && '15') || '0' }}
+        run: |
+          limit=""
+          if command -v systemd-run >/dev/null 2>&1; then limit="systemd-run --user --scope -q -p CPUQuota=400% -p MemoryMax=8G"; fi
+          $limit python3 perf/run_perf.py --phases "$PHASES" --soak-minutes "$SOAK" --out "$GITHUB_WORKSPACE/out/perf-results.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: qa-performance
+          path: |
+            out/perf-results.json
+            tools/qa/perf/out

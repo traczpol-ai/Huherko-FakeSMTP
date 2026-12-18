@@ -114,7 +114,13 @@ namespace Huherko.FakeSmtp.Controllers
         [SwaggerResponse(System.Net.HttpStatusCode.OK, typeof(BrandingView), Description = "")]
         public async Task<IActionResult> PutName([FromBody] BrandingNameRequest request)
         {
-            BrandingResult result = branding.SetName(request?.InstanceName);
+            if (request?.InstanceName == null)
+            {
+                // QA-O4: a body with a misspelt or missing property used to reset the name silently; resetting needs an explicit "".
+                return BadRequest(new { errors = new[] { "Send \"instanceName\" (an empty string restores the default name)." } });
+            }
+
+            BrandingResult result = branding.SetName(request.InstanceName);
             await audit.RecordAsync(new AuditEntry(AuditActions.BrandingNameChanged, result.Succeeded ? AuditOutcome.Success : AuditOutcome.Failure)
                 .Target(AuditTargets.Branding, "name", "Instance name")
                 .With("instanceName", result.View?.IsCustomName == true ? result.View.ProductName : null));

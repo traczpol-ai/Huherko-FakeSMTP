@@ -83,7 +83,7 @@
                 <!-- ADR-049: przy zaznaczonych wierszach (checkboxy) przyciski działają na całym zaznaczeniu. -->
                 <el-button icon="Delete"
                            class="trashbutton"
-                           v-on:click="trashSelected"
+                           v-on:click="trashSelected()"
                            :disabled="!selectedmessage && checkedMessages.length == 0"
                            :title="isDeletedFolder ? 'Remove from your mailbox (other users keep the message)' : 'Move to Deleted Items'">Delete{{ checkedMessages.length ? ` (${checkedMessages.length})` : '' }}</el-button>
 
@@ -647,7 +647,8 @@
 
         /** ADR-058: indywidualne usunięcie: najpierw do Elementów usuniętych, potem z widoku użytkownika. */
         async trashSelected(explicit?: MessageSummary[]) {
-            const targets = explicit ?? this.currentTargets();
+            // QA-004: a click handler bound without parentheses receives the MouseEvent; only an array is a target list.
+            const targets = Array.isArray(explicit) ? explicit : this.currentTargets();
             if (targets.length === 0) {
                 return;
             }
@@ -1541,7 +1542,7 @@
 
                 this.initialMailboxLoadDone = true;
                 this.lastSort = sortColumn;
-                this.lastSortDescending = this.selectedSortDescending;
+                this.lastSortDescending = sortDescending;
                 await this.refreshCounts();
             } catch (e: any) {
                 if (!this.tryShowCriteriaErrors(e)) {

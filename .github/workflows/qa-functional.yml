@@ -1,0 +1,121 @@
+# Stage 7: functional, integration, API, SMTP, UI, E2E and regression tests (tools/qa, black-box against the real
+# application process) plus the process-based xUnit E2E tests. Runs on pull requests and pushes. The heavy load,
+# stress and soak tests are NOT here: see qa-performance.yml (manual / scheduled, dedicated runner).
+name: QA - functional tests
+
+on:
+  pull_request:
+  push:
+    branches:
+      - master
+      - feature/multi-user-access-control
+      - 'claude/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qa-functional-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_NOLOGO: 'true'
+  DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
+
+jobs:
+  build:
+    name: Build application
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          dotnet-version: '11.0.x'
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '26'
+      - name: Publish (frontend included)
+        run: dotnet publish Huherko.FakeSmtp/Huherko.FakeSmtp.csproj -c Release -o out/app
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: qa-app
+          path: out/app
+          retention-days: 3
+
+  xunit-integration:
+    # Existing xUnit E2E tests that start the real process (SMTP, IMAP, POP3, API), without the browser tests.
+    name: Integration tests (xUnit, process based)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          dotnet-version: '11.0.x'
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '26'
+      - name: Run
+        run: >
+          dotnet test Huherko.FakeSmtp.Tests/Huherko.FakeSmtp.Tests.csproj -c Release
+          --filter "FullyQualifiedName~E2E&FullyQualifiedName!~WebUI&FullyQualifiedName!~MemoryLeak"
+          --logger "trx;LogFileName=e2e.trx" --results-directory out/test-results
+        env:
+          FAKESMTP_E2E_ARGS: --disableipv6
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: qa-xunit-integration
+          path: out/test-results
+
+  qa:
+    # One job per layer; each runs its test files against a fresh application process from the build job.
+    name: QA ${{ matrix.layer }}
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - layer: api
+            files: tests/test_api_messages.py tests/test_api_admin.py tests/test_api_sweep.py tests/test_exports.py tests/test_relay_send.py
+          - layer: smtp
+            files: tests/test_smtp_flow.py tests/test_imap_pop3.py
+          - layer: ui
+            files: tests/test_ui.py
+          - layer: regression-recovery
+            files: tests/test_regressions.py tests/test_recovery.py tests/test_scale_regression.py
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          dotnet-version: '11.0.x'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: qa-app
+          path: out/app
+      - name: Python dependencies
+        run: |
+          python3 -m pip install -r tools/qa/requirements.txt
+          python3 -m playwright install --with-deps chromium
+      - name: Run tests
+        working-directory: tools/qa
+        env:
+          FAKESMTP_APP: ${{ github.workspace }}/out/app/Huherko.FakeSmtp.dll
+          QA_RESULTS: ${{ github.workspace }}/out/qa-${{ matrix.layer }}.json
+          QA_SHOTS: ${{ github.workspace }}/out/screenshots
+        run: python3 -m pytest ${{ matrix.files }} -q --junitxml=${{ github.workspace }}/out/qa-${{ matrix.layer }}.xml
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: qa-results-${{ matrix.layer }}
+          path: out
