@@ -252,26 +252,54 @@ def test_token_renewal_and_parallel_token_use(world):
 
 
 @pytest.mark.area("ratelimit")
-def test_api_request_series_and_login_throttle(world):
-    """5D: bounded request series. Reports the observed behaviour: the account lock after repeated failures is the only throttle."""
+def test_default_limit_does_not_disturb_normal_use_and_lockout_still_works(world):
+    """600 requests in a row stay far below the default (1200 per minute and account); repeated failed sign-ins still lock the account."""
     w = world
     c = Api.bearer(w.srv, w.a.create_token("series"))
     codes = [c.get("/api/Messages?pageSize=1").status_code for _ in range(600)]
-    throttled = [x for x in codes if x == 429]
-    assert not [x for x in codes if x >= 500]
-    victim = make_user(w.admin, "locktest")
+    assert set(codes) == {200}, {x for x in codes if x != 200}
+    make_user(w.admin, "locktest")
     fails = []
     for i in range(12):
         s = requests.Session(); s.headers["Sec-Fetch-Site"] = "same-origin"
         s.get(w.srv.base + "/api/account/me")
         r = s.post(w.srv.base + "/api/account/login", json={"userName": "locktest", "password": f"wrong-{i}"}, headers={"X-XSRF-TOKEN": s.cookies.get("XSRF-TOKEN", "")})
         fails.append(r.status_code)
-    good = Api.login.__func__ if False else None
     s = requests.Session(); s.headers["Sec-Fetch-Site"] = "same-origin"; s.get(w.srv.base + "/api/account/me")
     r = s.post(w.srv.base + "/api/account/login", json={"userName": "locktest", "password": PW}, headers={"X-XSRF-TOKEN": s.cookies.get("XSRF-TOKEN", "")})
     assert all(x in (400, 401, 403, 423, 429) for x in fails), fails
-    assert r.status_code != 200, "account must be locked after repeated failures even with the right password"
-    assert not any(x == 500 for x in fails)
-    pytest.skip_marker = None
-    # evidence only: no HTTP 429 means there is no per-request API rate limiter (documented as finding S8-RL-001, Low)
-    from conftest import evidence; evidence("ratelimit", f"requests=600 http429={len(throttled)} fails={fails} correct_pw_after_lock={r.status_code}")
+    assert r.status_code != 200, "account must stay locked after repeated failures even with the right password"
+    from conftest import evidence; evidence("default_limit", f"600 sequential API requests: all HTTP 200 (default 1200/min per account); 12 failed sign-ins then correct password -> HTTP {r.status_code}")
+
+
+@pytest.mark.area("ratelimit")
+def test_api_rate_limit_429_per_account_per_address_and_recovery():
+    """S8-005: low limits on a throw-away instance. Over the limit: 429 + Retry-After; other accounts are unaffected; the window slides and service returns."""
+    s = Server(env={"SERVEROPTIONS__APIRATELIMITPERMINUTE": "60", "SERVEROPTIONS__APIANONYMOUSRATELIMITPERMINUTE": "20"}).start()
+    try:
+        admin = s.admin()  # setup + sign-in use some of the anonymous budget
+        time.sleep(1)
+        make_user(admin, "rl-a", "a@rl.test"); make_user(admin, "rl-b", "b@rl.test")
+        a = Api.bearer(s, Api.login(s, "rl-a", PW).create_token("rl"))
+        b = Api.bearer(s, Api.login(s, "rl-b", PW).create_token("rl"))
+        codes = [a.get("/api/Messages?pageSize=1").status_code for _ in range(80)]
+        ok, limited = codes.count(200), codes.count(429)
+        assert limited >= 15 and 40 <= ok <= 60, (ok, limited)
+        r = a.get("/api/Messages?pageSize=1")
+        assert r.status_code == 429
+        assert 1 <= int(r.headers["Retry-After"]) <= 60 and r.json()["status"] == 429
+        assert "Messages" not in r.text and "subject" not in r.text
+        assert b.get("/api/Messages?pageSize=1").status_code == 200, "another account has its own budget"
+        # anonymous: per client address (sign-in attempts and probes)
+        time.sleep(61)
+        anon = [requests.get(s.base + "/api/account/me", timeout=15).status_code for _ in range(40)]
+        assert anon.count(429) >= 15 and anon.count(200) >= 10, (anon.count(200), anon.count(429))
+        # a limited caller is not locked out for good: after the window the service answers again
+        time.sleep(62)
+        assert a.get("/api/Messages?pageSize=1").status_code == 200
+        assert requests.get(s.base + "/api/account/me", timeout=15).status_code == 200
+        # static files and the SPA are not counted
+        assert all(requests.get(s.base + "/", timeout=15).status_code == 200 for _ in range(30))
+        from conftest import evidence; evidence("rate_limit", f"limit 60/min per account: {ok} x 200 then {limited} x 429 (Retry-After present); other account 200; anonymous limit 20/min per address: {anon.count(429)} x 429; recovered after the window")
+    finally:
+        s.cleanup()

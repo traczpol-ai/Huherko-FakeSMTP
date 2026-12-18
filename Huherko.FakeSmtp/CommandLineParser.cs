@@ -86,6 +86,8 @@ namespace Huherko.FakeSmtp
                 { "maxmessagesize=", "Defines the maximum message size in bytes accepted by the SMTP server", data => map.Add(data, x => x.ServerOptions.MaxMessageSize) },
                 { "maxconnectionsperclient=", "Maximum concurrent SMTP connections from one client address (0 = no limit, default 25)", data => map.Add(data, x => x.ServerOptions.MaxConnectionsPerClient) },
                 { "maxconnections=", "Maximum concurrent SMTP connections per listener (0 = no limit, default 100)", data => map.Add(data, x => x.ServerOptions.MaxConnections) },
+                { "apiratelimit=", "API requests per minute and signed-in account (0 = no limit, default 1200)", data => map.Add(data, x => x.ServerOptions.ApiRateLimitPerMinute) },
+                { "apianonratelimit=", "API requests per minute and client address without an identity, e.g. sign-in (0 = no limit, default 120)", data => map.Add(data, x => x.ServerOptions.ApiAnonymousRateLimitPerMinute) },
                 { "maxrecipients=", "Maximum recipients per message (0 = no limit, default 100)", data => map.Add(data, x => x.ServerOptions.MaxRecipientsPerMessage) },
                 { "hstsmaxage=", "max-age in seconds of the Strict-Transport-Security header sent on HTTPS requests (0 = off, default 15552000 = 180 days)", data => map.Add(data, x => x.ServerOptions.HstsMaxAgeSeconds) },
                 { "tui", "Run with Terminal User Interface (TUI) instead of web interface", data => map.Add((data != null).ToString(), x => x.UseTui) },

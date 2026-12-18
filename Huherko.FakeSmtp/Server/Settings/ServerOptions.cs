@@ -141,6 +141,12 @@ namespace Huherko.FakeSmtp.Server.Settings
         /// <summary>R5-009: concurrent SMTP connections from one client address (0 = no limit); stops a slow-drip client from holding every <see cref="MaxConnections"/> slot.</summary>
         public int MaxConnectionsPerClient { get; set; } = 25;
 
+        /// <summary>S8-005: API requests per minute and signed-in account (cookie or token); 0 = no limit. Over the limit: HTTP 429 with Retry-After.</summary>
+        public int ApiRateLimitPerMinute { get; set; } = 1200;
+
+        /// <summary>S8-005: API requests per minute and client address for callers without an identity (sign-in, set-up); 0 = no limit.</summary>
+        public int ApiAnonymousRateLimitPerMinute { get; set; } = 120;
+
         /// <summary>Security audit 2026-12 (SA-005): max-age of the Strict-Transport-Security header sent on HTTPS requests (default 180 days); 0 = do not send.</summary>
         public int HstsMaxAgeSeconds { get; set; } = 15552000;
 

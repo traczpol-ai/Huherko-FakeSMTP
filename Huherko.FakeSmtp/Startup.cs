@@ -261,6 +261,7 @@ namespace Huherko.FakeSmtp
 
             // Etap 11a (ADR-030): listenery (domyślne z ServerOptions + dodatkowe z bazy) i ich walidacja.
             services.AddSingleton<Server.Listeners.ILocalAddressProvider, Server.Listeners.LocalAddressProvider>();
+            services.AddSingleton<Server.Http.ApiRateLimiter>(); // S8-005
             services.AddSingleton<Server.Listeners.ListenerValidator>();
             services.AddSingleton<Server.Listeners.IListenerStore, Server.Listeners.EfListenerStore>();
             services.AddSingleton<Server.Listeners.ListenerManager>();
@@ -515,6 +516,7 @@ namespace Huherko.FakeSmtp
                 subdir.UseSpaStaticFiles();
                 subdir.UseRouting();
                 subdir.UseAuthentication();
+                subdir.UseMiddleware<Huherko.FakeSmtp.Server.Http.ApiRateLimitMiddleware>(); // S8-005
                 subdir.UseMiddleware<Huherko.FakeSmtp.Server.Identity.ExternalApiAccessMiddleware>(); // ADR-083
                 subdir.UseAuthorization();
                 subdir.UseMiddleware<Huherko.FakeSmtp.Server.Identity.OpenApiAccessFilterMiddleware>(); // ADR-083
