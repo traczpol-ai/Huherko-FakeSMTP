@@ -44,6 +44,8 @@ jobs:
             files: tests/test_reliability.py
           - suite: volume-10000
             files: tests/test_volume_compat.py -k volume
+          - suite: chaos
+            files: tests/test_chaos.py
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -69,10 +71,11 @@ jobs:
           FAKESMTP_APP: ${{ github.workspace }}/out/app/Huherko.FakeSmtp.dll
           QA_RESULTS: ${{ github.workspace }}/out/qa-reliability-${{ matrix.suite }}.json
           QA_VOLUME: '10000'
+          QA_CHAOS_SECONDS: ${{ github.event_name == 'schedule' && '180' || '45' }}
         run: python3 -m pytest ${{ matrix.files }} -q --timeout=900
       - name: Gate (a suite that did not run is a failure, skips are not PASS)
         if: always()
-        run: python3 tools/qa/gate.py --out out/merged.json --results 'out/qa-reliability-*.json' --require ${{ matrix.suite == 'volume-10000' && 'volume:1' || 'reliability:15' }}
+        run: python3 tools/qa/gate.py --out out/merged.json --results 'out/qa-reliability-*.json' --require ${{ matrix.suite == 'volume-10000' && 'volume:1' || matrix.suite == 'chaos' && 'chaos:1' || 'reliability:15' }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
         with:
@@ -97,7 +100,7 @@ jobs:
           NEEDS_RESULT: ${{ needs.reliability.result }}
         run: |
           python3 -m pip install --quiet defusedxml
-          python3 tools/qa/gate.py --out merged.json --results 'results/qa-reliability-*/qa-reliability-*.json' --require reliability:15 volume:1 | tee gate.txt
+          python3 tools/qa/gate.py --out merged.json --results 'results/qa-reliability-*/qa-reliability-*.json' --require reliability:15 volume:1 chaos:1 | tee gate.txt
           gate=${PIPESTATUS[0]}
           mkdir -p report
           python3 tools/qa/report.py --pytest merged.json --include TEST.,PERF.memory --run-id "$GITHUB_RUN_ID" \

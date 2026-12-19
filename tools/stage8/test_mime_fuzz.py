@@ -271,3 +271,35 @@ def test_smtp_command_sequences_and_limits(fz):
     assert not any(r["subject"] == "injected" for r in rows), "SMTP smuggling: a command after a bare-LF dot was executed"
     with s.smtp() as c:
         assert c.noop()[0] == 250
+
+
+def test_smtp_smuggling_mixed_line_endings_never_run_the_following_commands(fz):
+    """RA-004 regression, strengthened in stage 10: the connection is held open until the server has answered every command
+    (the older probe closed the socket after the first reply, so the server could stop before it reached the smuggled command and
+    the check passed even with the protection removed; found by mutation testing, mutant M05)."""
+    s, admin = fz
+    payloads = {
+        "lf-dot-crlf": b"x\n.\r\n",          # previous line ends with bare LF, terminator with CRLF
+        "crlf-dot-lf": b"x\r\n.\n",          # previous line CRLF, terminator bare LF
+    }
+    for name, tail in payloads.items():
+        subject = f"injected-{name}"
+        p = (b"EHLO a\r\nMAIL FROM:<a@b>\r\nRCPT TO:<z@s8.test>\r\nDATA\r\nSubject: smuggle-" + name.encode() + b"\r\n\r\n" + tail +
+             b"MAIL FROM:<evil@x>\r\nRCPT TO:<z@s8.test>\r\nDATA\r\nSubject: " + subject.encode() + b"\r\n\r\ny\r\n.\r\nQUIT\r\n")
+        c = socket.create_connection(("127.0.0.1", s.smtp_port), timeout=10)
+        c.settimeout(5)
+        c.sendall(p)
+        got = b""
+        try:
+            while True:
+                chunk = c.recv(4096)
+                if not chunk:
+                    break
+                got += chunk
+        except socket.timeout:
+            pass
+        c.close()
+        assert b"221" in got, f"{name}: the server did not finish the session, nothing can be concluded: {got[-200:]!r}"
+        time.sleep(0.5)
+        rows = admin.messages(pageSize=100)["results"]
+        assert not any(r["subject"] == subject for r in rows), f"SMTP smuggling ({name}): a command after the mixed line ending was executed"

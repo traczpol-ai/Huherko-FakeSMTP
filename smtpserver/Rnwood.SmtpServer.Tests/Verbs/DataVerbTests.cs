@@ -22,6 +22,27 @@ public class DataVerbTests
     ///     The Data_8BitData_PassedThrough
     /// </summary>
     /// <returns>A <see cref="Task{T}" /> representing the async operation</returns>
+    /// <summary>A builder as MAIL FROM and RCPT TO leave it: DATA without a recipient is refused (RFC 5321 4.1.1.4).</summary>
+    private static MemoryMessageBuilder BuilderWithRecipient()
+    {
+        MemoryMessageBuilder builder = new MemoryMessageBuilder();
+        builder.Recipients.Add("rcpt@example.com");
+        return builder;
+    }
+
+    /// <summary>DATA before any RCPT TO is 503 and the message is not read (stage 10, protocol conformance).</summary>
+    [Fact]
+    public async Task Data_WithoutRecipients_ReturnsBadSequence()
+    {
+        TestMocks mocks = new TestMocks();
+        mocks.Connection.SetupGet(c => c.CurrentMessage).Returns(new MemoryMessageBuilder());
+
+        await new DataVerb().Process(mocks.Connection.Object, new SmtpCommand("DATA"));
+
+        mocks.VerifyWriteResponse(StandardSmtpResponseCode.BadSequenceOfCommands);
+        mocks.Connection.Verify(c => c.ReadLineBytes(), Times.Never);
+    }
+
     [Fact]
     public async Task Data_8BitData_PassedThrough()
     {
@@ -38,7 +59,7 @@ public class DataVerbTests
     {
         TestMocks mocks = new TestMocks();
 
-        MemoryMessageBuilder messageBuilder = new MemoryMessageBuilder();
+        MemoryMessageBuilder messageBuilder = BuilderWithRecipient();
         mocks.Connection.SetupGet(c => c.CurrentMessage).Returns(messageBuilder);
         mocks.ServerOptions.Setup(b => b.GetMaximumMessageSize(It.IsAny<IConnection>())).ReturnsAsync(10);
 
@@ -72,7 +93,7 @@ public class DataVerbTests
     {
         TestMocks mocks = new TestMocks();
 
-        MemoryMessageBuilder messageBuilder = new MemoryMessageBuilder();
+        MemoryMessageBuilder messageBuilder = BuilderWithRecipient();
         mocks.Connection.SetupGet(c => c.CurrentMessage).Returns(messageBuilder);
         mocks.ServerOptions.Setup(b => b.GetMaximumMessageSize(It.IsAny<IConnection>())).ReturnsAsync(10);
 
@@ -99,7 +120,7 @@ public class DataVerbTests
     public async Task Data_CommitsMessageBeforeAcknowledging()
     {
         TestMocks mocks = new TestMocks();
-        mocks.Connection.SetupGet(c => c.CurrentMessage).Returns(new MemoryMessageBuilder());
+        mocks.Connection.SetupGet(c => c.CurrentMessage).Returns(BuilderWithRecipient());
         mocks.ServerOptions.Setup(b => b.GetMaximumMessageSize(It.IsAny<IConnection>())).ReturnsAsync((long?)null);
         string[] messageData = { "hello", "." };
         int messageLine = 0;
@@ -123,7 +144,7 @@ public class DataVerbTests
     public async Task Data_CommitFailure_IsNotAcknowledged()
     {
         TestMocks mocks = new TestMocks();
-        mocks.Connection.SetupGet(c => c.CurrentMessage).Returns(new MemoryMessageBuilder());
+        mocks.Connection.SetupGet(c => c.CurrentMessage).Returns(BuilderWithRecipient());
         mocks.ServerOptions.Setup(b => b.GetMaximumMessageSize(It.IsAny<IConnection>())).ReturnsAsync((long?)null);
         string[] messageData = { "hello", "." };
         int messageLine = 0;
@@ -164,7 +185,7 @@ public class DataVerbTests
     {
         TestMocks mocks = new TestMocks();
 
-        MemoryMessageBuilder messageBuilder = new MemoryMessageBuilder();
+        MemoryMessageBuilder messageBuilder = BuilderWithRecipient();
         mocks.Connection.SetupGet(c => c.CurrentMessage).Returns(messageBuilder);
         mocks.ServerOptions.Setup(b => b.GetMaximumMessageSize(It.IsAny<IConnection>())).ReturnsAsync(10);
 
@@ -188,7 +209,7 @@ public class DataVerbTests
     {
         TestMocks mocks = new TestMocks();
 
-        MemoryMessageBuilder messageBuilder = new MemoryMessageBuilder();
+        MemoryMessageBuilder messageBuilder = BuilderWithRecipient();
         mocks.Connection.SetupGet(c => c.CurrentMessage).Returns(messageBuilder);
         mocks.ServerOptions.Setup(b => b.GetMaximumMessageSize(It.IsAny<IConnection>())).ReturnsAsync(10);
         mocks.ServerOptions.Setup(b => b.OnMessageCompleted(It.IsAny<IConnection>())).ThrowsAsync(new SmtpServerException(new SmtpResponse(StandardSmtpResponseCode.TransactionFailed, "No thanks!")));
@@ -231,7 +252,7 @@ public class DataVerbTests
     {
         TestMocks mocks = new TestMocks();
 
-        MemoryMessageBuilder messageBuilder = new MemoryMessageBuilder();
+        MemoryMessageBuilder messageBuilder = BuilderWithRecipient();
         mocks.Connection.SetupGet(c => c.CurrentMessage).Returns(messageBuilder);
         mocks.ServerOptions.Setup(b => b.GetMaximumMessageSize(It.IsAny<IConnection>())).ReturnsAsync(10);
 
@@ -257,7 +278,7 @@ public class DataVerbTests
     {
         TestMocks mocks = new TestMocks();
 
-        MemoryMessageBuilder messageBuilder = new MemoryMessageBuilder();
+        MemoryMessageBuilder messageBuilder = BuilderWithRecipient();
         mocks.Connection.SetupGet(c => c.CurrentMessage).Returns(messageBuilder);
         mocks.ServerOptions.Setup(b => b.GetMaximumMessageSize(It.IsAny<IConnection>())).ReturnsAsync(0);
 
@@ -284,7 +305,7 @@ public class DataVerbTests
     {
         TestMocks mocks = new TestMocks();
         
-        MemoryMessageBuilder messageBuilder = new MemoryMessageBuilder();
+        MemoryMessageBuilder messageBuilder = BuilderWithRecipient();
         // No recipients added to message builder
         mocks.Connection.SetupGet(c => c.CurrentMessage).Returns(messageBuilder);
         mocks.ServerOptions.Setup(b => b.GetMaximumMessageSize(It.IsAny<IConnection>()))
@@ -420,7 +441,7 @@ public class DataVerbTests
     {
         TestMocks mocks = new TestMocks();
 
-        MemoryMessageBuilder messageBuilder = new MemoryMessageBuilder();
+        MemoryMessageBuilder messageBuilder = BuilderWithRecipient();
         mocks.Connection.SetupGet(c => c.CurrentMessage).Returns(messageBuilder);
         mocks.ServerOptions.Setup(b => b.GetMaximumMessageSize(It.IsAny<IConnection>()))
             .ReturnsAsync((long?)null);
@@ -451,7 +472,7 @@ public class DataVerbTests
     {
         TestMocks mocks = new TestMocks();
 
-        MemoryMessageBuilder messageBuilder = new MemoryMessageBuilder();
+        MemoryMessageBuilder messageBuilder = BuilderWithRecipient();
         mocks.Connection.SetupGet(c => c.CurrentMessage).Returns(messageBuilder);
         mocks.ServerOptions.Setup(b => b.GetMaximumMessageSize(It.IsAny<IConnection>()))
             .ReturnsAsync((long?)null);
@@ -486,7 +507,7 @@ public class DataVerbTests
     {
         TestMocks mocks = new TestMocks();
 
-        MemoryMessageBuilder messageBuilder = new MemoryMessageBuilder();
+        MemoryMessageBuilder messageBuilder = BuilderWithRecipient();
         mocks.Connection.SetupGet(c => c.CurrentMessage).Returns(messageBuilder);
         mocks.ServerOptions.Setup(b => b.GetMaximumMessageSize(It.IsAny<IConnection>()))
             .ReturnsAsync((long?)null);
@@ -513,7 +534,7 @@ public class DataVerbTests
     {
         TestMocks mocks = new TestMocks();
 
-        MemoryMessageBuilder messageBuilder = new MemoryMessageBuilder();
+        MemoryMessageBuilder messageBuilder = BuilderWithRecipient();
         mocks.Connection.SetupGet(c => c.CurrentMessage).Returns(messageBuilder);
         mocks.ServerOptions.Setup(b => b.GetMaximumMessageSize(It.IsAny<IConnection>()))
             .ReturnsAsync((long?)null);

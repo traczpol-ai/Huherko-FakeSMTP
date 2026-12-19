@@ -91,3 +91,37 @@ code coverage (`coverage_summary.py`), the number of prepared and executed tests
 1. Download the artifact of the failed job (logs, JSON, screenshots). 2. Reproduce locally with the commands above.
 3. Find the cause, fix it on a branch and add a regression test next to the failing one. 4. Never change the expected
 result to make a test pass and never delete a test that reports a real defect.
+
+## Stage 10: quality assurance and continuous testing
+
+One local command runs everything that can run on a developer machine and lists what it could not run:
+
+```
+tools/qa/run-all.sh --out /tmp/qa-all      # unit, QA suite (api, smtp, ui, reliability, chaos, property, ...), stage 8, gate, report
+python3 tools/qa/quality_report.py ...     # quality-report.{html,md,json}, test-coverage-matrix.csv, security-summary.md
+```
+
+New suites in `tools/qa/tests`: `test_contract.py` (frontend calls and TypeScript models against OpenAPI),
+`test_property_differential.py` (Hypothesis; MimeKit against Python `email`), `test_protocol_conformance.py` (SMTP/MIME RFCs
+over raw sockets), `test_idempotency.py`, `test_configuration_observability.py`, `test_chaos.py` (kill -9, SIGSTOP, floods,
+garbage; counts accepted, stored, lost and duplicated messages). `tools/qa/docker/test_docker.py` needs `QA_IMAGE` and runs
+in `qa-docker.yml` only. `repro_build.py` builds twice and compares SHA-256 of every file. `QA_SHUFFLE_SEED` shuffles test order.
+
+Mutation testing: `tools/qa/mutation/run_mutants.py` applies the 10 mutants of `mutants.json` to the source, runs the
+selected tests and restores the source (`--min-score`). `flaky.py` repeats tests and classifies flaky / order-dependent
+ones; `history.py` keeps results on the `qa-history` branch and compares performance only between comparable environments.
+
+| Workflow | Trigger | Content |
+|---|---|---|
+| `qa-functional` | PR, push, daily | build, unit, API, SMTP, UI, E2E, security-relevant suites |
+| `qa-quality` | PR, push, daily | contract, conformance, idempotency, configuration, property/differential, gate self-tests, reproducible build, light load (daily) |
+| `quality-gate` | PR | single check "Quality Gate" built from `tools/qa/gate-policy.json` |
+| `qa-docker` | PR (docker paths), push | fresh install, configuration, recovery in a container |
+| `qa-reliability` | push, daily | reliability, recovery, chaos |
+| `qa-weekly` | weekly, manual | flaky detection, long chaos, 1000-example property run |
+| `qa-mutation` | weekly, manual | mutation score (minimum 80) |
+| `qa-campaign` | manual | full campaign on the isolated `perf` runner (see [perf-runner.md](perf-runner.md)) |
+
+Heavy load, soak, volume and 12-24 h runs never run on shared runners. A long soak can be run on your own instance with [soak-test.md](soak-test.md) (PowerShell 7 only). Not run in this repository: the isolated runner
+(it does not exist), Windows MSI/service, real Entra, WebAuthn, Outlook opening of PST/MSG. Proposed branch protection:
+[branch-protection.md](branch-protection.md) (not applied).

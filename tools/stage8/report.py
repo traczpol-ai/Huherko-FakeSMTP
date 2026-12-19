@@ -66,10 +66,10 @@ failed = [t for t in tests if t["status"] == "FAIL"]
 incomplete = [t for t in tests if t["status"] == "INCOMPLETE"]
 skipped = [t for t in tests if t["status"] == "SKIPPED"]
 jobs_bad = {k: v for k, v in jobs.items() if v != "success"}
-sib_bad = [w for w in sib["workflows"] if w["conclusion"] != "success"]
+sib_bad = [w for w in sib["workflows"] if w["conclusion"] != "success" and w["status"] != "not found"]   # a workflow that does not run for this event is not a failure
 if failed or sev["Critical"] or sev["High"]:
     verdict = "FAIL"
-elif missing or incomplete or sib.get("error") or any(w["status"] != "completed" for w in sib["workflows"]) or any(v in ("cancelled", "skipped") for v in jobs.values()):
+elif missing or incomplete or sib.get("error") or any(w["status"] not in ("completed", "not found") for w in sib["workflows"]) or any(v in ("cancelled", "skipped") for v in jobs.values()):
     verdict = "INCOMPLETE"
 elif sev["Medium"] or sev["Low"] or sev["Informational"] or sib_bad or jobs_bad:
     verdict = "PASS WITH WARNINGS"

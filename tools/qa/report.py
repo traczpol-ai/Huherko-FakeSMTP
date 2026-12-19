@@ -210,6 +210,11 @@ def main():
     shutil.copy(out / "functional-test-report.html", out / "functional-tests.html")
     shutil.copy(out / "test-coverage-matrix.csv", out / "test-coverage.csv")
     (out / "performance-results.json").write_text(json.dumps(perf or {"status": "NOT RUN in this workflow (dedicated runner)"}, indent=1))
+    # nothing personal or environment-specific leaves the run (see anonymize.py)
+    import anonymize
+    for f in out.glob("*"):
+        if f.is_file() and f.suffix in (".json", ".md", ".html", ".csv"):
+            anonymize.anonymize_file(f)
     print(json.dumps(report["totals"], indent=1))
 
 

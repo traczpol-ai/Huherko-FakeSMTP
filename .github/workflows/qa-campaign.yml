@@ -1,0 +1,105 @@
+# Stage 10, section 6 (manual): the full test campaign on the dedicated, isolated self-hosted runner labelled `perf`.
+# Never on GitHub-hosted runners. Runs everything heavy in one go:
+#   max load (peak levels up to 200 virtual users, SMTP up to 200 connections), spike, recovery, scaling,
+#   soak of 1-24 hours, volume (up to 1,000,000 messages), chaos (minutes) and resource-exhaustion reliability tests.
+# Results are compared with the previous run on a COMPARABLE machine (same CPU count, RAM and runner label) by tools/qa/history.py;
+# a different machine gives NOT COMPARABLE, never a regression verdict. Runner requirements: docs/perf-runner.md.
+name: QA - full campaign (dedicated runner)
+
+on:
+  workflow_dispatch:
+    inputs:
+      soak_hours:
+        description: 'Soak duration in hours (0 = skip, 12-24 for the long test)'
+        default: '12'
+      volume:
+        description: 'Volume test: number of messages (0 = skip)'
+        default: '100000'
+      chaos_minutes:
+        description: 'Chaos test duration in minutes'
+        default: '30'
+      peak_levels:
+        description: 'Virtual users of the peak/max-load steps'
+        default: '10,25,50,100,200'
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_NOLOGO: 'true'
+  DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
+  SERVEROPTIONS__APIRATELIMITPERMINUTE: '0'
+  SERVEROPTIONS__APIANONYMOUSRATELIMITPERMINUTE: '0'
+  K6_VERSION: 'v1.4.0'
+
+concurrency:
+  group: qa-campaign
+  cancel-in-progress: false
+
+jobs:
+  campaign:
+    name: Full campaign (isolated runner)
+    runs-on: [self-hosted, linux, x64, perf]
+    timeout-minutes: 1800
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          dotnet-version: '11.0.x'
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '26'
+      - name: Tools
+        run: |
+          python3 -m pip install -r tools/qa/requirements.txt
+          curl -sSL "https://github.com/grafana/k6/releases/download/${K6_VERSION}/k6-${K6_VERSION}-linux-amd64.tar.gz" | tar xz -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/k6-${K6_VERSION}-linux-amd64" >> "$GITHUB_PATH"
+      - run: dotnet publish Huherko.FakeSmtp/Huherko.FakeSmtp.csproj -c Release -o out/app
+      - name: Load, stress, spike, recovery, scaling, soak
+        working-directory: tools/qa
+        env:
+          FAKESMTP_APP: ${{ github.workspace }}/out/app/Huherko.FakeSmtp.dll
+          SOAK_HOURS: ${{ github.event.inputs.soak_hours }}
+          PEAK: ${{ github.event.inputs.peak_levels }}
+        run: |
+          minutes=$(python3 -c "import os;print(int(float(os.environ['SOAK_HOURS'])*60))")
+          limit=""
+          if command -v systemd-run >/dev/null 2>&1; then limit="systemd-run --user --scope -q -p CPUQuota=400% -p MemoryMax=8G"; fi
+          $limit python3 perf/run_perf.py --phases normal,peak,smtp,spike,recovery,scale --peak-levels "$PEAK" --smtp-levels "$PEAK" \
+            --soak-minutes "$minutes" --out "$GITHUB_WORKSPACE/out/performance-results.json"
+      - name: Volume
+        if: ${{ github.event.inputs.volume != '0' }}
+        working-directory: tools/qa
+        env:
+          FAKESMTP_APP: ${{ github.workspace }}/out/app/Huherko.FakeSmtp.dll
+          QA_RESULTS: ${{ github.workspace }}/out/qa-volume.json
+          QA_VOLUME: ${{ github.event.inputs.volume }}
+        run: python3 -m pytest tests/test_volume_compat.py -k volume -q --timeout=20000
+      - name: Chaos and resource exhaustion
+        working-directory: tools/qa
+        env:
+          FAKESMTP_APP: ${{ github.workspace }}/out/app/Huherko.FakeSmtp.dll
+          QA_RESULTS: ${{ github.workspace }}/out/qa-chaos.json
+          CHAOS: ${{ github.event.inputs.chaos_minutes }}
+        run: |
+          export QA_CHAOS_SECONDS=$(python3 -c "import os;print(int(float(os.environ['CHAOS'])*60))")
+          python3 -m pytest tests/test_chaos.py tests/test_reliability.py tests/test_recovery.py -q --timeout=20000
+      - name: Compare with the previous comparable run
+        if: always()
+        run: |
+          git fetch --depth=1 origin qa-history 2>/dev/null && git show FETCH_HEAD:performance-history.json > performance-history.json 2>/dev/null || true
+          runner="dedicated perf runner"
+          python3 tools/qa/history.py compare --history performance-history.json --perf out/performance-results.json --runner "$runner" | tee out/perf-comparison.json || true
+          python3 tools/qa/history.py add-perf --history performance-history.json --perf out/performance-results.json --run-id "$GITHUB_RUN_ID" --sha "$GITHUB_SHA" --runner "$runner" || true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: qa-campaign
+          path: |
+            out/performance-results.json
+            out/perf-comparison.json
+            out/qa-volume.json
+            out/qa-chaos.json
+            performance-history.json

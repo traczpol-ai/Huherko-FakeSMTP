@@ -186,6 +186,7 @@ namespace Huherko.FakeSmtp.Tests.Identity
                 "EntraAuthController.*", // ADR-063: logowanie przez Entra ID (status, start, powrót)
                 "CspReportController.*", // SA-008: browser CSP reports also come from the login page; stores nothing, body limited
                 "BrandingController.*", // ADR-071: nazwa instancji i logo muszą być znane stronie logowania
+                "HealthController.*", // stage 10: liveness/readiness probe (Docker HEALTHCHECK, load balancers); answers only ok/degraded/unavailable
                 "AccountController.Me",
                 "AccountController.Login",
                 "AccountController.LoginWithPasskey", // ADR-076: drugi krok logowania (wyzwanie z hasła)

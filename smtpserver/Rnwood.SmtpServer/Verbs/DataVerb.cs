@@ -60,6 +60,15 @@ public class DataVerb : IVerb
             return;
         }
 
+        // RFC 5321 4.1.1.4 / 4.1.4: DATA without a valid recipient is a bad sequence (stage 10 conformance test).
+        if (connection.CurrentMessage.Recipients.Count == 0)
+        {
+            await connection.WriteResponse(new SmtpResponse(
+                StandardSmtpResponseCode.BadSequenceOfCommands,
+                "Bad sequence of commands (no valid recipients)")).ConfigureAwait(false);
+            return;
+        }
+
         // Reset bare line feed tracking for this message
         connection.CurrentMessage.HasBareLineFeed = false;
 

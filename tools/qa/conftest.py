@@ -17,6 +17,14 @@ def pytest_configure(config):
     config.addinivalue_line("markers", "layer(name): api | smtp | e2e | regression | recovery")
 
 
+def pytest_collection_modifyitems(config, items):
+    """QA_SHUFFLE_SEED=<n> runs the tests in a seeded random order (flaky/order-dependence detection, tools/qa/flaky.py)."""
+    seed = os.environ.get("QA_SHUFFLE_SEED")
+    if seed:
+        import random
+        random.Random(int(seed)).shuffle(items)
+
+
 @pytest.fixture(scope="session")
 def srv():
     s = Server().start()

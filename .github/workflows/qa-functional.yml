@@ -310,7 +310,7 @@ jobs:
           e2e=$(find results/qa-xunit-integration -name e2e.trx | head -1)
           cov=$(find results/qa-unit-coverage -name coverage.json | head -1)
           python3 tools/qa/report.py --pytest merged.json ${unit:+--unit $unit} ${e2e:+--e2e $e2e} ${cov:+--coverage $cov} \
-            --exclude TEST.,PERF.memory --run-id "$GITHUB_RUN_ID" --run-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
+            --exclude TEST.,PERF.memory,CONTRACT.,PROP.,DIFF.,RFC,IDEM.,CONFIG.,OBS. --run-id "$GITHUB_RUN_ID" --run-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
             --sha "$GITHUB_SHA" --event "$GITHUB_EVENT_NAME" --out report
           { echo '## Functional tests'; sed -n '1,40p' report/functional-tests.md; } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
