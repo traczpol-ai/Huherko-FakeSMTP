@@ -47,6 +47,7 @@ $env:FAKESMTP_API_TOKEN = '<token>'
 | `-MaxApiFailurePercent` | 0.5 | allowed API read failures |
 | `-OutDir` | `.\soak-out` | where results go |
 | `-NoVerifyAll` | off | count only; skip the page-by-page duplicate check |
+| `-IncludeHostDetails` | off | write real address and computer name into the result files (default: anonymised) |
 
 If the instance runs as a Windows service the process is `Huherko.FakeSmtp` (check Task Manager, Details). Run the script in a
 session that stays open (a scheduled task or `Start-Process pwsh -ArgumentList ...`) and keep the computer from sleeping.
@@ -60,6 +61,17 @@ session that stays open (a scheduled task or `Start-Process pwsh -ArgumentList .
 The verdict is FAIL when an acknowledged message is not stored, a message is stored twice, an SMTP send failed, API failures exceed
 `-MaxApiFailurePercent`, or the run was interrupted. Memory growth is reported (`rssGrowthPercentFirstToLastTenth`) but is a
 finding for you to judge, not an automatic failure: compare the first and the last hours in the CSV.
+
+## What is anonymised (by default)
+
+The output of the script is safe to paste into a ticket or send to someone else. By default neither the console output nor the
+result files contain: the address of the instance or of the SMTP listener (replaced by a short label such as `instance-1a2b3c4d`),
+the name of the computer (`machine-...`), user names, the API token, e-mail addresses or message contents, IP addresses, host
+names, URLs and file paths (error texts are cleaned of them, and unexpected errors print a short cleaned message without the
+script path). What remains is the run id, counts, timings, the verdict and process figures (CPU, memory, threads, handles).
+Pass `-IncludeHostDetails` only if you need the real address and computer name in the files, for example for your own records.
+CI checks this on every pull request (`tests/test_soak_script.py`): the result files, the console output and the error output
+are scanned for addresses, host names, tokens and paths.
 
 ## Notes
 

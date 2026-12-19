@@ -57,7 +57,7 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-if (-not $ApiToken) { Write-Error 'An API token is required (-ApiToken or the FAKESMTP_API_TOKEN environment variable).'; exit 2 }
+if (-not $ApiToken) { [Console]::Error.WriteLine('An API token is required (-ApiToken or the FAKESMTP_API_TOKEN environment variable).'); exit 2 }
 $BaseUrl = $BaseUrl.TrimEnd('/')
 $RunId = (Get-Date -Format 'yyyyMMddHHmmss') + '-' + ([guid]::NewGuid().ToString('N').Substring(0, 6))
 $subjectPrefix = "SOAK $RunId"
@@ -164,10 +164,13 @@ function Send-One([int]$seq) {
     }
 }
 
+# Any unexpected error: a short cleaned message only (the default error view prints the script path and the line).
+trap { [Console]::Error.WriteLine('Soak script error: ' + (Clear-Text $_.Exception.Message)); exit 2 }
+
 # ---- preflight --------------------------------------------------------------------------------------------------------
 $ver = Invoke-Api '/api/Version'
-if (-not $ver.Ok) { Write-Error "The API is not reachable or the token is not accepted: $($ver.Error)"; exit 2 }
-try { $t = Connect-Smtp; $t.Client.Close() } catch { Write-Error "The SMTP port $SmtpHost`:$SmtpPort is not reachable: $($_.Exception.Message)"; exit 2 }
+if (-not $ver.Ok) { [Console]::Error.WriteLine("The API is not reachable or the token is not accepted: $(Clear-Text $ver.Error)"); exit 2 }
+try { $t = Connect-Smtp; $t.Client.Close() } catch { [Console]::Error.WriteLine("The SMTP port is not reachable: $(Clear-Text $_.Exception.Message)"); exit 2 }
 
 $proc = $null
 if ($ProcessName) { $proc = Get-Process -Name $ProcessName -ErrorAction SilentlyContinue | Select-Object -First 1 }
@@ -312,5 +315,5 @@ $summary = [ordered]@{
 $text = ($summary.GetEnumerator() | ForEach-Object { '{0}: {1}' -f $_.Key, (($_.Value | ConvertTo-Json -Compress -Depth 3)) }) -join "`n"
 $text | Set-Content -Path (Join-Path $OutDir 'soak-summary.txt') -Encoding utf8
 Write-Host $text
-Write-Host "Result: $verdict. Files in $OutDir"
+Write-Host "Result: $verdict. Result files are in the directory given with -OutDir."
 exit $(if ($verdict -eq 'PASS') { 0 } else { 1 })

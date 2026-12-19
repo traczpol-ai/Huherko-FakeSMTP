@@ -41,6 +41,22 @@ def test_soak_script_runs_reconciles_and_reports_pass(tmp_path):
                 assert socket.gethostname().lower() not in text.lower(), f.name
             assert "127.0.0.1" not in text and "localhost" not in text.lower(), f.name
         assert d["instance"].startswith("instance-") and d["smtp"].startswith("smtp-") and d["computer"].startswith("machine-")
+        # the console output is anonymised too (what the owner pastes into a ticket)
+        shown = r.stdout + r.stderr
+        assert find_leaks(shown) == [] and token not in shown and "127.0.0.1" not in shown and str(out) not in shown, shown[-800:]
         assert d["apiFailed"] == 0 and (out / "soak-samples.csv").read_text().count("\n") >= 3
     finally:
         s.stop()
+
+
+@pytest.mark.covers("TEST.soak_script")
+@pytest.mark.skipif(shutil.which("pwsh") is None, reason="INCOMPLETE: PowerShell 7 (pwsh) is not installed")
+def test_soak_script_errors_show_no_address_path_or_token(tmp_path):
+    secret = "tok-0123456789abcdefghij"
+    r = subprocess.run(["pwsh", "-NoProfile", "-File", str(SCRIPT), "-BaseUrl", "http://127.0.0.1:9", "-ApiToken", secret,
+                        "-SmtpPort", "9", "-DurationHours", "0.01", "-OutDir", str(tmp_path / "o")],
+                       capture_output=True, text=True, timeout=120)
+    shown = r.stdout + r.stderr
+    assert r.returncode == 2, shown
+    from anonymize import find_leaks
+    assert find_leaks(shown) == [] and secret not in shown and "127.0.0.1" not in shown and str(tmp_path) not in shown and "Invoke-FakeSmtpSoak.ps1" not in shown, shown
