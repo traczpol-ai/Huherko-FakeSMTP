@@ -193,7 +193,7 @@ try {
             $r = Invoke-Api $path
             if ($r.Ok) {
                 $total.ApiOk++; $winLat.Add($r.Ms); $apiLat.Add($r.Ms)
-                if ($path -like '/api/Messages?*' -and $r.Body.results) { $recentIds.Clear(); foreach ($m in $r.Body.results) { $recentIds.Add([string]$m.id) } }
+                if ($path.StartsWith('/api/Messages?') -and $r.Body.PSObject.Properties['results']) { $recentIds.Clear(); foreach ($m in $r.Body.results) { $recentIds.Add([string]$m.id) } }
             } else {
                 $total.ApiFail++
                 $k = ($r.Error -replace '\d+', 'N'); if ($errors.ContainsKey($k)) { $errors[$k]++ } else { $errors[$k] = 1 }
