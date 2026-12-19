@@ -30,6 +30,17 @@ def test_soak_script_runs_reconciles_and_reports_pass(tmp_path):
         d = json.loads((out / "soak-results.json").read_text())["summary"]
         assert d["verdict"] == "PASS" and d["smtpAcked"] >= 100, d
         assert d["storedWithRunId"] == d["smtpAcked"] and d["missing"] == 0 and d["duplicates"] == 0 and d["verifiedEveryMessage"], d
+        # anonymisation: no address, host name, user name or token in anything the script wrote
+        import socket
+        from anonymize import find_leaks
+        for f in out.iterdir():
+            text = f.read_text(encoding="utf-8")
+            assert find_leaks(text) == [], (f.name, find_leaks(text)[:3])
+            assert token not in text, f.name
+            if len(socket.gethostname()) >= 4:
+                assert socket.gethostname().lower() not in text.lower(), f.name
+            assert "127.0.0.1" not in text and "localhost" not in text.lower(), f.name
+        assert d["instance"].startswith("instance-") and d["smtp"].startswith("smtp-") and d["computer"].startswith("machine-")
         assert d["apiFailed"] == 0 and (out / "soak-samples.csv").read_text().count("\n") >= 3
     finally:
         s.stop()

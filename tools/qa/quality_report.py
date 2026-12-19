@@ -352,6 +352,10 @@ def main():
     M += [f"| {k} | {v['event']} | [{v['run_id']}]({v['url']}) | {v['conclusion'] or v['status']} |" for k, v in sorted(runs.items())] or ["| (no runs found for this commit) | | | |"]
     (out / "quality-report.md").write_text("\n".join(M) + "\n")
     (out / "quality-report.html").write_text(to_html("\n".join(M)))
+    import anonymize                       # nothing personal or environment-specific leaves the run
+    for f in out.glob("*"):
+        if f.is_file() and f.suffix in (".json", ".md", ".html", ".csv"):
+            anonymize.anonymize_file(f)
     print("\n".join(M[:12]))
     return 0
 

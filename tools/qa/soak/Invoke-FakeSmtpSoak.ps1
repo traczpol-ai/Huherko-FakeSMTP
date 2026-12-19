@@ -28,6 +28,9 @@
 .PARAMETER SkipCertificateCheck  Accept a self-signed HTTPS certificate of the panel.
 .PARAMETER OutDir            Where results are written (default .\soak-out).
 .PARAMETER NoVerifyAll       Reconcile by count only (skip paging through every stored message to find duplicates).
+.PARAMETER IncludeHostDetails  Write the real instance address, SMTP address and computer name into the result files. By default
+                             they are replaced by short labels (a hash), error texts are cleaned of addresses and paths, and the
+                             token, message contents and user names are never written.
 
 .EXAMPLE
     .\Invoke-FakeSmtpSoak.ps1 -BaseUrl http://localhost:5000 -ApiToken $env:FAKESMTP_API_TOKEN -SmtpPort 2525 -DurationHours 0.05
@@ -47,7 +50,8 @@ param(
     [double]$MaxApiFailurePercent = 0.5,
     [switch]$SkipCertificateCheck,
     [string]$OutDir = (Join-Path (Get-Location) 'soak-out'),
-    [switch]$NoVerifyAll
+    [switch]$NoVerifyAll,
+    [switch]$IncludeHostDetails
 )
 
 Set-StrictMode -Version Latest
@@ -62,6 +66,24 @@ $csvPath = Join-Path $OutDir 'soak-samples.csv'
 $headers = @{ Authorization = "Bearer $ApiToken" }
 $common = @{ Headers = $headers; TimeoutSec = 30 }
 if ($SkipCertificateCheck) { $common['SkipCertificateCheck'] = $true }
+
+# Result files carry no addresses, host names or user names unless -IncludeHostDetails is given.
+function Get-Label([string]$prefix, [string]$value) {
+    if ($IncludeHostDetails) { return $value }
+    $h = [BitConverter]::ToString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($value))).Replace('-', '').Substring(0, 8).ToLower()
+    return "$prefix-$h"
+}
+function Clear-Text([string]$t) {
+    if ($IncludeHostDetails -or -not $t) { return $t }
+    $t = [regex]::Replace($t, '(?i)\bhttps?://\S+', '<url>')
+    $t = [regex]::Replace($t, '\b(?:\d{1,3}\.){3}\d{1,3}(?::\d+)?\b', '<ip>')
+    $t = [regex]::Replace($t, '(?i)\b[a-z0-9-]+(?:\.[a-z0-9-]+)+(?::\d+)?\b', '<host>')
+    $t = [regex]::Replace($t, '(?i)\b[A-Z]:\\[^\s"'']+', '<path>')
+    $t = [regex]::Replace($t, '(?<![\w.])/(?:home|Users|tmp|var|etc)/[^\s"'']+', '<path>')
+    $t = [regex]::Replace($t, '[\w.+-]+@[\w-]+(?:\.[\w-]+)+', '<email>')
+    foreach ($pair in @(@([Environment]::MachineName, '<machine>'), @([Environment]::UserName, '<user>'))) { if ($pair[0] -and $pair[0].Length -ge 3) { $t = $t.Replace($pair[0], $pair[1]) } }
+    return $t
+}
 
 function Get-Percentile([double[]]$values, [double]$p) {
     if (-not $values -or $values.Count -eq 0) { return $null }
@@ -150,7 +172,7 @@ try { $t = Connect-Smtp; $t.Client.Close() } catch { Write-Error "The SMTP port 
 $proc = $null
 if ($ProcessName) { $proc = Get-Process -Name $ProcessName -ErrorAction SilentlyContinue | Select-Object -First 1 }
 $cores = [Environment]::ProcessorCount
-Write-Host "Soak run $RunId against $BaseUrl, SMTP $SmtpHost`:$SmtpPort, $DurationHours h, $MessagesPerSecond msg/s, $ApiRequestsPerSecond API req/s"
+Write-Host "Soak run $RunId against $(Get-Label 'instance' $BaseUrl), SMTP $(Get-Label 'smtp' "$SmtpHost`:$SmtpPort"), $DurationHours h, $MessagesPerSecond msg/s, $ApiRequestsPerSecond API req/s"
 if ($ProcessName -and -not $proc) { Write-Warning "Process '$ProcessName' not found on this computer; CPU/memory are not sampled." }
 
 # ---- run --------------------------------------------------------------------------------------------------------------
@@ -196,7 +218,7 @@ try {
                 if ($path.StartsWith('/api/Messages?') -and $r.Body.PSObject.Properties['results']) { $recentIds.Clear(); foreach ($m in $r.Body.results) { $recentIds.Add([string]$m.id) } }
             } else {
                 $total.ApiFail++
-                $k = ($r.Error -replace '\d+', 'N'); if ($errors.ContainsKey($k)) { $errors[$k]++ } else { $errors[$k] = 1 }
+                $k = (Clear-Text ($r.Error -replace '\d+', 'N')); if ($errors.ContainsKey($k)) { $errors[$k]++ } else { $errors[$k] = 1 }
             }
         }
         # sample
@@ -276,9 +298,9 @@ if ($apiFailPct -gt $MaxApiFailurePercent) { $problems += "API failures $apiFail
 $verdict = if ($problems.Count -eq 0) { 'PASS' } else { 'FAIL' }
 
 $summary = [ordered]@{
-    verdict = $verdict; problems = $problems; runId = $RunId; instance = $BaseUrl; smtp = "$SmtpHost`:$SmtpPort"
+    verdict = $verdict; problems = $problems; runId = $RunId; instance = (Get-Label 'instance' $BaseUrl); smtp = (Get-Label 'smtp' "$SmtpHost`:$SmtpPort")
     startedUtc = $start.ToString('o'); minutes = $elapsedMin; plannedHours = $DurationHours; interrupted = $interrupted
-    computer = [Environment]::MachineName; cores = $cores; powershell = $PSVersionTable.PSVersion.ToString()
+    computer = (Get-Label 'machine' ([Environment]::MachineName)); cores = $cores; powershell = $PSVersionTable.PSVersion.ToString()
     smtpAttempted = $total.Attempted; smtpAcked = $total.Acked; smtpRefused = $total.Refused; smtpFailed = $total.Failed
     storedWithRunId = $stored; missing = $missing; duplicates = $duplicates; verifiedEveryMessage = $verified
     apiRequests = $apiTotal; apiFailed = $total.ApiFail; apiFailPercent = $apiFailPct

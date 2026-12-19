@@ -222,6 +222,9 @@ jobs:
             --run-id "$GITHUB_RUN_ID" --run-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
             --sha "$GITHUB_SHA" --event "$GITHUB_EVENT_NAME" --out report
           { echo '## Stage 10 quality tests'; sed -n '1,40p' report/functional-tests.md; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Verify the reports hold no personal or environment data
+        if: always()
+        run: python3 tools/qa/anonymize.py --check report/*.json report/*.md report/*.html report/*.csv
       - name: Append to the result history (qa-history branch, default branch only)
         if: always() && github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
         continue-on-error: true
