@@ -38,13 +38,13 @@ namespace Huherko.FakeSmtp.MsiActions
             var errors = new List<InstallerError>();
             var config = InstallerConfig.Parse(name => session[name], errors);
             bool upgrade = IsUpgradeOrMaintenance(session);
-            var results = Prerequisites.Check(new WindowsProbe(session.Log), config, session["AdminUser"] == "1", adminBlocking: false, upgrade);
+            var results = Prerequisites.Check(new WindowsProbe(session.Log), config, session["AdminUser"] == "1", adminBlocking: false, upgrade, session["FAKESMTP_REQUIRE_DOTNET"] == "1");
             bool ok = Prerequisites.AllBlockingOk(results);
             session["FAKESMTP_PRQ_TEXT"] = Prerequisites.ToText(results);
             session["FAKESMTP_PRQ_OK"] = ok ? "1" : "0";
             session["FAKESMTP_PRQ_SUMMARY"] = ok
                 ? "Wszystkie wymagane komponenty są zainstalowane. Kliknij Dalej."
-                : "Brakuje wymaganych komponentów. Zainstaluj je (linki poniżej) i kliknij Sprawdź ponownie. Instalator niczego nie doinstalowuje.";
+                : "Brakuje wymaganych komponentów. Nie można przejść dalej, dopóki ich nie zainstalujesz (linki poniżej). Po instalacji kliknij Sprawdź ponownie. Instalator niczego nie doinstalowuje.";
             session.Log("Wymagania (kreator): " + (ok ? "OK" : "BRAKI") + Environment.NewLine + session["FAKESMTP_PRQ_TEXT"]);
             return ActionResult.Success;
         }
@@ -166,7 +166,7 @@ namespace Huherko.FakeSmtp.MsiActions
             var errors = new List<InstallerError>();
             var config = InstallerConfig.Parse(name => session[name], errors);
             bool upgrade = IsUpgradeOrMaintenance(session);
-            var results = Prerequisites.Check(new WindowsProbe(session.Log), config, session["Privileged"] == "1", adminBlocking: true, upgrade);
+            var results = Prerequisites.Check(new WindowsProbe(session.Log), config, session["Privileged"] == "1", adminBlocking: true, upgrade, session["FAKESMTP_REQUIRE_DOTNET"] == "1");
             session.Log("Wymagania:" + Environment.NewLine + Prerequisites.ToText(results));
             session.Log("Konfiguracja: " + config.Describe(!upgrade));
             errors.AddRange(PfxCertificateCheck.Validate(config.TlsPfxFile, config.TlsPfxPassword, DateTime.UtcNow, out var pfx));

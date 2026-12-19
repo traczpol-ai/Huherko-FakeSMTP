@@ -626,9 +626,74 @@ jobs:
         run: |
           Get-WinEvent -LogName Application -MaxEvents 200 | Where-Object ProviderName -match 'HuherkoFakeSMTP|MsiInstaller|\.NET Runtime' | Format-List TimeCreated, ProviderName, Id, Message
 
+  msi-dotnet11:
+    name: MSI zalezny od .NET 11 (blokada bez runtime, instalacja z runtime)
+    needs: [package, wix]
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      # SDK i runtime 11 w C:\Program Files\dotnet: test na czas kroku "bez .NET" zmienia nazwe tego katalogu.
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          dotnet-version: '11.0.x'
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        env:
+          NODE_OPTIONS: --disable-warning=DEP0005
+        with:
+          name: wix-feed
+          path: out/wix-feed
+
+      - name: WiX Toolset z kopii zrodel (bez akceptacji EULA)
+        shell: pwsh
+        run: |
+          $feed = (Resolve-Path out/wix-feed).Path
+          $config = Join-Path $env:RUNNER_TEMP 'nuget.wix-feed.config'
+          "<?xml version=`"1.0`" encoding=`"utf-8`"?><configuration><packageSources><clear /><add key=`"wix-source`" value=`"$feed`" /></packageSources></configuration>" | Set-Content $config
+          $wixVersion = (Get-Content third_party/wix-source.json -Raw | ConvertFrom-Json).version
+          dotnet tool install --global wix --version $wixVersion --configfile $config
+          if ($LASTEXITCODE -ne 0) { throw 'dotnet tool install wix' }
+
+      # Program zalezny od frameworka. TargetLatestRuntimePatch=false: wystarczy dowolny .NET 11.x (w 1.0.4 wymog najnowszej latki
+      # powodowal, ze kontrola przechodzila, a usluga sie nie uruchamiala).
+      - name: dotnet publish (win-x64, zalezny od .NET 11) + MSI -dotnet11
+        shell: pwsh
+        run: |
+          dotnet publish Huherko.FakeSmtp/Huherko.FakeSmtp.csproj -c Release -r win-x64 --self-contained false `
+            -p:PublishSingleFile=true -p:TargetLatestRuntimePatch=false -o out/app-fd
+          if ($LASTEXITCODE -ne 0) { throw 'dotnet publish failed' }
+          ./deploy/windows/msi/build-msi.ps1 -AppPath out/app-fd -Version '${{ needs.package.outputs.msiversion }}' -OutputPath out/msi-dotnet11 -WixPackageSource out/wix-feed -FrameworkDependent
+          Get-ChildItem out/msi-dotnet11 -Filter *.msi* | Format-Table Name, Length
+
+      - name: Test MSI zaleznego od .NET 11
+        id: dotnettest
+        shell: pwsh
+        timeout-minutes: 12
+        run: |
+          $msi = Get-ChildItem out/msi-dotnet11/*-dotnet11.msi | Select-Object -First 1
+          ./deploy/windows/msi/tests/Invoke-MsiDotnetTest.ps1 -MsiPath $msi.FullName -LogDir msi-dotnet-logs
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: ${{ always() && (steps.dotnettest.outcome == 'success' || steps.dotnettest.outcome == 'failure') }}
+        with:
+          name: msi-dotnet11-logs
+          path: msi-dotnet-logs
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: huherko-fakesmtp-msi-dotnet11
+          path: |
+            out/msi-dotnet11/*.msi
+            out/msi-dotnet11/*.msi.sha256
+          if-no-files-found: error
+
   release:
     name: Wydanie GitHub (tylko tag fork-v*)
-    needs: [scripts, smoke, msi-test]
+    needs: [scripts, smoke, msi-test, msi-dotnet11]
     if: startsWith(github.ref, 'refs/tags/fork-v')
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -658,6 +723,14 @@ jobs:
           name: huherko-fakesmtp-msi
           path: pkg
 
+      # Wariant MSI zalezny od .NET 11 (ADR-090): obok self-contained, nie zamiast.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        env:
+          NODE_OPTIONS: --disable-warning=DEP0005
+        with:
+          name: huherko-fakesmtp-msi-dotnet11
+          path: pkg
+
       - name: Utworzenie wydania z paczka win-x64 i MSI
         env:
           GH_TOKEN: ${{ github.token }}
@@ -666,12 +739,13 @@ jobs:
           set -euo pipefail
           ls -l pkg
           zip=$(ls pkg/*.zip)
-          msi=$(ls pkg/*.msi)
-          (cd pkg && sha256sum -c "$(basename "$zip").sha256" && sha256sum -c "$(basename "$msi").sha256")
+          (cd pkg && sha256sum -c "$(basename "$zip").sha256" && for m in *.msi; do sha256sum -c "$m.sha256"; done)
           cat > notes.md <<NOTES
           Huherko FakeSMTP ${TAG#fork-v}: a multi-user mail trap server with access control (ACL), based on smtp4dev (BSD 3-Clause license, full text in LICENSE.md in the package).
 
-          Server requirements (the installer does not install them, it only checks): Windows 10 1809 / Server 2019 or newer, x64, ASP.NET Core Runtime 11 (x64) with .NET Runtime 11, PowerShell 7.4+.
+          Server requirements (the installer does not install them, it only checks): Windows 10 1809 / Server 2019 or newer, x64, PowerShell 7.4+; ASP.NET Core Runtime 11 (x64) only for the -dotnet11 variant.
+
+          Two MSI variants: \`HuherkoFakeSMTP-*-x64.msi\` is self-contained and needs no .NET. \`HuherkoFakeSMTP-*-x64-dotnet11.msi\` uses the .NET installed on the machine: the wizard blocks Next until ASP.NET Core Runtime 11 is installed (a silent install fails with FAKESMTP-25001).
 
           Instalator MSI (\`HuherkoFakeSMTP-*-x64.msi\`): a step-by-step wizard or a silent installation, for example \`msiexec /i HuherkoFakeSMTP-<wersja>-x64.msi /qn ADMIN_PASSWORD=... FIREWALL_REMOTE_ADDRESSES=10.0.0.0/8\` (Intune, GPO, SCCM). Properties and error codes: docs/msi-installer.md.
 

@@ -8,6 +8,9 @@ Requirements (unchanged since 1.0.8): Windows 10 1809 / Server 2019+, x64, Power
 
 ## [Unreleased]
 
+### Added
+- A second MSI, `HuherkoFakeSMTP-<version>-x64-dotnet11.msi`, that uses the .NET installed on the machine: the wizard checks ASP.NET Core Runtime 11 and .NET Runtime 11 on its first page and keeps Next disabled (with a download link and Check again) until they are installed; a silent install fails with `FAKESMTP-25001`. The self-contained MSI is unchanged (ADR-090).
+
 ## [1.0.21] - 2026-12-19
 
 ### Fixed

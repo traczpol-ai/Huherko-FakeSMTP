@@ -1083,3 +1083,14 @@ Sanitised HTML, sandbox, CSP and the Cream/White theme are unchanged. Tests: `te
 **Not done / limits.** An imported message still shows its original (unverified) `From`; recipients of a share cannot tell it was imported. A dedicated "may import" permission was not added (the owner chose that every user imports into their own view). Group grants follow current group membership. The C# and UI were verified by CI and node checks only, not in a live browser.
 
 **Tests.** `Acl/MessageShareTests` (grant, group, revoke, idempotence, non-owner and recipient denied, owner access kept, validation, administrator, SMTP mail not shareable, no Bcc in stored data and view, audit) and 11 `SHARE-*` checks in `tools/security/pentest.py`.
+
+## ADR-090: Optional framework-dependent MSI that requires .NET 11
+
+Status: accepted (owner request 2026-12-19). Supplements ADR-066, does not replace it.
+
+**Context.** ADR-066 made the package self-contained and removed the .NET check. The owner wants, in addition, a variant that uses the .NET installed on the machine and refuses to install without it.
+
+**Decision.** `build-msi.ps1 -FrameworkDependent` builds `HuherkoFakeSMTP-<version>-x64-dotnet11.msi` from a `--self-contained false` publish (`-p:TargetLatestRuntimePatch=false`, so any 11.x runtime runs it; this avoids the 1.0.4 failure where the check passed on 11.0.0 but the program needed 11.0.1). The package sets `FAKESMTP_REQUIRE_DOTNET=1`; `Prerequisites.Check(requireDotnet: true)` then requires a stable 11.x of `Microsoft.NETCore.App` and `Microsoft.AspNetCore.App` (looked up under the registry InstallLocation and `%ProgramFiles%\dotnet`). The wizard prerequisites page keeps Next disabled and shows a download link; silent installs fail with `FAKESMTP-25001`. The self-contained MSI is unchanged. Both share one UpgradeCode. CI job `msi-dotnet11` builds the variant and proves both outcomes on Windows (blocked without .NET, installed with it); the release attaches both MSI files.
+
+**Consequences.** Two MSI files per release. The zip package is unchanged (self-contained).
+

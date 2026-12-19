@@ -107,10 +107,13 @@
         <Control Id="BannerBitmap" Type="Bitmap" X="0" Y="0" Width="370" Height="44" TabSkip="no" Text="WixUI_Bmp_Banner" />
         <Control Id="BannerLine" Type="Line" X="0" Y="44" Width="370" Height="0" />
         <Control Id="Title" Type="Text" X="15" Y="6" Width="290" Height="15" Transparent="yes" NoPrefix="yes" Text="{\WixUI_Font_Title}Wymagane komponenty" />
-        <Control Id="Description" Type="Text" X="25" Y="23" Width="300" Height="15" Transparent="yes" NoPrefix="yes" Text="Instalator sprawdza komponenty, ale ich nie instaluje." />
+        <Control Id="Description" Type="Text" X="25" Y="23" Width="300" Height="15" Transparent="yes" NoPrefix="yes" Text="Instalator sprawdza komponenty, ale ich nie instaluje. Bez nich nie można przejść dalej." />
         <Control Id="Summary" Type="Text" X="20" Y="52" Width="330" Height="24" NoPrefix="yes" Text="[FAKESMTP_PRQ_SUMMARY]" />
         <Control Id="List" Type="Text" X="20" Y="78" Width="330" Height="100" NoPrefix="yes" Text="[FAKESMTP_PRQ_TEXT]" />
         <Control Id="PwshLink" Type="Hyperlink" X="20" Y="196" Width="330" Height="12" Text="&lt;a href=&quot;https://aka.ms/powershell-release?tag=lts&quot;&gt;Pobierz PowerShell 7 LTS (plik MSI x64)&lt;/a&gt;" />
+        <Control Id="DotnetLink" Type="Hyperlink" X="20" Y="182" Width="330" Height="12" Text="&lt;a href=&quot;https://dotnet.microsoft.com/download/dotnet/11.0&quot;&gt;Pobierz .NET 11: ASP.NET Core Runtime 11 (Hosting Bundle albo x64)&lt;/a&gt;">
+          <Condition Action="hide">FAKESMTP_REQUIRE_DOTNET&lt;&gt;"1"</Condition>
+        </Control>
         <Control Id="Recheck" Type="PushButton" X="20" Y="212" Width="90" Height="17" Text="&amp;Sprawdź ponownie">
           <Publish Event="DoAction" Value="FakeSmtpCheckPrereqUi" Order="1" />
 <?if $(var.PrereqDlgId) = "PrereqDlg" ?>

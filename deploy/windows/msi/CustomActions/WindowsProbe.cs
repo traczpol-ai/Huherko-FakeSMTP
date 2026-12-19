@@ -122,6 +122,37 @@ namespace Huherko.FakeSmtp.MsiActions
             }
         }
 
+        /// <summary>Wersje frameworka z katalogów shared\<framework> w katalogach .NET x64 (tam szuka ich host także dla usługi).</summary>
+        public IEnumerable<string> GetInstalledFrameworkVersions(string frameworkName)
+        {
+            var roots = new List<string>();
+            using (var key = OpenLocalMachine64(@"SOFTWARE\dotnet\Setup\InstalledVersions\x64"))
+            {
+                if (key?.GetValue("InstallLocation") is string loc && loc.Length > 0) roots.Add(loc);
+            }
+
+            string programFiles = Environment.GetEnvironmentVariable("ProgramW6432") ?? Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+            roots.Add(Path.Combine(programFiles, "dotnet"));
+
+            var versions = new List<string>();
+            foreach (string root in roots.Distinct(StringComparer.OrdinalIgnoreCase))
+            {
+                try
+                {
+                    string dir = Path.Combine(root, "shared", frameworkName);
+                    if (!Directory.Exists(dir)) continue;
+                    foreach (string sub in Directory.GetDirectories(dir)) versions.Add(Path.GetFileName(sub));
+                }
+                catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is ArgumentException)
+                {
+                    log($"{frameworkName}: {root}: {ex.Message}");
+                }
+            }
+
+            log($"{frameworkName}: {string.Join(", ", versions)}");
+            return versions;
+        }
+
         private static RegistryKey OpenLocalMachine64(string path)
         {
             using (var hklm = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64))

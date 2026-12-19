@@ -24,6 +24,9 @@ namespace Huherko.FakeSmtp.MsiActions
 
         /// <summary>Program nasłuchujący na porcie TCP (PID, ścieżka pliku exe, nazwa procesu) albo null, gdy nie da się ustalić.</summary>
         PortOwner GetTcpPortOwner(int port);
+
+        /// <summary>Wersje wspólnego frameworka .NET x64 (np. "Microsoft.AspNetCore.App"), np. "11.0.1" albo "11.0.0-rc.2.1".</summary>
+        IEnumerable<string> GetInstalledFrameworkVersions(string frameworkName);
     }
 
     public sealed class PortOwner
@@ -55,7 +58,7 @@ namespace Huherko.FakeSmtp.MsiActions
     }
 
     /// <summary>
-    /// Sprawdzenie wymaganych komponentów. Program jest self-contained (ma własne środowisko .NET 11, ADR-066), więc .NET nie jest wymagany. Instalator niczego nie doinstalowuje (decyzja właściciela 2026-12-05):
+    /// Sprawdzenie wymaganych komponentów. Wariant self-contained (ADR-066) nie wymaga .NET; wariant zależny od frameworka (requireDotnet, ADR-090) wymaga ASP.NET Core Runtime 11. Instalator niczego nie doinstalowuje (decyzja właściciela 2026-12-05):
     /// brak komponentu blokuje kreator (Dalej wyłączone, "Sprawdź ponownie") i kończy cichą instalację błędem FAKESMTP-250xx.
     /// </summary>
     public static class Prerequisites
@@ -66,9 +69,12 @@ namespace Huherko.FakeSmtp.MsiActions
         public static readonly Version MinimumPowerShell = new Version(7, 4);
         public const int MinimumWindowsBuild = 17763; // Windows 10 1809 / Windows Server 2019
         public const string PowerShellDownloadUrl = "https://aka.ms/powershell-release?tag=lts";
+        /// <summary>Wariant instalatora zależny od frameworka (FAKESMTP_REQUIRE_DOTNET=1): wymagany jest .NET 11 (wersja stabilna).</summary>
+        public const int RequiredDotnetMajor = 11;
+        public const string DotnetDownloadUrl = "https://dotnet.microsoft.com/download/dotnet/11.0";
 
         public static List<PrerequisiteResult> Check(ISystemProbe probe, InstallerConfig config, bool isAdmin, bool adminBlocking,
-            bool upgradeOrMaintenance)
+            bool upgradeOrMaintenance, bool requireDotnet = false)
         {
             var results = new List<PrerequisiteResult>();
 
@@ -89,6 +95,24 @@ namespace Huherko.FakeSmtp.MsiActions
                 Detail = isAdmin ? "są" : adminBlocking ? "uruchom instalację jako administrator" : "przy instalacji Windows poprosi o zgodę administratora (UAC)",
                 ErrorCode = InstallerErrors.NotElevated,
             });
+
+            if (requireDotnet)
+            {
+                foreach (var (fx, label) in new[] { ("Microsoft.NETCore.App", ".NET Runtime 11 (x64)"), ("Microsoft.AspNetCore.App", "ASP.NET Core Runtime 11 (x64)") })
+                {
+                    string best = FindBestRuntime(probe.GetInstalledFrameworkVersions(fx));
+                    results.Add(new PrerequisiteResult
+                    {
+                        Name = label,
+                        Ok = best != null,
+                        Detail = best != null
+                            ? "wersja " + best
+                            : "nie znaleziono; zainstaluj \"ASP.NET Core Runtime 11 - Windows Hosting Bundle\" albo \"ASP.NET Core Runtime 11 (x64)\" i \".NET Runtime 11 (x64)\" ze strony " + DotnetDownloadUrl + " i kliknij Sprawdź ponownie",
+                        ErrorCode = InstallerErrors.MissingDotnetRuntime,
+                        DownloadUrl = DotnetDownloadUrl,
+                    });
+                }
+            }
 
             var pwsh = probe.FindPowerShell(config?.PwshPath);
             bool pwshOk = pwsh.HasValue && pwsh.Value.Version >= MinimumPowerShell;
@@ -140,6 +164,20 @@ namespace Huherko.FakeSmtp.MsiActions
             }
 
             return results;
+        }
+
+        /// <summary>Najwyższa stabilna (bez -preview/-rc) wersja 11.x z listy albo null.</summary>
+        public static string FindBestRuntime(IEnumerable<string> versions)
+        {
+            Version best = null;
+            foreach (string v in versions ?? Enumerable.Empty<string>())
+            {
+                if (string.IsNullOrEmpty(v) || v.IndexOf('-') >= 0) continue;
+                if (!Version.TryParse(v, out var parsed) || parsed.Major != RequiredDotnetMajor) continue;
+                if (best == null || parsed > best) best = parsed;
+            }
+
+            return best?.ToString();
         }
 
         /// <summary>Czy proces na porcie to nasz program (tylko do podpowiedzi w komunikacie, nie zmienia wyniku sprawdzenia).</summary>

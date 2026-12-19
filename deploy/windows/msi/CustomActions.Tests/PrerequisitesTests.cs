@@ -29,6 +29,59 @@ namespace Huherko.FakeSmtp.MsiActions.Tests
             public Dictionary<int, PortOwner> Owners { get; } = new();
 
             public PortOwner GetTcpPortOwner(int port) => Owners.TryGetValue(port, out var o) ? o : null;
+
+            public Dictionary<string, string[]> Frameworks { get; } = new()
+            {
+                ["Microsoft.NETCore.App"] = new[] { "11.0.0" },
+                ["Microsoft.AspNetCore.App"] = new[] { "11.0.0" },
+            };
+
+            public IEnumerable<string> GetInstalledFrameworkVersions(string frameworkName) => Frameworks.TryGetValue(frameworkName, out var v) ? v : new string[0];
+        }
+
+        [Fact]
+        public void SelfContained_DoesNotRequireDotnet()
+        {
+            var probe = new FakeProbe();
+            probe.Frameworks.Clear();
+            Assert.True(Prerequisites.AllBlockingOk(Prerequisites.Check(probe, Config(), true, true, false)));
+        }
+
+        [Fact]
+        public void FrameworkDependent_MissingDotnet11_BlocksWithDownloadLink()
+        {
+            var probe = new FakeProbe();
+            probe.Frameworks["Microsoft.AspNetCore.App"] = new[] { "10.0.14", "11.0.0-rc.2.26473.106" };
+            var results = Prerequisites.Check(probe, Config(), true, true, false, requireDotnet: true);
+            Assert.False(Prerequisites.AllBlockingOk(results));
+            var missing = Assert.Single(results, r => !r.Ok);
+            Assert.Equal(InstallerErrors.MissingDotnetRuntime, missing.ErrorCode);
+            Assert.Equal(Prerequisites.DotnetDownloadUrl, missing.DownloadUrl);
+            Assert.Contains("ASP.NET Core Runtime 11", missing.Name);
+        }
+
+        [Fact]
+        public void FrameworkDependent_NoDotnetAtAll_BlocksBothFrameworks()
+        {
+            var probe = new FakeProbe();
+            probe.Frameworks.Clear();
+            Assert.Equal(2, Prerequisites.Check(probe, Config(), true, true, false, requireDotnet: true).Count(r => !r.Ok && r.ErrorCode == InstallerErrors.MissingDotnetRuntime));
+        }
+
+        [Fact]
+        public void FrameworkDependent_Dotnet11_Passes()
+        {
+            var probe = new FakeProbe();
+            probe.Frameworks["Microsoft.NETCore.App"] = new[] { "10.0.14", "11.0.2" };
+            probe.Frameworks["Microsoft.AspNetCore.App"] = new[] { "11.0.0" };
+            Assert.True(Prerequisites.AllBlockingOk(Prerequisites.Check(probe, Config(), true, true, false, requireDotnet: true)));
+        }
+
+        [Fact]
+        public void FindBestRuntime_PicksHighestStable11()
+        {
+            Assert.Equal("11.0.10", Prerequisites.FindBestRuntime(new[] { "11.0.3", "11.0.10", "12.0.0", "11.1.0-preview.1" }));
+            Assert.Null(Prerequisites.FindBestRuntime(new[] { "10.0.14", "11.0.0-rc.2.1" }));
         }
 
         private static InstallerConfig Config(Dictionary<string, string> props = null) => InstallerConfigTests.Parse(props ?? new(), out _);

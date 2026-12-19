@@ -22,6 +22,10 @@
     WixToolset.Dtf.* from that folder (own NuGet cache, no OSMF EULA acceptance) and "wix build" loads the UI
     extension from the WixToolset.UI.wixext package there. The "wix" tool on PATH must also be installed from it.
 
+.PARAMETER FrameworkDependent
+    Wariant instalatora dla programu opublikowanego z "--self-contained false" (ADR-090): kreator wymaga ASP.NET Core Runtime 11
+    i blokuje Dalej do czasu jego instalacji (cicha instalacja: FAKESMTP-25001). Plik: HuherkoFakeSMTP-<wersja>-x64-dotnet11.msi.
+
 .PARAMETER Version
     Wersja produktu MSI: trzy liczby (np. 1.0.0). Aktualizacja (major upgrade) wymaga wyższej wersji.
 
@@ -35,7 +39,8 @@ param(
     [string] $OutputPath = (Join-Path (Get-Location) 'out'),
     [string] $WixExtensionVersion = (Get-Content -LiteralPath (Join-Path $PSScriptRoot '../../../third_party/wix-source.json') -Raw | ConvertFrom-Json).version,
     [string] $WixPackageSource,
-    [switch] $SkipValidation
+    [switch] $SkipValidation,
+    [switch] $FrameworkDependent
 )
 
 $ErrorActionPreference = 'Stop'
@@ -148,12 +153,13 @@ $rtf = "{\rtf1\ansi\ansicpg1250\deff0{\fonttbl{\f0\fnil\fcharset238 Tahoma;}}\vi
 [System.IO.File]::WriteAllText((Join-Path $resources 'License.rtf'), $rtf, [System.Text.Encoding]::ASCII)
 
 # --- 3. wix build ---------------------------------------------------------------------------------------
-$msiName = "HuherkoFakeSMTP-$Version-x64.msi"
+$msiName = if ($FrameworkDependent) { "HuherkoFakeSMTP-$Version-x64-dotnet11.msi" } else { "HuherkoFakeSMTP-$Version-x64.msi" }
 $msiPath = Join-Path $OutputPath $msiName
 Invoke-Native 'wix' @(
     'build', '-arch', 'x64', '-culture', 'pl-PL',
     '-ext', $uiExtension,
     '-d', "ProductVersion=$Version",
+    '-d', "FrameworkDependent=$(if ($FrameworkDependent) { '1' } else { '0' })",
     '-bindpath', "app=$AppPath",
     '-bindpath', "deploy=$deployStage",
     '-bindpath', "msi=$resources",

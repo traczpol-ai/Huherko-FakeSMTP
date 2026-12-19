@@ -30,6 +30,7 @@ The installer **installs nothing extra**. It checks the components at the start 
 | Windows | Windows 10 1809 / Windows Server 2019 or newer, 64-bit | | `FAKESMTP-25003` |
 | Permissions | install as administrator (the wizard asks for UAC consent) | | `FAKESMTP-25004` |
 | PowerShell | PowerShell 7.4 or newer (`pwsh.exe`; the install scripts do not run in Windows PowerShell 5.1) | <https://aka.ms/powershell-release?tag=lts> (x64 MSI) | `FAKESMTP-25002` |
+| .NET (only the `-dotnet11` MSI) | ASP.NET Core Runtime 11 and .NET Runtime 11, x64 (Hosting Bundle or the two runtimes); the self-contained MSI needs no .NET | <https://dotnet.microsoft.com/download/dotnet/11.0> | `FAKESMTP-25001` |
 | Ports | on first installation: free ports for SMTP (25), the enabled IMAP/POP3 (143/110) and the web panel (5000) | | `FAKESMTP-25005` |
 | Service | no `HuherkoFakeSMTP` service from another directory (for example from a zip package unpacked elsewhere) | | `FAKESMTP-25006` |
 
@@ -209,7 +210,7 @@ The same mechanism in the script (zip package): `install-service.ps1 -TlsCertifi
 
 | Error | Meaning | What to do |
 |---|---|---|
-| `FAKESMTP-25001` | no longer used since 1.0.5 (the program carries its own .NET) | |
+| `FAKESMTP-25001` | only in the `-dotnet11` MSI: ASP.NET Core Runtime 11 or .NET Runtime 11 (x64, stable release) is missing; the wizard blocks Next until it is installed (ADR-090) | install it from <https://dotnet.microsoft.com/download/dotnet/11.0>, then click Check again or rerun the silent install |
 | `FAKESMTP-25002` | PowerShell 7.4+ is missing | install PowerShell 7 LTS (x64 MSI) or give `PWSH_PATH` |
 | `FAKESMTP-25003` | Windows older than 10 1809 / Server 2019, or 32-bit | |
 | `FAKESMTP-25004` | installation without administrator rights | run as administrator / in the System context (Intune) |
@@ -384,3 +385,10 @@ no `wix eula accept` step and no `AcceptEula` property. Our one change to WiX, t
 
 If someone builds the MSI with the WiX packages from nuget.org instead (without `-WixPackageSource`), those packages
 are covered by the OSMF EULA and the build stops with `WIX7015` until it is accepted.
+
+## Two MSI variants (ADR-090)
+
+- `HuherkoFakeSMTP-<version>-x64.msi`: self-contained, carries its own .NET 11, checks nothing about .NET.
+- `HuherkoFakeSMTP-<version>-x64-dotnet11.msi`: uses the .NET installed on the machine (smaller). On the first wizard page it checks ASP.NET Core Runtime 11 and .NET Runtime 11 (x64, stable release, any 11.x) and keeps **Next** disabled, with a download link and **Check again**, until both are installed. A silent install without them ends with `1603` and `FAKESMTP-25001` in the MSI log and the event log. The installer never installs .NET itself.
+
+Both variants share one UpgradeCode, so one replaces the other as an upgrade.
