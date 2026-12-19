@@ -52,11 +52,19 @@ $env:FAKESMTP_API_TOKEN = '<token>'
 If the instance runs as a Windows service the process is `Huherko.FakeSmtp` (check Task Manager, Details). Run the script in a
 session that stays open (a scheduled task or `Start-Process pwsh -ArgumentList ...`) and keep the computer from sleeping.
 
-## Results
+## Results are saved to files (anonymised)
 
-- `soak-samples.csv` is written while the run goes on, so an interrupted run still leaves data.
-- `soak-results.json` and `soak-summary.txt` are written at the end (also after Ctrl+C).
-- The exit code is `0` for PASS, `1` for FAIL (with the reasons in `problems`) and `2` when the run could not start.
+The script writes its results to files, so you can analyse them afterwards (Excel, Power BI, a script). They are written to the
+directory given with `-OutDir`; without it, to a folder named `soak-out` inside the directory you ran the script from. The
+folder is created if it does not exist. The files are anonymised (see below).
+
+| File | Content | When |
+|---|---|---|
+| `soak-samples.csv` | one row per sample (every `-SampleSeconds`): time, minutes since start, messages sent / acknowledged / failed / refused, API requests ok / failed, API p50 / p95 / p99 in ms, CPU %, memory MB, threads, handles | written during the run, so an interrupted run still leaves data |
+| `soak-results.json` | the verdict and the summary (counts, stored vs acknowledged, missing, duplicates, API failure percent, latency percentiles, memory growth, problems found) plus all samples | at the end, also after Ctrl+C |
+| `soak-summary.txt` | the same summary as plain text | at the end |
+
+The exit code is `0` for PASS, `1` for FAIL (with the reasons in `problems`) and `2` when the run could not start.
 
 The verdict is FAIL when an acknowledged message is not stored, a message is stored twice, an SMTP send failed, API failures exceed
 `-MaxApiFailurePercent`, or the run was interrupted. Memory growth is reported (`rssGrowthPercentFirstToLastTenth`) but is a
