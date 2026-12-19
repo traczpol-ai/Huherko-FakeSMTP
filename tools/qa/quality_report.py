@@ -187,6 +187,8 @@ def main():
     logs = count_from_logs(a.repo, runs) if runs else {}
     suites = json.loads((HERE / "inventory" / "suites.json").read_text())
     s8 = load(a.local_stage8) or []
+    if isinstance(s8, dict):               # stage 8 writes {"results": [...], "metrics": ...}
+        s8 = s8.get("results", [])
 
     # ---- suite inventory with results --------------------------------------------------------------------------------
     inv = []
