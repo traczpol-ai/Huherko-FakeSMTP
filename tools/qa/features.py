@@ -110,6 +110,7 @@ FEATURES = [
     ("TEST.migration", "Reliability", "Pending migrations applied on start, idempotent, data kept", "Migrations, Startup.cs", ["DBMigrations."]),
     ("TEST.rollback", "Reliability", "Restore of the pre-upgrade copy; newer database refused untouched", "Startup.cs ValidateDatabaseVersionCompatibility", []),
     ("TEST.resource_exhaustion", "Reliability", "Connection flood, oversize mail, recipient/header flood, memory bound", "smtpserver, ServerOptions", []),
+    ("TEST.soak_script", "Reliability", "The PowerShell soak script sends, reads and reconciles against a real instance and reports PASS with no lost or duplicated message", "tools/qa/soak", []),
     ("TEST.chaos", "Reliability", "Random faults (kill -9, SIGSTOP, connection flood, garbage) while mail keeps arriving: nothing acknowledged is lost or duplicated", "Server, smtpserver, Data", []),
     ("TEST.volume", "Reliability", "10,000 (and on the dedicated runner 100,000) messages stored, listed, searched", "Controllers/MessagesController.cs", []),
     ("TEST.compat", "Reliability", "curl, smtplib HELO/EHLO/8BITMIME clients", "smtpserver", []),

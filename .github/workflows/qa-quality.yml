@@ -72,6 +72,8 @@ jobs:
             files: tests/test_configuration_observability.py
           - suite: property-differential
             files: tests/test_property_differential.py
+          - suite: soak-script
+            files: tests/test_soak_script.py
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:

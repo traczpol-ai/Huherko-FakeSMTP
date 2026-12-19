@@ -4,7 +4,7 @@
     "pull_request": {
       "workflows": {
         "QA - functional tests": {"reason": "functional, API, SMTP, critical E2E, regression", "jobs": ["^Build application$", "^Integration tests \\(xUnit", "^QA api$", "^QA smtp$", "^QA ui$", "^QA regression-recovery$", "^Report and gate$"]},
-        "QA - quality tests": {"reason": "contract, conformance, idempotency, configuration, observability, property-based (short)", "jobs": ["^contract-conformance-idempotency$", "^configuration-observability$", "^property-differential$", "^Report and gate$"]},
+        "QA - quality tests": {"reason": "contract, conformance, idempotency, configuration, observability, property-based (short)", "jobs": ["^contract-conformance-idempotency$", "^configuration-observability$", "^property-differential$", "^soak-script$", "^Report and gate$"]},
         "security": {"reason": "SAST, dependency, secret, container and DAST scanning, Critical/High gate", "jobs": ["^codeql \\(csharp\\)$", "^codeql \\(javascript-typescript\\)$", "^semgrep$", "^dependencies$", "^secrets$", "^trivy$", "^dast", "^container", "^report$"]},
         "fork - Windows package (win-x64)": {"reason": "unit tests, installer, Windows smoke test", "jobs": ["^unit-tests$", "^Build win-x64"]},
         "security-stage8": {"reason": "authorization, isolation, resilience, fuzz (bounded)", "jobs": ["^authz-session$", "^integrity-resilience$", "^mime-fuzz$", "^ui-security$", "^report$"]},
@@ -15,7 +15,7 @@
     "push": {
       "workflows": {
         "QA - functional tests": {"reason": "full regression incl. Firefox, WebKit, compatibility, coverage", "jobs": ["^Build application$", "^Integration tests \\(xUnit", "^QA api$", "^QA smtp$", "^QA ui$", "^QA regression-recovery$", "^UI firefox$", "^UI webkit$", "^Compatibility ubuntu-22.04$", "^Compatibility ubuntu-latest$", "^Compatibility windows-latest$", "^Unit tests with code coverage$", "^Report and gate$"]},
-        "QA - quality tests": {"reason": "contract, conformance, idempotency, configuration, observability, property-based", "jobs": ["^contract-conformance-idempotency$", "^configuration-observability$", "^property-differential$", "^Report and gate$"]},
+        "QA - quality tests": {"reason": "contract, conformance, idempotency, configuration, observability, property-based", "jobs": ["^contract-conformance-idempotency$", "^configuration-observability$", "^property-differential$", "^soak-script$", "^Report and gate$"]},
         "QA - reliability tests": {"reason": "data integrity, no lost accepted message, backup/restore, upgrade/rollback", "jobs": ["^concurrency-integrity-backup-migration-resources$", "^volume-10000$", "^chaos$"]},
         "security": {"reason": "scanners and Critical/High gate", "jobs": ["^codeql \\(csharp\\)$", "^semgrep$", "^dependencies$", "^secrets$", "^trivy$", "^report$"]},
         "fork - Windows package (win-x64)": {"reason": "unit tests, installer, Windows smoke test", "jobs": ["^unit-tests$", "^Build win-x64"]},

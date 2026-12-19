@@ -122,6 +122,6 @@ ones; `history.py` keeps results on the `qa-history` branch and compares perform
 | `qa-mutation` | weekly, manual | mutation score (minimum 80) |
 | `qa-campaign` | manual | full campaign on the isolated `perf` runner (see [perf-runner.md](perf-runner.md)) |
 
-Heavy load, soak, volume and 12-24 h runs never run on shared runners. Not run in this repository: the isolated runner
+Heavy load, soak, volume and 12-24 h runs never run on shared runners. A long soak can be run on your own instance with [soak-test.md](soak-test.md) (PowerShell 7 only). Not run in this repository: the isolated runner
 (it does not exist), Windows MSI/service, real Entra, WebAuthn, Outlook opening of PST/MSG. Proposed branch protection:
 [branch-protection.md](branch-protection.md) (not applied).
