@@ -14,6 +14,11 @@ targetRules = ['generic-api-key']
 paths = ['''(^|/)[^/]*Tests?(/|\.ps1$)''', '''(^|/)tools/(qa|stage8)/tests/''', '''(^|/)Rnwood\.Smtp4dev\.Tests/''']
 
 [[allowlists]]
+description = "Synthetic fake token and JWT strings that the anonymisation self-test must find and remove (they protect nothing)."
+targetRules = ['generic-api-key', 'jwt']
+paths = ['''(^|/)tools/qa/selftest/test_anonymization\.py$''']
+
+[[allowlists]]
 description = "History of the upstream smtp4dev project that this fork started from: old directory names, sample projects and a test TLS key (public upstream test fixtures)."
 paths = ['''(^|/)Rnwood\.Smtp4dev(\.Tests)?/''', '''(^|/)examples/''']
 
