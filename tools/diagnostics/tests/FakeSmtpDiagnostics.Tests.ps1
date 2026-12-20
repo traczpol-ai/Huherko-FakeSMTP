@@ -173,9 +173,8 @@ Describe 'Export-FakeSmtpDiagnostics.ps1' {
 
     It 'collects from a mock API, anonymises and zips (end to end)' {
         $port = Get-Random -Minimum 20000 -Maximum 40000
-        $job = Start-Job -ArgumentList $port -ScriptBlock {
-            param($port)
-            $l = [Net.HttpListener]::new(); $l.Prefixes.Add("http://127.0.0.1:$port/"); $l.Start()
+        $job = Start-Job -ScriptBlock {
+            $l = [Net.HttpListener]::new(); $l.Prefixes.Add("http://127.0.0.1:$($using:port)/"); $l.Start()
             while ($l.IsListening) {
                 $c = $l.GetContext(); $p = $c.Request.Url.AbsolutePath.ToLower()
                 $body = switch ($p) {

@@ -175,7 +175,7 @@ function Get-SortedTimeline {
     Merges items with a Time property from several sources into one list sorted by time.
     #>
     [CmdletBinding()]
-    [OutputType([object[]])]
+    [OutputType([object[]], [System.Array])]
     param([Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Item)
     @($Item | Where-Object { $null -ne $_.Time } | Sort-Object { [datetime]$_.Time })
 }
