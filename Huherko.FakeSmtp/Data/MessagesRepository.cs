@@ -212,7 +212,7 @@ namespace Huherko.FakeSmtp.Data
 
         public IQueryable<MessageSummaryProjection> GetMessageSummariesInUserFolder(AccessPrincipal principal, string mailboxName, UserFolder folder, Expression<Func<Message, bool>> filter = null)
         {
-            IQueryable<Message> scoped = Scoped(principal).Where(m => m.Mailbox.Name == mailboxName).Where(InUserFolder(principal.UserId.Value, folder));
+            IQueryable<Message> scoped = InMailbox(Scoped(principal), mailboxName).Where(InUserFolder(principal.UserId.Value, folder));
             return ToSummaries(scoped, mailboxName, null, filter, principal.UserId);
         }
 
@@ -221,12 +221,37 @@ namespace Huherko.FakeSmtp.Data
             return ToSummaries(Scoped(principal), mailboxName, folderName, filter, principal?.UserId);
         }
 
+        /// <summary>
+        /// PERF-001: filters by the mailbox <em>id</em>, resolved with one tiny indexed query, instead of joining Mailboxes by name. With a constant
+        /// MailboxId SQLite walks the (MailboxId, ReceivedDate, Id) index in list order and stops after one page; with the name join it scanned
+        /// and sorted every message of the mailbox, so the list slowed down linearly as the mailbox grew.
+        /// </summary>
+        private IQueryable<Message> InMailbox(IQueryable<Message> source, string mailboxName)
+        {
+            List<Guid?> mailboxIds = dbContext.Mailboxes.AsNoTracking().Where(b => b.Name == mailboxName).Select(b => (Guid?)b.Id).ToList();
+            return source.Where(m => mailboxIds.Contains(EF.Property<Guid?>(m, "MailboxId")));
+        }
+
         private IQueryable<MessageSummaryProjection> ToSummaries(IQueryable<Message> source, string mailboxName, string folderName, Expression<Func<Message, bool>> filter = null,
             Guid? userId = null)
         {
-            IQueryable<Message> query = folderName == null
-                ? source.Where(m => m.Mailbox.Name == mailboxName)
-                : source.Where(m => m.Mailbox.Name == mailboxName && m.MailboxFolder.Name == folderName);
+            IQueryable<Message> query;
+            if (folderName == null)
+            {
+                query = InMailbox(source, mailboxName);
+            }
+            else
+            {
+                // PERF-001: the folder is resolved to its id first (one tiny indexed query). Comparing names through two joins made SQLite start
+                // from the mailbox and scan every message of it; with a constant MailboxFolderId the (MailboxFolderId, ReceivedDate, Id) index
+                // serves the filter and the ORDER BY, so a page costs O(page) instead of O(messages in the folder). A folder belongs to exactly
+                // one mailbox, so the mailbox name check is implied by the folder id.
+                // (MailboxId, Name) is unique, so normally exactly one id; a list keeps the result identical if the name is ever ambiguous.
+                List<Guid?> folderIds = dbContext.MailboxFolders.AsNoTracking()
+                    .Where(f => f.Name == folderName && f.Mailbox.Name == mailboxName)
+                    .Select(f => (Guid?)f.Id).ToList();
+                query = source.Where(m => folderIds.Contains(m.MailboxFolderId));
+            }
             if (filter != null)
             {
                 // Etap 7: filtr wyszukiwania strukturalnego po zakresie i folderze (ADR-005, ADR-024).

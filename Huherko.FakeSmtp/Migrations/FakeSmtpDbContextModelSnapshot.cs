@@ -704,9 +704,13 @@ namespace Huherko.FakeSmtp.Migrations
 
                     b.HasIndex("MailboxFolderId");
 
-                    b.HasIndex("MailboxFolderId", "ReceivedDate");
+                    b.HasIndex("MailboxFolderId", "ReceivedDate", "Id");
 
                     b.HasIndex("MailboxId");
+
+                    b.HasIndex("MailboxId", "MailboxFolderId", "IsUnread");
+
+                    b.HasIndex("MailboxId", "ReceivedDate", "Id");
 
                     b.HasIndex("SessionId");
 

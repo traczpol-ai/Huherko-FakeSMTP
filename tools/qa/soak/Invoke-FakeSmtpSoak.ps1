@@ -133,9 +133,13 @@ function Close-Smtp {
     if ($script:smtp) { try { $script:smtp.Client.Close() } catch { } ; $script:smtp = $null }
 }
 $filler = ('Soak test filler line, no real data. ' * 30).Substring(0, 1000)
+$script:smtpLastUse = [datetime]::UtcNow
 function Send-One([int]$seq) {
     # returns 'acked' | 'refused' | 'failed'
     try {
+        # The server closes an SMTP connection that is idle for 30 s. This loop is single-threaded, so when the API calls get slow it can
+        # leave the connection idle for longer; sending on that stale socket is a client artefact, not a server error. Reconnect first.
+        if ($script:smtp -and ([datetime]::UtcNow - $script:smtpLastUse).TotalSeconds -gt 15) { Close-Smtp }
         if (-not $script:smtp) { $script:smtp = Connect-Smtp }
         $c = $script:smtp
         $subject = '{0} {1:D8}' -f $subjectPrefix, $seq
@@ -155,7 +159,7 @@ function Send-One([int]$seq) {
         [void]$sb.Append(".`r`n")
         $c.Writer.Write($sb.ToString()); $c.Writer.Flush()
         $r = Read-SmtpReply $c.Reader
-        if ($r.Code -eq 250) { return 'acked' }
+        if ($r.Code -eq 250) { $script:smtpLastUse = [datetime]::UtcNow; return 'acked' }
         Close-Smtp
         return 'failed'
     } catch {

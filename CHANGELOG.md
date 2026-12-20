@@ -8,6 +8,10 @@ Requirements (unchanged since 1.0.8): Windows 10 1809 / Server 2019+, x64, Power
 
 ## [Unreleased]
 
+### Fixed
+- Message list and counters no longer slow down as the mailbox grows (PERF-001, found by a 24 h soak where the API p95 rose from 20 ms to 2.8 s at about 85,000 messages). The list ordered by `(ReceivedDate, Id)` could not use the `(MailboxFolderId, ReceivedDate)` index and joined mailbox and folder by name, so every page scanned and sorted all messages with their body text. The mailbox and folder are now resolved to ids, the page is selected by id first, and a new migration replaces the index with `(MailboxFolderId, ReceivedDate, Id)` and adds `(MailboxId, ReceivedDate, Id)` and `(MailboxId, MailboxFolderId, IsUnread)`. At 100,000 messages the first page takes about 125 ms instead of 990 ms on the test machine, and the cost no longer depends on the page.
+- `tools/qa/soak/Invoke-FakeSmtpSoak.ps1`: reconnects when the SMTP connection has been idle for more than 15 s. The server closes idle SMTP connections after 30 s and the single-threaded script could leave one idle while slow API calls ran, which was counted as a failed send.
+
 ## [1.0.21] - 2026-12-19
 
 ### Fixed

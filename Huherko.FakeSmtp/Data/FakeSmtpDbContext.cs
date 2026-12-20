@@ -43,9 +43,18 @@ namespace Huherko.FakeSmtp.Data
                 .HasIndex(f => new { f.MailboxId, f.Name })
                 .IsUnique();
 
-            // QA-O3: the message list sorts by ReceivedDate inside one folder; without this index every list scanned and sorted the folder.
+            // QA-O3 / PERF-001: the message list sorts by (ReceivedDate, Id) inside one folder. The list adds Id as a tie-break, so Id has to be
+            // part of the index; without it SQLite scans and sorts the whole folder (and every wide row in it) for each page.
             modelBuilder.Entity<Message>()
-                .HasIndex(m => new { m.MailboxFolderId, m.ReceivedDate });
+                .HasIndex(m => new { m.MailboxFolderId, m.ReceivedDate, m.Id });
+
+            // PERF-001: the same list ordered inside one mailbox (all folders, per-user folder views).
+            modelBuilder.Entity<Message>()
+                .HasIndex("MailboxId", nameof(Message.ReceivedDate), nameof(Message.Id));
+
+            // PERF-001: covering index for the per-folder total/unread counters (GROUP BY MailboxId, MailboxFolderId) used by the UI on every refresh.
+            modelBuilder.Entity<Message>()
+                .HasIndex("MailboxId", nameof(Message.MailboxFolderId), nameof(Message.IsUnread));
 
             // Keep legacy relationship for backwards compatibility
             modelBuilder.Entity<Mailbox>()
