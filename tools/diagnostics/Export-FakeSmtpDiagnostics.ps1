@@ -145,11 +145,11 @@ try {
                 $svcInfo = [ordered]@{ name = $svc.Name; state = $svc.State; startMode = $svc.StartMode; account = $svc.StartName; processId = $svc.ProcessId; path = $svc.PathName }
                 try { $svcInfo['recovery'] = (& sc.exe qfailure $ServiceName 2>&1 | Out-String).Trim() } catch { $svcInfo['recovery'] = 'unavailable' }
             }
-            Add-Source 'service' ($svc ? 'ok' : 'not found') $ServiceName
+            Add-Source -Name 'service' -Status ($svc ? 'ok' : 'not found') -Detail $ServiceName
         }
-        catch { Add-Source 'service' 'error' $_.Exception.Message }
+        catch { Add-Source -Name 'service' -Status 'error' -Detail $_.Exception.Message }
     }
-    else { Add-Source 'service' 'skipped' 'not Windows' }
+    else { Add-Source -Name 'service' -Status 'skipped' -Detail 'not Windows' }
     $p = $null
     if ($svcInfo -and $svcInfo['processId']) { $p = Get-Process -Id $svcInfo['processId'] -ErrorAction SilentlyContinue }
     if (-not $p) { $p = Get-Process -Name $ProcessName -ErrorAction SilentlyContinue | Select-Object -First 1 }
@@ -157,15 +157,15 @@ try {
         $procInfo = [ordered]@{ id = $p.Id; startTime = Format-Local $p.StartTime; uptimeMinutes = [math]::Round(((Get-Date) - $p.StartTime).TotalMinutes, 1); workingSetMb = [math]::Round($p.WorkingSet64 / 1MB, 1); privateMb = [math]::Round($p.PrivateMemorySize64 / 1MB, 1); threads = $p.Threads.Count; handles = $p.HandleCount }
         $timeline.Add([pscustomobject]@{ Time = $p.StartTime; Source = 'process'; Text = "Server process (pid $($p.Id)) started" })
         if ($p.StartTime -ge $range.From -and $p.StartTime -le $range.To) { $evidence.Add("The server process that runs now started at $(Format-Local $p.StartTime), inside the range: it was restarted in the range (or after it, if later than the incident).") }
-        Add-Source 'process' 'ok' ''
+        Add-Source -Name 'process' -Status 'ok' -Detail ''
     }
-    else { Add-Source 'process' 'not running' $ProcessName }
+    else { Add-Source -Name 'process' -Status 'not running' -Detail $ProcessName }
     Save-Json 'environment.json' ([ordered]@{ computer = $env_; service = $svcInfo; process = $procInfo })
 
     # ---- Windows Event Log -------------------------------------------------------------------------------------------------
     $events = @()
-    if ($SkipEventLog) { Add-Source 'eventlog' 'skipped' '' }
-    elseif (-not $isWin) { Add-Source 'eventlog' 'skipped' 'not Windows' }
+    if ($SkipEventLog) { Add-Source -Name 'eventlog' -Status 'skipped' -Detail '' }
+    elseif (-not $isWin) { Add-Source -Name 'eventlog' -Status 'skipped' -Detail 'not Windows' }
     else {
         $queries = @(
             @{ Log = 'Application'; Provider = @('HuherkoFakeSMTP', '.NET Runtime', 'Application Error', 'Application Hang', 'Windows Error Reporting', 'MsiInstaller'); Match = $true }
@@ -187,11 +187,11 @@ try {
                     }
                     if ($keep) { $list.Add([pscustomobject]@{ Time = $e.TimeCreated; Log = $e.LogName; Provider = $e.ProviderName; Id = $e.Id; Level = $e.LevelDisplayName; Message = $msg }) }
                 }
-                Add-Source "eventlog:$($q.Log)" 'ok' "$($found.Count) read"
+                Add-Source -Name "eventlog:$($q.Log)" -Status 'ok' -Detail "$($found.Count) read"
             }
             catch {
-                if ($_.FullyQualifiedErrorId -like 'NoMatchingEventsFound*') { Add-Source "eventlog:$($q.Log)" 'ok' '0 entries in the range' }
-                else { Add-Source "eventlog:$($q.Log)" 'error' $_.Exception.Message }
+                if ($_.FullyQualifiedErrorId -like 'NoMatchingEventsFound*') { Add-Source -Name "eventlog:$($q.Log)" -Status 'ok' -Detail '0 entries in the range' }
+                else { Add-Source -Name "eventlog:$($q.Log)" -Status 'error' -Detail $_.Exception.Message }
             }
         }
         $events = @($list | Sort-Object Time)
@@ -223,10 +223,10 @@ try {
             try {
                 $r = Invoke-RestMethod -Uri ($BaseUrl + $Path) -Method Get @common
                 Save-Json $File $r
-                Add-Source "api:$($Path.Split('?')[0])" 'ok' ''
+                Add-Source -Name "api:$($Path.Split('?')[0])" -Status 'ok' -Detail ''
                 return $r
             }
-            catch { Add-Source "api:$($Path.Split('?')[0])" 'error' ($_.Exception.Message); return $null }
+            catch { Add-Source -Name "api:$($Path.Split('?')[0])" -Status 'error' -Detail ($_.Exception.Message) ; return $null }
         }
         $null = Get-Api '/api/Version' 'api-version.json'
         $null = Get-Api '/api/Server' 'api-server-settings.json'
@@ -255,7 +255,7 @@ try {
         }
         $null = Get-Api '/api/Sessions?page=1&pageSize=1' 'api-sessions-count.json'
     }
-    else { Add-Source 'api' 'skipped' 'needs -BaseUrl and a token (-ApiToken or FAKESMTP_API_TOKEN)' }
+    else { Add-Source -Name 'api' -Status 'skipped' -Detail 'needs -BaseUrl and a token (-ApiToken or FAKESMTP_API_TOKEN)' }
 
     # ---- Soak samples ------------------------------------------------------------------------------------------------------
     if ($SoakSamples) {
@@ -270,9 +270,9 @@ try {
                 $timeline.Add([pscustomobject]@{ Time = $t; Source = 'soak'; Text = "Memory fell $($dr.BeforeMb) -> $($dr.AfterMb) MB (-$($dr.DropPercent) %) at $($dr.ElapsedMin) min" })
                 $evidence.Add("Soak: memory fell $($dr.BeforeMb) -> $($dr.AfterMb) MB (-$($dr.DropPercent) %) at minute $($dr.ElapsedMin) ($(Format-Local $t)).")
             }
-            Add-Source 'soak' 'ok' "$($rows.Count) rows in range, $($drops.Count) memory drop(s) in the whole file"
+            Add-Source -Name 'soak' -Status 'ok' -Detail "$($rows.Count) rows in range, $($drops.Count) memory drop(s) in the whole file"
         }
-        else { Add-Source 'soak' 'error' "file not found: $SoakSamples" }
+        else { Add-Source -Name 'soak' -Status 'error' -Detail "file not found: $SoakSamples" }
     }
 
     if ($SoakResults) {
@@ -282,15 +282,15 @@ try {
                 $keep = [ordered]@{}
                 foreach ($prop in $sr.PSObject.Properties) { if ($prop.Name -notmatch '(?i)^samples?$') { $keep[$prop.Name] = $prop.Value } }
                 Save-Json 'soak-results-summary.json' $keep
-                Add-Source 'soak-results' 'ok' ''
+                Add-Source -Name 'soak-results' -Status 'ok' -Detail ''
             }
-            catch { Add-Source 'soak-results' 'error' $_.Exception.Message }
+            catch { Add-Source -Name 'soak-results' -Status 'error' -Detail $_.Exception.Message }
         }
-        else { Add-Source 'soak-results' 'error' "file not found: $SoakResults" }
+        else { Add-Source -Name 'soak-results' -Status 'error' -Detail "file not found: $SoakResults" }
     }
 
     # ---- Summary -----------------------------------------------------------------------------------------------------------
-    $tl = New-Timeline -Item $timeline.ToArray()
+    $tl = Get-SortedTimeline -Item $timeline.ToArray()
     $tl | ForEach-Object { [pscustomobject]@{ time = (Format-Local ([datetime]$_.Time)); source = $_.Source; text = $_.Text } } | Export-Csv -LiteralPath (Join-Path $stage 'timeline.csv') -NoTypeInformation -Encoding utf8
     $md = [System.Text.StringBuilder]::new()
     [void]$md.AppendLine('# Huherko FakeSMTP diagnostics (anonymised)')

@@ -131,10 +131,10 @@ Describe 'Find-RssDrop' {
     }
 }
 
-Describe 'New-Timeline and Test-Leak' {
+Describe 'Get-SortedTimeline and Test-Leak' {
     BeforeEach { Initialize-Anonymizer -PseudonymKey 'k1' }
     It 'sorts by time and drops items without time' {
-        $t = New-Timeline -Item @([pscustomobject]@{ Time = [datetime]'2026-12-20 11:00'; Text = 'b' }, [pscustomobject]@{ Time = $null; Text = 'x' }, [pscustomobject]@{ Time = [datetime]'2026-12-20 10:00'; Text = 'a' })
+        $t = Get-SortedTimeline -Item @([pscustomobject]@{ Time = [datetime]'2026-12-20 11:00'; Text = 'b' }, [pscustomobject]@{ Time = $null; Text = 'x' }, [pscustomobject]@{ Time = [datetime]'2026-12-20 10:00'; Text = 'a' })
         ($t.Text -join '') | Should -Be 'ab'
     }
     It 'finds leaked values and e-mail addresses and never reports the value' {

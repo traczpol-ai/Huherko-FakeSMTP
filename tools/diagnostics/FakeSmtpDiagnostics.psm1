@@ -10,7 +10,10 @@ $script:Known = [System.Collections.Generic.Dictionary[string, string]]::new([Sy
 $script:Stats = @{}
 
 function Initialize-Anonymizer {
-    <# Sets the pseudonym key. The same key gives the same pseudonyms in two packages (so they can be correlated). #>
+    <#
+    .SYNOPSIS
+    Sets the pseudonym key. The same key gives the same pseudonyms in two packages (so they can be correlated).
+    #>
     [CmdletBinding(SupportsShouldProcess)]
     param([string]$PseudonymKey)
     if ($PSCmdlet.ShouldProcess('anonymiser', 'initialise')) {
@@ -21,7 +24,12 @@ function Initialize-Anonymizer {
 }
 
 function Get-Pseudonym {
+    <#
+    .SYNOPSIS
+    Returns the stable label (kind-hash) of a value, derived with HMAC-SHA256 and the run key.
+    #>
     [CmdletBinding()]
+    [OutputType([string])]
     param([Parameter(Mandatory)][string]$Kind, [Parameter(Mandatory)][AllowEmptyString()][string]$Value)
     if ([string]::IsNullOrEmpty($Value)) { return $Value }
     $norm = $Value.Trim().ToLowerInvariant()
@@ -32,7 +40,10 @@ function Get-Pseudonym {
 }
 
 function Register-KnownValue {
-    <# Values known in advance (computer name, user name, domain, host of the panel...) that must never appear in the output. #>
+    <#
+    .SYNOPSIS
+    Values known in advance (computer name, user name, domain, host of the panel...) that must never appear in the output.
+    #>
     [CmdletBinding(SupportsShouldProcess)]
     param([Parameter(Mandatory)][string]$Kind, [AllowEmptyString()][AllowNull()][string[]]$Value)
     foreach ($v in $Value) {
@@ -41,12 +52,25 @@ function Register-KnownValue {
     }
 }
 
-function Get-KnownValue { return @($script:Known.Keys) }
-function Get-AnonymizerStat { return $script:Stats.Clone() }
+function Get-KnownValue {
+    <#
+    .SYNOPSIS
+    Returns the values registered with Register-KnownValue.
+    #>
+    return @($script:Known.Keys) }
+function Get-AnonymizerStat {
+    <#
+    .SYNOPSIS
+    Returns how many pseudonyms of each kind were created.
+    #>
+    return $script:Stats.Clone() }
 
 function Protect-Text {
-    <# Replaces e-mail addresses, URLs, IP addresses, host names, secrets, SIDs, MAC addresses, user profile paths and values
-       registered with Register-KnownValue by stable pseudonyms. Time stamps, ports, levels and message structure stay. #>
+    <#
+    .SYNOPSIS
+    Replaces e-mail addresses, URLs, IP addresses, host names, secrets, SIDs, MAC addresses, user profile paths and values
+           registered with Register-KnownValue by stable pseudonyms. Time stamps, ports, levels and message structure stay.
+    #>
     [CmdletBinding()]
     [OutputType([string])]
     param([AllowNull()][AllowEmptyString()][string]$Text)
@@ -87,8 +111,12 @@ $script:SecretKey = '(?i)pass(word|wd)?|secret|token|apikey|api[_-]key|credentia
 $script:IdentityKey = '(?i)^(user|username|login|account|displayname|name|email|mail|host|hostname|address|bindaddress|domain|computername|sender|recipient|from|to)$'
 
 function Protect-Object {
-    <# Walks an object (parsed JSON), redacts values of secret-looking keys, pseudonymises identity-looking keys and cleans all other strings with Protect-Text. #>
+    <#
+    .SYNOPSIS
+    Walks an object (parsed JSON), redacts values of secret-looking keys, pseudonymises identity-looking keys and cleans all other strings with Protect-Text.
+    #>
     [CmdletBinding()]
+    [OutputType([string], [System.Collections.Specialized.OrderedDictionary], [object[]], [object])]
     param([AllowNull()]$InputObject, [string]$KeyName = '')
     if ($null -eq $InputObject) { return $null }
     if ($InputObject -is [string]) {
@@ -112,7 +140,10 @@ function Protect-Object {
 }
 
 function Resolve-TimeRange {
-    <# Returns From/To (local time). Without -From: the last -Hours hours. Without -To: now. #>
+    <#
+    .SYNOPSIS
+    Returns From/To (local time). Without -From: the last -Hours hours. Without -To: now.
+    #>
     [CmdletBinding()]
     param([Nullable[datetime]]$From, [Nullable[datetime]]$To, [double]$Hours = 24, [datetime]$Now = (Get-Date))
     $end = if ($null -ne $To) { [datetime]$To } else { $Now }
@@ -122,7 +153,10 @@ function Resolve-TimeRange {
 }
 
 function Find-RssDrop {
-    <# Finds drops of the process memory (rss_mb) between consecutive soak samples: a restart or a recycle looks like a big drop. #>
+    <#
+    .SYNOPSIS
+    Finds drops of the process memory (rss_mb) between consecutive soak samples: a restart or a recycle looks like a big drop.
+    #>
     [CmdletBinding()]
     param([Parameter(Mandatory)][object[]]$Sample, [double]$DropPercent = 30)
     $prev = $null
@@ -135,15 +169,22 @@ function Find-RssDrop {
     }
 }
 
-function New-Timeline {
-    <# Merges items with a Time property from several sources into one list sorted by time. #>
+function Get-SortedTimeline {
+    <#
+    .SYNOPSIS
+    Merges items with a Time property from several sources into one list sorted by time.
+    #>
     [CmdletBinding()]
+    [OutputType([object[]])]
     param([Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Item)
     @($Item | Where-Object { $null -ne $_.Time } | Sort-Object { [datetime]$_.Time })
 }
 
 function Test-Leak {
-    <# Scans text files of a folder for values that must not be there. Returns the offending file/value pairs (the values are NOT returned, only their kind). #>
+    <#
+    .SYNOPSIS
+    Scans text files of a folder for values that must not be there. Returns the offending file/value pairs (the values are NOT returned, only their kind).
+    #>
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$Path, [string[]]$Forbidden = @())
     $values = @($Forbidden + (Get-KnownValue) | Where-Object { $_ -and $_.Length -ge 3 } | Select-Object -Unique)
@@ -159,4 +200,4 @@ function Test-Leak {
     }
 }
 
-Export-ModuleMember -Function Initialize-Anonymizer, Get-Pseudonym, Register-KnownValue, Get-KnownValue, Get-AnonymizerStat, Protect-Text, Protect-Object, Resolve-TimeRange, Find-RssDrop, New-Timeline, Test-Leak
+Export-ModuleMember -Function Initialize-Anonymizer, Get-Pseudonym, Register-KnownValue, Get-KnownValue, Get-AnonymizerStat, Protect-Text, Protect-Object, Resolve-TimeRange, Find-RssDrop, Get-SortedTimeline, Test-Leak
