@@ -134,13 +134,15 @@ function Close-Smtp {
 }
 $filler = ('Soak test filler line, no real data. ' * 30).Substring(0, 1000)
 $script:smtpLastUse = [datetime]::UtcNow
+$script:smtpOpened = [datetime]::UtcNow
 function Send-One([int]$seq) {
     # returns 'acked' | 'refused' | 'failed'
     try {
-        # The server closes an SMTP connection that is idle for 30 s. This loop is single-threaded, so when the API calls get slow it can
-        # leave the connection idle for longer; sending on that stale socket is a client artefact, not a server error. Reconnect first.
-        if ($script:smtp -and ([datetime]::UtcNow - $script:smtpLastUse).TotalSeconds -gt 15) { Close-Smtp }
-        if (-not $script:smtp) { $script:smtp = Connect-Smtp }
+        # The server closes an SMTP connection that is idle for 30 s and any session after 15 min. This loop is single-threaded, so slow API
+        # calls can leave the connection idle for longer, and a session that is never closed hits the 15 min limit; sending on such a socket is
+        # a client artefact, not a server error. Reconnect first when the connection has been idle for 15 s or open for 10 min.
+        if ($script:smtp -and (([datetime]::UtcNow - $script:smtpLastUse).TotalSeconds -gt 15 -or ([datetime]::UtcNow - $script:smtpOpened).TotalMinutes -gt 10)) { Close-Smtp }
+        if (-not $script:smtp) { $script:smtp = Connect-Smtp; $script:smtpOpened = [datetime]::UtcNow }
         $c = $script:smtp
         $subject = '{0} {1:D8}' -f $subjectPrefix, $seq
         Send-SmtpLine $c 'MAIL FROM:<soak@sender.test>'
@@ -183,6 +185,7 @@ Write-Host "Soak run $RunId against $(Get-Label 'instance' $BaseUrl), SMTP $(Get
 if ($ProcessName -and -not $proc) { Write-Warning "Process '$ProcessName' not found on this computer; CPU/memory are not sampled." }
 
 # ---- run --------------------------------------------------------------------------------------------------------------
+$ackedSeq = [Collections.Generic.HashSet[int]]::new()   # sequence numbers the server acknowledged (reconciled one by one at the end)
 $total = @{ Attempted = 0; Acked = 0; Refused = 0; Failed = 0; ApiOk = 0; ApiFail = 0 }
 $apiLat = [Collections.Generic.List[double]]::new()
 $winLat = [Collections.Generic.List[double]]::new()
@@ -208,7 +211,7 @@ try {
         for ($i = 0; $i -lt $burst; $i++) {
             $seq++; $total.Attempted++
             switch (Send-One $seq) {
-                'acked' { $total.Acked++ }
+                'acked' { $total.Acked++; [void]$ackedSeq.Add($seq) }
                 'refused' { $total.Refused++ }
                 default { $total.Failed++ }
             }
@@ -267,7 +270,7 @@ Start-Sleep -Seconds 5
 $term = [uri]::EscapeDataString($subjectPrefix)
 $count = Invoke-Api "/api/Messages?searchTerms=$term&pageSize=1&page=1"
 $stored = if ($count.Ok) { [int]$count.Body.rowCount } else { $null }
-$missing = $null; $duplicates = $null; $verified = $false
+$missing = $null; $duplicates = $null; $verified = $false; $storedUnacknowledged = $null; $missingRanges = @()
 if ($count.Ok -and -not $NoVerifyAll -and $total.Acked -le 300000) {
     $seen = @{}; $dup = 0; $pages = [int][math]::Ceiling([math]::Max(1, $stored) / 200)
     for ($p = 1; $p -le $pages; $p++) {
@@ -279,7 +282,20 @@ if ($count.Ok -and -not $NoVerifyAll -and $total.Acked -le 300000) {
         if ($p -eq $pages) { $verified = $true }
     }
     $duplicates = $dup
-    $missing = [math]::Max(0, $total.Acked - $seen.Count)
+    # Compare sequence numbers, not counts: a send that failed on the client (reply lost, connection cut) may still be stored and must
+    # not hide an acknowledged message that is not.
+    $missingList = [Collections.Generic.List[int]]::new()
+    foreach ($n in $ackedSeq) { if (-not $seen.ContainsKey($n)) { $missingList.Add($n) } }
+    $missing = $missingList.Count
+    # Compact ranges (first 20): one contiguous block at the start of the run points at retention, scattered numbers at a real loss.
+    $missingList.Sort(); $missingRanges = [Collections.Generic.List[string]]::new(); $rs = $null; $re = $null
+    foreach ($n in $missingList) {
+        if ($null -ne $re -and $n -eq $re + 1) { $re = $n; continue }
+        if ($null -ne $rs) { $missingRanges.Add($(if ($rs -eq $re) { "$rs" } else { "$rs-$re" })) }
+        $rs = $n; $re = $n
+    }
+    if ($null -ne $rs) { $missingRanges.Add($(if ($rs -eq $re) { "$rs" } else { "$rs-$re" })) }
+    $storedUnacknowledged = $seen.Count - ($ackedSeq.Count - $missing)
 } elseif ($null -ne $stored) {
     $missing = [math]::Max(0, $total.Acked - $stored)
 }
@@ -309,7 +325,7 @@ $summary = [ordered]@{
     startedUtc = $start.ToString('o'); minutes = $elapsedMin; plannedHours = $DurationHours; interrupted = $interrupted
     computer = (Get-Label 'machine' ([Environment]::MachineName)); cores = $cores; powershell = $PSVersionTable.PSVersion.ToString()
     smtpAttempted = $total.Attempted; smtpAcked = $total.Acked; smtpRefused = $total.Refused; smtpFailed = $total.Failed
-    storedWithRunId = $stored; missing = $missing; duplicates = $duplicates; verifiedEveryMessage = $verified
+    storedWithRunId = $stored; missing = $missing; missingSequenceRanges = @($missingRanges | Select-Object -First 20); storedUnacknowledged = $storedUnacknowledged; duplicates = $duplicates; verifiedEveryMessage = $verified
     apiRequests = $apiTotal; apiFailed = $total.ApiFail; apiFailPercent = $apiFailPct
     apiP50Ms = Get-Percentile $apiLat.ToArray() 50; apiP95Ms = Get-Percentile $apiLat.ToArray() 95; apiP99Ms = Get-Percentile $apiLat.ToArray() 99
     rssGrowthPercentFirstToLastTenth = $rssGrowth
