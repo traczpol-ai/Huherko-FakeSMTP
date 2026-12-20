@@ -31,8 +31,10 @@ Describe 'Protect-Text' {
         Protect-Text 'version 1.0.21 build 999.999.999.999' | Should -Be 'version 1.0.21 build 999.999.999.999'
     }
     It 'removes tokens, passwords and bearer credentials' {
-        $t = Protect-Text 'Authorization: Bearer abc.DEF-123_xyz password=hunter2 "token": "sekret99" key eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.abcDEF123xyz'
-        $t | Should -Not -Match 'abc\.DEF|hunter2|sekret99|eyJhbG'
+        # Fake JWT shape assembled at run time (header.payload.signature of made-up text); it protects nothing.
+        $fakeJwt = ('eyJ' + 'fakeHeader12345') + '.' + ('eyJ' + 'fakePayload12345') + '.' + 'fakeSignature123'
+        $t = Protect-Text ('Authorization: Bearer abc.DEF-123_xyz password=hunter2 "token": "sekret99" key ' + $fakeJwt)
+        $t | Should -Not -Match 'abc\.DEF|hunter2|sekret99|fakeHeader'
         $t | Should -Match '<secret>'
     }
     It 'removes long opaque strings but keeps migration names and plain words' {
@@ -190,7 +192,12 @@ Describe 'Export-FakeSmtpDiagnostics.ps1' {
             }
         }
         try {
-            Start-Sleep -Milliseconds 800
+            # Wait until the mock answers (starting a job can take a while on a loaded runner).
+            $ready = $false
+            for ($i = 0; $i -lt 60 -and -not $ready; $i++) {
+                try { $null = Invoke-RestMethod -Uri "http://127.0.0.1:$port/api/version" -TimeoutSec 2; $ready = $true } catch { Start-Sleep -Milliseconds 500 }
+            }
+            $ready | Should -BeTrue
             $soak = Join-Path $script:Out 'soak.csv'
             New-Item -ItemType Directory -Force -Path $script:Out | Out-Null
             @('time_utc,elapsed_min,sent,acked,failed,refused,api_ok,api_fail,api_p50_ms,api_p95_ms,api_p99_ms,cpu_pct,rss_mb,threads,handles'
