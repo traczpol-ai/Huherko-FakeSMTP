@@ -11,7 +11,9 @@ $ErrorActionPreference = 'Stop'
 Import-Module PSScriptAnalyzer
 $root = Split-Path -Path $PSScriptRoot -Parent
 $scripts = @(Get-ChildItem -Path $root, (Join-Path $root 'msi') -File | Where-Object { $_.Extension -in '.ps1', '.psm1', '.psd1' })
-$tests = @(Get-ChildItem -Path $PSScriptRoot, (Join-Path $root 'msi/tests') -File | Where-Object { $_.Extension -in '.ps1', '.psd1' })
+$diag = Join-Path (Split-Path -Path $root -Parent | Split-Path -Parent) 'tools/diagnostics'
+$scripts += @(Get-ChildItem -Path $diag -File | Where-Object { $_.Extension -in '.ps1', '.psm1' })
+$tests = @(Get-ChildItem -Path $PSScriptRoot, (Join-Path $root 'msi/tests'), (Join-Path $diag 'tests') -File | Where-Object { $_.Extension -in '.ps1', '.psd1' })
 
 # PSScriptAnalyzer czasem konczy sie losowym "Object reference not set to an instance of an object" (wyscig przy
 # inicjalizacji dynamicznego modulu regul). Wyjatek to awaria narzedzia, a nie uwaga o kodzie (uwagi wracaja jako wynik),

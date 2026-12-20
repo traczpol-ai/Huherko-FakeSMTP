@@ -8,6 +8,9 @@ Requirements (unchanged since 1.0.8): Windows 10 1809 / Server 2019+, x64, Power
 
 ## [Unreleased]
 
+### Added
+- `tools/diagnostics/Export-FakeSmtpDiagnostics.ps1`: collects anonymised diagnostics of an instance for a time range (`-From`, `-To`) into one ZIP, to investigate restarts, crashes and memory drops such as the jump at about 1190 minutes of the 24 h soak. It gathers the Windows Event Log (service crashes and restarts, computer restarts, low memory), service and process start times, the API (version, settings, `/api/admin/diagnostics`, server log of the range), and soak samples with every large memory drop, and writes a `summary.md` with a timeline. Tokens, passwords, e-mail addresses, URLs, IP addresses, host, domain and user names and message subjects are replaced by consistent pseudonyms, and the ZIP is not written if a leak check finds a known name. `-WhatIf` shows the plan without reading or writing. See [docs/diagnostics-export.md](docs/diagnostics-export.md).
+
 ## [1.0.21] - 2026-12-19
 
 ### Fixed
