@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { toInput } from "../src/ApiClient/RelayRulesController.ts";
+import { toInput } from "../src/ApiClient/relayRuleInput.ts";
 import type { RelayRule } from "../src/ApiClient/RelayRulesController.ts";
 
 function rule(expression: string): RelayRule {
