@@ -8,8 +8,20 @@ Requirements (unchanged since 1.0.8): Windows 10 1809 / Server 2019+, x64, Power
 
 ## [Unreleased]
 
+## [1.0.24] - 2026-12-21
+
+Upgrading from 1.0.23 is recommended: relaying no longer blocks the SMTP server, and the panel Content-Security-Policy is enforced. No database migrations.
+
 ### Breaking changes
 - **The panel Content-Security-Policy is enforced by default.** `ContentSecurityPolicyMode` now defaults to `Enforce` (was `ReportOnly`): the browser blocks what the policy does not allow and still reports it to `/csp-report`, where each distinct violation is logged as `CSP violation: ...` (the line used to start with `CSP report-only violation`). Scripts, frames and connections are limited to the panel's own origin; images, styles and fonts may come from http(s) hosts so that the message preview still shows the original of a message when an administrator switches the HTML sanitiser off (the preview frame inherits the panel policy and adds its own). The panel itself needs nothing the policy forbids (scripts, styles, workers, images and the SignalR connection are all same-origin or `blob:`/`data:`), and a browser test now walks every panel screen, the Wiki, the API Browser, a message with an HTML body, the themes, Settings and the export wizard in Chromium, Firefox and WebKit and fails on any violation. If a customisation of the panel (for example a custom script or a remote image added to the branding) is blocked, set `ContentSecurityPolicyMode` to `ReportOnly` (blocks nothing, only reports) or `Off`. An empty or unknown value now enforces instead of reporting only. See [docs/panel-csp.md](docs/panel-csp.md).
+
+### Changed
+- CI now runs the panel form tests (xUnit with Chromium, 51 tests) and the browser tests of the relay rules screen, which previously ran nowhere, and covers the forms that were missing.
+
+### Upgrade notes
+- If a customisation of the panel is blocked by the now enforced policy, set `ContentSecurityPolicyMode` to `ReportOnly` to go back to the previous behaviour (nothing is blocked, violations are only logged as `CSP violation: ...`), or to `Off`.
+- Relay is done in the background after the message is stored and acknowledged, so a message is accepted even if the relay target is slow or down; look at the message's relay error to see a failure.
+- A relay rule whose target is this server's own SMTP listener (for example `example.com` pointing back at this machine and the listener's port) is rejected when the rule is saved.
 
 ### Fixed
 - A relay rule whose target server did not answer made the sending client time out, and after that the server accepted no more mail. The relay ran inside the single message-processing queue, before the SMTP reply, so a slow or hanging target blocked every later message. Messages are now stored and acknowledged first and relayed in the background; the result (error or relay records) is added to the message afterwards. The relay connection and read timeout is 20 seconds instead of two minutes, and each failure is logged and shown as the message's relay error.
