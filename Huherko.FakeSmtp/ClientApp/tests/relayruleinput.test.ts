@@ -11,7 +11,7 @@ function rule(expression: string): RelayRule {
 }
 
 test("the typed expression is sent to the server, with or without quotes and spaces", () => {
-    for (const e of ["SENDER_EMAIL = system@sygnity.pl", "SENDER_EMAIL=system@sygnity.pl", 'SENDER_EMAIL = "system@sygnity.pl"', 'SENDER_EMAIL="system@sygnity.pl"']) {
+    for (const e of ["SENDER_EMAIL = user@example.com", "SENDER_EMAIL=user@example.com", 'SENDER_EMAIL = "user@example.com"', 'SENDER_EMAIL="user@example.com"']) {
         assert.equal(toInput(rule(e)).expression, e);
     }
 });

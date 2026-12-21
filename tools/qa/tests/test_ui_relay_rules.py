@@ -22,10 +22,10 @@ expect.set_options(timeout=8000)
 
 # Typed exactly as an administrator would: with and without spaces around "=", quoted and bare.
 EXPRESSIONS = [
-    "SENDER_EMAIL = system@sygnity.pl",
-    "SENDER_EMAIL=system@sygnity.pl",
-    'SENDER_EMAIL = "system@sygnity.pl"',
-    'SENDER_EMAIL="system@sygnity.pl"',
+    "SENDER_EMAIL = user@example.com",
+    "SENDER_EMAIL=user@example.com",
+    'SENDER_EMAIL = "user@example.com"',
+    'SENDER_EMAIL="user@example.com"',
 ]
 
 
@@ -94,17 +94,17 @@ def test_rule_created_in_the_form_is_saved_with_its_expression_and_relays(browse
         assert len(rules) == 1, rules
         assert rules[0]["name"] == "Panel rule" and rules[0]["targetHost"] == "127.0.0.1" and rules[0]["targetPort"] == sink.port
         stored = rules[0]["expression"].replace(" ", "").replace('"', "").lower()
-        assert stored == "sender_email=system@sygnity.pl", rules[0]["expression"]
+        assert stored == "sender_email=user@example.com", rules[0]["expression"]
 
         # A reload of the panel shows the stored rule with its expression.
         pg.reload()
         expect(pg.locator("#relay-rule-expression-0")).to_have_value(rules[0]["expression"])
 
         # And the rule really decides: a matching message leaves, a non-matching one does not.
-        send(s, make_message(sender="system@sygnity.pl", to=("dest@ext.test",), subject="matches the panel rule", text="hello"))
+        send(s, make_message(sender="user@example.com", to=("dest@ext.test",), subject="matches the panel rule", text="hello"))
         wait(lambda: len(sink.messages) == 1, "the message matching the rule was relayed to the upstream server")
-        assert sink.messages[0]["from"] == "system@sygnity.pl" and sink.messages[0]["to"] == ["dest@ext.test"]
-        send(s, make_message(sender="other@sygnity.pl", to=("dest2@ext.test",), subject="no rule matches", text="hello"))
+        assert sink.messages[0]["from"] == "user@example.com" and sink.messages[0]["to"] == ["dest@ext.test"]
+        send(s, make_message(sender="other@example.com", to=("dest2@ext.test",), subject="no rule matches", text="hello"))
         time.sleep(2)
         assert len(sink.messages) == 1, "a message that matches no rule must not leave"
         assert not errors, errors

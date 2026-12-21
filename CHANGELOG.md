@@ -13,7 +13,7 @@ Requirements (unchanged since 1.0.8): Windows 10 1809 / Server 2019+, x64, Power
 Fixes a defect in 1.0.22: saving relay rules from the panel always failed. Upgrading from 1.0.22 is recommended; no migrations, no breaking changes.
 
 ### Fixed
-- Saving relay rules from the panel always failed with "A rule must have at least one condition", whatever was typed in the expression box (for example `SENDER_EMAIL = system@sygnity.pl`): the panel did not send the expression to the server. It is sent now; tests cover quoted and bare values, with and without spaces around `=`.
+- Saving relay rules from the panel always failed with "A rule must have at least one condition", whatever was typed in the expression box (for example `SENDER_EMAIL = user@example.com`): the panel did not send the expression to the server. It is sent now; tests cover quoted and bare values, with and without spaces around `=`.
 
 ## [1.0.22] - 2026-12-21
 
