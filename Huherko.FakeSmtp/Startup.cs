@@ -355,6 +355,8 @@ namespace Huherko.FakeSmtp
                 }
 
                 SmtpClient result = new SmtpClient();
+                // A slow or unreachable relay target must fail fast, not hang for MailKit's default 2 minutes.
+                result.Timeout = 20_000;
 #if NET5_0_OR_GREATER
                 if (relayOptions.SslCipherSuitesPolicy.Length > 0)
                 {
