@@ -72,7 +72,11 @@ param(
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
-Import-Module (Join-Path $PSScriptRoot 'FakeSmtpDiagnostics.psm1') -Force
+$modulePath = Join-Path $PSScriptRoot 'FakeSmtpDiagnostics.psm1'
+if (-not (Test-Path -LiteralPath $modulePath)) {
+    throw "FakeSmtpDiagnostics.psm1 was not found next to this script ($PSScriptRoot). Copy the whole folder: Export-FakeSmtpDiagnostics.ps1 and FakeSmtpDiagnostics.psm1 must stay together."
+}
+Import-Module $modulePath -Force
 
 $range = Resolve-TimeRange -From $From -To $To -Hours $Hours
 $isWin = $IsWindows
