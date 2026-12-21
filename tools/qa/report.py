@@ -81,7 +81,7 @@ OP_XUNIT = [("/api/admin/tls-certificate", ["E2ETests_TlsCertificate", "TlsCerti
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--pytest", required=True); ap.add_argument("--unit"); ap.add_argument("--e2e"); ap.add_argument("--smtplib-tests")
+    ap.add_argument("--pytest", required=True); ap.add_argument("--unit"); ap.add_argument("--e2e"); ap.add_argument("--smtplib-tests"); ap.add_argument("--webui")
     ap.add_argument("--perf", default=""); ap.add_argument("--openapi", default=str(Path(__file__).parent / "inventory" / "openapi.json"))
     ap.add_argument("--out", required=True); ap.add_argument("--notes", default="")
     ap.add_argument("--include", default="", help="comma separated id prefixes: report only these feature ids (no HTTP operations)")
@@ -93,7 +93,7 @@ def main():
     out = Path(a.out); out.mkdir(parents=True, exist_ok=True)
 
     py = json.load(open(a.pytest))
-    trx = load_trx([a.unit, a.e2e, a.smtplib_tests])
+    trx = load_trx([a.unit, a.e2e, a.smtplib_tests, a.webui])
     ops = load_openapi(a.openapi)
     extra_ops = [("GET /setup", "setup"), ("POST /setup", "setup"), ("POST /csp-report", "csp-report")]
 
