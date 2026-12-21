@@ -151,7 +151,7 @@ def test_server_settings_view_hides_secrets_from_plain_user(world):
     w = world
     assert requests.get(w.srv.base + "/api/Server").status_code == 401
     v = w.a.get("/api/Server").json()
-    assert v["relayPassword"] is None and v["relayLogin"] is None and v["users"] == [] and v["settingsAreEditable"] is False
+    assert "relayPassword" not in v and "relayLogin" not in v and v["users"] == [] and v["settingsAreEditable"] is False
     assert w.a.post("/api/Server", json=v).status_code in (401, 403)
 
 
