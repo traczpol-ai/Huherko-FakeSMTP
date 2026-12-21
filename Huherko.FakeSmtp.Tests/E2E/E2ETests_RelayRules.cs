@@ -156,6 +156,12 @@ namespace Huherko.FakeSmtp.Tests.E2E
                     SendSmtp(context, "own", "own@direct.test", new[] { "e@customer.test" });
                     await WaitForMessage(admin, "own");
 
+                    // Relay runs in the background after the message is stored: wait for the deliveries.
+                    for (int i = 0; i < 100 && (fakeRelay.Recipients.Count < 3 || ownServer.Recipients.Count < 1); i++)
+                    {
+                        await Task.Delay(100);
+                    }
+
                     fakeRelay.Recipients.Should().BeEquivalentTo(new[] { "a@customer.test", "qa@team.test", "c@customer.test" });
                     ownServer.Recipients.Should().BeEquivalentTo(new[] { "e@customer.test" });
 
