@@ -17,10 +17,13 @@ namespace Huherko.FakeSmtp.Server.Html
         public const string ReportPath = "/csp-report";
 
         /// <summary>Built from the resources the panel uses: own scripts and styles, blob workers (Ace editor, compatibility check),
-        /// inline styles (Element Plus, Vue), images from data:/blob: URLs, the SignalR hub and the sandboxed same-origin preview frame.</summary>
+        /// inline styles (Element Plus, Vue), images from data:/blob: URLs, the SignalR hub and the sandboxed same-origin preview frame.
+        /// Images, styles and fonts may also come from http(s) hosts only because an administrator can switch off the HTML sanitiser for one message; the
+        /// preview frame (srcdoc) inherits this policy and adds its own, so remote content shows there only when the sanitiser is off. Scripts, frames and
+        /// connections stay limited to this origin.</summary>
         public const string Policy =
-            "default-src 'self'; script-src 'self' blob:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; " +
-            "img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'self' data: blob:; " +
+            "default-src 'self'; script-src 'self' blob:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline' https: http:; " +
+            "img-src 'self' data: blob: https: http:; font-src 'self' data: https: http:; connect-src 'self'; frame-src 'self' data: blob:; " +
             "object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'; report-uri " + ReportPath;
 
         public const string ModeReportOnly = "ReportOnly";

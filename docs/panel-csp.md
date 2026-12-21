@@ -12,9 +12,9 @@ Unknown or empty values behave like `Enforce`. Message content (HTML bodies, att
 
 ## Policy
 
-`default-src 'self'; script-src 'self' blob:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'self' data: blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'; report-uri /csp-report`
+`default-src 'self'; script-src 'self' blob:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline' https: http:; img-src 'self' data: blob: https: http:; font-src 'self' data: https: http:; connect-src 'self'; frame-src 'self' data: blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'; report-uri /csp-report`
 
-It follows the panel's own resources: scripts and styles from the same origin, blob workers (editor, compatibility check), inline styles (the UI library), images from `data:` and `blob:`, the same-origin SignalR connection and the sandboxed preview frame. No `unsafe-eval`, no remote origins.
+It follows the panel's own resources: scripts and styles from the same origin, blob workers (editor, compatibility check), inline styles (the UI library), images from `data:` and `blob:`, the same-origin SignalR connection and the sandboxed preview frame. No `unsafe-eval`, no remote scripts, frames or connections. Remote images, styles and fonts are allowed because the message preview frame inherits the panel policy and an administrator can switch the HTML sanitiser off for one message to see the original; the frame adds its own policy (sanitised: nothing remote, unsanitised: no scripts, frames or forms), so a remote image appears only after that explicit step.
 
 ## Reports
 
