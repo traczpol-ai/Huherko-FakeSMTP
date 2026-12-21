@@ -6,6 +6,11 @@ This file is maintained with every release (see [docs/releasing.md](docs/releasi
 
 Requirements (unchanged since 1.0.8): Windows 10 1809 / Server 2019+, x64, PowerShell 7.4+. Since 1.0.5 the package and MSI are self-contained.
 
+## [Unreleased]
+
+### Fixed
+- Saving relay rules from the panel always failed with "A rule must have at least one condition", whatever was typed in the expression box (for example `SENDER_EMAIL = system@sygnity.pl`): the panel did not send the expression to the server. It is sent now; tests cover quoted and bare values, with and without spaces around `=`.
+
 ## [1.0.22] - 2026-12-21
 
 ### Breaking changes
