@@ -4,7 +4,7 @@ namespace Huherko.FakeSmtp.Server.Relay
 {
     /// <summary>
     /// Etap 10b (ADR-012, ADR-028): próba wysłania wiadomości na zewnątrz (relay, odpowiedź, nowa wiadomość),
-    /// gdy administrator nie włączył zewnętrznego dostarczania albo nie skonfigurował serwera SMTP.
+    /// gdy administrator nie włączył zewnętrznego dostarczania albo reguła nie ma serwera docelowego.
     /// Kontrolery zamieniają ją na 409 z czytelnym komunikatem.
     /// </summary>
     public class ExternalDeliveryDisabledException : InvalidOperationException
@@ -17,7 +17,7 @@ namespace Huherko.FakeSmtp.Server.Relay
             "External relay and delivery are disabled. An administrator must turn on 'Allow external relay and delivery' in Settings > Message Relay before messages can leave Huherko FakeSMTP.";
 
         public const string NotConfiguredMessage =
-            "External relay and delivery are enabled, but no relay SMTP server is configured. Set the SMTP server in Settings > Message Relay.";
+            "A matching relay rule has no target server. Set the server in that rule in the Relay rules tab.";
 
         /// <summary>ADR-048: relay włączony, ale administrator nie zdefiniował żadnej włączonej reguły.</summary>
         public const string NoRulesMessage =
@@ -40,11 +40,6 @@ namespace Huherko.FakeSmtp.Server.Relay
             if (options == null || !options.Enabled)
             {
                 return DisabledMessage;
-            }
-
-            if (string.IsNullOrEmpty(options.SmtpServer))
-            {
-                return NotConfiguredMessage;
             }
 
             return null;

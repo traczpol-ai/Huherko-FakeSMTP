@@ -53,13 +53,6 @@ namespace Huherko.FakeSmtp.TUI
         private CheckBox disableHtmlCompatibilityCheckCheck;
         private TextField maxMessageSizeField;
         
-        // Relay settings
-        private TextField relayServerField;
-        private TextField relayPortField;
-        private TextField relayUsernameField;
-        private TextField relayPasswordField;
-        private TextField relaySenderAddressField;
-        private DropDownList relayTlsModeCombo;
 
         public SettingsDialog(IHost host, string dataDir)
         {
@@ -430,106 +423,20 @@ namespace Huherko.FakeSmtp.TUI
 
             y++; // Blank line
 
-            // Relay Settings section
+            // Relay: the relay server is set in each relay rule (web panel, Settings > Relay rules).
             contentView.Add(new Label
             {
-                Text = "═══ Relay Settings ═══",
+                Text = "═══ Relay ═══",
                 X = 1,
                 Y = y++,
                 SchemeName = "Dialog"
             });
-
             contentView.Add(new Label
             {
-                Text = "Server:",
+                Text = "The relay server is set in each relay rule (web panel: Settings > Relay rules).",
                 X = 3,
-                Y = y
+                Y = y++
             });
-            relayServerField = new TextField
-            {
-                Text = "",
-                X = 30,
-                Y = y++,
-                Width = 40
-            };
-            contentView.Add(relayServerField);
-
-            contentView.Add(new Label
-            {
-                Text = "Port:",
-                X = 3,
-                Y = y
-            });
-            relayPortField = new TextField
-            {
-                Text = "",
-                X = 30,
-                Y = y++,
-                Width = 10
-            };
-            contentView.Add(relayPortField);
-
-            contentView.Add(new Label
-            {
-                Text = "TLS Mode:",
-                X = 3,
-                Y = y
-            });
-            relayTlsModeCombo = new DropDownList()
-            {
-                X = 30,
-                Y = y++,
-                Width = 25,
-                ReadOnly = true
-            };
-            relayTlsModeCombo.Source = new ListWrapper<string>(new ObservableCollection<string> { "None", "Auto", "SslOnConnect", "StartTls", "StartTlsWhenAvailable" });
-            contentView.Add(relayTlsModeCombo);
-
-            contentView.Add(new Label
-            {
-                Text = "Username:",
-                X = 3,
-                Y = y
-            });
-            relayUsernameField = new TextField
-            {
-                Text = "",
-                X = 30,
-                Y = y++,
-                Width = 30
-            };
-            contentView.Add(relayUsernameField);
-
-            contentView.Add(new Label
-            {
-                Text = "Password:",
-                X = 3,
-                Y = y
-            });
-            relayPasswordField = new TextField
-            {
-                Text = "",
-                X = 30,
-                Y = y++,
-                Width = 30,
-                Secret = true
-            };
-            contentView.Add(relayPasswordField);
-
-            contentView.Add(new Label
-            {
-                Text = "Sender Address:",
-                X = 3,
-                Y = y
-            });
-            relaySenderAddressField = new TextField
-            {
-                Text = "",
-                X = 30,
-                Y = y++,
-                Width = 40
-            };
-            contentView.Add(relaySenderAddressField);
 
             scrollView.Add(contentView);
             Add(scrollView);
@@ -591,15 +498,6 @@ namespace Huherko.FakeSmtp.TUI
             disableMessageSanitisationCheck.SetChecked(serverOptions.DisableMessageSanitisation);
             disableHtmlValidationCheck.SetChecked(serverOptions.DisableHtmlValidation);
             disableHtmlCompatibilityCheckCheck.SetChecked(serverOptions.DisableHtmlCompatibilityCheck);
-
-            // Relay settings
-            var relayOptions = settingsManager.GetRelayOptions();
-            relayServerField.Text = relayOptions.SmtpServer ?? "";
-            relayPortField.Text = relayOptions.SmtpPort.ToString();
-            relayTlsModeCombo.Text = relayOptions.TlsMode.ToString();
-            relayUsernameField.Text = relayOptions.Login ?? "";
-            relayPasswordField.Text = relayOptions.Password ?? "";
-            relaySenderAddressField.Text = relayOptions.SenderAddress ?? "";
         }
 
         private void SaveSettings()
@@ -654,15 +552,6 @@ namespace Huherko.FakeSmtp.TUI
                 serverOptions.DisableMessageSanitisation = disableMessageSanitisationCheck.IsChecked();
                 serverOptions.DisableHtmlValidation = disableHtmlValidationCheck.IsChecked();
                 serverOptions.DisableHtmlCompatibilityCheck = disableHtmlCompatibilityCheckCheck.IsChecked();
-
-                // Update relay options
-                relayOptions.SmtpServer = relayServerField.Text.ToString();
-                if (int.TryParse(relayPortField.Text.ToString(), out int relayPort))
-                    relayOptions.SmtpPort = relayPort;
-                relayOptions.TlsMode = Enum.Parse<MailKit.Security.SecureSocketOptions>(relayTlsModeCombo.Text);
-                relayOptions.Login = relayUsernameField.Text.ToString();
-                relayOptions.Password = relayPasswordField.Text.ToString();
-                relayOptions.SenderAddress = relaySenderAddressField.Text.ToString();
 
                 // Save settings
                 settingsManager.SaveSettings(serverOptions, relayOptions).Wait();

@@ -114,9 +114,6 @@ namespace Huherko.FakeSmtp.Tests.E2E
             File.WriteAllText(Path.Combine(settingsDir, "appsettings.json"), "{}");
 
             var options = new E2ETestOptions { UserSettingsDir = settingsDir };
-            options.EnvironmentVariables["RelayOptions__SmtpServer"] = "127.0.0.1";
-            options.EnvironmentVariables["RelayOptions__SmtpPort"] = fakeRelay.Port.ToString();
-            options.EnvironmentVariables["RelayOptions__TlsMode"] = "None";
             options.EnvironmentVariables["RelayOptions__AutomaticEmails__0"] = AutoRecipient;
 
             try
@@ -131,7 +128,7 @@ namespace Huherko.FakeSmtp.Tests.E2E
                         var server = await GetServer(admin);
                         server.GetProperty("relayEnabled").GetBoolean().Should().BeFalse();
                         server.GetProperty("relayExternalDeliveryAllowed").GetBoolean().Should().BeFalse();
-                        server.GetProperty("relaySmtpServer").GetString().Should().Be("127.0.0.1");
+                        server.TryGetProperty("relaySmtpServer", out _).Should().BeFalse("ADR-090: serwer relay ustawia się tylko w regułach");
                         server.GetProperty("maxMessageSize").GetInt64().Should().Be(50L * 1024 * 1024);
                         server.GetProperty("settingsAreEditable").GetBoolean().Should().BeTrue();
 
@@ -166,7 +163,6 @@ namespace Huherko.FakeSmtp.Tests.E2E
                         (await PostHtml(carol, "api/messages/send?to=x@external.test&from=c@example.com&subject=S"))
                             .StatusCode.Should().Be(HttpStatusCode.Forbidden);
                         var carolServer = await GetServer(carol);
-                        carolServer.GetProperty("relaySmtpServer").ValueKind.Should().Be(JsonValueKind.Null);
                         (await GetServer(admin)).GetProperty("relayEnabled").GetBoolean().Should().BeFalse("User nie zmienił stanu");
 
                         // Administrator świadomie włącza relay w ustawieniach: działa bez restartu.
@@ -191,8 +187,8 @@ namespace Huherko.FakeSmtp.Tests.E2E
                         {
                             rules = new object[]
                             {
-                                new { name = "auto", action = "FORWARD", scope = "AUTOMATIC", conditions = new[] { new { type = "RECIPIENT_EMAIL", value = AutoRecipient } } },
-                                new { name = "manual", action = "FORWARD", scope = "MANUAL", conditions = new[] { new { type = "RECIPIENT_DOMAIN", value = "external.test" } } },
+                                new { name = "auto", action = "FORWARD", scope = "AUTOMATIC", targetHost = "127.0.0.1", targetPort = fakeRelay.Port, targetTlsMode = "None", conditions = new[] { new { type = "RECIPIENT_EMAIL", value = AutoRecipient } } },
+                                new { name = "manual", action = "FORWARD", scope = "MANUAL", targetHost = "127.0.0.1", targetPort = fakeRelay.Port, targetTlsMode = "None", conditions = new[] { new { type = "RECIPIENT_DOMAIN", value = "external.test" } } },
                             },
                         });
                         rulesResponse.StatusCode.Should().Be(HttpStatusCode.OK, await rulesResponse.Content.ReadAsStringAsync());

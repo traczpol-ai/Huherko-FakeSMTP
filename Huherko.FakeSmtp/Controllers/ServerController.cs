@@ -74,17 +74,13 @@ namespace Huherko.FakeSmtp.Controllers
 
             // Etap 4 (ADR-020): sekrety nigdy nie wychodzą z API, także do administratora.
             result.Users = result.Users?.Select(u => u with { Password = null }).ToArray();
-            result.RelayPassword = null;
 
             if (!IsAdministrator)
             {
                 // Zwykły użytkownik nie konfiguruje serwera: bez listy kont SMTP/IMAP, relay i skryptów walidacji.
                 result.Users = Array.Empty<UserOptions>();
-                result.RelaySmtpServer = null;
-                result.RelayLogin = null;
                 result.RelayAutomaticEmails = Array.Empty<string>();
                 result.RelayAutomaticRelayExpression = null;
-                result.RelaySenderAddress = null;
                 result.CredentialsValidationExpression = null;
                 result.RecipientValidationExpression = null;
                 result.MessageValidationExpression = null;
@@ -99,8 +95,7 @@ namespace Huherko.FakeSmtp.Controllers
 
         /// <summary>
         /// Uzupełnia hasła, których klient nie przesłał (GET ich nie zwraca): puste hasło konta SMTP/IMAP
-        /// oznacza „bez zmian” dla istniejącego loginu; puste hasło relay przy niepustym loginie relay
-        /// oznacza „bez zmian”. Zwraca błąd dla nowego konta bez hasła.
+        /// oznacza „bez zmian” dla istniejącego loginu; Zwraca błąd dla nowego konta bez hasła.
         /// </summary>
         public static string MergeSecrets(ApiModel.Server serverUpdate, ServerOptions currentServer, RelayOptions currentRelay)
         {
@@ -132,11 +127,6 @@ namespace Huherko.FakeSmtp.Controllers
                 }
 
                 serverUpdate.Users = merged.ToArray();
-            }
-
-            if (string.IsNullOrEmpty(serverUpdate.RelayPassword))
-            {
-                serverUpdate.RelayPassword = string.IsNullOrEmpty(serverUpdate.RelayLogin) ? null : currentRelay?.Password;
             }
 
             return null;
@@ -189,21 +179,13 @@ namespace Huherko.FakeSmtp.Controllers
                 NumberOfSessionsToKeep = serverOptionsCurrentValue.NumberOfSessionsToKeep,
                 Exception = server.Exception?.Message,
                 RelayEnabled = relayOptionsCurrentValue.Enabled,
-                // ADR-048: wysyłka jest możliwa także bez serwera w ustawieniach, gdy reguła ma własny serwer docelowy.
-                RelayExternalDeliveryAllowed = relayOptionsCurrentValue.IsExternalDeliveryAllowed
-                    || (relayOptionsCurrentValue.Enabled && relayRuleProvider != null && relayRuleProvider.GetEnabledRules().Any(r => r.Target != null)),
+                RelayExternalDeliveryAllowed = relayOptionsCurrentValue.IsExternalDeliveryAllowed,
                 MaxMessageSize = serverOptionsCurrentValue.MaxMessageSize,
                 MessageRetentionDays = serverOptionsCurrentValue.MessageRetentionDays,
                 MessageRetentionMaxStorageMb = serverOptionsCurrentValue.MessageRetentionMaxStorageMb,
                 MessageRetentionOverflowAction = serverOptionsCurrentValue.MessageRetentionOverflowAction.ToString(),
                 AuditRetentionDays = serverOptionsCurrentValue.AuditRetentionDays,
-                RelaySmtpServer = relayOptionsCurrentValue.SmtpServer,
-                RelayTlsMode = relayOptionsCurrentValue.TlsMode.ToString(),
-                RelaySmtpPort = relayOptionsCurrentValue.SmtpPort,
-                RelayLogin = relayOptionsCurrentValue.Login,
-                RelayPassword = relayOptionsCurrentValue.Password,
                 RelayAutomaticEmails = relayOptionsCurrentValue.AutomaticEmails.Where(s => !string.IsNullOrWhiteSpace(s)).ToArray(),
-                RelaySenderAddress = relayOptionsCurrentValue.SenderAddress,
                 RelayAutomaticRelayExpression = relayOptionsCurrentValue.AutomaticRelayExpression,
                 SettingsAreEditable = hostingEnvironmentHelper.SettingsAreEditable,
                 DisableMessageSanitisation = serverOptionsCurrentValue.DisableMessageSanitisation,
@@ -475,12 +457,6 @@ namespace Huherko.FakeSmtp.Controllers
                     serverUpdate.RelayEnabled ? "ENABLED" : "disabled", Huherko.FakeSmtp.Server.Identity.AppAuth.GetUserId(User));
             }
 
-            newRelaySettings.SmtpServer = serverUpdate.RelaySmtpServer != defaultSettingsFile.RelayOptions.SmtpServer ? serverUpdate.RelaySmtpServer : null;
-            newRelaySettings.SmtpPort = serverUpdate.RelaySmtpPort != defaultSettingsFile.RelayOptions.SmtpPort ? serverUpdate.RelaySmtpPort : null;
-            newRelaySettings.TlsMode = Enum.Parse<SecureSocketOptions>(serverUpdate.RelayTlsMode) != defaultSettingsFile.RelayOptions.TlsMode ? Enum.Parse<SecureSocketOptions>(serverUpdate.RelayTlsMode) : null;
-            newRelaySettings.SenderAddress = serverUpdate.RelaySenderAddress != defaultSettingsFile.RelayOptions.SenderAddress ? serverUpdate.RelaySenderAddress : null;
-            newRelaySettings.Login = serverUpdate.RelayLogin != defaultSettingsFile.RelayOptions.Login ? serverUpdate.RelayLogin : null;
-            newRelaySettings.Password = serverUpdate.RelayPassword != defaultSettingsFile.RelayOptions.Password ? serverUpdate.RelayPassword : null;
             newRelaySettings.AutomaticEmails = serverUpdate.RelayAutomaticEmails.Where(s => !String.IsNullOrWhiteSpace(s)).ToArray() != defaultSettingsFile.RelayOptions.AutomaticEmails.Where(s => !String.IsNullOrWhiteSpace(s)).ToArray() ? serverUpdate.RelayAutomaticEmails.Where(s => !String.IsNullOrWhiteSpace(s)).ToArray() : null;
             newRelaySettings.AutomaticRelayExpression = serverUpdate.RelayAutomaticRelayExpression != defaultSettingsFile.RelayOptions.AutomaticRelayExpression ? serverUpdate.RelayAutomaticRelayExpression : null;
 

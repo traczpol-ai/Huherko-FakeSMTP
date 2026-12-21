@@ -997,7 +997,7 @@ namespace Huherko.FakeSmtp.Server
                 return result;
             }
 
-            if (string.IsNullOrEmpty(currentRelayOptions.SmtpServer) && deliveries.Any(x => x.Server == null))
+            if (deliveries.Any(x => x.Server == null))
             {
                 if (mode == Relay.RelayMode.Manual)
                 {
@@ -1006,7 +1006,7 @@ namespace Huherko.FakeSmtp.Server
                     return result;
                 }
 
-                log.Warning("Relay skipped for {recipients}: the matching rule uses the relay server from settings, but none is configured. MessageId: {messageId}",
+                log.Warning("Relay skipped for {recipients}: the matching rule has no target server. MessageId: {messageId}",
                     deliveries.Where(x => x.Server == null).Select(x => x.Address).ToList(), message.Id);
                 deliveries = deliveries.Where(x => x.Server != null).ToList();
             }
@@ -1031,10 +1031,11 @@ namespace Huherko.FakeSmtp.Server
                     MimeMessage newEmail = apiMsg.MimeMessage;
                     
                     // Determine the sender address - use custom if configured, otherwise use original
-                    bool hasCustomSenderAddress = !string.IsNullOrEmpty(currentRelayOptions.SenderAddress);
+                    string ruleSenderAddress = delivery.Server?.SenderAddress;
+                    bool hasCustomSenderAddress = !string.IsNullOrEmpty(ruleSenderAddress);
                     MailboxAddress sender = MailboxAddress.Parse(
                         hasCustomSenderAddress
-                            ? currentRelayOptions.SenderAddress
+                            ? ruleSenderAddress
                             : apiMsg.From);
                     
                     // Update the From header if a custom sender address is configured
@@ -1061,13 +1062,13 @@ namespace Huherko.FakeSmtp.Server
         }
 
         /// <summary>
-        /// ADR-048: ustawienia połączenia dla serwera z reguły. Login i hasło z ustawień należą do serwera z ustawień,
-        /// więc przy serwerze z reguły połączenie jest bez uwierzytelnienia.
+        /// ADR-090: ustawienia połączenia dla serwera z reguły: host, port, TLS oraz login i hasło tej reguły
+        /// (bez loginu połączenie jest bez uwierzytelnienia).
         /// </summary>
         internal static RelayOptions EffectiveRelayOptions(RelayOptions current, Relay.RelayTargetServer server) =>
             server == null
                 ? current
-                : current with { SmtpServer = server.Host, SmtpPort = server.Port, TlsMode = server.TlsMode, Login = "", Password = "" };
+                : current with { SmtpServer = server.Host, SmtpPort = server.Port, TlsMode = server.TlsMode, Login = server.Login ?? "", Password = server.Password ?? "" };
 
         /// <summary>
         /// ADR-048: odbiorcy z koperty dostarczeni do tej kopii wiadomości (bez duplikatów przy kilku mailboxach);
@@ -1300,9 +1301,9 @@ namespace Huherko.FakeSmtp.Server
                 throw new Relay.ExternalDeliveryDisabledException(Relay.ExternalDeliveryDisabledException.NotAllowedByRules(deniedRecipients));
             }
 
-            if (string.IsNullOrEmpty(currentRelayOptions.SmtpServer) && sendDecisions.Any(d => d.Server == null))
+            if (sendDecisions.Any(d => d.Server == null))
             {
-                log.Information("Send blocked: a matching rule uses the relay server from settings, but none is configured.");
+                log.Information("Send blocked: a matching rule has no target server.");
                 throw new Relay.ExternalDeliveryDisabledException(Relay.ExternalDeliveryDisabledException.NotConfiguredMessage);
             }
 

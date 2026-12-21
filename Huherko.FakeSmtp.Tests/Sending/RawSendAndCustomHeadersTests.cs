@@ -121,7 +121,11 @@ namespace Huherko.FakeSmtp.Tests.Sending
                 },
                 Substitute.For<ITaskQueue>(),
                 new ScriptingHost(relayMonitor, serverMonitor),
-                relayRuleProvider: new StaticRelayRuleProvider(rules));
+                relayRuleProvider: new StaticRelayRuleProvider(rules.Select(r => new RelayRuleSnapshot
+                {
+                    Id = r.Id, Name = r.Name, Action = r.Action, Scope = r.Scope, RedirectTo = r.RedirectTo, Expression = r.Expression, Conditions = r.Conditions,
+                    Target = new RelayTargetServer("127.0.0.1", harness.Relay.Port, SecureSocketOptions.None),
+                }).ToArray()));
             return harness;
         }
 

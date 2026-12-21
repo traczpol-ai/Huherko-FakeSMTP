@@ -104,9 +104,9 @@ namespace Huherko.FakeSmtp.Tests.E2E
                         .StatusCode.Should().Be(HttpStatusCode.Forbidden);
 
                     string bobServer = await bob.GetStringAsync("api/server");
-                    bobServer.Should().Contain("\"users\":[]").And.Contain("\"relayPassword\":null");
+                    bobServer.Should().Contain("\"users\":[]").And.NotContain("relayPassword");
                     string adminServer = await admin.GetStringAsync("api/server");
-                    adminServer.Should().Contain("\"relayPassword\":null");
+                    adminServer.Should().NotContain("relayPassword");
                     (await bob.GetStringAsync("api/admin/users").ContinueWith(t => t.IsFaulted)).Should().BeTrue();
 
                     // Nadanie uprawnienia usuwania: sesja boba unieważniona, po ponownym logowaniu DELETE działa.

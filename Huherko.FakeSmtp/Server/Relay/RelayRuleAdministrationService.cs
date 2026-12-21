@@ -69,8 +69,20 @@ namespace Huherko.FakeSmtp.Server.Relay
         /// <summary>Adresy docelowe dla <c>REDIRECT</c>.</summary>
         public List<string> RedirectTo { get; set; }
 
-        /// <summary>Serwer SMTP, do którego wysyła reguła: IP albo nazwa DNS. Puste = serwer z ustawień relay.</summary>
+        /// <summary>Id istniejącej reguły (z odczytu): pozwala zachować jej hasło, gdy <see cref="TargetPassword"/> jest puste.</summary>
+        public long? Id { get; set; }
+
+        /// <summary>Serwer SMTP, do którego wysyła reguła: IP albo nazwa DNS. Wymagany dla FORWARD i REDIRECT (ADR-090).</summary>
         public string TargetHost { get; set; }
+
+        /// <summary>Login do serwera docelowego; puste = bez uwierzytelnienia.</summary>
+        public string TargetLogin { get; set; }
+
+        /// <summary>Hasło do serwera docelowego; puste przy niezmienionym loginie = zachowaj dotychczasowe hasło reguły.</summary>
+        public string TargetPassword { get; set; }
+
+        /// <summary>Adres nadawcy używany przy wysyłce przez tę regułę; puste = oryginalny nadawca.</summary>
+        public string SenderAddress { get; set; }
 
         /// <summary>Port serwera docelowego (domyślnie 25).</summary>
         public int? TargetPort { get; set; }
@@ -106,8 +118,6 @@ namespace Huherko.FakeSmtp.Server.Relay
         /// <summary>Dawne <c>AutomaticEmails</c>/<c>AutomaticRelayExpression</c> są ustawione, ale ignorowane.</summary>
         public bool LegacyAutoRelaySettingsIgnored { get; init; }
 
-        /// <summary>Serwer relay z ustawień (<c>host:port</c>) używany przez reguły bez własnego serwera; <c>null</c> = brak.</summary>
-        public string DefaultServer { get; init; }
 
         public IReadOnlyList<RelayRuleView> Rules { get; init; }
     }
@@ -123,6 +133,12 @@ namespace Huherko.FakeSmtp.Server.Relay
         public string TargetHost { get; init; }
         public int? TargetPort { get; init; }
         public string TargetTlsMode { get; init; }
+        public string TargetLogin { get; init; }
+
+        /// <summary>Czy reguła ma zapisane hasło (samo hasło nigdy nie jest zwracane).</summary>
+        public bool HasTargetPassword { get; init; }
+
+        public string SenderAddress { get; init; }
         public IReadOnlyList<RelayRuleConditionView> Conditions { get; init; }
 
         /// <summary>Kanoniczne wyrażenie warunków (dla reguł zapisanych w dawnym modelu - równoważne).</summary>
@@ -256,6 +272,21 @@ namespace Huherko.FakeSmtp.Server.Relay
                         },
                         Rules = ToView(existing),
                     };
+                }
+
+                // Puste hasło przy tym samym loginie: zachowaj hasło istniejącej reguły o tym Id.
+                for (int i = 0; i < parsed.Count; i++)
+                {
+                    RelayRule rule = parsed[i];
+                    long? id = input.Rules[i]?.Id;
+                    if (rule.TargetLogin != null && rule.TargetPassword == null && id.HasValue)
+                    {
+                        RelayRule previous = existing.FirstOrDefault(e => e.Id == id.Value);
+                        if (previous != null && string.Equals(previous.TargetLogin, rule.TargetLogin, StringComparison.Ordinal))
+                        {
+                            rule.TargetPassword = previous.TargetPassword;
+                        }
+                    }
                 }
 
                 List<string> before = Describe(existing);
@@ -551,16 +582,23 @@ namespace Huherko.FakeSmtp.Server.Relay
                 string targetHost = null;
                 int? targetPort = null;
                 string targetTls = null;
-                bool hasTargetInput = !string.IsNullOrWhiteSpace(input.TargetHost) || input.TargetPort.HasValue || !string.IsNullOrWhiteSpace(input.TargetTlsMode);
-                if (hasTargetInput && action == RelayRuleAction.BLOCK)
+                string targetLogin = null;
+                string targetPassword = null;
+                string senderAddress = null;
+                bool hasTargetInput = !string.IsNullOrWhiteSpace(input.TargetHost) || input.TargetPort.HasValue || !string.IsNullOrWhiteSpace(input.TargetTlsMode)
+                    || !string.IsNullOrWhiteSpace(input.TargetLogin) || !string.IsNullOrEmpty(input.TargetPassword) || !string.IsNullOrWhiteSpace(input.SenderAddress);
+                if (action == RelayRuleAction.BLOCK)
                 {
-                    errors[path + ".targetHost"] = new[] { "A blocking rule has no target server." };
+                    if (hasTargetInput)
+                    {
+                        errors[path + ".targetHost"] = new[] { "A blocking rule has no target server." };
+                    }
                 }
-                else if (hasTargetInput)
+                else
                 {
                     if (string.IsNullOrWhiteSpace(input.TargetHost))
                     {
-                        errors[path + ".targetHost"] = new[] { "Provide a target server (IP or DNS name), or remove the port and TLS mode to use the server from the settings." };
+                        errors[path + ".targetHost"] = new[] { "Provide the target server (IP or DNS name): the relay server is set in each rule." };
                     }
                     else if (!RelayRuleValueNormalizer.TryNormalizeTargetHost(input.TargetHost, out targetHost, out string hostError))
                     {
@@ -586,6 +624,48 @@ namespace Huherko.FakeSmtp.Server.Relay
                             targetTls = tls.ToString();
                         }
                     }
+
+                    string login = input.TargetLogin?.Trim();
+                    if (!string.IsNullOrEmpty(login))
+                    {
+                        if (login.Length > RelayRuleModelConfiguration.CredentialMaxLength || login.Any(char.IsControl))
+                        {
+                            errors[path + ".targetLogin"] = new[] { $"Login: at most {RelayRuleModelConfiguration.CredentialMaxLength} characters, no control characters." };
+                        }
+                        else
+                        {
+                            targetLogin = login;
+                        }
+                    }
+
+                    if (!string.IsNullOrEmpty(input.TargetPassword))
+                    {
+                        if (input.TargetPassword.Length > RelayRuleModelConfiguration.CredentialMaxLength)
+                        {
+                            errors[path + ".targetPassword"] = new[] { $"Password: at most {RelayRuleModelConfiguration.CredentialMaxLength} characters." };
+                        }
+                        else if (targetLogin == null)
+                        {
+                            errors[path + ".targetPassword"] = new[] { "A password needs a login." };
+                        }
+                        else
+                        {
+                            targetPassword = input.TargetPassword;
+                        }
+                    }
+
+                    if (!string.IsNullOrWhiteSpace(input.SenderAddress))
+                    {
+                        NormalizedAddress sender = AclAddressNormalizer.Normalize(input.SenderAddress);
+                        if (sender?.Domain == null || sender.Address.Length > 320)
+                        {
+                            errors[path + ".senderAddress"] = new[] { "The sender address must be an email address with a domain, or empty to keep the original sender." };
+                        }
+                        else
+                        {
+                            senderAddress = sender.Address;
+                        }
+                    }
                 }
 
                 var conditions = new List<RelayRuleCondition>();
@@ -602,7 +682,7 @@ namespace Huherko.FakeSmtp.Server.Relay
                         var (root, exprErrors) = RelayExpression.Parse(input.Expression);
                         if (exprErrors.Count > 0)
                         {
-                            errors[path + ".expression"] = exprErrors.Select(e => $"{e.Message} (pozycja {e.Position})").ToArray();
+                            errors[path + ".expression"] = exprErrors.Select(e => $"{e.Message} (at character {e.Position})").ToArray();
                         }
                         else
                         {
@@ -626,7 +706,7 @@ namespace Huherko.FakeSmtp.Server.Relay
                     if (ci == null || string.IsNullOrWhiteSpace(ci.Type) || int.TryParse(ci.Type, out _)
                         || !Enum.TryParse(ci.Type.Trim(), true, out RelayRuleConditionType type) || !Enum.IsDefined(type))
                     {
-                        errors[cpath + ".type"] = new[] { "Nieznany typ warunku. Dozwolone: " + string.Join(", ", ConditionTypeNames) + "." };
+                        errors[cpath + ".type"] = new[] { "Unknown condition type. Allowed: " + string.Join(", ", ConditionTypeNames) + "." };
                         continue;
                     }
 
@@ -653,6 +733,9 @@ namespace Huherko.FakeSmtp.Server.Relay
                     TargetHost = targetHost,
                     TargetPort = targetHost != null ? targetPort : null,
                     TargetTlsMode = targetHost != null ? targetTls : null,
+                    TargetLogin = targetLogin,
+                    TargetPassword = targetPassword,
+                    SenderAddress = senderAddress,
                     CreatedAt = now,
                     Conditions = conditions,
                     ConditionExpression = conditionExpression,
@@ -676,7 +759,6 @@ namespace Huherko.FakeSmtp.Server.Relay
                 Version = ComputeVersion(rules),
                 RelayEnabled = options.Enabled,
                 ExternalDeliveryAllowed = options.IsExternalDeliveryAllowed,
-                DefaultServer = string.IsNullOrEmpty(options.SmtpServer) ? null : $"{options.SmtpServer}:{options.SmtpPort}",
                 LegacyAutoRelaySettingsIgnored = options.AutomaticEmails.Any(e => !string.IsNullOrWhiteSpace(e))
                     || !string.IsNullOrWhiteSpace(options.AutomaticRelayExpression),
                 Rules = rules.OrderBy(r => r.SortOrder).ThenBy(r => r.Id).Select(r => new RelayRuleView
@@ -690,6 +772,9 @@ namespace Huherko.FakeSmtp.Server.Relay
                     TargetHost = r.TargetHost,
                     TargetPort = r.TargetPort,
                     TargetTlsMode = r.TargetTlsMode,
+                    TargetLogin = r.TargetLogin,
+                    HasTargetPassword = !string.IsNullOrEmpty(r.TargetPassword),
+                    SenderAddress = r.SenderAddress,
                     Conditions = r.Conditions.OrderBy(c => c.Id).Select(c => new RelayRuleConditionView
                     {
                         Type = c.Type.ToString(),
@@ -737,6 +822,8 @@ namespace Huherko.FakeSmtp.Server.Relay
                     $"#{r.SortOrder + 1} {r.Name}: {r.Action}/{r.Scope}"
                     + (r.Action == RelayRuleAction.REDIRECT ? $" -> {r.RedirectTo}" : string.Empty)
                     + (r.TargetHost != null ? $" via {r.TargetHost}:{r.TargetPort} ({r.TargetTlsMode})" : string.Empty)
+                    + (string.IsNullOrEmpty(r.TargetLogin) ? string.Empty : $" login {r.TargetLogin}")
+                    + (string.IsNullOrEmpty(r.SenderAddress) ? string.Empty : $" sender {r.SenderAddress}")
                     + " if " + (r.ConditionExpression ?? string.Join(" AND ", r.Conditions.OrderBy(c => c.Type).ThenBy(c => c.Value, StringComparer.Ordinal)
                         .Select(c => $"{c.Type}={c.Value}")))
                     + (r.IsEnabled ? string.Empty : " [disabled]"))
@@ -752,6 +839,8 @@ namespace Huherko.FakeSmtp.Server.Relay
                     .Append(r.IsEnabled ? '1' : '0').Append('|').Append(r.Action).Append('|').Append(r.Scope).Append('|')
                     .Append(r.Name).Append('|').Append(r.RedirectTo).Append('|').Append(r.TargetHost).Append('|')
                     .Append(r.TargetPort?.ToString(CultureInfo.InvariantCulture)).Append('|').Append(r.TargetTlsMode)
+                    .Append('|').Append(r.TargetLogin).Append('|').Append(r.SenderAddress)
+                    .Append('|').Append(string.IsNullOrEmpty(r.TargetPassword) ? "" : Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(r.TargetPassword)), 0, 4))
                     .Append('|').Append(r.ConditionExpression).Append('\n');
                 foreach (RelayRuleCondition c in r.Conditions.OrderBy(c => c.Id))
                 {

@@ -90,9 +90,6 @@ namespace Huherko.FakeSmtp.Tests.E2E
             using var fakeRelay = new FakeSmtpRelayServer();
             var options = new E2ETestOptions();
             options.EnvironmentVariables["RelayOptions__Enabled"] = "true";
-            options.EnvironmentVariables["RelayOptions__SmtpServer"] = "127.0.0.1";
-            options.EnvironmentVariables["RelayOptions__SmtpPort"] = fakeRelay.Port.ToString();
-            options.EnvironmentVariables["RelayOptions__TlsMode"] = "None";
 
             RunE2ETest(context =>
             {
@@ -112,7 +109,7 @@ namespace Huherko.FakeSmtp.Tests.E2E
                     {
                         rules = new[]
                         {
-                            new { name = "qa", action = "FORWARD", scope = "MANUAL", conditions = new[] { new { type = "SENDER_DOMAIN", value = "allowed.test" } } },
+                            new { name = "qa", action = "FORWARD", scope = "MANUAL", targetHost = "127.0.0.1", targetPort = fakeRelay.Port, targetTlsMode = "None", conditions = new[] { new { type = "SENDER_DOMAIN", value = "allowed.test" } } },
                         },
                     })).StatusCode.Should().Be(HttpStatusCode.OK);
 

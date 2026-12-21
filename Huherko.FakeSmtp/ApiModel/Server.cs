@@ -71,23 +71,17 @@ namespace Huherko.FakeSmtp.ApiModel
         public bool RelayEnabled { get; set; }
 
         /// <summary>
-        /// Etap 10b (ADR-028): czy wiadomość może teraz wyjść na zewnątrz (zgoda + skonfigurowany serwer SMTP). Tylko do odczytu.
+        /// Etap 10b (ADR-028): czy wiadomość może teraz wyjść na zewnątrz (zgoda administratora; serwer SMTP wskazuje każda reguła, ADR-090). Tylko do odczytu.
         /// </summary>
         public bool RelayExternalDeliveryAllowed { get; internal set; }
 
-        public string RelaySmtpServer { get; set; }
 
-        public int RelaySmtpPort { get; set; }
 
         public string[] RelayAutomaticEmails { get; set; }
 
-        public string RelaySenderAddress { get; set; }
 
-        public string RelayLogin { get; set; }
 
-        public string RelayPassword { get; set; }
 
-        public string RelayTlsMode { get; set; }
         public string RelayAutomaticRelayExpression { get; set; }
         public bool WebAuthenticationRequired { get; set; }
         public bool DeliverMessagesToUsersDefaultMailbox { get; set; }

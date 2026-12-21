@@ -243,8 +243,6 @@ namespace Huherko.FakeSmtp.Tests.Audit
         {
             Port = 25,
             RelayEnabled = false,
-            RelayLogin = "relay-user",
-            RelayPassword = "Relay-Secret-Value-1",
             CredentialsValidationExpression = "return true;",
             Users = new[] { new UserOptions { Username = "smtp1", Password = "Smtp-Secret-1" }, new UserOptions { Username = "smtp2", Password = "Smtp-Secret-2" } },
             MessageRetentionDays = 0,
@@ -256,8 +254,6 @@ namespace Huherko.FakeSmtp.Tests.Audit
             var after = Settings();
             after.Port = 2525;
             after.RelayEnabled = true;
-            after.RelayPassword = "Relay-Secret-Value-2";
-            after.RelayLogin = "relay-user-2";
             after.CredentialsValidationExpression = "return false;";
             after.MessageRetentionDays = 7;
             after.Users = new[]
@@ -268,10 +264,10 @@ namespace Huherko.FakeSmtp.Tests.Audit
 
             var diff = SettingsAuditDiff.Compute(Settings(), after);
 
-            diff.ChangedFields.Should().BeEquivalentTo("Port", "RelayEnabled", "RelayPassword", "RelayLogin", "CredentialsValidationExpression",
+            diff.ChangedFields.Should().BeEquivalentTo("Port", "RelayEnabled", "CredentialsValidationExpression",
                 "MessageRetentionDays", "Users");
             diff.Changes.Should().Contain("Port: 25 → 2525").And.Contain("RelayEnabled: false → true").And.Contain("MessageRetentionDays: 0 → 7")
-                .And.Contain("RelayPassword: changed").And.Contain("RelayLogin: changed").And.Contain("CredentialsValidationExpression: changed")
+                .And.Contain("CredentialsValidationExpression: changed")
                 .And.Contain("Users: changed");
             diff.AccountsAdded.Should().Equal("smtp3");
             diff.AccountsRemoved.Should().Equal("smtp2");

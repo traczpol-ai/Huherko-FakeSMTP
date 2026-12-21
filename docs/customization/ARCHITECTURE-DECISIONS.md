@@ -1083,3 +1083,18 @@ Sanitised HTML, sandbox, CSP and the Cream/White theme are unchanged. Tests: `te
 **Not done / limits.** An imported message still shows its original (unverified) `From`; recipients of a share cannot tell it was imported. A dedicated "may import" permission was not added (the owner chose that every user imports into their own view). Group grants follow current group membership. The C# and UI were verified by CI and node checks only, not in a live browser.
 
 **Tests.** `Acl/MessageShareTests` (grant, group, revoke, idempotence, non-owner and recipient denied, owner access kept, validation, administrator, SMTP mail not shareable, no Bcc in stored data and view, audit) and 11 `SHARE-*` checks in `tools/security/pentest.py`.
+
+## ADR-090: The relay server is set only in the relay rules
+
+**Context.** ADR-048 let a rule use its own server or, when empty, the global server of Settings > Message Relay, with that server's login, password and sender address. The owner decided (2026-12-21) that the rules decide which server is used, so the global section was redundant and misleading (a server set there did nothing without rules).
+
+**Decision.**
+- `RelayRule` gets `TargetLogin`, `TargetPassword` and `SenderAddress` (migration `AddRelayRuleServerCredentials`). `TargetHost` is required for Forward and Redirect; Block has no server fields.
+- `RelayTargetServer` carries the login, password and sender address; `EffectiveRelayOptions` takes them from the rule. A rule with no server sends nothing (warning in the log; manual sending answers `409` "A matching relay rule has no target server").
+- `RelayOptions.IsExternalDeliveryAllowed` is the consent alone. The global server properties stay in `RelayOptions` only as legacy input: `LegacyRelayServerMigration` runs at startup, copies them into rules that have no server (and the former sender address into rules that have none), and does nothing afterwards because no such rule can be saved any more.
+- API: `relaySmtpServer`, `relaySmtpPort`, `relayTlsMode`, `relayLogin`, `relayPassword`, `relaySenderAddress` removed from `ApiModel.Server`; rule input has `id`, `targetLogin`, `targetPassword`, `senderAddress`; an empty password with the same login and rule `id` keeps the stored password. The terminal Settings dialog no longer has relay fields.
+- Password storage: plain text in the database column, like the former password in the settings file (no key ring to manage for the Windows service). It is not returned by any API, not written to the audit log (the rule description has the login but not the password) and not logged (`RelayTargetServer.ToString`).
+
+**Not done / limits.** The sender address applies to automatic relay, as before; manual Compose/Reply keep the sender chosen in the dialog. If every rule had its own server at upgrade time, the former global sender and credentials are not carried over.
+
+**Tests.** `LegacyRelayServerMigrationTests`, rule credential, sender and required-server cases in `RelayRuleAdministrationServiceTests`, rule credentials in `ExternalRelayTests`; E2E tests define the fake relay server in the rule.

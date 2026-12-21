@@ -37,7 +37,7 @@ namespace Huherko.FakeSmtp.Tests.Relay
         }
 
         private static RelayRuleInput Rule(string name, string action, string expression) =>
-            new() { Name = name, Action = action, Scope = "BOTH", Expression = expression };
+            new() { Name = name, Action = action, Scope = "BOTH", Expression = expression, TargetHost = action == "BLOCK" ? null : "relay.test" };
 
         private void AddGroup(string name, AclObjectKind kind, params string[] values)
         {
@@ -70,6 +70,40 @@ namespace Huherko.FakeSmtp.Tests.Relay
             var (root, errors) = RelayExpression.Parse("SENDER_DOMAIN = A.com AND (SOURCE_IP = 10.0.0.1 OR RECIPIENT_DOMAIN IN Partners)");
             errors.Should().BeEmpty();
             ExpressionCore.Format(root).Should().Be("SENDER_DOMAIN = \"a.com\" AND (SOURCE_IP = \"10.0.0.1\" OR RECIPIENT_DOMAIN = \"$Partners\")");
+        }
+
+        [Fact]
+        public async Task Replace_AcceptsQuotedAddressLiteral()
+        {
+            var result = await service.ReplaceAsync(Guid.Empty, new RelayRulesInput
+            {
+                Rules = new List<RelayRuleInput> { Rule("Security", "FORWARD", "SENDER_EMAIL=\"security@tes.test\"") },
+            });
+            result.Succeeded.Should().BeTrue(string.Join("; ", result.Errors?.SelectMany(e => e.Value) ?? Array.Empty<string>()));
+            result.Rules.Rules.Single().Expression.Should().Be("SENDER_EMAIL = \"security@tes.test\"");
+        }
+
+        [Fact]
+        public async Task Replace_ReportsReasonAndPositionForBrokenExpression()
+        {
+            var result = await service.ReplaceAsync(Guid.Empty, new RelayRulesInput
+            {
+                Rules = new List<RelayRuleInput> { Rule("Broken", "FORWARD", "SENDER_EMAIL = \"security@tes.test") },
+            });
+            result.Succeeded.Should().BeFalse();
+            result.Errors["rules[0].expression"].Single().Should().Contain("Unterminated quoted value").And.Contain("at character");
+        }
+
+        [Theory]
+        [InlineData("SENDER_EMAIL=\"security@tes.test\"")]
+        [InlineData("SENDER_EMAIL = \"security@tes.test\"")]
+        [InlineData("SENDER_EMAIL=security@tes.test")]
+        [InlineData("sender_email = \"Security@TES.test\"")]
+        public void Parse_AcceptsQuotedAndBareLiterals(string text)
+        {
+            var (root, errors) = RelayExpression.Parse(text);
+            errors.Should().BeEmpty();
+            ExpressionCore.Format(root).Should().Be("SENDER_EMAIL = \"security@tes.test\"");
         }
 
         [Theory]
@@ -178,7 +212,7 @@ namespace Huherko.FakeSmtp.Tests.Relay
         {
             var legacy = new RelayRuleInput
             {
-                Name = "legacy", Action = "FORWARD", Scope = "BOTH",
+                Name = "legacy", Action = "FORWARD", Scope = "BOTH", TargetHost = "relay.test",
                 Conditions = new List<RelayRuleConditionInput> { new() { Type = "SENDER_DOMAIN", Value = "a.test" } },
             };
             var saved = await service.ReplaceAsync(Guid.Empty, new RelayRulesInput

@@ -120,7 +120,7 @@ namespace Huherko.FakeSmtp.Tests.Relay
         [Theory]
         [InlineData(false, "", false)]
         [InlineData(false, "relay.example.test", false)]
-        [InlineData(true, "", false)]
+        [InlineData(true, "", true)]
         [InlineData(true, "relay.example.test", true)]
         public void GetServer_ShowsRelayState(bool enabled, string smtpServer, bool allowed)
         {
@@ -133,12 +133,11 @@ namespace Huherko.FakeSmtp.Tests.Relay
         }
 
         [Fact]
-        public void GetServer_ForUser_HidesRelayConfiguration()
+        public void GetServer_ForUser_HidesLegacyRelayConfiguration()
         {
             var result = CreateServerController(new RelayOptions { Enabled = true, SmtpServer = "relay.example.test", AutomaticEmails = new[] { "a@b.test" } },
                 new ServerOptions(), Role.UserName).GetServer();
 
-            result.RelaySmtpServer.Should().BeNull();
             result.RelayAutomaticEmails.Should().BeEmpty();
             result.SettingsAreEditable.Should().BeFalse();
         }

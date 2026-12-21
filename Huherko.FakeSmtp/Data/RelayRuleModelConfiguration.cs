@@ -10,6 +10,7 @@ namespace Huherko.FakeSmtp.Data
         public const int NameMaxLength = 100;
         public const int RedirectToMaxLength = 2000;
         public const int TargetHostMaxLength = 255;
+        public const int CredentialMaxLength = 256;
         public const int ConditionExpressionMaxLength = 4000;
 
         public static void Apply(ModelBuilder modelBuilder)
@@ -22,6 +23,9 @@ namespace Huherko.FakeSmtp.Data
                 b.Property(r => r.RedirectTo).HasMaxLength(RedirectToMaxLength);
                 b.Property(r => r.TargetHost).HasMaxLength(TargetHostMaxLength);
                 b.Property(r => r.TargetTlsMode).HasMaxLength(32);
+                b.Property(r => r.TargetLogin).HasMaxLength(CredentialMaxLength);
+                b.Property(r => r.TargetPassword).HasMaxLength(CredentialMaxLength);
+                b.Property(r => r.SenderAddress).HasMaxLength(320);
                 b.Property(r => r.ConditionExpression).HasMaxLength(ConditionExpressionMaxLength);
                 b.HasIndex(r => r.SortOrder);
             });

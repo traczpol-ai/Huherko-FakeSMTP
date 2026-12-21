@@ -255,6 +255,9 @@ namespace Huherko.FakeSmtp
                         // O1 (ADR-037): adresy nagłówków To/Cc dla wiadomości sprzed migracji AddRecipientVisibility.
                         Server.Acl.HeaderRecipientsBackfill.Run(context);
 
+                        // ADR-090: dawny globalny serwer relay -> reguły relay bez własnego serwera.
+                        Server.Relay.LegacyRelayServerMigration.Run(context, Configuration.GetSection("RelayOptions").Get<RelayOptions>());
+
 
                     }, ServiceLifetime.Scoped, ServiceLifetime.Singleton);
 
@@ -304,7 +307,7 @@ namespace Huherko.FakeSmtp
             services.AddScoped<Server.Mail.IUserFolderService, Server.Mail.UserFolderService>(); // ADR-058
             services.AddScoped<Server.MailRules.IUserMailRuleService, Server.MailRules.UserMailRuleService>(); // ADR-060
             services.AddScoped<Server.Transfer.IMessageImportService, Server.Transfer.MessageImportService>(); // ADR-061
-            services.AddScoped<Server.Transfer.IMessageShareService, Server.Transfer.MessageShareService>(); // ADR-089
+            services.AddScoped<Server.Transfer.IMessageShareService, Server.Transfer.MessageShareService>(); // ADR-090
             services.AddScoped<Server.Transfer.IMessageExportService, Server.Transfer.MessageExportService>();
             services.AddScoped<Huherko.FakeSmtp.Server.Acl.IAclObjectAdministrationService, Huherko.FakeSmtp.Server.Acl.AclObjectAdministrationService>(); // ADR-055
             services.AddScoped<Huherko.FakeSmtp.Server.Acl.IMessageAccessService, Huherko.FakeSmtp.Server.Acl.MessageAccessService>();

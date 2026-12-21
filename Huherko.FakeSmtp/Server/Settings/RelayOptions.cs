@@ -19,11 +19,17 @@ namespace Huherko.FakeSmtp.Server.Settings
         public bool Enabled { get; set; } = false;
 
         /// <summary>
-        /// Czy wiadomości mogą teraz wychodzić na zewnątrz: zgoda administratora i skonfigurowany serwer SMTP.
+        /// Czy wiadomości mogą teraz wychodzić na zewnątrz: zgoda administratora. Serwer SMTP wskazuje każda reguła
+        /// relay (ADR-090).
         /// </summary>
         [JsonIgnore]
-        public bool IsExternalDeliveryAllowed => Enabled && !string.IsNullOrEmpty(SmtpServer);
+        public bool IsExternalDeliveryAllowed => Enabled;
 
+        /// <summary>
+        /// ADR-090: DAWNY globalny serwer relay (SmtpServer, SmtpPort, TlsMode, Login, Password, SenderAddress). Nie jest
+        /// już używany przy wysyłce ani widoczny w panelu: przy starcie wartości są jednorazowo przenoszone do reguł bez
+        /// serwera (<see cref="Relay.LegacyRelayServerMigration"/>), potem plik ustawień może je zachować bez skutku.
+        /// </summary>
         public string SmtpServer { get; set; } = string.Empty;
 
         public int SmtpPort

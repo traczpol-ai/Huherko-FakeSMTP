@@ -33,8 +33,8 @@ namespace Huherko.FakeSmtp.DbModel
         public string RedirectTo { get; set; }
 
         /// <summary>
-        /// Serwer SMTP, do którego reguła wysyła (adres IP albo nazwa DNS, znormalizowane). <c>null</c> = serwer z
-        /// ustawień (Settings &gt; Message Relay, razem z jego loginem i hasłem). Dla <see cref="RelayRuleAction.BLOCK"/> zawsze <c>null</c>.
+        /// Serwer SMTP, do którego reguła wysyła (adres IP albo nazwa DNS, znormalizowane). Wymagany dla FORWARD i REDIRECT
+        /// (serwer relay ustawia się wyłącznie w regułach, ADR-090); dla <see cref="RelayRuleAction.BLOCK"/> zawsze <c>null</c>.
         /// </summary>
         public string TargetHost { get; set; }
 
@@ -43,6 +43,18 @@ namespace Huherko.FakeSmtp.DbModel
 
         /// <summary>Tryb TLS połączenia z serwerem docelowym (nazwa <c>MailKit.Security.SecureSocketOptions</c>).</summary>
         public string TargetTlsMode { get; set; }
+
+        /// <summary>Login do serwera docelowego (ADR-090); <c>null</c> = połączenie bez uwierzytelnienia.</summary>
+        public string TargetLogin { get; set; }
+
+        /// <summary>
+        /// Hasło do serwera docelowego. Zapisane w bazie tak samo jak dawne hasło z ustawień relay; nigdy nie jest
+        /// zwracane przez API ani zapisywane w audycie.
+        /// </summary>
+        public string TargetPassword { get; set; }
+
+        /// <summary>Adres nadawcy (koperta i nagłówek From) przy wysyłce przez tę regułę; <c>null</c> = oryginalny nadawca.</summary>
+        public string SenderAddress { get; set; }
 
         /// <summary>
         /// ADR-057: warunki jako wyrażenie z AND, OR i nawiasami w postaci kanonicznej (<c>POLE = "wartość"</c>, odwołania
