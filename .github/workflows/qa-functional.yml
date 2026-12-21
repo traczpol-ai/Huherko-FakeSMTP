@@ -92,6 +92,40 @@ jobs:
           name: qa-xunit-integration
           path: out/test-results
 
+  xunit-webui:
+    # The xUnit browser tests (Playwright for .NET, Chromium) that drive the panel forms: users, access rules, relay rules,
+    # listeners, TLS, branding, API tokens, audit, import. They used to be filtered out of every workflow, so a broken form
+    # (relay rules, 1.0.22) went unnoticed. Required on pull requests and pushes (Quality Gate).
+    name: Panel forms (xUnit, Chromium)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          dotnet-version: '11.0.x'
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '26'
+      - name: Build tests (with the web UI)
+        run: dotnet build Huherko.FakeSmtp.Tests/Huherko.FakeSmtp.Tests.csproj -c Release
+      - name: Install Chromium for Playwright
+        run: pwsh Huherko.FakeSmtp.Tests/bin/Release/net11.0/playwright.ps1 install --with-deps chromium
+      - name: Run
+        run: >
+          dotnet test Huherko.FakeSmtp.Tests/Huherko.FakeSmtp.Tests.csproj -c Release --no-build
+          --filter "FullyQualifiedName~E2E.WebUI&FullyQualifiedName!~WikiScreenshots"
+          --logger "trx;LogFileName=webui.trx" --results-directory out/test-results
+        env:
+          FAKESMTP_E2E_ARGS: --disableipv6
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: qa-xunit-webui
+          path: out/test-results
+
   qa:
     # One job per layer; each runs its test files against a fresh application process from the build job.
     name: QA ${{ matrix.layer }}
@@ -107,7 +141,7 @@ jobs:
           - layer: smtp
             files: tests/test_smtp_flow.py tests/test_imap_pop3.py
           - layer: ui
-            files: tests/test_ui.py
+            files: tests/test_ui.py tests/test_ui_forms.py tests/test_ui_relay_rules.py
           - layer: regression-recovery
             files: tests/test_regressions.py tests/test_recovery.py tests/test_scale_regression.py
     steps:
@@ -176,7 +210,7 @@ jobs:
           QA_SHOTS: ${{ github.workspace }}/out/screenshots
           QA_BROWSER: ${{ matrix.browser }}
           CHROMIUM_PATH: ''
-        run: python3 -m pytest tests/test_ui.py -q --junitxml=${{ github.workspace }}/out/qa-ui-${{ matrix.browser }}.xml
+        run: python3 -m pytest tests/test_ui.py tests/test_ui_forms.py tests/test_ui_relay_rules.py -q --junitxml=${{ github.workspace }}/out/qa-ui-${{ matrix.browser }}.xml
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
         with:
@@ -266,7 +300,7 @@ jobs:
 
   report:
     name: Report and gate
-    needs: [build, xunit-integration, qa, ui-browsers, compat, unit-coverage]
+    needs: [build, xunit-integration, xunit-webui, qa, ui-browsers, compat, unit-coverage]
     # always(): the gate must also run (and fail) when a needed job failed or was skipped by mistake
     if: always()
     runs-on: ubuntu-latest
@@ -308,8 +342,9 @@ jobs:
           [ -f merged.json ] || echo '[]' > merged.json
           unit=$(find results/qa-unit-coverage -name unit.trx | head -1)
           e2e=$(find results/qa-xunit-integration -name e2e.trx | head -1)
+          webui=$(find results/qa-xunit-webui -name webui.trx | head -1)
           cov=$(find results/qa-unit-coverage -name coverage.json | head -1)
-          python3 tools/qa/report.py --pytest merged.json ${unit:+--unit $unit} ${e2e:+--e2e $e2e} ${cov:+--coverage $cov} \
+          python3 tools/qa/report.py --pytest merged.json ${unit:+--unit $unit} ${e2e:+--e2e $e2e} ${webui:+--webui $webui} ${cov:+--coverage $cov} \
             --exclude TEST.,PERF.memory,CONTRACT.,PROP.,DIFF.,RFC,IDEM.,CONFIG.,OBS. --run-id "$GITHUB_RUN_ID" --run-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
             --sha "$GITHUB_SHA" --event "$GITHUB_EVENT_NAME" --out report
           { echo '## Functional tests'; sed -n '1,40p' report/functional-tests.md; } >> "$GITHUB_STEP_SUMMARY"

@@ -99,7 +99,7 @@ namespace Huherko.FakeSmtp.Tests.E2E.WebUI
 
                 await dialog.Locator("#acl-save").ClickAsync();
                 await Assertions.Expect(dialog.Locator(".acl-rule-value input")).ToHaveValueAsync("erin@example.com");
-                await Assertions.Expect(dialog.Locator("#acl-preview-result")).ToContainTextAsync("Użytkownik widzi");
+                await Assertions.Expect(dialog.Locator("#acl-preview-result")).ToContainTextAsync("The user sees");
                 string screenshotDir = Environment.GetEnvironmentVariable("FAKESMTP_E2E_SCREENSHOT_DIR");
                 if (!string.IsNullOrEmpty(screenshotDir))
                 {

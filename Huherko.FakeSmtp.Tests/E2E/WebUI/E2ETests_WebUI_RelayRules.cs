@@ -29,27 +29,31 @@ namespace Huherko.FakeSmtp.Tests.E2E.WebUI
 
                 await page.Locator("#relay-rules-add").ClickAsync();
                 await page.Locator("#relay-rule-name-0").FillAsync("Klient testowy");
-                await page.Locator("#relay-rule-0-value-0").FillAsync("not a domain!");
+                await page.Locator("#relay-rule-expression-0").FillAsync("NOT_A_FIELD = customer.test");
+                await page.Locator("#relay-rule-host-0").FillAsync("127.0.0.1");
+                await page.Locator("#relay-rule-port-0").FillAsync("2525");
                 await Assertions.Expect(page.Locator("#relay-rules-dirty")).ToBeVisibleAsync();
                 await page.Locator("#relay-rules-save").ClickAsync();
 
-                // Błąd walidacji przy polu, nic nie zapisane.
-                await Assertions.Expect(page.Locator("#relay-rule-0 .relay-error")).ToContainTextAsync("domen");
+                // The server rejects the unknown field; the error is shown next to the expression and nothing is stored.
+                await Assertions.Expect(page.Locator("#relay-rule-0 .relay-error").First).ToBeVisibleAsync();
                 var (admin, _) = await E2EAuthHelper.CreateAuthenticatedHttpClientAsync(baseUrl);
                 var stored = JsonDocument.Parse(await admin.GetStringAsync("api/admin/relay-rules")).RootElement;
                 Assert.Equal(0, stored.GetProperty("rules").GetArrayLength());
 
-                await page.Locator("#relay-rule-0-value-0").FillAsync("Customer.TEST");
+                await page.Locator("#relay-rule-expression-0").FillAsync("RECIPIENT_DOMAIN = customer.test");
                 await page.Locator("#relay-rules-save").ClickAsync();
+                // Saving a rule while the external relay is off may ask for a confirmation; accept it when it appears.
+                var confirm = page.Locator(".el-message-box__btns .el-button--primary");
+                try { await confirm.ClickAsync(new LocatorClickOptions { Timeout = 3000 }); } catch (TimeoutException) { }
                 await Assertions.Expect(page.Locator("#relay-rules-dirty")).ToHaveCountAsync(0);
-                await Assertions.Expect(page.Locator("#relay-rule-0-value-0")).ToHaveValueAsync("customer.test");
 
                 stored = JsonDocument.Parse(await admin.GetStringAsync("api/admin/relay-rules")).RootElement;
                 var rule = stored.GetProperty("rules").EnumerateArray().Single();
                 Assert.Equal("Klient testowy", rule.GetProperty("name").GetString());
                 Assert.Equal("FORWARD", rule.GetProperty("action").GetString());
                 Assert.Equal("AUTOMATIC", rule.GetProperty("scope").GetString());
-                Assert.Equal("RECIPIENT_DOMAIN", rule.GetProperty("conditions")[0].GetProperty("type").GetString());
+                Assert.Contains("RECIPIENT_DOMAIN", rule.GetProperty("expression").GetString());
 
                 // Test bez wysyłki: jeden adres pasuje, drugi zostaje (blokada domyślna).
                 await page.Locator(".relay-test .el-collapse-item__header").ClickAsync();
