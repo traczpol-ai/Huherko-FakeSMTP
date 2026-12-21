@@ -115,7 +115,7 @@ jobs:
         shell: pwsh
         run: |
           $c = New-PesterConfiguration
-          $c.Run.Path = 'deploy/windows/tests/FakeSmtpDeployment.Tests.ps1'
+          $c.Run.Path = @('deploy/windows/tests/FakeSmtpDeployment.Tests.ps1', 'tools/diagnostics/tests')
           $c.Run.Exit = $true
           $c.Output.Verbosity = 'Detailed'
           $c.TestResult.Enabled = $true

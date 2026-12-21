@@ -297,6 +297,9 @@ def main():
     print("Security report status:", status, counts)
     for f in gate_fail:
         print("GATE:", f["severity"], f["source"], f["title"], f["location"])
+        if "Evidence:" in f.get("description", ""):
+            # The scanner's own matched string (test data only), so a false positive can be judged from the log.
+            print("  evidence:", f["description"].split("Evidence:", 1)[1].strip())
     for s in incomplete:
         print("INCOMPLETE:", s["name"], "-", s["detail"])
     return 1 if gate_fail else 2 if incomplete else 0
