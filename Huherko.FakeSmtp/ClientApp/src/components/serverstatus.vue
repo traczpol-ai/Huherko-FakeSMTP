@@ -51,19 +51,17 @@
         /** Etap 10b (ADR-028): czytelny stan zewnętrznego relay dla administratora. */
         get relayStateText(): string {
             if (!this.server?.relayEnabled) return "External relay: OFF";
-            return this.server.relayExternalDeliveryAllowed ? "External relay: ON" : "External relay: ON (no SMTP server)";
+            return "External relay: ON";
         }
 
         get relayStateType(): string {
-            if (!this.server?.relayEnabled) return "success";
-            return this.server.relayExternalDeliveryAllowed ? "danger" : "warning";
+            return this.server?.relayEnabled ? "danger" : "success";
         }
 
         get relayStateTitle(): string {
-            if (!this.server?.relayEnabled) return "No message leaves Huherko FakeSMTP: auto-relay, Relay, Reply and Compose are blocked. Change in Settings > Message Relay.";
-            return this.server.relayExternalDeliveryAllowed
-                ? `Messages can leave Huherko FakeSMTP via ${this.server.relaySmtpServer}:${this.server.relaySmtpPort}. Change in Settings > Message Relay.`
-                : "External relay is allowed, but no relay SMTP server is configured, so nothing is sent.";
+            return this.server?.relayEnabled
+                ? "Messages matching the relay rules can leave Huherko FakeSMTP through the server set in each rule. Change in Settings > Message Relay."
+                : "No message leaves Huherko FakeSMTP: auto-relay, Relay, Reply and Compose are blocked. Change in Settings > Message Relay.";
         }
 
         async stop() {

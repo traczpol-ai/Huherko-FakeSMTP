@@ -90,19 +90,8 @@ namespace Huherko.FakeSmtp.Tests.SecurityGaps
             var alice = Assert.Single(result.Users);
             Assert.Equal("alice", alice.Username);
             Assert.Null(alice.Password);
-            Assert.Equal("relay-user", result.RelayLogin);
             // Drugie wywołanie: maskowanie nie zmieniło obiektów w IOptionsMonitor.
             Assert.Single(controller.GetServer().Users);
-        }
-
-        [Theory]
-        [InlineData(Role.AdministratorName)]
-        [InlineData(Role.UserName)]
-        public void GetServer_DoesNotReturnRelayPassword(string role)
-        {
-            var result = CreateController(role).GetServer();
-
-            Assert.Null(result.RelayPassword);
         }
 
         [Fact]
@@ -111,8 +100,6 @@ namespace Huherko.FakeSmtp.Tests.SecurityGaps
             var result = CreateController(Role.UserName).GetServer();
 
             Assert.Empty(result.Users);
-            Assert.Null(result.RelaySmtpServer);
-            Assert.Null(result.RelayLogin);
             Assert.Null(result.CredentialsValidationExpression);
             Assert.False(result.SettingsAreEditable);
         }
@@ -139,29 +126,22 @@ namespace Huherko.FakeSmtp.Tests.SecurityGaps
             var update = new ApiModel.Server
             {
                 Users = new[] { new UserOptions { Username = "ALICE", Password = null }, new UserOptions { Username = "bob", Password = "bob-new" } },
-                RelayLogin = "relay-user",
-                RelayPassword = "",
             };
 
             Assert.Null(ServerController.MergeSecrets(update, current, relay));
 
             Assert.Equal(UserPassword, update.Users.Single(u => u.Username == "ALICE").Password);
             Assert.Equal("bob-new", update.Users.Single(u => u.Username == "bob").Password);
-            Assert.Equal(RelayPassword, update.RelayPassword);
         }
 
         [Fact]
-        public void MergeSecrets_RejectsNewUserWithoutPassword_AndClearsRelayPasswordWithLogin()
+        public void MergeSecrets_RejectsNewUserWithoutPassword()
         {
             var current = new ServerOptions { Users = new UserOptions[0] };
             var relay = new RelayOptions { Login = "relay-user", Password = RelayPassword };
 
             var update = new ApiModel.Server { Users = new[] { new UserOptions { Username = "carol" } } };
             Assert.NotNull(ServerController.MergeSecrets(update, current, relay));
-
-            var clearRelay = new ApiModel.Server { Users = new UserOptions[0], RelayLogin = "", RelayPassword = null };
-            Assert.Null(ServerController.MergeSecrets(clearRelay, current, relay));
-            Assert.Null(clearRelay.RelayPassword);
         }
     }
 }

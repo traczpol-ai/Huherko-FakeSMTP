@@ -189,7 +189,7 @@ Unchanged on purpose because this is a mail-capturing server: SMTP accepts mail 
 | `RequireApiTokenForExternalClients` | none (`ServerOptions__RequireApiTokenForExternalClients`) | default `true`: outside the web panel the API accepts only API tokens; set `false` only for migrating old scripts that use a session cookie (ADR-083) |
 | `LockSettings` | `--locksettings` | read-only Settings dialog |
 | `RelayOptions:Enabled` | `--relayenabled` | consent for any sending to the outside |
-| `RelayOptions:SmtpServer` and related | `--relaysmtpserver=` and so on | relay server for rules without their own |
+| `RelayOptions:SmtpServer` and related | `--relaysmtpserver=` and so on | legacy: copied once into rules that have no server, then ignored; set the server in each relay rule |
 | `Entra:Tenants:N:TenantId`, `Entra:Tenants:N:ClientSecret` | environment variables `Entra__Tenants__N__TenantId`, `Entra__Tenants__N__ClientSecret` | optional client secret of the Entra tenant with that Tenant ID (N = 0, 1, 2, ...); the former `Entra__ClientSecret` applies to the first tenant |
 | `ClientOptions` (`PageSize`, `AutoViewNewMessages`, `DarkMode`, `InvertPreviewInDarkMode`) | none | defaults for new browsers |
 

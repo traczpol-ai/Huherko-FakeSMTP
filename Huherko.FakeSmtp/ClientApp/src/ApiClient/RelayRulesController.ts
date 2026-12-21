@@ -20,10 +20,17 @@ export interface RelayRule {
     action: RelayRuleAction;
     scope: RelayRuleScope;
     redirectTo: string[];
-    /** Serwer SMTP reguły (IP albo nazwa DNS); pusty = serwer z Settings > Message Relay. */
+    /** Serwer SMTP reguły (IP albo nazwa DNS); wymagany dla FORWARD i REDIRECT (ADR-090). */
     targetHost: string | null;
     targetPort: number | null;
     targetTlsMode: string | null;
+    /** Login do serwera reguły; pusty = bez uwierzytelnienia. */
+    targetLogin?: string | null;
+    /** Tylko do zapisu: puste przy niezmienionym loginie = zachowaj hasło reguły. Odczyt nigdy go nie zawiera. */
+    targetPassword?: string | null;
+    hasTargetPassword?: boolean;
+    /** Adres nadawcy przy wysyłce przez regułę; pusty = oryginalny nadawca. */
+    senderAddress?: string | null;
     conditions: RelayRuleCondition[];
     /** ADR-057: warunki jako wyrażenie AND/OR/nawiasy; przy zapisie zastępuje listę conditions. */
     expression?: string;
@@ -35,7 +42,6 @@ export interface RelayRulesView {
     relayEnabled: boolean;
     externalDeliveryAllowed: boolean;
     legacyAutoRelaySettingsIgnored: boolean;
-    defaultServer: string | null;
     rules: RelayRule[];
 }
 
@@ -111,6 +117,7 @@ export default class RelayRulesController {
 
 function toInput(rule: RelayRule) {
     return {
+        id: rule.id ?? null,
         name: rule.name,
         isEnabled: rule.isEnabled,
         action: rule.action,
@@ -119,6 +126,9 @@ function toInput(rule: RelayRule) {
         targetHost: rule.action !== "BLOCK" && rule.targetHost?.trim() ? rule.targetHost.trim() : null,
         targetPort: rule.action !== "BLOCK" && rule.targetHost?.trim() ? rule.targetPort : null,
         targetTlsMode: rule.action !== "BLOCK" && rule.targetHost?.trim() ? rule.targetTlsMode : null,
+        targetLogin: rule.action !== "BLOCK" && rule.targetLogin?.trim() ? rule.targetLogin.trim() : null,
+        targetPassword: rule.action !== "BLOCK" && rule.targetPassword ? rule.targetPassword : null,
+        senderAddress: rule.action !== "BLOCK" && rule.senderAddress?.trim() ? rule.senderAddress.trim() : null,
         conditions: rule.conditions.map(c => ({ type: c.type, value: c.value })),
     };
 }

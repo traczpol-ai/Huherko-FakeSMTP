@@ -85,9 +85,6 @@ namespace Huherko.FakeSmtp.Tests.E2E
             using var ownServer = new FakeSmtpRelayServer();
             var options = new E2ETestOptions();
             options.EnvironmentVariables["RelayOptions__Enabled"] = "true";
-            options.EnvironmentVariables["RelayOptions__SmtpServer"] = "127.0.0.1";
-            options.EnvironmentVariables["RelayOptions__SmtpPort"] = fakeRelay.Port.ToString();
-            options.EnvironmentVariables["RelayOptions__TlsMode"] = "None";
 
             RunE2ETest(context =>
             {
@@ -122,9 +119,12 @@ namespace Huherko.FakeSmtp.Tests.E2E
                         rules = new[]
                         {
                             Rule("block ceo", "BLOCK", "AUTOMATIC", new[] { Cond("RECIPIENT_EMAIL", "CEO@Customer.test") }),
-                            Rule("lab from loopback", "FORWARD", "AUTOMATIC", new[] { Cond("SOURCE_IP", "127.0.0.0/8"), Cond("SENDER_DOMAIN", "lab.test") }),
-                            Rule("helo redirect", "REDIRECT", "AUTOMATIC", new[] { Cond("SOURCE_HOST", "*.helo.test") }, new[] { "qa@team.test" }),
-                            Rule("partner mx", "FORWARD", "AUTOMATIC", new[] { Cond("RELAY_HOST", "mx.partner.test") }),
+                            Rule("lab from loopback", "FORWARD", "AUTOMATIC", new[] { Cond("SOURCE_IP", "127.0.0.0/8"), Cond("SENDER_DOMAIN", "lab.test") },
+                                targetHost: "127.0.0.1", targetPort: fakeRelay.Port, targetTlsMode: "None"),
+                            Rule("helo redirect", "REDIRECT", "AUTOMATIC", new[] { Cond("SOURCE_HOST", "*.helo.test") }, new[] { "qa@team.test" },
+                                targetHost: "127.0.0.1", targetPort: fakeRelay.Port, targetTlsMode: "None"),
+                            Rule("partner mx", "FORWARD", "AUTOMATIC", new[] { Cond("RELAY_HOST", "mx.partner.test") },
+                                targetHost: "127.0.0.1", targetPort: fakeRelay.Port, targetTlsMode: "None"),
                             Rule("own server", "FORWARD", "AUTOMATIC", new[] { Cond("SENDER_EMAIL", "own@direct.test") },
                                 targetHost: "127.0.0.1", targetPort: ownServer.Port, targetTlsMode: "None"),
                         },

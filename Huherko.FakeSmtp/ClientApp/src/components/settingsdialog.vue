@@ -350,75 +350,9 @@
                             <el-switch id="relay-enabled-switch" v-model="server.relayEnabled" :disabled="server.lockedSettings.relayEnabled" />
                         </el-form-item>
 
-                        <el-form-item label="Configure relay SMTP server" prop="isRelayEnabled">
-                            <el-icon v-if="server.lockedSettings.relaySmtpServer" :title="`Locked: ${server.lockedSettings.relaySmtpServer}`"><Lock /></el-icon>
-
-                            <el-switch v-model="isRelayEnabled" :disabled="server.lockedSettings.relaySmtpServer" />
-                        </el-form-item>
-
-                        <el-form-item label="SMTP server" prop="server.relaySmtpServer" v-show="isRelayEnabled">
-
-                            <el-input v-model="server.relaySmtpServer" :disabled="server.lockedSettings.relaySmtpServer">
-                                <template #prefix>
-                                    <el-icon v-if="server.lockedSettings.relaySmtpServer" :title="`Locked: ${server.lockedSettings.relaySmtpServer}`"><Lock /></el-icon>
-                                </template>
-                            </el-input>
-                        </el-form-item>
-
-                        <el-form-item label="SMTP port" prop="server.relaySmtpPort" v-show="isRelayEnabled">
-
-                            <el-input-number :min=1 :max=65535 controls-position="right" v-model="server.relaySmtpPort" :disabled="server.lockedSettings.relaySmtpPort">
-                                <template #prefix>
-                                    <el-icon v-if="server.lockedSettings.relaySmtpPort" :title="`Locked: ${server.lockedSettings.relaySmtpPort}`"><Lock /></el-icon>
-                                </template>
-                            </el-input-number>
-                        </el-form-item>
-
-                        <el-form-item label="TLS mode" prop="server.relayTlsMode" v-show="isRelayEnabled">
-
-                            <el-select v-model="server.relayTlsMode" :disabled="server.lockedSettings.relayTlsMode">
-                                <el-option key="None" label="None" value="None"></el-option>
-                                <el-option key="Auto" label="Auto" value="Auto"></el-option>
-                                <el-option key="SslOnConnect" label="TLS on connect" value="SslOnConnect"></el-option>
-                                <el-option key="StartTls" label="STARTTLS" value="StartTls"></el-option>
-                                <el-option key="StartTlsWhenAvailable" label="STARTTLS if available" value="StartTlsWhenAvailable"></el-option>
-
-                                <template #prefix>
-                                    <el-icon v-if="server.lockedSettings.relayTlsMode" :title="`Locked: ${server.lockedSettings.relayTlsMode}`"><Lock /></el-icon>
-                                </template>
-                            </el-select>
-                        </el-form-item>
-
-                        <el-form-item label="Login" prop="server.relayLogin" v-show="isRelayEnabled">
-
-                            <el-input v-model="server.relayLogin" :disabled="server.lockedSettings.relayLogin">
-                                <template #prefix>
-                                    <el-icon v-if="server.lockedSettings.relayLogin" :title="`Locked: ${server.lockedSettings.relayLogin}`"><Lock /></el-icon>
-                                </template>
-                            </el-input>
-                        </el-form-item>
-
-                        <el-form-item label="Password" prop="server.relayPassword" v-show="isRelayEnabled">
-
-                            <el-input type="password" v-model="server.relayPassword" :disabled="server.lockedSettings.relayPassword" placeholder="Leave blank to keep current password">
-                                <template #prefix>
-                                    <el-icon v-if="server.lockedSettings.relayPassword" :title="`Locked: ${server.lockedSettings.relayPassword}`"><Lock /></el-icon>
-                                </template>
-                            </el-input>
-                        </el-form-item>
-
-                        <el-form-item label="Sender Address - leave blank to use original sender" prop="server.relaySenderAddress" v-show="isRelayEnabled">
-
-                            <el-input v-model="server.relaySenderAddress" :disabled="server.lockedSettings.relaySenderAddress">
-                                <template #prefix>
-                                    <el-icon v-if="server.lockedSettings.relaySenderAddress" :title="`Locked: ${server.lockedSettings.relaySenderAddress}`"><Lock /></el-icon>
-                                </template>
-                            </el-input>
-                        </el-form-item>
-
                         <!-- ADR-048: co i dokąd wychodzi, określają wyłącznie reguły relay administratora (zakładka Relay rules). -->
                         <el-alert id="relay-rules-hint" type="info" :closable="false" show-icon style="margin-top: 12px"
-                                  title="Which messages are relayed, and where, is decided only by relay rules (Settings > Relay rules). Without rules nothing leaves, even when relay is allowed." />
+                                  title="Which messages are relayed, and through which SMTP server, is decided only by relay rules (Settings > Relay rules): each rule has its own server, login, password and sender address. Without rules nothing leaves, even when relay is allowed." />
 
                     </el-tab-pane>
                     <el-tab-pane label="Mailboxes" name="mailboxes">
@@ -702,17 +636,10 @@
                     port: [{ required: true, message: 'Port number is required' }],
                     numberOfMessagesToKeep: [{ required: true, message: '# of Messages to Keep is required' }],
                     numberOfSessionsToKeep: [{ required: true, message: '# of Sessions to Keep is required' }],
-                    relaySmtpServer: [] as object[],
-                    relaySmtpPort: [] as object[],
                     auditRetentionDays: [{ validator: (rule: any, value: any, callback: any) =>
                         (value === 0 || (value >= 30 && value <= 3650)) ? callback() : callback(new Error("0 (keep forever) or 30-3650 days")) }],
                 }
             };
-
-            if (this.isRelayEnabled) {
-                result.server.relaySmtpServer.push({ required: true, message: "SMTP server is required if relaying enabled" });
-                result.server.relaySmtpPort.push({ required: true, message: "SMTP port is required if relaying enabled" });
-            }
 
             return result;
 
@@ -753,40 +680,20 @@
 
         /** Etap 10b (ADR-028): stan relay liczony z formularza, żeby administrator widział skutek przed zapisem. */
         get relayStateAlertType(): string {
-            if (!this.server?.relayEnabled) return "success";
-            return this.isRelayEnabled && this.server.relaySmtpServer ? "error" : "warning";
+            return this.server?.relayEnabled ? "error" : "success";
         }
 
         get relayStateAlertTitle(): string {
-            if (!this.server?.relayEnabled) return "External relay and delivery: OFF";
-            return this.isRelayEnabled && this.server.relaySmtpServer
-                ? "External relay and delivery: ON"
-                : "External relay and delivery: ON, but no SMTP server configured";
+            return this.server?.relayEnabled ? "External relay and delivery: ON" : "External relay and delivery: OFF";
         }
 
         get relayStateAlertText(): string {
-            if (!this.server?.relayEnabled) {
-                return "No message leaves Huherko FakeSMTP. Auto-relay, Relay, Reply and Compose are blocked, even if an SMTP server is configured below.";
-            }
-            return this.isRelayEnabled && this.server.relaySmtpServer
-                ? `Messages matching the relay rules (Settings > Relay rules) can leave Huherko FakeSMTP through ${this.server.relaySmtpServer}:${this.server.relaySmtpPort}. Without rules nothing leaves.`
-                : "Nothing is sent until a relay SMTP server is configured below.";
+            return this.server?.relayEnabled
+                ? "Messages matching the relay rules (Settings > Relay rules) can leave Huherko FakeSMTP through the server set in each rule. Without rules nothing leaves."
+                : "No message leaves Huherko FakeSMTP. Auto-relay, Relay, Reply and Compose are blocked, even if relay rules exist.";
         }
 
         private initialRelayEnabled: boolean = false;
-
-        private isRelayEnabledValue: boolean = false;
-        get isRelayEnabled() {
-            return this.isRelayEnabledValue;
-        }
-
-        set isRelayEnabled(value: boolean) {
-            this.isRelayEnabledValue = value;
-            if (!this.isRelayEnabledValue && this.server) {
-                this.server.relaySmtpServer = "";
-                this.server.relayAutomaticEmails.splice(0, this.server.relayAutomaticEmails.length);
-            }
-        }
 
         addHeaderFilter(mailbox: any) {
             if (!mailbox.headerFilters) {
@@ -867,7 +774,6 @@
                 // współdzielonego obiektu serwera, który pokazują pasek stanu i przyciski Compose/Relay.
                 this.server = JSON.parse(JSON.stringify(await this.connection.getServer())) as Server;
                 this.clientSettings = await ClientSettingsManager.getClientSettings();
-                this.isRelayEnabled = !!this.server.relaySmtpServer;
                 this.initialRelayEnabled = !!this.server.relayEnabled;
             } catch (e: any) {
                 this.error = e;

@@ -66,7 +66,7 @@
                     <div v-if="rule.action !== 'BLOCK'" class="relay-target">
                         <div class="relay-field relay-target-host">
                             <el-input v-model="rule.targetHost" :id="`relay-rule-host-${index}`" @input="touch"
-                                      :placeholder="view.defaultServer ? `empty = server from Settings (${view.defaultServer})` : 'IP address or DNS name, e.g. smtp.example.com'">
+                                      placeholder="IP address or DNS name, e.g. smtp.example.com">
                                 <template #prepend>Send via server</template>
                             </el-input>
                             <div class="relay-error" v-for="m in fieldErrors(`rules[${index}].targetHost`)" :key="m">{{ m }}</div>
@@ -81,6 +81,27 @@
                                 <el-option v-for="t in tlsModes" :key="t.value" :label="t.label" :value="t.value" />
                             </el-select>
                             <div class="relay-error" v-for="m in fieldErrors(`rules[${index}].targetTlsMode`)" :key="m">{{ m }}</div>
+                        </div>
+                    </div>
+                    <div v-if="rule.action !== 'BLOCK'" class="relay-target">
+                        <div class="relay-field">
+                            <el-input v-model="rule.targetLogin" :id="`relay-rule-login-${index}`" autocomplete="off" placeholder="empty = no authentication" style="width: 260px" @input="touch">
+                                <template #prepend>Login</template>
+                            </el-input>
+                            <div class="relay-error" v-for="m in fieldErrors(`rules[${index}].targetLogin`)" :key="m">{{ m }}</div>
+                        </div>
+                        <div class="relay-field">
+                            <el-input v-model="rule.targetPassword" type="password" show-password :id="`relay-rule-password-${index}`" autocomplete="new-password"
+                                      :placeholder="rule.hasTargetPassword ? 'Leave blank to keep current password' : 'Password'" style="width: 300px" @input="touch">
+                                <template #prepend>Password</template>
+                            </el-input>
+                            <div class="relay-error" v-for="m in fieldErrors(`rules[${index}].targetPassword`)" :key="m">{{ m }}</div>
+                        </div>
+                        <div class="relay-field">
+                            <el-input v-model="rule.senderAddress" :id="`relay-rule-sender-${index}`" placeholder="empty = original sender" style="width: 360px" @input="touch">
+                                <template #prepend>Sender address</template>
+                            </el-input>
+                            <div class="relay-error" v-for="m in fieldErrors(`rules[${index}].senderAddress`)" :key="m">{{ m }}</div>
                         </div>
                     </div>
 
@@ -135,7 +156,7 @@
                             </el-table-column>
                             <el-table-column label="Server">
                                 <template #default="scope">
-                                    {{ scope.row.targets.length ? (scope.row.server || `Settings${view.defaultServer ? ` (${view.defaultServer})` : ' (not configured!)'}`) : "—" }}
+                                    {{ scope.row.targets.length ? (scope.row.server || "no server in the rule!") : "—" }}
                                 </template>
                             </el-table-column>
                             <el-table-column label="Result">
@@ -219,21 +240,17 @@
             },
             stateType(): string {
                 if (!this.view?.relayEnabled) return "info";
-                if (!this.view.externalDeliveryAllowed && !this.view.rules.some(r => r.isEnabled && r.targetHost)) return "warning";
                 return this.view.rules.some(r => r.isEnabled) ? "error" : "success";
             },
             stateTitle(): string {
                 if (!this.view?.relayEnabled) return "External relay: OFF";
-                if (!this.view.externalDeliveryAllowed && !this.view.rules.some(r => r.isEnabled && r.targetHost)) {
-                    return "External relay: ON, no server in Settings and no rule with its own server";
-                }
                 return this.view.rules.some(r => r.isEnabled) ? "External relay: ON, saved rules apply" : "External relay: ON, but no rules: nothing leaves";
             },
             stateText(): string {
                 if (!this.view?.relayEnabled) {
                     return "Nothing leaves Huherko FakeSMTP. Rules take effect after an administrator allows external relay in Settings > Message Relay.";
                 }
-                return "Only messages matching the saved rules below are sent: to the server given in the rule, or to the relay server from Settings when the rule has none.";
+                return "Only messages matching the saved rules below are sent, through the server set in the matching rule.";
             },
         },
         async mounted() {
@@ -248,6 +265,9 @@
                     warnings: rule.warnings ?? [],
                     redirectTo: [...(rule.redirectTo ?? [])],
                     targetHost: rule.targetHost ?? "",
+                    targetLogin: rule.targetLogin ?? "",
+                    targetPassword: "",
+                    senderAddress: rule.senderAddress ?? "",
                     targetPort: rule.targetPort ?? 25,
                     targetTlsMode: rule.targetTlsMode ?? "Auto",
                     redirectText: (rule.redirectTo ?? []).join(", "),
@@ -256,6 +276,7 @@
             },
             toRules(): RelayRule[] {
                 return this.rules.map(r => ({
+                    id: r.id,
                     name: r.name,
                     isEnabled: r.isEnabled,
                     action: r.action,
@@ -264,6 +285,9 @@
                     targetHost: r.targetHost,
                     targetPort: r.targetPort ?? 25,
                     targetTlsMode: r.targetTlsMode ?? "Auto",
+                    targetLogin: r.targetLogin,
+                    targetPassword: r.targetPassword,
+                    senderAddress: r.senderAddress,
                     conditions: [],
                     expression: r.expression,
                 }));
@@ -306,6 +330,9 @@
                     targetHost: "",
                     targetPort: 25,
                     targetTlsMode: "Auto",
+                    targetLogin: "",
+                    targetPassword: "",
+                    senderAddress: "",
                     conditions: [],
                     expression: "RECIPIENT_DOMAIN = ",
                 }));

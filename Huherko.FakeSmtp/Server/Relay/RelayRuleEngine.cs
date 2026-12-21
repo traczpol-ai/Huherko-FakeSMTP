@@ -19,6 +19,15 @@ namespace Huherko.FakeSmtp.Server.Relay
     /// <summary>Serwer SMTP wskazany w regule (ADR-048): adres IP albo nazwa DNS, port i tryb TLS.</summary>
     public sealed record RelayTargetServer(string Host, int Port, MailKit.Security.SecureSocketOptions TlsMode)
     {
+        /// <summary>ADR-090: login do serwera; puste = bez uwierzytelnienia.</summary>
+        public string Login { get; init; }
+
+        /// <summary>ADR-090: hasło do serwera (nigdy w logach: <see cref="ToString"/> go pomija).</summary>
+        public string Password { get; init; }
+
+        /// <summary>ADR-090: adres nadawcy dla tej reguły; puste = oryginalny nadawca.</summary>
+        public string SenderAddress { get; init; }
+
         public override string ToString() => (Host.Contains(':') ? $"[{Host}]" : Host) + ":" + Port.ToString(System.Globalization.CultureInfo.InvariantCulture);
     }
 
@@ -31,7 +40,7 @@ namespace Huherko.FakeSmtp.Server.Relay
         public RelayRuleScope Scope { get; init; }
         public IReadOnlyList<string> RedirectTo { get; init; } = Array.Empty<string>();
 
-        /// <summary>Serwer docelowy reguły; <c>null</c> = serwer z ustawień relay.</summary>
+        /// <summary>Serwer docelowy reguły (ADR-090: wymagany dla FORWARD i REDIRECT); <c>null</c> = reguła bez serwera, nic nie wychodzi.</summary>
         public RelayTargetServer Target { get; init; }
 
         /// <summary>
@@ -59,7 +68,12 @@ namespace Huherko.FakeSmtp.Server.Relay
             Target = string.IsNullOrEmpty(rule.TargetHost)
                 ? null
                 : new RelayTargetServer(rule.TargetHost, rule.TargetPort ?? 25,
-                    Enum.TryParse(rule.TargetTlsMode, true, out MailKit.Security.SecureSocketOptions tls) ? tls : MailKit.Security.SecureSocketOptions.Auto),
+                    Enum.TryParse(rule.TargetTlsMode, true, out MailKit.Security.SecureSocketOptions tls) ? tls : MailKit.Security.SecureSocketOptions.Auto)
+                {
+                    Login = string.IsNullOrEmpty(rule.TargetLogin) ? null : rule.TargetLogin,
+                    Password = string.IsNullOrEmpty(rule.TargetLogin) ? null : rule.TargetPassword,
+                    SenderAddress = string.IsNullOrWhiteSpace(rule.SenderAddress) ? null : rule.SenderAddress,
+                },
             Conditions = rule.Conditions
                 .GroupBy(c => c.Type)
                 .ToDictionary(g => g.Key, g => (IReadOnlyList<string>)g.Select(c => c.Value).ToList()),
@@ -91,7 +105,7 @@ namespace Huherko.FakeSmtp.Server.Relay
 
         public bool IsAllowed => Targets.Count > 0;
 
-        /// <summary>Serwer, przez który wychodzi wiadomość; <c>null</c> = serwer z ustawień relay.</summary>
+        /// <summary>Serwer, przez który wychodzi wiadomość; <c>null</c> = reguła bez serwera (nic nie wychodzi).</summary>
         public RelayTargetServer Server => Rule?.Target;
     }
 

@@ -69,7 +69,7 @@ creates rules only for `LocalSubnet` or the given addresses) and from listeners 
 | Option (`RelayOptions`) | CLI | Meaning |
 |---|---|---|
 | `Enabled` | `--relayenabled` | consent to any sending to the outside |
-| `SmtpServer`, `SmtpPort`, `TlsMode`, `Login`, `Password` | `--relaysmtpserver=` ... | relay server used by rules that have no server of their own |
+| `SmtpServer`, `SmtpPort`, `TlsMode`, `Login`, `Password`, `SenderAddress` | `--relaysmtpserver=` ... | **legacy** (ADR-090): copied once into rules that have no server, then ignored. Set the server in each relay rule |
 | `AutomaticEmails`, `AutomaticRelayExpression` | `--relayautomaticallyemails=` | **ignored** (ADR-048): what leaves is decided by the relay rules in the panel ([relay.md](relay.md)) |
 
 ## Special program commands

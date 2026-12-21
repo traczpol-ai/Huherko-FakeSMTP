@@ -36,12 +36,13 @@ namespace Huherko.FakeSmtp.Tests.Relay
         }
 
         /// <summary>ADR-048: reguła przepuszczająca wszystko w obu trybach (do testów samej zgody i fabryki klienta).</summary>
-        internal static RelayRuleSnapshot AllowAllRule(RelayRuleScope scope = RelayRuleScope.BOTH) => new RelayRuleSnapshot
+        internal static RelayRuleSnapshot AllowAllRule(RelayRuleScope scope = RelayRuleScope.BOTH, bool withServer = true) => new RelayRuleSnapshot
         {
             Id = 1,
             Name = "allow all (test)",
             Action = RelayRuleAction.FORWARD,
             Scope = scope,
+            Target = withServer ? new RelayTargetServer("relay.example.test", 2525, MailKit.Security.SecureSocketOptions.Auto) : null,
             Conditions = new Dictionary<RelayRuleConditionType, IReadOnlyList<string>>
             {
                 [RelayRuleConditionType.RECIPIENT_DOMAIN] = new[] { "relay.test", "external.test", "example.com" },
@@ -103,8 +104,7 @@ namespace Huherko.FakeSmtp.Tests.Relay
             options.Enabled.Should().BeFalse();
             options.IsExternalDeliveryAllowed.Should().BeFalse();
             new RelayOptions { SmtpServer = "relay.example.test" }.IsExternalDeliveryAllowed.Should().BeFalse("sam serwer SMTP nie jest zgodą");
-            new RelayOptions { Enabled = true }.IsExternalDeliveryAllowed.Should().BeFalse("zgoda bez serwera niczego nie wysyła");
-            new RelayOptions { Enabled = true, SmtpServer = "relay.example.test" }.IsExternalDeliveryAllowed.Should().BeTrue();
+            new RelayOptions { Enabled = true }.IsExternalDeliveryAllowed.Should().BeTrue("ADR-090: serwer wskazuje reguła, zgoda wystarcza");
         }
 
         [Fact]
@@ -159,9 +159,9 @@ namespace Huherko.FakeSmtp.Tests.Relay
         }
 
         [Fact]
-        public void TryRelayMessage_WhenEnabledWithoutSmtpServer_IsBlockedAsNotConfigured()
+        public void TryRelayMessage_WhenRuleHasNoServer_IsBlockedAsNotConfigured()
         {
-            var harness = CreateServer(new RelayOptions { Enabled = true, AutomaticEmails = new[] { "auto@relay.test" } }, AllowAllRule());
+            var harness = CreateServer(new RelayOptions { Enabled = true, AutomaticEmails = new[] { "auto@relay.test" } }, AllowAllRule(withServer: false));
 
             var result = harness.Server.TryRelayMessage(CreateMessage(), new[] { MailboxAddress.Parse("someone@external.test") });
 
@@ -196,6 +196,7 @@ namespace Huherko.FakeSmtp.Tests.Relay
                 Name = "auto",
                 Action = RelayRuleAction.FORWARD,
                 Scope = RelayRuleScope.AUTOMATIC,
+                Target = new RelayTargetServer("relay.example.test", 2525, MailKit.Security.SecureSocketOptions.Auto),
                 Conditions = new Dictionary<RelayRuleConditionType, IReadOnlyList<string>>
                 {
                     [RelayRuleConditionType.RECIPIENT_EMAIL] = new[] { "auto@relay.test" },
@@ -225,9 +226,9 @@ namespace Huherko.FakeSmtp.Tests.Relay
         }
 
         [Fact]
-        public void Send_WhenEnabledWithoutSmtpServer_ThrowsNotConfigured()
+        public void Send_WhenRuleHasNoServer_ThrowsNotConfigured()
         {
-            var harness = CreateServer(new RelayOptions { Enabled = true }, AllowAllRule());
+            var harness = CreateServer(new RelayOptions { Enabled = true }, AllowAllRule(withServer: false));
 
             Action send = () => harness.Server.Send(new Dictionary<string, string>(), new[] { "to@external.test" }, Array.Empty<string>(),
                 "from@example.com", new[] { "to@external.test" }, "subject", "<p>body</p>");
@@ -299,6 +300,7 @@ namespace Huherko.FakeSmtp.Tests.Relay
                 Action = RelayRuleAction.REDIRECT,
                 Scope = RelayRuleScope.AUTOMATIC,
                 RedirectTo = new[] { "qa@team.test", "archive@team.test" },
+                Target = new RelayTargetServer("relay.example.test", 2525, MailKit.Security.SecureSocketOptions.Auto),
                 Conditions = new Dictionary<RelayRuleConditionType, IReadOnlyList<string>>
                 {
                     [RelayRuleConditionType.SENDER_DOMAIN] = new[] { "example.com" },
@@ -336,9 +338,13 @@ namespace Huherko.FakeSmtp.Tests.Relay
         }
 
         [Fact]
-        public void RuleWithOwnServer_UsesThatServer_WithoutSettingsCredentials_EvenWithoutSettingsServer()
+        public void RuleWithOwnServer_UsesThatServerAndItsOwnCredentials_IgnoringSettingsCredentials()
         {
-            var target = new RelayTargetServer("smtp.partner.test", 2526, MailKit.Security.SecureSocketOptions.StartTls);
+            var target = new RelayTargetServer("smtp.partner.test", 2526, MailKit.Security.SecureSocketOptions.StartTls)
+            {
+                Login = "rule-user",
+                Password = "rule-pass",
+            };
             var rule = new RelayRuleSnapshot
             {
                 Id = 9,
@@ -364,14 +370,14 @@ namespace Huherko.FakeSmtp.Tests.Relay
                 o.SmtpServer.Should().Be("smtp.partner.test");
                 o.SmtpPort.Should().Be(2526);
                 o.TlsMode.Should().Be(MailKit.Security.SecureSocketOptions.StartTls);
-                o.Login.Should().BeEmpty("login z ustawień należy do serwera z ustawień");
-                o.Password.Should().BeEmpty();
+                o.Login.Should().Be("rule-user", "ADR-090: login i hasło pochodzą z reguły, nie z ustawień");
+                o.Password.Should().Be("rule-pass");
                 o.Enabled.Should().BeTrue();
             });
         }
 
         [Fact]
-        public void AutomaticRelay_RuleWithoutServer_IsSkippedWhenSettingsHaveNoServer_OtherRuleStillSends()
+        public void AutomaticRelay_RuleWithoutServer_IsSkipped_OtherRuleStillSends()
         {
             var own = new RelayRuleSnapshot
             {
@@ -396,7 +402,7 @@ namespace Huherko.FakeSmtp.Tests.Relay
         {
             ExternalDeliveryDisabledException.GetBlockedReason(null).Should().Be(ExternalDeliveryDisabledException.DisabledMessage);
             ExternalDeliveryDisabledException.GetBlockedReason(new RelayOptions { SmtpServer = "x" }).Should().Be(ExternalDeliveryDisabledException.DisabledMessage);
-            ExternalDeliveryDisabledException.GetBlockedReason(new RelayOptions { Enabled = true }).Should().Be(ExternalDeliveryDisabledException.NotConfiguredMessage);
+            ExternalDeliveryDisabledException.GetBlockedReason(new RelayOptions { Enabled = true }).Should().BeNull();
             ExternalDeliveryDisabledException.GetBlockedReason(new RelayOptions { Enabled = true, SmtpServer = "x" }).Should().BeNull();
         }
     }

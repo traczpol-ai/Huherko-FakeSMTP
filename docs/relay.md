@@ -27,7 +27,9 @@ The **Relay rules** tab (`#/relay-rules`), for the Administrator role only. A ru
 | Enabled | a disabled rule is saved but has no effect |
 | Action | **Forward**: send to the recipient; **Redirect**: send to the given addresses instead of the recipient; **Block**: do not send (an exception to rules further down) |
 | Scope | **Automatic**: messages received over SMTP; **Manual**: the administrator's Relay, Reply and Compose; **Both**: both |
-| Target server | IP address or DNS name of an SMTP server, port (default 25) and TLS mode (default Auto); empty = the server from Settings → Message Relay |
+| Target server | **required** for Forward and Redirect: IP address or DNS name of an SMTP server, port (default 25) and TLS mode (default Auto) |
+| Login, Password | optional login and password for that server (empty = no authentication); the password is never shown again, an empty field keeps it |
+| Sender address | optional; replaces the envelope sender and the `From` header of messages sent by this rule (empty = original sender) |
 | Conditions | at least one (list below) |
 
 ### Conditions
@@ -70,12 +72,17 @@ A new message and a reply from the panel have no sending server and no `Received
 
 A Forward or Redirect rule can name its own SMTP server: an IP address (`192.0.2.25`, `2001:db8::25`) or a DNS
 name (`smtp.partner.example`), a port from 1 to 65535 and a TLS mode (`None`, `Auto`, `SslOnConnect`, `StartTls`,
-`StartTlsWhenAvailable`). The name is stored in ASCII (Punycode). The login and password from Settings → Message Relay belong
-to the server from the settings, so a connection to a rule's own server is **unauthenticated**.
+`StartTlsWhenAvailable`). The name is stored in ASCII (Punycode). The login and password belong to the rule and are used only
+for that rule's server (no login = unauthenticated connection). The password is stored in the database like the former global
+relay password was stored in the settings file, is never returned by the API and never written to the audit log. An optional
+sender address replaces the envelope sender and `From` header of automatically relayed messages.
 
-A rule without its own server uses the server from the settings. When the settings have no server: on receipt such a
-message does not leave (warning in the log), and manual sending ends with `409` "not configured". Rules with their own
-server work even without a server in the settings.
+**The relay server is set only in the rules** (ADR-090). Save refuses a Forward or Redirect rule without a server (`400`,
+field `rules[n].targetHost`). Older rules saved without a server, and the former global server of Settings → Message Relay
+(`RelayOptions:SmtpServer`, `SmtpPort`, `TlsMode`, `Login`, `Password`, `SenderAddress`), are handled once at the first start
+of this version: every rule without a server gets that server and its login and password, and the former sender address is
+copied into the rules that have none. After that the global values are not used any more (they may stay in the settings
+file without effect).
 
 ### Rule test
 
@@ -131,8 +138,8 @@ every sender (envelope, `From`, `Sender`) is checked separately. Details:
 
 ## How to turn it on
 
-- Panel: Settings → **Message Relay** → "Allow external relay and delivery" (saving needs confirmation), optionally
-  "Configure relay SMTP server"; then the **Relay rules** tab. The Administrator's top bar shows
+- Panel: Settings → **Message Relay** → "Allow external relay and delivery" (saving needs confirmation); then the
+  **Relay rules** tab, where each rule has its own server, login, password and sender address. The Administrator's top bar shows
   `External relay: OFF/ON`.
 - CLI `--relayenabled`, environment variable `RelayOptions__Enabled=true` (then locked in the panel). Rules are in the database and are set
   only by the panel or the API.

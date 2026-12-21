@@ -46,6 +46,7 @@ namespace Huherko.FakeSmtp.Tests.Relay
             Name = name,
             Action = action,
             Scope = scope,
+            TargetHost = string.Equals(action, "BLOCK", StringComparison.OrdinalIgnoreCase) ? null : "relay.test",
             Conditions = conditions.Select(c => new RelayRuleConditionInput { Type = c.Type, Value = c.Value }).ToList(),
         };
 
@@ -154,6 +155,7 @@ namespace Huherko.FakeSmtp.Tests.Relay
             badTls.TargetHost = "smtp.example.com";
             badTls.TargetTlsMode = "Maybe";
             var portWithoutHost = Rule("port only", "FORWARD", null, ("RECIPIENT_DOMAIN", "a.test"));
+            portWithoutHost.TargetHost = "";
             portWithoutHost.TargetPort = 2525;
             var block = Rule("block", "BLOCK", null, ("RECIPIENT_DOMAIN", "a.test"));
             block.TargetHost = "smtp.example.com";
@@ -164,6 +166,68 @@ namespace Huherko.FakeSmtp.Tests.Relay
             {
                 "rules[0].targetHost", "rules[1].targetPort", "rules[2].targetTlsMode", "rules[3].targetHost", "rules[4].targetHost",
             });
+        }
+
+        [Fact]
+        public async Task Replace_RuleWithoutServer_IsRejected_ExceptBlock()
+        {
+            var forward = Rule("no server", "FORWARD", null, ("RECIPIENT_DOMAIN", "a.test"));
+            forward.TargetHost = null;
+            var block = Rule("block", "BLOCK", null, ("RECIPIENT_DOMAIN", "b.test"));
+
+            var result = await service.ReplaceAsync(Guid.Empty, new RelayRulesInput { Rules = new List<RelayRuleInput> { forward, block } });
+            result.Outcome.Should().Be(RelayRulesOutcome.Invalid);
+            result.Errors.Keys.Should().Equal("rules[0].targetHost");
+            result.Errors["rules[0].targetHost"].Single().Should().Contain("target server");
+        }
+
+        [Fact]
+        public async Task Replace_StoresLoginPasswordAndSender_NeverReturnsPassword_AndKeepsItWhenBlank()
+        {
+            var rule = Rule("with login", "FORWARD", null, ("RECIPIENT_DOMAIN", "a.test"));
+            rule.TargetLogin = " relay-user ";
+            rule.TargetPassword = "S3cret-value";
+            rule.SenderAddress = " <Noreply@Example.TEST> ";
+
+            var saved = await service.ReplaceAsync(Guid.Empty, new RelayRulesInput { Rules = new List<RelayRuleInput> { rule } });
+            saved.Succeeded.Should().BeTrue();
+            var view = saved.Rules.Rules.Single();
+            view.TargetLogin.Should().Be("relay-user");
+            view.HasTargetPassword.Should().BeTrue();
+            view.SenderAddress.Should().Be("noreply@example.test");
+            System.Text.Json.JsonSerializer.Serialize(saved.Rules).Should().NotContain("S3cret-value");
+
+            var snapshot = new EfRelayRuleProvider(new SingleContextScopeFactory(sqlite)).GetEnabledRules().Single();
+            snapshot.Target.Login.Should().Be("relay-user");
+            snapshot.Target.Password.Should().Be("S3cret-value");
+            snapshot.Target.SenderAddress.Should().Be("noreply@example.test");
+            snapshot.Target.ToString().Should().NotContain("S3cret");
+
+            // Blank password with the same login and rule id keeps the stored password; a new login without a password drops it.
+            var keep = Rule("with login", "FORWARD", null, ("RECIPIENT_DOMAIN", "a.test"));
+            keep.Id = view.Id;
+            keep.TargetLogin = "relay-user";
+            var kept = await service.ReplaceAsync(Guid.Empty, new RelayRulesInput { Rules = new List<RelayRuleInput> { keep } });
+            kept.Succeeded.Should().BeTrue();
+            new EfRelayRuleProvider(new SingleContextScopeFactory(sqlite)).GetEnabledRules().Single().Target.Password.Should().Be("S3cret-value");
+
+            var other = Rule("with login", "FORWARD", null, ("RECIPIENT_DOMAIN", "a.test"));
+            other.Id = kept.Rules.Rules.Single().Id;
+            other.TargetLogin = "someone-else";
+            (await service.ReplaceAsync(Guid.Empty, new RelayRulesInput { Rules = new List<RelayRuleInput> { other } })).Succeeded.Should().BeTrue();
+            new EfRelayRuleProvider(new SingleContextScopeFactory(sqlite)).GetEnabledRules().Single().Target.Password.Should().BeNull();
+        }
+
+        [Fact]
+        public async Task Replace_InvalidCredentialsAndSender_AreReportedPerField()
+        {
+            var passwordWithoutLogin = Rule("a", "FORWARD", null, ("RECIPIENT_DOMAIN", "a.test"));
+            passwordWithoutLogin.TargetPassword = "x";
+            var badSender = Rule("b", "FORWARD", null, ("RECIPIENT_DOMAIN", "b.test"));
+            badSender.SenderAddress = "not-an-address";
+
+            var result = await service.ReplaceAsync(Guid.Empty, new RelayRulesInput { Rules = new List<RelayRuleInput> { passwordWithoutLogin, badSender } });
+            result.Errors.Keys.Should().Contain(new[] { "rules[0].targetPassword", "rules[1].senderAddress" });
         }
 
         [Fact]
@@ -250,7 +314,7 @@ namespace Huherko.FakeSmtp.Tests.Relay
             decision.Recipient.Should().Be("x@customer.test", "tylko odbiorcy dostarczeni do tej kopii");
             decision.RuleIndex.Should().Be(1);
             decision.Targets.Should().Equal("x@customer.test");
-            decision.Server.Should().BeNull("reguła bez własnego serwera = serwer z ustawień");
+            decision.Server.Should().Be("relay.test:25", "serwer pochodzi z reguły");
 
             var manual = await service.TestAsync(new RelayRuleTestInput { MessageId = message.Id, Mode = "manual", Rules = new List<RelayRuleInput>
             {

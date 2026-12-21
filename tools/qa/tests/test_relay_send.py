@@ -11,8 +11,7 @@ pytestmark = pytest.mark.layer("api")
 @pytest.fixture(scope="module")
 def relay_env():
     sink = SmtpSink()
-    s = Server(env={"RelayOptions__Enabled": "true", "RelayOptions__SmtpServer": "127.0.0.1", "RelayOptions__SmtpPort": str(sink.port),
-                    "RelayOptions__TlsMode": "None", "RelayOptions__ExternalDeliveryAllowed": "true"}).start()
+    s = Server(env={"RelayOptions__Enabled": "true"}).start()
     admin = s.admin()
     yield s, admin, sink
     sink.close()
@@ -36,7 +35,9 @@ def test_send_blocked_without_rules_then_forwarded_with_rule(relay_env):
     r = api.post("/api/Messages/send", params=q, data=b"<p>html</p>", headers={"Content-Type": "text/html"})
     assert r.status_code == 409 and not sink.messages  # no rule = nothing leaves
     put = admin.put("/api/admin/relay-rules", json={"rules": [
-        {"name": "qa", "action": "FORWARD", "scope": "MANUAL", "conditions": [{"type": "SENDER_DOMAIN", "value": "qa.test"}]}]})
+        {"name": "qa", "action": "FORWARD", "scope": "MANUAL",
+         "targetHost": "127.0.0.1", "targetPort": sink.port, "targetTlsMode": "None",
+         "conditions": [{"type": "SENDER_DOMAIN", "value": "qa.test"}]}]})
     assert put.status_code == 200, put.text
     assert [x["name"] for x in admin.get("/api/admin/relay-rules").json()["rules"]] == ["qa"]
     r = api.post("/api/Messages/send", params=q, data=b"<p>html</p>", headers={"Content-Type": "text/html"})

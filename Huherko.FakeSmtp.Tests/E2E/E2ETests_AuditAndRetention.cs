@@ -129,8 +129,6 @@ namespace Huherko.FakeSmtp.Tests.E2E
                         var saved = await SaveSettings(admin, s =>
                         {
                             s["messageRetentionDays"] = 7;
-                            s["relayLogin"] = "relay-e2e";
-                            s["relayPassword"] = RelaySecret;
                         });
                         saved.StatusCode.Should().Be(HttpStatusCode.OK, await saved.Content.ReadAsStringAsync());
                         // Plik ustawień jest przeładowywany asynchronicznie (IOptionsMonitor).
@@ -164,7 +162,7 @@ namespace Huherko.FakeSmtp.Tests.E2E
 
                         var settings = events.First(e => e.GetProperty("action").GetString() == "settings.updated");
                         string changes = settings.GetProperty("details").GetProperty("changes").ToString();
-                        changes.Should().Contain("MessageRetentionDays: 0 → 7").And.Contain("RelayPassword: changed").And.Contain("RelayLogin: changed");
+                        changes.Should().Contain("MessageRetentionDays: 0 → 7");
                         settings.GetProperty("actorName").GetString().Should().Be(E2EAuthHelper.AdminUser);
 
                         var deleted = events.First(e => e.GetProperty("action").GetString() == "message.deleted");

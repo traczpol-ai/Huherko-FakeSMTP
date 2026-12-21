@@ -16,13 +16,7 @@ export default class Server {
         secureConnectionRequired: boolean, recipientValidationExpression: string, messageValidationExpression: string, commandValidationExpression: string, disableIPv6: string, users: User[],
         pop3TlsMode: string | undefined,
         pop3SecureConnectionRequired: boolean,
-        relayTlsMode: string | undefined,
-        relaySmtpServer: string,
-        relaySmtpPort: number,
         relayAutomaticEmails: string[],
-        relaySenderAddress: string,
-        relayLogin: string,
-        relayPassword: string,
         webAuthenticationRequired: boolean, 
         deliverMessagesToUsersDefaultMailbox: boolean,
         smtpAllowAnyCredentials: boolean,
@@ -58,13 +52,7 @@ export default class Server {
         this.secureConnectionRequired = secureConnectionRequired;
         this.pop3TlsMode = pop3TlsMode;
         this.pop3SecureConnectionRequired = pop3SecureConnectionRequired;
-        this.relayTlsMode = relayTlsMode;
-        this.relaySmtpServer = relaySmtpServer;
-        this.relaySmtpPort = relaySmtpPort;
         this.relayAutomaticEmails = relayAutomaticEmails;
-        this.relaySenderAddress = relaySenderAddress;
-        this.relayLogin = relayLogin;
-        this.relayPassword = relayPassword;
         this.lockedSettings = lockedSettings;
         this.webAuthenticationRequired = webAuthenticationRequired;
         this.deliverMessagesToUsersDefaultMailbox = deliverMessagesToUsersDefaultMailbox;
@@ -117,7 +105,6 @@ export default class Server {
     commandValidationExpression: string;
     disableIPv6: string;
     users: User[];
-    relayTlsMode: string | undefined;
     /** Etap 10b (ADR-028): zgoda administratora na zewnętrzny relay i dostarczanie (domyślnie false). */
     relayEnabled: boolean;
     /** Etap 10b: zgoda + skonfigurowany serwer SMTP, czyli wiadomość może teraz wyjść na zewnątrz. Tylko do odczytu. */
@@ -129,12 +116,7 @@ export default class Server {
     messageRetentionMaxStorageMb: number;
     messageRetentionOverflowAction: "WarnOnly" | "DeleteOldest";
     auditRetentionDays: number;
-    relaySmtpServer: string;
-    relaySmtpPort: number;
     relayAutomaticEmails: string[];
-    relaySenderAddress: string;
-    relayLogin: string;
-    relayPassword: string;
     lockedSettings: { [key: string]: string };
     webAuthenticationRequired: boolean;
     deliverMessagesToUsersDefaultMailbox: boolean;

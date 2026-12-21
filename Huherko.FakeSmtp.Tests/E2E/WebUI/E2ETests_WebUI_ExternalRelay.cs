@@ -48,10 +48,10 @@ namespace Huherko.FakeSmtp.Tests.E2E.WebUI
                 await Assertions.Expect(alert).ToContainTextAsync("External relay and delivery: OFF");
                 await Assertions.Expect(alert).ToContainTextAsync("No message leaves Huherko FakeSMTP");
 
-                // Włączenie zgody bez serwera SMTP: formularz od razu mówi, że nic nie zostanie wysłane (bez zapisu).
+                // Włączenie zgody: formularz od razu pokazuje stan ON (bez zapisu).
                 await page.Locator(".el-form-item", new PageLocatorOptions { Has = page.Locator("#relay-enabled-switch") })
                     .Locator(".el-switch").ClickAsync();
-                await Assertions.Expect(alert).ToContainTextAsync("ON, but no SMTP server configured");
+                await Assertions.Expect(alert).ToContainTextAsync("External relay and delivery: ON");
                 await Assertions.Expect(relayState).ToHaveTextAsync("External relay: OFF", new LocatorAssertionsToHaveTextOptions { Timeout = 2000 });
 
                 string screenshotDir = Environment.GetEnvironmentVariable("FAKESMTP_E2E_SCREENSHOT_DIR");

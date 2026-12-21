@@ -177,7 +177,7 @@ There are no default rules. With no rules nothing leaves. This applies to automa
 
 ### Turning relay on
 
-Settings, **Message Relay**: tick **Allow external relay and delivery**. Optionally tick **Configure relay SMTP server** and enter SMTP server, port, TLS mode, login, password and a fixed sender address (blank = original sender). This server is used by rules that have no target server of their own. The password is never shown again (an empty field means "unchanged"). Command line `--relayenabled` or `RelayOptions__Enabled=true` locks the setting in the panel. Every on/off change is audited (`settings.relay.enabled_changed`).
+Settings, **Message Relay**: tick **Allow external relay and delivery**. The SMTP server is set in each relay rule (see below), not here. Command line `--relayenabled` or `RelayOptions__Enabled=true` locks the setting in the panel. Every on/off change is audited (`settings.relay.enabled_changed`).
 
 ### Relay rules
 
@@ -189,7 +189,9 @@ A rule has:
 | Enabled | a disabled rule is saved but does nothing |
 | Action | **Forward** (send to the recipient), **Redirect** (send to given addresses instead), **Block** (do not send; an exception to rules below it) |
 | Scope | **Automatic** (messages received over SMTP), **Manual** (Relay, Reply, Compose), **Both** |
-| Target server | IP or DNS name, port (default 25) and TLS mode (None, Auto, SslOnConnect, StartTls, StartTlsWhenAvailable); empty = the server from Settings |
+| Target server | required for Forward and Redirect: IP or DNS name, port (default 25) and TLS mode (None, Auto, SslOnConnect, StartTls, StartTlsWhenAvailable) |
+| Login, Password | optional, for that server (empty = no authentication). The password is never shown again; an empty field keeps it |
+| Sender address | optional; replaces the sender (envelope and From) of automatically relayed messages. Empty = original sender |
 | Conditions | at least one |
 
 Condition types:

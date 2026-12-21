@@ -37,7 +37,7 @@ namespace Huherko.FakeSmtp.Tests.Relay
         }
 
         private static RelayRuleInput Rule(string name, string action, string expression) =>
-            new() { Name = name, Action = action, Scope = "BOTH", Expression = expression };
+            new() { Name = name, Action = action, Scope = "BOTH", Expression = expression, TargetHost = action == "BLOCK" ? null : "relay.test" };
 
         private void AddGroup(string name, AclObjectKind kind, params string[] values)
         {
@@ -212,7 +212,7 @@ namespace Huherko.FakeSmtp.Tests.Relay
         {
             var legacy = new RelayRuleInput
             {
-                Name = "legacy", Action = "FORWARD", Scope = "BOTH",
+                Name = "legacy", Action = "FORWARD", Scope = "BOTH", TargetHost = "relay.test",
                 Conditions = new List<RelayRuleConditionInput> { new() { Type = "SENDER_DOMAIN", Value = "a.test" } },
             };
             var saved = await service.ReplaceAsync(Guid.Empty, new RelayRulesInput

@@ -67,11 +67,8 @@ services:
       #Specifies a mailbox with name "Test" and recipient "hello@world.com". To add more, use the same format but replace the number at the end of the variable name.
       #- ServerOptions__Mailboxes__0=Test=hello@world.com
 
-      #Sets the name of the SMTP server that will be used to relay messages or "" if messages should not be relayed
-      #- RelayOptions__SmtpServer=
-
-      #Sets the port number for the SMTP server used to relay messages.
-      #- RelayOptions__SmtpPort=25
+      #Allows external relay. The SMTP server (host, port, TLS, login, password, sender) is set in each relay rule in the panel.
+      #- RelayOptions__Enabled=true
 
       #Specifies a comma separated list of recipient addresses for which messages will be relayed. An empty list means that no messages are relayed.
       #- RelayOptions__AllowedEmailsString=
