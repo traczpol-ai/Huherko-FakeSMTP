@@ -43,6 +43,9 @@ export default defineConfig({
             // picomatch (przez micromatch z @jsx-email/doiuse-email) importuje node'owy "path";
             // w przeglądarce podstawiamy path-browserify zamiast pustego modułu "externalized".
             path: 'path-browserify',
+            // html-validate compiles its JSON schemas with new Function() (Ajv); that needs 'unsafe-eval' in the
+            // CSP. The shim accepts the (application-supplied) configuration without compiling anything.
+            ajv: path.resolve(pathSegments, './src/workers/ajvNoEval.js'),
         },
         extensions: ['.mjs', '.js', '.ts', '.jsx', '.tsx', '.json'],
     },
