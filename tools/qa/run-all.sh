@@ -42,7 +42,7 @@ FILES="tests/test_api_messages.py tests/test_api_admin.py tests/test_admin_more.
  tests/test_smtp_flow.py tests/test_imap_pop3.py tests/test_regressions.py tests/test_scale_regression.py tests/test_contract.py \
  tests/test_protocol_conformance.py tests/test_idempotency.py tests/test_configuration_observability.py tests/test_property_differential.py"
 [ $QUICK -eq 0 ] && FILES="$FILES tests/test_recovery.py tests/test_reliability.py tests/test_chaos.py tests/test_volume_compat.py"
-if [ $QUICK -eq 0 ] && python3 -c "import playwright" 2>/dev/null; then FILES="$FILES tests/test_ui.py tests/test_ui_csp.py"; else note "NOT RUN: UI tests (quick mode or playwright not installed: pip install playwright && python3 -m playwright install chromium)"; fi
+if [ $QUICK -eq 0 ] && python3 -c "import playwright" 2>/dev/null; then FILES="$FILES tests/test_ui.py tests/test_ui_forms.py tests/test_ui_relay_rules.py tests/test_ui_csp.py"; else note "NOT RUN: UI tests (quick mode or playwright not installed: pip install playwright && python3 -m playwright install chromium)"; fi
 step "QA suite" env QA_RESULTS="$OUT/qa-all.json" python3 -m pytest -q -p no:cacheprovider --timeout=1200 $FILES
 step "gate self-tests" python3 -m pytest -q -p no:cacheprovider selftest
 

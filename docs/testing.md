@@ -6,6 +6,7 @@ Huherko FakeSMTP is tested on four layers. All of them run against the code in t
 |---|---|---|---|
 | Unit and service tests | `Huherko.FakeSmtp.Tests`, `smtpserver/Rnwood.SmtpServer.Tests` (xUnit) | logic, ACL, migrations, protocols, export formats | `fork - Windows package` (unit-tests job) |
 | Process-based integration | `Huherko.FakeSmtp.Tests/E2E` (xUnit) | the real application process over SMTP, IMAP, POP3, HTTP | `QA - functional tests` (xunit-integration) |
+| Panel forms (xUnit, Chromium) | `Huherko.FakeSmtp.Tests/E2E/WebUI` (Playwright for .NET) | access rules, users, API tokens, listeners, TLS, branding, relay rules, import, search | `QA - functional tests` (xunit-webui, job `Panel forms (xUnit, Chromium)`), required by the Quality Gate |
 | Black-box QA suite | `tools/qa` (pytest) | API, SMTP, IMAP/POP3, relay, export, recovery, regression, web panel in Chromium | `QA - functional tests` (qa matrix: api, smtp, ui, regression-recovery) |
 | Performance | `tools/qa/perf` (k6 + SMTP load generator) | normal, peak, SMTP stress, spike, soak, recovery, scaling | `QA - performance tests`, manual or weekly, dedicated runner |
 
@@ -13,7 +14,7 @@ Huherko FakeSMTP is tested on four layers. All of them run against the code in t
 
 ```bash
 python3 -m pip install -r tools/qa/requirements.txt
-python3 -m playwright install chromium           # only for tests/test_ui.py
+python3 -m playwright install chromium           # only for tests/test_ui*.py
 dotnet publish Huherko.FakeSmtp/Huherko.FakeSmtp.csproj -c Release -o out/app
 export FAKESMTP_APP=$PWD/out/app/Huherko.FakeSmtp.dll
 cd tools/qa && python3 -m pytest -q               # all layers, about 10 minutes
@@ -125,3 +126,20 @@ ones; `history.py` keeps results on the `qa-history` branch and compares perform
 Heavy load, soak, volume and 12-24 h runs never run on shared runners. A long soak can be run on your own instance with [soak-test.md](soak-test.md) (PowerShell 7 only). Not run in this repository: the isolated runner
 (it does not exist), Windows MSI/service, real Entra, WebAuthn, Outlook opening of PST/MSG. Proposed branch protection:
 [branch-protection.md](branch-protection.md) (not applied).
+
+## Panel forms
+
+The API tests send JSON directly, so a form that builds a wrong request stays invisible to them (the relay rules form of
+1.0.22 dropped its `expression` field). Forms are therefore tested by typing into the real panel and reading the result
+back through the API:
+
+- `tools/qa/tests/test_ui_forms.py`: user groups, Entra tenants (no real tenant), compose and send, mail folders and
+  mail rules, import and share, the export wizard through all six steps to a downloaded CSV and XLSX, and the log, session,
+  audit and API browser screens.
+- `tools/qa/tests/test_ui_relay_rules.py`: the relay rules form with four spellings of the expression.
+- `Huherko.FakeSmtp.Tests/E2E/WebUI`: the older xUnit browser tests. They were filtered out of every workflow until
+  December 2026 and had drifted (four tests failed on English UI text and the old relay form); they run again in the
+  `Panel forms (xUnit, Chromium)` job. Locally: `PLAYWRIGHT_BROWSERS_PATH=... dotnet test --filter "FullyQualifiedName~E2E.WebUI"`.
+
+Not testable in CI and reported as `NOT TESTED` in the matrix on purpose: passkeys in a browser (needs an authenticator),
+Entra sign-in against a real tenant, PST/MSG opened in Outlook, the Windows service and MSI on a real server.

@@ -103,14 +103,14 @@ namespace Huherko.FakeSmtp.Tests.E2E.WebUI
                 await Row(page, "bulk-del-2").Locator(".selectcolumn .el-checkbox").ClickAsync();
 
                 var delete = page.Locator(".messagelist .deletebutton");
-                await Assertions.Expect(delete).ToHaveTextAsync(new Regex("Delete \\(2\\)"));
+                await Assertions.Expect(delete).ToHaveTextAsync(new Regex("Delete from server \\(2\\)"));
                 await delete.ClickAsync();
                 await page.Locator(".el-message-box__btns button", new PageLocatorOptions { HasTextString = "Delete" }).ClickAsync();
 
                 await Assertions.Expect(Row(page, "bulk-del-1")).ToHaveCountAsync(0);
                 await Assertions.Expect(Row(page, "bulk-del-2")).ToHaveCountAsync(0);
                 await Assertions.Expect(Row(page, "bulk-keep")).ToBeVisibleAsync();
-                await Assertions.Expect(delete).ToHaveTextAsync(new Regex("^\\s*Delete\\s*$"));
+                await Assertions.Expect(delete).ToHaveTextAsync(new Regex("^\\s*Delete from server\\s*$"));
 
                 // Zaznaczenie przetrwa odświeżenie listy po nadejściu nowej wiadomości.
                 await SendAsync(smtpPort, "bulk-sel-1");
@@ -123,7 +123,7 @@ namespace Huherko.FakeSmtp.Tests.E2E.WebUI
                 await page.WaitForTimeoutAsync(1000);
                 var checkedRows = page.Locator(".messagelist table.el-table__body tr").Filter(new LocatorFilterOptions { Has = page.Locator(".el-checkbox.is-checked") });
                 await Assertions.Expect(checkedRows).ToHaveCountAsync(2);
-                await Assertions.Expect(delete).ToHaveTextAsync(new Regex("Delete \\(2\\)"));
+                await Assertions.Expect(delete).ToHaveTextAsync(new Regex("Delete from server \\(2\\)"));
 
                 string screenshotDir = Environment.GetEnvironmentVariable("FAKESMTP_E2E_SCREENSHOT_DIR");
                 if (!string.IsNullOrEmpty(screenshotDir))

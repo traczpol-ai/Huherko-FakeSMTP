@@ -31,7 +31,7 @@ namespace Huherko.FakeSmtp.Tests.E2E.WebUI
                 await page.WaitForTimeoutAsync(2000);
                 
                 // Find and ensure the Import button is visible and enabled
-                var importButton = page.Locator("button[title='Import EML files']");
+                var importButton = page.Locator("button[title^='Import EML files into the selected mailbox']");
                 await importButton.WaitForAsync(new LocatorWaitForOptions { Timeout = 30000 });
                 
                 // Additional wait to ensure the button is enabled (mailbox is selected)
