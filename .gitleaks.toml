@@ -19,6 +19,11 @@ targetRules = ['generic-api-key', 'jwt']
 paths = ['''(^|/)tools/qa/selftest/test_anonymization\.py$''']
 
 [[allowlists]]
+description = "Made-up JWT-shaped string in the diagnostics export tests (first commit of that file held it literally; it protects nothing)."
+targetRules = ['jwt', 'generic-api-key']
+paths = ['''(^|/)tools/diagnostics/tests/FakeSmtpDiagnostics\.Tests\.ps1$''']
+
+[[allowlists]]
 description = "History of the upstream smtp4dev project that this fork started from: old directory names, sample projects and a test TLS key (public upstream test fixtures)."
 paths = ['''(^|/)Rnwood\.Smtp4dev(\.Tests)?/''', '''(^|/)examples/''']
 
