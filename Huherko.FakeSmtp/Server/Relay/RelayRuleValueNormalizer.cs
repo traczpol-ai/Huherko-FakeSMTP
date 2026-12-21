@@ -62,7 +62,7 @@ namespace Huherko.FakeSmtp.Server.Relay
                 }
 
                 default:
-                    error = "Nieznany typ warunku.";
+                    error = "Unknown condition type.";
                     return false;
             }
         }

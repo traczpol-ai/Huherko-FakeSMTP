@@ -325,6 +325,22 @@
             placeholder(type: RelayRuleConditionType): string {
                 return conditionTypes.find(t => t.value === type)?.placeholder ?? "";
             },
+            /** Banner text: the title plus every concrete reason ("Rule 2 (name), expression: ... (position 5)"). */
+            describeProblem(problem: any): string {
+                const title = problem?.title || "Invalid relay rules.";
+                const reasons: string[] = [];
+                for (const [key, messages] of Object.entries<string[]>(problem?.errors ?? {})) {
+                    const m = /^rules\[(\d+)\]\.?(.*)$/.exec(key);
+                    let where = key;
+                    if (m) {
+                        const index = Number(m[1]);
+                        const name = this.rules[index]?.name;
+                        where = `Rule ${index + 1}${name ? ` "${name}"` : ""}${m[2] ? `, ${m[2].replace(/\[\d+\]/g, "")}` : ""}`;
+                    }
+                    reasons.push(`${where}: ${(messages ?? []).join(" ")}`);
+                }
+                return reasons.length ? `${title} ${reasons.join(" | ")}` : title;
+            },
             fieldErrors(key: string): string[] {
                 return this.errors[key] ?? [];
             },
@@ -355,7 +371,7 @@
                         this.errors = result.problem.errors ?? {};
                         this.error = result.problem.status === 409
                             ? "Relay rules were changed by someone else. Reload them and apply your changes again."
-                            : result.problem.title || "Invalid relay rules.";
+                            : this.describeProblem(result.problem);
                     }
                 } catch (e: any) {
                     this.error = e?.response?.data?.title || e?.message || "Could not save relay rules.";

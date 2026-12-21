@@ -602,7 +602,7 @@ namespace Huherko.FakeSmtp.Server.Relay
                         var (root, exprErrors) = RelayExpression.Parse(input.Expression);
                         if (exprErrors.Count > 0)
                         {
-                            errors[path + ".expression"] = exprErrors.Select(e => $"{e.Message} (pozycja {e.Position})").ToArray();
+                            errors[path + ".expression"] = exprErrors.Select(e => $"{e.Message} (at character {e.Position})").ToArray();
                         }
                         else
                         {
@@ -626,7 +626,7 @@ namespace Huherko.FakeSmtp.Server.Relay
                     if (ci == null || string.IsNullOrWhiteSpace(ci.Type) || int.TryParse(ci.Type, out _)
                         || !Enum.TryParse(ci.Type.Trim(), true, out RelayRuleConditionType type) || !Enum.IsDefined(type))
                     {
-                        errors[cpath + ".type"] = new[] { "Nieznany typ warunku. Dozwolone: " + string.Join(", ", ConditionTypeNames) + "." };
+                        errors[cpath + ".type"] = new[] { "Unknown condition type. Allowed: " + string.Join(", ", ConditionTypeNames) + "." };
                         continue;
                     }
 

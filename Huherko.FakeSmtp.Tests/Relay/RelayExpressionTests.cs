@@ -72,6 +72,40 @@ namespace Huherko.FakeSmtp.Tests.Relay
             ExpressionCore.Format(root).Should().Be("SENDER_DOMAIN = \"a.com\" AND (SOURCE_IP = \"10.0.0.1\" OR RECIPIENT_DOMAIN = \"$Partners\")");
         }
 
+        [Fact]
+        public async Task Replace_AcceptsQuotedAddressLiteral()
+        {
+            var result = await service.ReplaceAsync(Guid.Empty, new RelayRulesInput
+            {
+                Rules = new List<RelayRuleInput> { Rule("Security", "FORWARD", "SENDER_EMAIL=\"security@tes.test\"") },
+            });
+            result.Succeeded.Should().BeTrue(string.Join("; ", result.Errors?.SelectMany(e => e.Value) ?? Array.Empty<string>()));
+            result.Rules.Rules.Single().Expression.Should().Be("SENDER_EMAIL = \"security@tes.test\"");
+        }
+
+        [Fact]
+        public async Task Replace_ReportsReasonAndPositionForBrokenExpression()
+        {
+            var result = await service.ReplaceAsync(Guid.Empty, new RelayRulesInput
+            {
+                Rules = new List<RelayRuleInput> { Rule("Broken", "FORWARD", "SENDER_EMAIL = \"security@tes.test") },
+            });
+            result.Succeeded.Should().BeFalse();
+            result.Errors["rules[0].expression"].Single().Should().Contain("Unterminated quoted value").And.Contain("at character");
+        }
+
+        [Theory]
+        [InlineData("SENDER_EMAIL=\"security@tes.test\"")]
+        [InlineData("SENDER_EMAIL = \"security@tes.test\"")]
+        [InlineData("SENDER_EMAIL=security@tes.test")]
+        [InlineData("sender_email = \"Security@TES.test\"")]
+        public void Parse_AcceptsQuotedAndBareLiterals(string text)
+        {
+            var (root, errors) = RelayExpression.Parse(text);
+            errors.Should().BeEmpty();
+            ExpressionCore.Format(root).Should().Be("SENDER_EMAIL = \"security@tes.test\"");
+        }
+
         [Theory]
         [InlineData("SOURCE_HOST = $hosts")]
         [InlineData("UNKNOWN = a.com")]
