@@ -6,7 +6,7 @@ This file is maintained with every release (see [docs/releasing.md](docs/releasi
 
 Requirements (unchanged since 1.0.8): Windows 10 1809 / Server 2019+, x64, PowerShell 7.4+. Since 1.0.5 the package and MSI are self-contained.
 
-## [Unreleased]
+## [1.0.22] - 2026-12-21
 
 ### Breaking changes
 - **The relay SMTP server is set only in the relay rules (ADR-090).** The global "Configure relay SMTP server" section (server, port, TLS, login, password, sender address) is removed from Settings > Message Relay, from the Settings API (`relaySmtpServer`, `relaySmtpPort`, `relayTlsMode`, `relayLogin`, `relayPassword`, `relaySenderAddress` are gone from `GET/PUT /api/server`) and from the terminal settings dialog. Every Forward and Redirect rule now needs its own target server; saving a rule without one is refused (`400`, `rules[n].targetHost`). Each rule also has an optional login, password and sender address (new API fields `targetLogin`, `targetPassword` (write only), `hasTargetPassword`, `senderAddress`; `defaultServer` is gone from `GET /api/admin/relay-rules`). "Allow external relay and delivery" is now the only relay switch in Settings and is enough to allow sending.
@@ -15,6 +15,8 @@ Requirements (unchanged since 1.0.8): Windows 10 1809 / Server 2019+, x64, Power
 - `tools/diagnostics/Export-FakeSmtpDiagnostics.ps1`: collects anonymised diagnostics of an instance for a time range (`-From`, `-To`) into one ZIP, to investigate restarts, crashes and memory drops such as the jump at about 1190 minutes of the 24 h soak. It gathers the Windows Event Log (service crashes and restarts, computer restarts, low memory), service and process start times, the API (version, settings, `/api/admin/diagnostics`, server log of the range), and soak samples with every large memory drop, and writes a `summary.md` with a timeline. Tokens, passwords, e-mail addresses, URLs, IP addresses, host, domain and user names and message subjects are replaced by consistent pseudonyms, and the ZIP is not written if a leak check finds a known name. `-WhatIf` shows the plan without reading or writing. See [docs/diagnostics-export.md](docs/diagnostics-export.md).
 
 ### Upgrade notes
+- This is a breaking release for scripts that read or write the relay settings through `GET/PUT /api/server` or `GET /api/admin/relay-rules` (see Breaking changes). Review your relay rules after the upgrade.
+- One more database migration (the PERF-001 indexes, see Fixed) runs automatically at the first start; on a very large mailbox creating the indexes can take a few seconds.
 - At the first start of this version, every existing Forward or Redirect rule that has no server gets the former global server (host, port, TLS) and its login and password, and the former sender address is copied into the rules that have none, so nothing needs to be re-entered. Rules that already had their own server keep it (still unauthenticated unless you add a login) and get the former sender address. If every rule already had its own server when you upgrade, the former global sender address and credentials are not carried over. The old `RelayOptions:SmtpServer`, `SmtpPort`, `TlsMode`, `Login`, `Password`, `SenderAddress` settings may stay in the settings file; they have no effect afterwards. A rule password is stored in the database (as the global one was stored in the settings file), never returned by the API and never logged.
 
 ### Fixed
