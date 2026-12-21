@@ -7,9 +7,9 @@ using Microsoft.AspNetCore.Http;
 namespace Huherko.FakeSmtp.Server.Html
 {
     /// <summary>
-    /// Security audit 2026-12 (SA-008): Content-Security-Policy of the panel (SPA, Wiki, API Browser). Starts in report-only mode:
-    /// the browser reports what the policy would block to <c>/csp-report</c> (written to the server log) and blocks nothing.
-    /// Mode <c>ServerOptions:ContentSecurityPolicyMode</c>: <c>ReportOnly</c> (default), <c>Enforce</c> or <c>Off</c>.
+    /// Security audit 2026-12 (SA-008): Content-Security-Policy of the panel (SPA, Wiki, API Browser). Enforced by default (RA-009):
+    /// the browser blocks what the policy does not allow and reports it to <c>/csp-report</c> (written to the server log).
+    /// Mode <c>ServerOptions:ContentSecurityPolicyMode</c>: <c>Enforce</c> (default), <c>ReportOnly</c> (blocks nothing, reports only) or <c>Off</c>.
     /// Message content endpoints set their own stricter, enforcing policy; the panel policy is not added to them.
     /// </summary>
     public static class PanelContentSecurityPolicy
@@ -58,9 +58,9 @@ namespace Huherko.FakeSmtp.Server.Html
                 return null;
             }
 
-            return string.Equals(mode, ModeEnforce, StringComparison.OrdinalIgnoreCase)
-                ? "Content-Security-Policy"
-                : "Content-Security-Policy-Report-Only"; // unknown values fall back to the safe, non-blocking mode
+            return string.Equals(mode, ModeReportOnly, StringComparison.OrdinalIgnoreCase)
+                ? "Content-Security-Policy-Report-Only"
+                : "Content-Security-Policy"; // Enforce, empty and unknown values: the secure default
         }
     }
 
@@ -112,7 +112,7 @@ namespace Huherko.FakeSmtp.Server.Html
                     }
                 }
 
-                return $"CSP report-only violation: directive={directive} blocked={blocked} source={source} document={document}";
+                return $"CSP violation: directive={directive} blocked={blocked} source={source} document={document}";
             }
             catch (JsonException)
             {

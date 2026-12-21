@@ -5,17 +5,18 @@ using Xunit;
 
 namespace Huherko.FakeSmtp.Tests.SecurityAudit
 {
-    /// <summary>Security audit 2026-12 (SA-008): the panel CSP starts in report-only mode.</summary>
+    /// <summary>Security audit 2026-12 (SA-008): the panel CSP is enforced by default and can go back to report-only.</summary>
     public class PanelContentSecurityPolicyTests
     {
         [Theory]
         [InlineData("ReportOnly", "Content-Security-Policy-Report-Only")]
-        [InlineData(null, "Content-Security-Policy-Report-Only")]
-        [InlineData("garbage", "Content-Security-Policy-Report-Only")]
+        [InlineData("reportonly", "Content-Security-Policy-Report-Only")]
+        [InlineData(null, "Content-Security-Policy")]
+        [InlineData("garbage", "Content-Security-Policy")]
         [InlineData("Enforce", "Content-Security-Policy")]
         [InlineData("enforce", "Content-Security-Policy")]
         [InlineData("Off", null)]
-        public void Mode_SelectsTheHeader_AndUnknownValuesNeverBlock(string mode, string header)
+        public void Mode_SelectsTheHeader_AndUnknownValuesEnforce(string mode, string header)
         {
             PanelContentSecurityPolicy.HeaderFor(mode).Should().Be(header);
         }

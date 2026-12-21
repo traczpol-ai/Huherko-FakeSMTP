@@ -86,6 +86,7 @@ FEATURES = [
     ("UI.login_logout", "Web panel", "Login and logout", "ClientApp/src/components/login.vue", []),
     ("UI.login_errors", "Web panel", "Login error messages", "login.vue", []),
     ("UI.navigation", "Web panel", "All panel routes (21)", "ClientApp/src/router.ts", []),
+    ("UI.csp_enforced", "Web panel", "Panel Content-Security-Policy enforced, no violations on any screen", "Server/Html/PanelContentSecurityPolicy.cs", []),
     ("UI.relay_rules_form", "Web panel", "Relay rules form: create a rule with an expression, save, reload, rule decides delivery", "relayrules.vue", []),
     ("UI.message_list", "Web panel", "Message list", "messagelist.vue", []),
     ("UI.open_message", "Web panel", "Open a message", "messageview.vue", []),

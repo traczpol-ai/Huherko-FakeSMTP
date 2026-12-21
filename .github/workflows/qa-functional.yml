@@ -107,7 +107,7 @@ jobs:
           - layer: smtp
             files: tests/test_smtp_flow.py tests/test_imap_pop3.py
           - layer: ui
-            files: tests/test_ui.py
+            files: tests/test_ui.py tests/test_ui_csp.py
           - layer: regression-recovery
             files: tests/test_regressions.py tests/test_recovery.py tests/test_scale_regression.py
     steps:
@@ -176,7 +176,7 @@ jobs:
           QA_SHOTS: ${{ github.workspace }}/out/screenshots
           QA_BROWSER: ${{ matrix.browser }}
           CHROMIUM_PATH: ''
-        run: python3 -m pytest tests/test_ui.py -q --junitxml=${{ github.workspace }}/out/qa-ui-${{ matrix.browser }}.xml
+        run: python3 -m pytest tests/test_ui.py tests/test_ui_csp.py -q --junitxml=${{ github.workspace }}/out/qa-ui-${{ matrix.browser }}.xml
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
         with:

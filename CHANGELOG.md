@@ -8,6 +8,9 @@ Requirements (unchanged since 1.0.8): Windows 10 1809 / Server 2019+, x64, Power
 
 ## [Unreleased]
 
+### Breaking changes
+- **The panel Content-Security-Policy is enforced by default.** `ContentSecurityPolicyMode` now defaults to `Enforce` (was `ReportOnly`): the browser blocks what the policy does not allow and still reports it to `/csp-report`, where each distinct violation is logged as `CSP violation: ...` (the line used to start with `CSP report-only violation`). The panel itself needs nothing the policy forbids (scripts, styles, workers, images and the SignalR connection are all same-origin or `blob:`/`data:`), and a browser test now walks every panel screen, the Wiki, the API Browser, a message with an HTML body, the themes, Settings and the export wizard in Chromium, Firefox and WebKit and fails on any violation. If a customisation of the panel (for example a custom script or a remote image added to the branding) is blocked, set `ContentSecurityPolicyMode` to `ReportOnly` (blocks nothing, only reports) or `Off`. An empty or unknown value now enforces instead of reporting only. See [docs/panel-csp.md](docs/panel-csp.md).
+
 ## [1.0.23] - 2026-12-21
 
 Fixes a defect in 1.0.22: saving relay rules from the panel always failed. Upgrading from 1.0.22 is recommended; no migrations, no breaking changes.
