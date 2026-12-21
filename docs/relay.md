@@ -84,6 +84,13 @@ of this version: every rule without a server gets that server and its login and 
 copied into the rules that have none. After that the global values are not used any more (they may stay in the settings
 file without effect).
 
+**Delivery runs in the background.** A received message is stored and acknowledged (SMTP `250`) first; the relay happens
+afterwards, so a slow or unreachable target server never delays the sender or blocks later mail. The connection and read
+timeout towards the target is 20 seconds. The outcome is added to the message afterwards: the relay records on success, or
+the relay error shown on the message and in the server log. A rule whose target is this server's own SMTP listener
+(host resolving to this machine and the port of one of its SMTP listeners) is rejected with an error, because relaying to
+itself would loop.
+
 ### Rule test
 
 Below the rule list there is a **Test rules** panel: you give the sender, recipients, IP and name of the sending server, the `Received`

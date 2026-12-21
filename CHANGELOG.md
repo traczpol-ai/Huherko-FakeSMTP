@@ -8,6 +8,10 @@ Requirements (unchanged since 1.0.8): Windows 10 1809 / Server 2019+, x64, Power
 
 ## [Unreleased]
 
+### Fixed
+- A relay rule whose target server did not answer made the sending client time out, and after that the server accepted no more mail. The relay ran inside the single message-processing queue, before the SMTP reply, so a slow or hanging target blocked every later message. Messages are now stored and acknowledged first and relayed in the background; the result (error or relay records) is added to the message afterwards. The relay connection and read timeout is 20 seconds instead of two minutes, and each failure is logged and shown as the message's relay error.
+- A relay rule whose target is this server's own SMTP listener (for example the rule's host and port equal the listener's) is rejected with a clear error ("Relay target ... is this server's own SMTP listener"). Before, the server connected to itself and waited for a banner it could not send, which hung it.
+
 ## [1.0.23] - 2026-12-21
 
 Fixes a defect in 1.0.22: saving relay rules from the panel always failed. Upgrading from 1.0.22 is recommended; no migrations, no breaking changes.

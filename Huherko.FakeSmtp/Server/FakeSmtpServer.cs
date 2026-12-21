@@ -6,6 +6,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Net;
+using System.Net.NetworkInformation;
 using System.Security.Cryptography.X509Certificates;
 using System.Threading.Tasks;
 using MimeKit;
@@ -790,6 +792,120 @@ namespace Huherko.FakeSmtp.Server
         }
 
 
+        /// <summary>
+        /// A relay target that is this server's own SMTP listener makes the relay connect to itself and wait for a
+        /// banner it can never send while it is busy relaying (loop). Such a target is rejected with a clear error.
+        /// </summary>
+        internal void EnsureNotOwnListener(RelayOptions options)
+        {
+            if (options == null || string.IsNullOrWhiteSpace(options.SmtpServer) || !IsOwnSmtpListener(options.SmtpServer, options.SmtpPort))
+            {
+                return;
+            }
+
+            throw new InvalidOperationException(
+                $"Relay target {options.SmtpServer}:{options.SmtpPort} is this server's own SMTP listener. Relaying to itself would loop; choose a different target server in the relay rule.");
+        }
+
+        private bool IsOwnSmtpListener(string host, int port)
+        {
+            IPEndPoint[] own;
+            try { own = listeners?.GetEndpoints(ListenerProtocol.SMTP) ?? Array.Empty<IPEndPoint>(); }
+            catch { return false; }
+            var sameStrongPort = own.Where(e => e.Port == port).ToList();
+            if (sameStrongPort.Count == 0)
+            {
+                return false;
+            }
+
+            IPAddress[] targets;
+            try
+            {
+                targets = IPAddress.TryParse(host, out var literal) ? new[] { literal } : Dns.GetHostAddresses(host);
+            }
+            catch
+            {
+                return false; // unresolvable: the connection will fail by itself
+            }
+
+            var local = new HashSet<IPAddress>(NetworkInterface.GetAllNetworkInterfaces()
+                .SelectMany(n => n.GetIPProperties().UnicastAddresses.Select(u => u.Address)).Select(a => a.IsIPv4MappedToIPv6 ? a.MapToIPv4() : a));
+            foreach (var t0 in targets)
+            {
+                IPAddress t = t0.IsIPv4MappedToIPv6 ? t0.MapToIPv4() : t0;
+                bool isLocal = IPAddress.IsLoopback(t) || local.Contains(t);
+                if (!isLocal)
+                {
+                    continue;
+                }
+
+                foreach (var e in sameStrongPort)
+                {
+                    IPAddress l = e.Address.IsIPv4MappedToIPv6 ? e.Address.MapToIPv4() : e.Address;
+                    if (IPAddress.Any.Equals(l) || IPAddress.IPv6Any.Equals(l) || l.Equals(t) || (IPAddress.IsLoopback(l) && IPAddress.IsLoopback(t)))
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
+
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<Task, byte> pendingRelays = new();
+
+        /// <summary>Completes when all relay deliveries started so far have finished (used by tests and shutdown).</summary>
+        internal Task WaitForPendingRelaysAsync() => Task.WhenAll(pendingRelays.Keys.ToArray());
+
+        private void StartBackgroundRelay(Message message, string mailboxName)
+        {
+            Task task = null;
+            task = Task.Run(() =>
+            {
+                try
+                {
+                    RelayStoredMessage(message, mailboxName);
+                }
+                catch (Exception e)
+                {
+                    log.Error(e, "Background relay failed. MessageId: {messageId}", message.Id);
+                }
+                finally
+                {
+                    pendingRelays.TryRemove(task, out _);
+                }
+            });
+            pendingRelays[task] = 0;
+        }
+
+        private void RelayStoredMessage(Message message, string mailboxName)
+        {
+            var relayResult = TryRelayMessage(message, null);
+            string relayError = string.Join("\n", relayResult.Exceptions.Select(e => e.Key + ": " + e.Value.Message));
+            if (relayError.Length == 0 && !relayResult.WasRelayed)
+            {
+                return;
+            }
+
+            using var scope = serviceScopeFactory.CreateScope();
+            FakeSmtpDbContext dbContext = scope.ServiceProvider.GetService<FakeSmtpDbContext>();
+            Message stored = dbContext.Messages.Find(message.Id);
+            if (stored == null)
+            {
+                return; // removed (e.g. by retention) before relay finished
+            }
+
+            stored.RelayError = relayError;
+            foreach (var relay in relayResult.RelayRecipients)
+            {
+                dbContext.Set<MessageRelay>().Add(new MessageRelay { MessageId = stored.Id, SendDate = DateTime.UtcNow, To = relay.Email });
+            }
+            dbContext.SaveChanges();
+
+            var audience = notificationsHub.GetAudienceAsync(dbContext, new[] { stored.Id }).GetAwaiter().GetResult();
+            notificationsHub.SendMessagesChangedAsync(mailboxName, audience).Wait();
+        }
+
         private bool ShouldDeliverToStdout(string mailboxName)
         {
             var deliverToStdout = serverOptions.CurrentValue.DeliverToStdout;
@@ -832,17 +948,9 @@ namespace Huherko.FakeSmtp.Server
                 }
             }
             
-            var relayResult = TryRelayMessage(message, null);
-            message.RelayError = string.Join("\n", relayResult.Exceptions.Select(e => e.Key + ": " + e.Value.Message));
-            
+            // Relay runs in the background after the message is stored (see StartBackgroundRelay): an unreachable
+            // or slow relay target must never delay the SMTP reply to the sending client.
             message.ImapUid = ImapUidAllocator.AllocateNextUid(dbContext);
-            if (relayResult.WasRelayed)
-            {
-                foreach (var relay in relayResult.RelayRecipients)
-                {
-                    message.AddRelay(new MessageRelay { SendDate = DateTime.UtcNow, To = relay.Email });
-                }
-            }
             
             dbContext.Messages.Add(message);
             
@@ -878,6 +986,8 @@ namespace Huherko.FakeSmtp.Server
             notificationsHub.SendMessagesChangedAsync(targetMailboxWithRecipients.Key.Name, audience).Wait();
             log.Information("Message processing completed. MessageId: {messageId}, Mailbox: {mailbox}, ImapUid: {imapUid}", 
                 message.Id, message.Mailbox.Name, message.ImapUid);
+
+            StartBackgroundRelay(message, targetMailboxWithRecipients.Key.Name);
 
             // Deliver to stdout if configured for this mailbox
             if (ShouldDeliverToStdout(targetMailboxWithRecipients.Key.Name))
@@ -1020,6 +1130,7 @@ namespace Huherko.FakeSmtp.Server
                     log.Information("Relaying message. Recipient: {recipient}, MessageId: {messageId}, RelayServer: {relayServer}:{relayPort}",
                         recipient.Address, message.Id, effectiveOptions.SmtpServer, effectiveOptions.SmtpPort);
 
+                    EnsureNotOwnListener(effectiveOptions);
                     using SmtpClient relaySmtpClient = relaySmtpClientFactory(effectiveOptions);
 
                     if (relaySmtpClient == null)
@@ -1244,7 +1355,9 @@ namespace Huherko.FakeSmtp.Server
 
             foreach (var group in byServer)
             {
-                using var relaySmtpClient = this.relaySmtpClientFactory(EffectiveRelayOptions(currentRelayOptions, group.Key))
+                RelayOptions groupOptions = EffectiveRelayOptions(currentRelayOptions, group.Key);
+                EnsureNotOwnListener(groupOptions);
+                using var relaySmtpClient = this.relaySmtpClientFactory(groupOptions)
                     ?? throw new InvalidOperationException("Relay SMTP server must be configued to send messages.");
                 string[] targets = group.SelectMany(d => d.Targets).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
 
