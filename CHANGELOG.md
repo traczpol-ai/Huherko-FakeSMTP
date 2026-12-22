@@ -15,6 +15,9 @@ Security maintenance release: upgrading from 1.0.24 is recommended. No database 
 ### Security
 - YamlDotNet is pinned to 18.1.2. Version 16.3.0, pulled in indirectly by NSwag, became subject to the high-severity advisory GHSA-r5w3-c3gf-w53h on 2026-12-22, and the package scan blocked the 1.0.24 pipeline. The server code does not parse YAML, so 1.0.24 was not known to be exploitable, but the vulnerable library was part of its package.
 
+### Changed
+- External components updated to the latest stable versions: NuGet MailKit and MimeKit 5.2.0, Markdig 1.8.0, AngleSharp 1.11.3, Acornima 1.9.5, Html2Markdown 8.1.6.25, MsgReader 6.2.2, Serilog.Sinks.EventLog 5.0.0, Microsoft.Playwright 1.66.1; npm (panel) vue 3.5.48, vue-router 5.7.6, vite 8.4.5, element-plus 2.14.10, @vitejs/plugin-vue 6.1.2, eslint-plugin-vue 10.14.0, html-validate 11.30.0, globals 17.15.1; GitHub Action marocchino/sticky-pull-request-comment 4.0.2. All other actions, base images and packages were already current. TypeScript 7 is not adopted yet (a new major version, not compatible with the panel's toolchain). `npm audit` reports no vulnerabilities in production dependencies.
+
 ## [1.0.24] - 2026-12-21
 
 Upgrading from 1.0.23 is recommended: relaying no longer blocks the SMTP server, and the panel Content-Security-Policy is enforced. No database migrations.
