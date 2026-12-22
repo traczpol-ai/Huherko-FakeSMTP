@@ -800,58 +800,10 @@ namespace Huherko.FakeSmtp.Server
         /// </summary>
         internal void EnsureNotOwnListener(RelayOptions options)
         {
-            if (options == null || string.IsNullOrWhiteSpace(options.SmtpServer) || !IsOwnSmtpListener(options.SmtpServer, options.SmtpPort))
+            if (options != null && Relay.OwnListenerTarget.Matches(listeners, options.SmtpServer, options.SmtpPort))
             {
-                return;
+                throw new InvalidOperationException(Relay.OwnListenerTarget.Message(options.SmtpServer, options.SmtpPort));
             }
-
-            throw new InvalidOperationException(
-                $"Relay target {options.SmtpServer}:{options.SmtpPort} is this server's own SMTP listener. Relaying to itself would loop; choose a different target server in the relay rule.");
-        }
-
-        private bool IsOwnSmtpListener(string host, int port)
-        {
-            IPEndPoint[] own;
-            try { own = listeners?.GetEndpoints(ListenerProtocol.SMTP) ?? Array.Empty<IPEndPoint>(); }
-            catch { return false; }
-            var sameStrongPort = own.Where(e => e.Port == port).ToList();
-            if (sameStrongPort.Count == 0)
-            {
-                return false;
-            }
-
-            IPAddress[] targets;
-            try
-            {
-                targets = IPAddress.TryParse(host, out var literal) ? new[] { literal } : Dns.GetHostAddresses(host);
-            }
-            catch
-            {
-                return false; // unresolvable: the connection will fail by itself
-            }
-
-            var local = new HashSet<IPAddress>(NetworkInterface.GetAllNetworkInterfaces()
-                .SelectMany(n => n.GetIPProperties().UnicastAddresses.Select(u => u.Address)).Select(a => a.IsIPv4MappedToIPv6 ? a.MapToIPv4() : a));
-            foreach (var t0 in targets)
-            {
-                IPAddress t = t0.IsIPv4MappedToIPv6 ? t0.MapToIPv4() : t0;
-                bool isLocal = IPAddress.IsLoopback(t) || local.Contains(t);
-                if (!isLocal)
-                {
-                    continue;
-                }
-
-                foreach (var e in sameStrongPort)
-                {
-                    IPAddress l = e.Address.IsIPv4MappedToIPv6 ? e.Address.MapToIPv4() : e.Address;
-                    if (IPAddress.Any.Equals(l) || IPAddress.IPv6Any.Equals(l) || l.Equals(t) || (IPAddress.IsLoopback(l) && IPAddress.IsLoopback(t)))
-                    {
-                        return true;
-                    }
-                }
-            }
-
-            return false;
         }
 
         private readonly System.Collections.Concurrent.ConcurrentDictionary<Task, byte> pendingRelays = new();
@@ -1352,19 +1304,24 @@ namespace Huherko.FakeSmtp.Server
             {
                 foreach (var group in byServer)
                 {
-                    SendVia(EffectiveRelayOptions(currentRelayOptions, group.Key), headers, to, cc, from,
+                    SendVia(EffectiveRelayOptions(currentRelayOptions, group.Key), headers, to, cc, SenderOf(group.Key, from),
                         group.SelectMany(d => d.Targets).Distinct(StringComparer.OrdinalIgnoreCase).ToArray(), subject, bodyHtml, attachments);
                 }
 
                 return;
             }
 
-            SendVia(EffectiveRelayOptions(currentRelayOptions, byServer[0].Key), headers, to, cc, from,
+            SendVia(EffectiveRelayOptions(currentRelayOptions, byServer[0].Key), headers, to, cc, SenderOf(byServer[0].Key, from),
                 envelopeRecipients, subject, bodyHtml, attachments);
         }
 
+        /// <summary>S11-026: the sender address set in the relay rule, as in automatic relay; empty = the sender of the message.</summary>
+        private static string SenderOf(Relay.RelayTargetServer server, string from) =>
+            string.IsNullOrEmpty(server?.SenderAddress) ? from : server.SenderAddress;
+
         /// <summary>
-        /// ADR-049: wysyłka gotowej wiadomości MIME (surowy EML z API) bez zmiany treści. Te same bramki co
+        /// ADR-049: wysyłka gotowej wiadomości MIME (surowy EML z API) bez zmiany treści (S11-026: poza nagłówkiem From, gdy
+        /// reguła ma własny adres nadawcy). Te same bramki co
         /// <see cref="Send"/>: zgoda na relay, co najmniej jedna reguła i reguła FORWARD (MANUAL/BOTH) dla każdego
         /// adresu z koperty. Dodatkowo każdy nadawca z nagłówków From i Sender musi sam przejść reguły, żeby
         /// nagłówek nie pozwalał wysłać czegoś, czego nie dopuszcza nadawca z koperty, i odwrotnie.
@@ -1384,8 +1341,12 @@ namespace Huherko.FakeSmtp.Server
                 message.MessageId = $"<{Guid.NewGuid()}@{this.serverOptions.CurrentValue.HostName}>";
             }
 
+            InternetAddress[] originalFrom = message.From.ToArray();
             foreach (var group in byServer)
             {
+                string sender = SenderOf(group.Key, envelopeFrom);
+                message.From.Clear();
+                message.From.AddRange(sender == envelopeFrom ? originalFrom : new InternetAddress[] { MailboxAddress.Parse(sender) });
                 RelayOptions groupOptions = EffectiveRelayOptions(currentRelayOptions, group.Key);
                 EnsureNotOwnListener(groupOptions);
                 using var relaySmtpClient = this.relaySmtpClientFactory(groupOptions)
@@ -1393,7 +1354,7 @@ namespace Huherko.FakeSmtp.Server
                 string[] targets = group.SelectMany(d => d.Targets).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
 
                 // MailKit nie wysyła nagłówka Bcc (ukryte nagłówki przy formatowaniu wiadomości).
-                relaySmtpClient.Send(new MailKit.SendRequest(message, MailboxAddress.Parse(envelopeFrom), targets.Select(t => MailboxAddress.Parse(t))));
+                relaySmtpClient.Send(new MailKit.SendRequest(message, MailboxAddress.Parse(sender), targets.Select(t => MailboxAddress.Parse(t))));
             }
         }
 

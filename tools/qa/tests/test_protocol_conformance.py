@@ -297,3 +297,26 @@ def test_rfc5322_address_forms_in_headers(srv, admin):
     m, d = deliver(srv, admin, raw, tag)
     assert m["subject"] == f"{tag} folded header continues"
     assert d["from"] and "john@a.test" in d["from"]
+
+
+@pytest.mark.covers("RFC5321.no_data_loss_on_pipelining")
+def test_a_long_pipeline_with_whole_messages_in_one_write_loses_nothing(srv, admin):
+    """RFC 2920 at its limits: 500 commands and then 20 complete transactions, message data included, without waiting."""
+    import threading
+    import uuid
+    tag = "pipe-" + uuid.uuid4().hex[:8]
+    r = Raw(srv, timeout=60)
+    try:
+        r.cmd("EHLO client.test")
+        one = "MAIL FROM:<a@a.test>\r\nRCPT TO:<b@b.test>\r\nDATA\r\nSubject: {}\r\n\r\nNOOP\r\n..\r\n.\r\n"
+        data = b"NOOP\r\n" * 500 + "".join(one.format(f"{tag}-{i:02d}") for i in range(20)).encode() + b"NOOP\r\n"
+        writer = threading.Thread(target=r.s.sendall, args=(data,))   # the replies are read while the rest is still being sent
+        writer.start()
+        assert {r.reply()[-1][:3] for _ in range(500)} == {"250"}
+        assert [[r.reply()[-1][:3] for _ in range(4)] for _ in range(20)] == [["250", "250", "354", "250"]] * 20
+        assert r.reply()[-1][:3] == "250"
+        writer.join()
+    finally:
+        r.close()
+    page = admin.messages(searchTerms=tag, pageSize=100)
+    assert sorted(m["subject"] for m in page["results"]) == [f"{tag}-{i:02d}" for i in range(20)]

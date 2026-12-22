@@ -259,3 +259,26 @@ def test_default_per_client_connection_limit_refuses_with_421_and_recovers(srv, 
     time.sleep(1)
     send(srv, make_message(subject="after limit"))
     assert clean.wait_messages(1)["results"][0]["subject"] == "after limit"
+
+
+@pytest.mark.covers("SMTP.eml_roundtrip", "GET /api/Messages/{id}/download", "GET /api/Messages/{id}/raw", "GET /api/Messages/{id}/source")
+def test_source_of_an_unknown_or_deleted_message_is_not_found(srv, clean):
+    send(srv, make_message(subject="source-gone"))
+    mid = clean.wait_messages(1)["results"][0]["id"]
+    assert clean.delete(f"/api/Messages/{mid}").status_code == 200
+    for gone in (mid, "11111111-2222-3333-4444-555555555555"):
+        for view in ("raw", "download", "source"):
+            r = clean.get(f"/api/Messages/{gone}/{view}")
+            assert r.status_code == 404 and "source-gone" not in r.text, (gone, view, r.status_code)
+
+
+@pytest.mark.covers("E2E.full_lifecycle", "DELETE /api/Messages/{id}")
+@pytest.mark.parametrize("body", ["", "x" * 70 + "\n", ("0123456789" * 7 + "\n") * 120_000], ids=["empty", "one-line", "8-MB"])
+def test_full_lifecycle_of_the_smallest_and_of_a_large_message(srv, clean, body):
+    send(srv, make_message(subject="Lifecycle-size", text=body))
+    mid = clean.wait_messages(1, searchTerms="Lifecycle-size", timeout=60)["results"][0]["id"]
+    text = clean.get(f"/api/Messages/{mid}/plaintext").text
+    assert text.replace("\r\n", "\n").rstrip("\n") == body.rstrip("\n")
+    assert clean.get(f"/api/Messages/{mid}/attachments").json() == []
+    assert clean.delete(f"/api/Messages/{mid}").status_code == 200
+    assert clean.messages()["rowCount"] == 0 and clean.get(f"/api/Messages/{mid}").status_code == 404

@@ -77,7 +77,7 @@ namespace Huherko.FakeSmtp.Server.Identity
                     await output.WriteLineAsync(string.Join(Environment.NewLine, result.Errors));
                     return ExitClosed;
                 default:
-                    await output.WriteLineAsync("Nie utworzono administratora:");
+                    await output.WriteLineAsync("The administrator was not created:");
                     foreach (var e in result.Errors)
                     {
                         await output.WriteLineAsync(" - " + e);

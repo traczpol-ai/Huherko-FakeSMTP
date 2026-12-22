@@ -49,7 +49,7 @@ namespace Huherko.FakeSmtp.Server.Audit
 
             if (PageSize < 1 || PageSize > MaxPageSize)
             {
-                errors["pageSize"] = new[] { $"Rozmiar strony od 1 do {MaxPageSize}." };
+                errors["pageSize"] = new[] { $"The page size must be between 1 and {MaxPageSize}." };
             }
 
             if (From.HasValue && To.HasValue && From > To)
@@ -59,17 +59,17 @@ namespace Huherko.FakeSmtp.Server.Audit
 
             if (!string.IsNullOrEmpty(Category) && !AuditActions.Categories.Contains(Category))
             {
-                errors["category"] = new[] { "Dozwolone kategorie: " + string.Join(", ", AuditActions.Categories) + "." };
+                errors["category"] = new[] { "Allowed categories: " + string.Join(", ", AuditActions.Categories) + "." };
             }
 
             if (!string.IsNullOrEmpty(Action) && !AuditActions.All.Contains(Action))
             {
-                errors["action"] = new[] { "Nieznane zdarzenie." };
+                errors["action"] = new[] { "Unknown event." };
             }
 
             if (!string.IsNullOrEmpty(Outcome) && !Enum.GetNames<AuditOutcome>().Contains(Outcome))
             {
-                errors["outcome"] = new[] { "Dozwolone wyniki: " + string.Join(", ", Enum.GetNames<AuditOutcome>()) + "." };
+                errors["outcome"] = new[] { "Allowed outcomes: " + string.Join(", ", Enum.GetNames<AuditOutcome>()) + "." };
             }
 
             foreach (var (name, value) in new[] { ("actor", Actor), ("target", Target), ("sourceIp", SourceIp), ("targetType", TargetType), ("channel", Channel) })

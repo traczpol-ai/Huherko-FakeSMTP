@@ -80,7 +80,7 @@ namespace Huherko.FakeSmtp.Controllers
             {
                 case BootstrapOutcome.Created:
                     return Html(StatusCodes.Status200OK,
-                        "<h1>Administrator utworzony</h1>" +
+                        "<h1>Administrator created</h1>" +
                         $"<p>Account <strong>{Encode(login.Trim())}</strong> has the Administrator role. Bootstrap has been closed permanently; this page will no longer be available.</p>" +
                         "<p><a href=\"./\">Go to sign-in</a></p>");
                 case BootstrapOutcome.Closed:
@@ -137,7 +137,7 @@ namespace Huherko.FakeSmtp.Controllers
             AntiforgeryTokenSet tokens = antiforgery.GetAndStoreTokens(HttpContext);
 
             var sb = new StringBuilder();
-            sb.Append("<h1>Utworzenie pierwszego administratora</h1>");
+            sb.Append("<h1>Create the first administrator</h1>");
             sb.Append($"<p>Password: at least {PasswordPolicy.MinimumLength} characters; it cannot be trivial or contain the login.</p>");
 
             var errorList = errors?.ToList();
@@ -183,9 +183,9 @@ namespace Huherko.FakeSmtp.Controllers
             headers.ContentSecurityPolicy =
                 "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'";
 
-            string html = "<!doctype html><html lang=\"pl\"><head><meta charset=\"utf-8\">" +
+            string html = "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">" +
                           "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">" +
-                          "<title>" + Server.ProductBranding.ProductName + " - konfiguracja</title><style>" +
+                          "<title>" + Server.ProductBranding.ProductName + " - setup</title><style>" +
                           "body{font-family:system-ui,sans-serif;max-width:28rem;margin:3rem auto;padding:0 1rem;color:#222;background:#fff}" +
                           "label{display:block;margin-top:1rem;font-weight:600}input{width:100%;padding:.5rem;box-sizing:border-box}" +
                           "button{margin-top:1.5rem;padding:.6rem 1.2rem}.errors{color:#b00020}.hint{font-size:.85rem;color:#555}" +

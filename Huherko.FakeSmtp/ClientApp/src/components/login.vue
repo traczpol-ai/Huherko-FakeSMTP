@@ -88,7 +88,7 @@
             </el-form>
 
             <div class="login-footer" id="login-attribution">
-                Oparte na {{ branding.upstreamName }} ({{ branding.upstreamLicense }}).
+                Based on {{ branding.upstreamName }} ({{ branding.upstreamLicense }}).
                 <el-link id="login-about-link" type="info" @click="aboutVisible = true">O programie i licencja</el-link>
             </div>
         </el-card>

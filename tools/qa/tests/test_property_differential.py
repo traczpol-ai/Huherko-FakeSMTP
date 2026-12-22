@@ -257,3 +257,50 @@ def test_nested_message_is_kept_byte_exact_and_text_is_found(srv, admin, t):
     assert stored.replace(b"\r\n", b"\n").rstrip() == raw.replace(b"\r\n", b"\n").rstrip()
     ref = python_view(raw)
     assert norm(admin.get(f"/api/Messages/{row['id']}/plaintext").text) == norm(ref["text"] or "")
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Input that is not valid at all (stage 11)
+@pytest.mark.covers("PROP.api_json_bodies")
+@given(ep=st.sampled_from([e for e in WRITE_ENDPOINTS if e[1] != "/api/admin/relay-rules"]),
+       body=st.none() | st.booleans() | st.integers() | st.text(max_size=20) | st.lists(st.integers(), max_size=3))
+@S
+def test_write_endpoints_refuse_bodies_that_are_no_object(admin, ep, body):
+    """Property: JSON that is valid but not an object is refused with 4xx and creates nothing."""
+    before = {p: len(admin.get(p).json()) for p in ("/api/admin/users", "/api/account/tokens", "/api/mail/rules")}
+    r = admin.request(ep[0], ep[1], json=body, timeout=30)
+    assert 400 <= r.status_code < 500, (ep, body, r.status_code, r.text[:200])
+    assert {p: len(admin.get(p).json()) for p in before} == before
+
+
+MALFORMED = {
+    "no boundary parameter": b"Content-Type: multipart/mixed\r\n\r\n--x\r\n\r\npart\r\n--x--\r\n",
+    "unterminated multipart": b"Content-Type: multipart/mixed; boundary=x\r\n\r\n--x\r\nContent-Type: text/plain\r\n\r\nmarker-text\r\n",
+    "unknown transfer encoding": b"Content-Type: text/plain\r\nContent-Transfer-Encoding: rot13\r\n\r\nmarker-text\r\n",
+    "damaged base64": b"Content-Type: text/plain\r\nContent-Transfer-Encoding: base64\r\n\r\nbWFy!!!!a2Vy=LXRleHQ\r\n",
+    "unknown charset": b"Content-Type: text/plain; charset=no-such-charset\r\n\r\nmarker-text\r\n",
+    "header without colon": b"this is no header\r\n\r\nmarker-text\r\n",
+    "two content types": b"Content-Type: text/plain\r\nContent-Type: text/html\r\n\r\nmarker-text\r\n",
+}
+
+
+@pytest.mark.covers("DIFF.mime_parser", "DIFF.mime_parser_nested")
+@pytest.mark.parametrize("nested", [False, True], ids=["flat", "nested"])
+@pytest.mark.parametrize("name", list(MALFORMED))
+def test_malformed_mime_is_kept_byte_exact_and_every_view_answers(srv, admin, name, nested):
+    """Python's parser reports these messages as defective but keeps them; the application has to keep them as well."""
+    tok = token()
+    broken = MALFORMED[name]
+    if nested:
+        broken = b"Content-Type: multipart/mixed; boundary=outer\r\n\r\n--outer\r\n" + broken + b"\r\n--outer--\r\n"
+    raw = b"From: diff@a.test\r\nTo: diff@b.test\r\nSubject: " + tok.encode() + b"\r\nMIME-Version: 1.0\r\n" + broken
+    assert str(email.message_from_bytes(raw, policy=email.policy.default)["Subject"]) == tok
+    with srv.smtp() as c:
+        c.sendmail("diff@a.test", ["diff@b.test"], raw)
+    row = wait_one(admin, tok)
+    assert row["subject"] == tok
+    assert admin.get(f"/api/Messages/{row['id']}/download").content.rstrip() == raw.rstrip()
+    for view in ("", "/source", "/raw", "/attachments"):
+        assert admin.get(f"/api/Messages/{row['id']}{view}").status_code == 200, view
+    for view in ("/plaintext", "/html"):                         # 404: this message has no such body
+        assert admin.get(f"/api/Messages/{row['id']}{view}").status_code in (200, 404), view

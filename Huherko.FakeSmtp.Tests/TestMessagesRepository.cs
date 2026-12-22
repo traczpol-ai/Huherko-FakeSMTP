@@ -123,8 +123,8 @@ namespace Huherko.FakeSmtp.Tests
             return true;
         }
 
-        public Task DeleteAllMessagesInScope(string mailbox, Huherko.FakeSmtp.Server.Acl.AccessPrincipal principal) =>
-            principal?.IsAdministrator == true ? DeleteAllMessages(mailbox) : Task.CompletedTask;
+        public Task<int> DeleteAllMessagesInScope(string mailbox, Huherko.FakeSmtp.Server.Acl.AccessPrincipal principal) =>
+            Task.FromResult(principal?.IsAdministrator == true ? Messages.RemoveAll(_ => true) : 0);
 
         public IQueryable<Mailbox> GetMailboxesInScope(Huherko.FakeSmtp.Server.Acl.AccessPrincipal principal) =>
             Enumerable.Empty<Mailbox>().AsQueryable();

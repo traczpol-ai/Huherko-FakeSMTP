@@ -109,6 +109,25 @@ namespace Huherko.FakeSmtp.Tests.Stage11
             clients.Should().HaveCount(2).And.OnlyContain(c => !c.IsConnected);
         }
 
+        /// <summary>S11-026: the sender address of the rule worked only for automatic relay.</summary>
+        [Fact]
+        public void ComposeAndRawSend_UseTheSenderAddressOfTheRule()
+        {
+            var first = StartTarget();
+            var second = StartTarget();
+            FakeSmtpServer server = CreateServer(Rule(1, "one.example", first.Target with { SenderAddress = "relay@example.org" }), Rule(2, "two.example", second.Target));
+            string[] both = { "a@one.example", "b@two.example" };
+
+            server.Send(new Dictionary<string, string>(), both, Array.Empty<string>(), "from@example.com", both, "compose", "<p>x</p>");
+            server.Send(new Dictionary<string, string>(), new[] { both[0] }, Array.Empty<string>(), "from@example.com", new[] { both[0] }, "one server", "<p>x</p>");
+            MimeMessage raw = MimeMessage.Load(new MemoryStream(Encoding.ASCII.GetBytes("From: Name <from@example.com>\r\nTo: a@one.example\r\nSubject: raw\r\n\r\nbody\r\n")));
+            server.SendRaw(raw, "from@example.com", both);
+
+            first.Received.Should().HaveCount(3).And.OnlyContain(r => r.From == "relay@example.org" && r.Message.From.ToString() == "relay@example.org");
+            second.Received.Should().HaveCount(2).And.OnlyContain(r => r.From == "from@example.com" && r.Message.From.Mailboxes.Single().Address == "from@example.com");
+            second.Received[1].Message.From.ToString().Should().Contain("Name", "a rule without a sender address does not change the message");
+        }
+
         [Fact]
         public void NullSender_OfABounce_IsRelayed()
         {

@@ -99,7 +99,7 @@ namespace Huherko.FakeSmtp.Server
             }
 
             private CommandScope OpenCommandScope() =>
-                new CommandScope(this.serviceScopeFactory.CreateScope(), this.identity, this.serverOptions.CurrentValue);
+                ImapScopes.Open(this.serviceScopeFactory, scope => new CommandScope(scope, this.identity, this.serverOptions.CurrentValue));
 
             /// <summary>Etap 14: zdarzenie audytu z kontem i adresem klienta tej sesji IMAP.</summary>
             private Huherko.FakeSmtp.Server.Audit.AuditEntry ImapAudit(Huherko.FakeSmtp.Server.Audit.AuditEntry entry) =>

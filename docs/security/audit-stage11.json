@@ -241,6 +241,121 @@
       "regression_tests": [
         "Huherko.FakeSmtp.Tests/Stage11/WorkbookAndTerminalSettingsTests.cs"
       ]
+    },
+    {
+      "id": "S11-024",
+      "severity": "Medium",
+      "area": "Settings API",
+      "description": "`POST /api/Server` replaced all settings: a setting left out of a script's body counted as 0 or false, and a body without `isRunning` stopped the listeners. A setting that is left out now stays as it is.",
+      "status": "fixed",
+      "regression_tests": [
+        "Huherko.FakeSmtp.Tests/Stage11/OpenPointsTests.cs",
+        "tools/qa/tests/test_api_admin.py"
+      ]
+    },
+    {
+      "id": "S11-025",
+      "severity": "Low",
+      "area": "Settings file",
+      "description": "The settings file was not written atomically, and the settings screen, the certificate renewal and the terminal interface did not share a lock, so a crash or two writers could damage or lose settings.",
+      "status": "fixed",
+      "regression_tests": [
+        "Huherko.FakeSmtp.Tests/Stage11/OpenPointsTests.cs"
+      ]
+    },
+    {
+      "id": "S11-026",
+      "severity": "Low",
+      "area": "Relay",
+      "description": "The sender address of a relay rule was used only by automatic relay, not by Compose, Send and Reply.",
+      "status": "fixed",
+      "regression_tests": [
+        "Huherko.FakeSmtp.Tests/Stage11/RelayDeliveryTests.cs"
+      ]
+    },
+    {
+      "id": "S11-027",
+      "severity": "Low",
+      "area": "SMTP (V2)",
+      "description": "`STARTTLS` and `EHLO` did not end a started message, so data given before TLS stayed valid inside it (RFC 3207), and a second `STARTTLS` was accepted.",
+      "status": "fixed",
+      "regression_tests": [
+        "smtpserver/Rnwood.SmtpServer.Tests/Verbs/StartTlsVerbTests.cs",
+        "tools/qa/tests/test_configuration_observability.py"
+      ]
+    },
+    {
+      "id": "S11-028",
+      "severity": "Low",
+      "area": "Export",
+      "description": "Cancelling an export at the moment it ended could fail with an error 500.",
+      "status": "fixed",
+      "regression_tests": [
+        "Huherko.FakeSmtp.Tests/Stage11/OpenPointsTests.cs"
+      ]
+    },
+    {
+      "id": "S11-029",
+      "severity": "Low",
+      "area": "IMAP",
+      "description": "A command that could not start (for example on a locked database) left its database connection open.",
+      "status": "fixed",
+      "regression_tests": [
+        "Huherko.FakeSmtp.Tests/Stage11/OpenPointsTests.cs"
+      ]
+    },
+    {
+      "id": "S11-030",
+      "severity": "Low",
+      "area": "Audit log",
+      "description": "The audit entry of \"delete all\" could name a wrong number of messages when mail arrived at the same time.",
+      "status": "fixed",
+      "regression_tests": [
+        "Huherko.FakeSmtp.Tests/Stage11/OpenPointsTests.cs"
+      ]
+    },
+    {
+      "id": "S11-031",
+      "severity": "Low",
+      "area": "Relay",
+      "description": "A relay rule that points to this server's own listener could be saved and was refused only when it was used. It is refused with a reason when it is saved; the check before sending stays, because a listener can be added later.",
+      "status": "fixed",
+      "regression_tests": [
+        "Huherko.FakeSmtp.Tests/Stage11/OpenPointsTests.cs",
+        "Huherko.FakeSmtp.Tests/E2E/E2ETests_RelayNonBlocking.cs"
+      ]
+    },
+    {
+      "id": "S11-032",
+      "severity": "Info",
+      "area": "Secrets (V13)",
+      "description": "`--debugsettings` printed passwords to the console.",
+      "status": "fixed",
+      "regression_tests": [
+        "Huherko.FakeSmtp.Tests/Stage11/OpenPointsTests.cs",
+        "tools/qa/tests/test_configuration_observability.py"
+      ]
+    },
+    {
+      "id": "S11-033",
+      "severity": "Info",
+      "area": "Messages",
+      "description": "Some server messages were still Polish (search errors, user administration, first setup).",
+      "status": "fixed",
+      "regression_tests": [
+        "Huherko.FakeSmtp.Tests/Stage11/OpenPointsTests.cs"
+      ]
+    },
+    {
+      "id": "S11-034",
+      "severity": "Low",
+      "area": "SMTP",
+      "description": "When a message could not be stored, the client saw only a closed connection. It gets 451 now, so it keeps the mail and tries again.",
+      "status": "fixed",
+      "regression_tests": [
+        "smtpserver/Rnwood.SmtpServer.Tests/Verbs/DataVerbTests.cs",
+        "tools/qa/tests/test_recovery.py"
+      ]
     }
   ],
   "ci_findings": [
@@ -263,53 +378,28 @@
       "id": "S11-C04",
       "description": "Four workflows gave write access to the whole workflow.",
       "resolution": "Given to the one job that needs it."
+    },
+    {
+      "id": "S11-C05",
+      "description": "The test of an unavailable relay server sent no request body and took the answer 415 for the expected failure; its stand-in server also accepted one more connection after it was closed.",
+      "resolution": "The test sends a valid request to a closed port; a second test covers a server that accepts and stays silent."
     }
   ],
   "open": [
     {
-      "severity": "Medium",
-      "description": "`PUT`/`POST /api/Server` replaces all settings: a missing number or switch in a script's body counts as 0 or false (missing texts are refused).",
-      "recommendation": "Read the settings first and send them back complete. A partial update operation would be the clean solution."
-    },
-    {
       "severity": "Low",
-      "description": "The settings file is not written atomically, and the settings screen and the certificate renewal do not share a lock.",
-      "recommendation": "Write to a temporary file and rename it; one lock for both writers."
-    },
-    {
-      "severity": "Low",
-      "description": "The sender address of a relay rule is not used by Compose and Send.",
-      "recommendation": "Decide whether it should be."
-    },
-    {
-      "severity": "Low",
-      "description": "A relay rule that points to this server's own listener can be saved and is refused only when it is used.",
-      "recommendation": "Also check when saving."
-    },
-    {
-      "severity": "Low",
-      "description": "IMAP: a failed name lookup can leave a command scope open; starting and cancelling an export at the same moment can race.",
-      "recommendation": "Small code changes; no effect on data was seen."
-    },
-    {
-      "severity": "Low",
-      "description": "`STARTTLS` and `EHLO` do not reset a started message; `MAIL` before `EHLO` and loose addresses are accepted.",
-      "recommendation": "Acceptable for a test server; do not use it as a mail gateway."
-    },
-    {
-      "severity": "Low",
-      "description": "The number of messages in the audit entry of \"delete all\" can be inaccurate when mail arrives at the same time.",
-      "recommendation": "Count in the same statement."
+      "description": "`MAIL` before `EHLO` and loosely written addresses are accepted.",
+      "recommendation": "Kept on purpose: scripts and old devices depend on it. Do not use the server as a mail gateway."
     },
     {
       "severity": "Info",
-      "description": "The raw source shows a `Bcc:` header that the sender put there; `--debugsettings` prints settings to the console.",
-      "recommendation": "Documented; keep console output private."
+      "description": "The raw source shows a `Bcc:` header that the sender put there.",
+      "recommendation": "Kept on purpose: the stored source has to equal the sent one. Only accounts that may see all recipients should get access to such mail."
     },
     {
       "severity": "Info",
-      "description": "Some server messages are still Polish (search errors, user administration, first setup).",
-      "recommendation": "Translate with the next text change."
+      "description": "The installer (MSI texts, PowerShell scripts) and the descriptions of the two roles in the database are Polish.",
+      "recommendation": "Translate with the next change of the installer; the role descriptions need a database migration."
     }
   ],
   "not_tested": [

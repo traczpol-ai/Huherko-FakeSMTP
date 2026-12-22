@@ -18,8 +18,14 @@ Result of the stage 11 audit (see [docs/security/audit-stage11.md](docs/security
 - Relay rules: the stored password is not kept when the target server of a rule changes; it has to be typed again. It could otherwise be sent to another server. (S11-011)
 - Reply: the sender of the original message is quoted as text. Its address in angle brackets used to disappear, and markup in a crafted From header (for example a remote image) was put into the reply. (S11-016)
 - Windows installer: a drive root or a system directory is refused as the data directory (`DATADIR`, `-DataDir`) and as the program directory (`INSTALLDIR`, `-InstallDir`), and the uninstaller never deletes one. (S11-021)
+- SMTP: `STARTTLS` ends a message that was started before TLS, and a second `STARTTLS` is refused. (S11-027)
+- `--debugsettings` hides passwords. (S11-032)
 
 ### Changed
+- `POST /api/Server`: a setting that is left out of the request stays as it is. It used to be reset to 0 or false, and a request without `isRunning` stopped the listeners. Requests that send all settings work as before. (S11-024)
+- The sender address of a relay rule is also used by Compose, Send and Reply. (S11-026)
+- A relay rule that points to a listener of this server is refused when it is saved. (S11-031)
+- The remaining Polish server messages are in English (search errors, user administration, first setup, command line). (S11-033)
 - Export: at most 20 unfinished export jobs per user. (S11-010)
 - A mail folder name made only of dots is refused. (S11-004)
 - An SMTP session that is still open cannot be deleted (409); deleting all sessions leaves the open ones. (S11-013)
@@ -39,6 +45,9 @@ Result of the stage 11 audit (see [docs/security/audit-stage11.md](docs/security
 - Saving settings in the terminal interface keeps the other sections of the settings file and does not replace a damaged file. (S11-022)
 - Saving settings in the terminal interface no longer switches IMAP and POP3 on when they are off; an empty port means off. "Delete All" there empties every mailbox and not only the first one. (S11-023)
 - The syntax check in the JavaScript expression editor works again; the enforced Content-Security-Policy made it report every expression as invalid. (S11-017)
+- The settings file is replaced in one step and has one lock for all its writers, so a crash or two changes at the same time cannot damage it. (S11-025)
+- SMTP: a message that cannot be stored is answered with 451 instead of a closed connection. (S11-034)
+- Cancelling an export at the moment it ends, an IMAP command on a locked database, and the number of messages in the audit entry of "delete all". (S11-028 to S11-030)
 
 ## [1.0.25] - 2026-12-22
 

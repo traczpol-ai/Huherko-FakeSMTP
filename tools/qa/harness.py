@@ -302,4 +302,8 @@ class SmtpSink:
 
     def close(self):
         self._stop = True
+        try:
+            self._srv.shutdown(socket.SHUT_RDWR)     # wakes accept(); after close() alone Linux still serves one more connection
+        except OSError:
+            pass
         self._srv.close()

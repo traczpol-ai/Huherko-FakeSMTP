@@ -7,6 +7,7 @@ using System.Linq;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using System.Threading;
 using System.Threading.Tasks;
@@ -486,7 +487,7 @@ namespace Huherko.FakeSmtp
 
                         if (cmdLineOptions.DebugSettings)
                         {
-                            Console.Error.WriteLine(JsonSerializer.Serialize(new SettingsDebugInfo
+                            Console.Error.WriteLine(SettingsDebugRedactor.Serialize(new SettingsDebugInfo
                             {
                                 CmdLineArgs = Environment.GetCommandLineArgs(),
                                 CmdLineOptions = cmdLineOptions,
@@ -508,7 +509,7 @@ namespace Huherko.FakeSmtp
                                     RelayOption = config.GetSection("RelayOptions").Get<RelayOptions>(),
                                     DesktopOptions = config.GetSection("DesktopOptions").Get<DesktopOptions>()
                                 }
-                            }, SettingsDebugInfoSerializationContext.Default.SettingsDebugInfo));
+                            }));
                         }
 
 
@@ -671,6 +672,48 @@ namespace Huherko.FakeSmtp
 
         public SettingsSourceDebugInfo[] Sources { get; set; }
         public SettingsResultDebugInfo Result { get; set; }
+    }
+
+    /// <summary>S11-032: the text of <c>--debugsettings</c> without passwords, because it ends up in service logs and support tickets.</summary>
+    internal static class SettingsDebugRedactor
+    {
+        private const string Hidden = "***";
+
+        public static string Serialize(SettingsDebugInfo info)
+        {
+            info.CmdLineArgs = info.CmdLineArgs?.Select(HideArgument).ToArray();
+            JsonNode root = JsonSerializer.SerializeToNode(info, SettingsDebugInfoSerializationContext.Default.SettingsDebugInfo);
+            HideValues(root);
+            return root.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
+        }
+
+        // --relaypassword=x, --tlscertificatepassword:x, /user=name=password
+        internal static string HideArgument(string argument) =>
+            System.Text.RegularExpressions.Regex.Replace(argument ?? string.Empty, @"^(\W*[\w:]*(?:password|secret)[=:]|\W*user[=:][^=]*=).+$", "$1" + Hidden,
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Singleline);
+
+        private static void HideValues(JsonNode node)
+        {
+            if (node is JsonArray array)
+            {
+                foreach (JsonNode item in array) HideValues(item);
+            }
+            else if (node is JsonObject obj)
+            {
+                foreach (var (name, value) in obj.ToList())
+                {
+                    bool secret = name.EndsWith("password", StringComparison.OrdinalIgnoreCase) || name.EndsWith("secret", StringComparison.OrdinalIgnoreCase);
+                    if (secret && value is JsonValue text && text.TryGetValue(out string clear) && !string.IsNullOrEmpty(clear))
+                    {
+                        obj[name] = Hidden;
+                    }
+                    else
+                    {
+                        HideValues(value);
+                    }
+                }
+            }
+        }
     }
 
     internal class SettingsSourceDebugInfo

@@ -40,12 +40,22 @@ namespace Huherko.FakeSmtp.TUI
         /// Replaces the two sections and keeps the others (S11-022: saving removed, for example, DesktopOptions). The file is replaced
         /// in one step, so an interrupted write leaves the old settings.
         /// </summary>
-        internal static async Task SaveSettings(string path, ServerOptions serverOptions, RelayOptions relayOptions)
+        internal static Task SaveSettings(string path, ServerOptions serverOptions, RelayOptions relayOptions)
+        {
+            lock (SettingsFileStore.SyncRoot)
+            {
+                Save(path, serverOptions, relayOptions);
+            }
+
+            return Task.CompletedTask;
+        }
+
+        private static void Save(string path, ServerOptions serverOptions, RelayOptions relayOptions)
         {
             var root = new JsonObject();
             if (File.Exists(path))
             {
-                string existing = await File.ReadAllTextAsync(path);
+                string existing = File.ReadAllText(path);
                 if (!string.IsNullOrWhiteSpace(existing))
                 {
                     root = JsonNode.Parse(existing, null, new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true }) as JsonObject ?? root;
@@ -55,9 +65,7 @@ namespace Huherko.FakeSmtp.TUI
             root[nameof(ServerOptions)] = JsonSerializer.SerializeToNode(serverOptions);
             root[nameof(RelayOptions)] = JsonSerializer.SerializeToNode(relayOptions);
 
-            string temporary = path + ".tmp";
-            await File.WriteAllTextAsync(temporary, root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
-            File.Move(temporary, path, overwrite: true);
+            SettingsFileStore.Write(path, root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
         }
     }
 }

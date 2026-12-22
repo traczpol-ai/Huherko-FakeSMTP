@@ -57,10 +57,10 @@ namespace Huherko.FakeSmtp.Server.Identity
                         + $"(unlocked, revoked Web sessions: {result.RevokedSessions}). The event was recorded in the audit log.");
                     return AdminBootstrapCli.ExitOk;
                 case AdminRecoveryOutcome.Created:
-                    await output.WriteLineAsync($"Utworzono administratora '{login.Trim()}'. Zdarzenie zapisano w audycie.");
+                    await output.WriteLineAsync($"Administrator '{login.Trim()}' created. The event was recorded in the audit log.");
                     return AdminBootstrapCli.ExitOk;
                 default:
-                    await output.WriteLineAsync("Nie zmieniono niczego:");
+                    await output.WriteLineAsync("Nothing was changed:");
                     foreach (var e in result.Errors)
                     {
                         await output.WriteLineAsync(" - " + e);

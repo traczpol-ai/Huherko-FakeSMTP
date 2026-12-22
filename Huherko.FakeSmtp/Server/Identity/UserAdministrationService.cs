@@ -400,7 +400,7 @@ namespace Huherko.FakeSmtp.Server.Identity
         {
             if (command == null)
             {
-                return Invalid("Brak danych do zmiany.");
+                return Invalid("There is nothing to change.");
             }
 
             var errors = new List<string>();
@@ -683,7 +683,7 @@ namespace Huherko.FakeSmtp.Server.Identity
         {
             if (string.IsNullOrEmpty(userName))
             {
-                errors.Add("Login jest wymagany.");
+                errors.Add("The login is required.");
             }
             else if (userName.Length > MaxUserNameLength)
             {
@@ -728,7 +728,7 @@ namespace Huherko.FakeSmtp.Server.Identity
                 return Role.UserId;
             }
 
-            errors.Add($"Nieznana rola. Dozwolone: {Role.AdministratorName}, {Role.UserName}.");
+            errors.Add($"Unknown role. Allowed: {Role.AdministratorName}, {Role.UserName}.");
             return null;
         }
 

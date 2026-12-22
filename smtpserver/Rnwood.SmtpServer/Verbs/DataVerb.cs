@@ -200,6 +200,7 @@ public class DataVerb : IVerb
             return;
         }
 
+        bool committed = false;
         try
         {
             await connection.Server.Options.OnMessageCompleted(connection).ConfigureAwait(false);
@@ -207,8 +208,9 @@ public class DataVerb : IVerb
             // QA-002: the message is committed (stored by the application) BEFORE the 250 reply. Acknowledging first
             // let a crash or a storage failure lose mail the client already considered delivered (RFC 5321 4.1.1.4:
             // 250 means the receiver took responsibility for the message). A failure while committing now reaches
-            // the client as an error (or a dropped connection) so it retries instead of assuming success.
+            // the client as an error so it retries instead of assuming success.
             await connection.CommitMessage().ConfigureAwait(false);
+            committed = true;
             await connection.WriteResponse(new SmtpResponse(StandardSmtpResponseCode.OK, "Mail accepted"))
                 .ConfigureAwait(false);
         }
@@ -220,6 +222,21 @@ public class DataVerb : IVerb
         catch
         {
             await connection.AbortMessage().ConfigureAwait(false);
+
+            // S11-034: the client used to see only a closed connection when the message could not be stored. RFC 5321 4.2.5 and 4.5.3.2.6 expect
+            // a reply after the data; 451 tells the sender to keep the mail and to try again. The exception itself goes to the session.
+            if (!committed)
+            {
+                try
+                {
+                    await connection.WriteResponse(new SmtpResponse(451, "The message could not be stored, try again later")).ConfigureAwait(false);
+                }
+                catch (IOException)
+                {
+                    // The client is gone; the first exception is the one to report.
+                }
+            }
+
             throw;
         }
 

@@ -224,10 +224,12 @@ namespace Huherko.FakeSmtp.Server.Relay
         private readonly IOptionsMonitor<RelayOptions> relayOptions;
         private readonly IAuditLog audit;
         private readonly ILogger<RelayRuleAdministrationService> logger;
+        private readonly Listeners.ListenerManager listeners;
 
         public RelayRuleAdministrationService(FakeSmtpDbContext dbContext, IOptionsMonitor<RelayOptions> relayOptions,
-            IAuditLog audit = null, ILogger<RelayRuleAdministrationService> logger = null)
+            IAuditLog audit = null, ILogger<RelayRuleAdministrationService> logger = null, Listeners.ListenerManager listeners = null)
         {
+            this.listeners = listeners;
             this.dbContext = dbContext ?? throw new ArgumentNullException(nameof(dbContext));
             this.relayOptions = relayOptions;
             this.audit = audit ?? NullAuditLog.Instance;
@@ -248,6 +250,14 @@ namespace Huherko.FakeSmtp.Server.Relay
             if (errors.Count == 0)
             {
                 await ValidateGroupReferencesAsync(parsed, "rules", errors, cancellationToken);
+                for (int i = 0; i < parsed.Count; i++)
+                {
+                    // S11-031: such a rule could be saved and was refused only when a message was to be sent.
+                    if (OwnListenerTarget.Matches(listeners, parsed[i].TargetHost, parsed[i].TargetPort ?? RelayRuleValueNormalizer.DefaultTargetPort))
+                    {
+                        errors[$"rules[{i}].targetHost"] = new[] { OwnListenerTarget.Message(parsed[i].TargetHost, parsed[i].TargetPort ?? RelayRuleValueNormalizer.DefaultTargetPort) };
+                    }
+                }
             }
 
             if (errors.Count > 0)

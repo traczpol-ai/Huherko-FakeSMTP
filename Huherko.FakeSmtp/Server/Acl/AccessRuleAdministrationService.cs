@@ -630,7 +630,7 @@ namespace Huherko.FakeSmtp.Server.Acl
             }
             else if (input.Rules != null && input.Groups != null)
             {
-                result.Add("rules", "Podaj albo 'rules' (jedna grupa OR), albo 'groups', nie oba naraz.");
+                result.Add("rules", "Provide either 'rules' (one OR group) or 'groups', not both.");
             }
             else if (input.Rules != null)
             {

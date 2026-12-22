@@ -89,3 +89,29 @@ def test_the_matrix_reads_what_a_test_looks_at():
     assert matrix.kinds_of("test_store", "assert stored") == {"positive"}
     assert "negative" in matrix.kinds_of("test_store", "assert r.status_code == 404")
     assert matrix.kinds_of("test_wrong_password_is_refused", "S11-001") == {"negative", "regression"}
+
+
+def test_pester_tests_are_read_with_their_kinds(tmp_path):
+    file = tmp_path / "Sample.Tests.ps1"
+    file.write_text("""Describe 'x' {
+    It 'tworzy plik' {
+        $x | Should -Be 1
+    }
+    It 'odrzuca pustą listę' -ForEach @(1, 2) {
+        { Test-It '' } | Should -Throw
+    }
+}
+""", encoding="utf-8")
+    kinds = {t["id"].partition("::")[2]: t["kinds"] for t in matrix.pester_tests(file)}
+    assert kinds == {"tworzy plik": {"positive"}, "odrzuca pustą listę": {"negative", "boundary"}}
+
+
+def test_windows_features_have_real_test_files():
+    found = matrix.windows_tests()
+    assert set(found) == set(matrix.WINDOWS) and all(found.values())
+
+
+def test_only_checks_that_need_somebody_elses_product_are_accepted_as_gaps():
+    import json
+    accepted = json.loads((Path(matrix.__file__).parent / "accepted-gaps.json").read_text(encoding="utf-8"))
+    assert set(accepted) == {"AUTH.entra_live_signin", "EXPORT.outlook_open"}

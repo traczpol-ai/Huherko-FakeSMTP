@@ -1095,6 +1095,6 @@ Sanitised HTML, sandbox, CSP and the Cream/White theme are unchanged. Tests: `te
 - API: `relaySmtpServer`, `relaySmtpPort`, `relayTlsMode`, `relayLogin`, `relayPassword`, `relaySenderAddress` removed from `ApiModel.Server`; rule input has `id`, `targetLogin`, `targetPassword`, `senderAddress`; an empty password with the same login and rule `id` keeps the stored password. The terminal Settings dialog no longer has relay fields.
 - Password storage: plain text in the database column, like the former password in the settings file (no key ring to manage for the Windows service). It is not returned by any API, not written to the audit log (the rule description has the login but not the password) and not logged (`RelayTargetServer.ToString`).
 
-**Not done / limits.** The sender address applies to automatic relay, as before; manual Compose/Reply keep the sender chosen in the dialog. If every rule had its own server at upgrade time, the former global sender and credentials are not carried over.
+**Not done / limits.** The sender address applied to automatic relay only; since stage 11 (S11-026) it also applies to manual sending. If every rule had its own server at upgrade time, the former global sender and credentials are not carried over.
 
 **Tests.** `LegacyRelayServerMigrationTests`, rule credential, sender and required-server cases in `RelayRuleAdministrationServiceTests`, rule credentials in `ExternalRelayTests`; E2E tests define the fake relay server in the rule.

@@ -408,6 +408,31 @@ def test_reply_quotes_the_sender_as_text_and_ignores_markup_in_the_from_header(p
         admin.put("/api/admin/relay-rules", json={"rules": []})
 
 
+@pytest.mark.covers("UI.reply_quote")
+def test_reply_to_a_message_without_sender_and_body_has_no_placeholder_text(page, env):
+    """Missing headers must not become the words "undefined" or "null" in a reply somebody sends."""
+    s, admin, sink = env
+    put = admin.put("/api/admin/relay-rules", json={"rules": [
+        {"name": "ui reply", "action": "FORWARD", "scope": "MANUAL", "targetHost": "127.0.0.1", "targetPort": sink.port,
+         "targetTlsMode": "None", "expression": "SENDER_DOMAIN = host.test"}]})
+    assert put.status_code == 200, put.text
+    try:
+        admin.delete_all_messages()
+        with s.smtp() as c:
+            c.sendmail("bounce@ext.test", ["me@host.test"], b"To: me@host.test\r\n\r\n")
+        admin.wait_messages(1)
+        login(page)
+        page.locator("#pane-messages .el-table__row").first.click()
+        page.get_by_role("button", name="Reply", exact=True).first.click()
+        editor = page.locator(".el-dialog .ql-editor")
+        expect(editor).to_be_visible()
+        text = editor.inner_text() + " ".join(page.locator(".el-dialog input").evaluate_all("e => e.map(x => x.value)"))
+        assert not re.search(r"undefined|null|NaN|\[object", text), text
+        assert not page.errors, page.errors
+    finally:
+        admin.put("/api/admin/relay-rules", json={"rules": []})
+
+
 @pytest.mark.covers("UI.expression_editor")
 def test_expression_editor_checks_the_syntax_under_the_content_security_policy(page, env):
     """S11-017: the check used `new Function`, which the enforced policy refuses, so every expression was "invalid"."""

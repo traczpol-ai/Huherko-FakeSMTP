@@ -313,17 +313,19 @@ namespace Huherko.FakeSmtp.Data
             return found;
         }
 
-        private void DeleteAll(IQueryable<Message> query, string mailbox)
+        private int DeleteAll(IQueryable<Message> query, string mailbox)
         {
             // S11-015: see MarkRead; dependent rows are removed by the database (ON DELETE CASCADE), as in retention.
             Guid[] ids = query.Where(m => m.Mailbox.Name == mailbox).Select(m => m.Id).ToArray();
             var audience = Audience(ids);
+            int deleted = 0;
             foreach (Guid[] batch in ids.Chunk(IdBatch))
             {
-                dbContext.Messages.Where(m => batch.Contains(m.Id)).ExecuteDelete();
+                deleted += dbContext.Messages.Where(m => batch.Contains(m.Id)).ExecuteDelete();
             }
 
             Notify(mailbox, audience);
+            return deleted;
         }
 
         public Task DeleteAllMessages(string mailbox)
@@ -331,9 +333,11 @@ namespace Huherko.FakeSmtp.Data
             return taskQueue.QueueTask(() => DeleteAll(dbContext.Messages, mailbox), true);
         }
 
-        public Task DeleteAllMessagesInScope(string mailbox, AccessPrincipal principal)
+        public async Task<int> DeleteAllMessagesInScope(string mailbox, AccessPrincipal principal)
         {
-            return taskQueue.QueueTask(() => DeleteAll(PhysicallyDeletable(principal), mailbox), true);
+            int deleted = 0;
+            await taskQueue.QueueTask(() => { deleted = DeleteAll(PhysicallyDeletable(principal), mailbox); }, true);
+            return deleted;
         }
 
         public Task<Message> TryGetMessageById(Guid id, bool tracked)

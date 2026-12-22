@@ -147,7 +147,7 @@ namespace Huherko.FakeSmtp.Controllers
 
             if (!SortColumns.TryGetValue(string.IsNullOrWhiteSpace(sortColumn) ? "receivedDate" : sortColumn.Trim(), out string sortProperty))
             {
-                errors["sortColumn"] = new[] { "Dozwolone kolumny: " + string.Join(", ", SortColumns.Keys) + "." };
+                errors["sortColumn"] = new[] { "Allowed columns: " + string.Join(", ", SortColumns.Keys) + "." };
             }
 
             if (page < 1)
@@ -157,7 +157,7 @@ namespace Huherko.FakeSmtp.Controllers
 
             if (pageSize < 1 || pageSize > MaxPageSize)
             {
-                errors["pageSize"] = new[] { $"Rozmiar strony od 1 do {MaxPageSize}." };
+                errors["pageSize"] = new[] { $"The page size must be between 1 and {MaxPageSize}." };
             }
 
             if (errors.Count > 0)
@@ -1333,8 +1333,8 @@ namespace Huherko.FakeSmtp.Controllers
         {
             log.Information("Deleting all messages. Mailbox: {mailboxName}", mailboxName);
             AccessPrincipal principal = await GetAccessPrincipal();
-            int count = await messagesRepository.GetMessagesInScope(principal).CountAsync(m => m.Mailbox.Name == mailboxName);
-            await messagesRepository.DeleteAllMessagesInScope(mailboxName, principal);
+            // S11-030: the number of messages that were really deleted; a count made before differed when mail arrived in between.
+            int count = await messagesRepository.DeleteAllMessagesInScope(mailboxName, principal);
             await audit.RecordAsync(new Huherko.FakeSmtp.Server.Audit.AuditEntry(Huherko.FakeSmtp.Server.Audit.AuditActions.MailboxMessagesDeleted)
                 .Target(Huherko.FakeSmtp.Server.Audit.AuditTargets.Mailbox, mailboxName, mailboxName)
                 .With("messageCount", count)

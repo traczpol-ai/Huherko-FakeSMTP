@@ -2,14 +2,14 @@
 
 December 2026, based on `master` after `fork-v1.0.25`. The machine-readable findings are in [audit-stage11.json](audit-stage11.json).
 
-**Result: 23 groups of defects confirmed and fixed (10 medium, 13 low, none high or critical), each with a regression test.** The open points are listed below. The audit does not show that the application is free of vulnerabilities; it shows what was looked at and what was found.
+**Result: 34 groups of defects confirmed and fixed (11 medium, 21 low, 2 informational, none high or critical), each with a regression test.** S11-024 to S11-033 were open points of the first version of this report; S11-034 was found by a test written to close a gap in the matrix. The open points are listed below. The audit does not show that the application is free of vulnerabilities; it shows what was looked at and what was found.
 
 Where to find the results: the workflow `audit-stage11` waits for the other workflows of the same commit and writes one table with the real result and a link for every job. A job that is missing, skipped or unfinished is reported as NOT PROVEN and never as a pass.
 
 ## Scope
 
 - Reading of the server, SMTP, IMAP and POP3 code and of the risky parts of the panel, guided by the chapters of OWASP ASVS 5.0 (the V numbers below).
-- 378 features, including every HTTP operation. With a test that accepts, refuses and checks limits: positive 371, negative 337, boundary 348; a named regression test: 38.
+- 378 features, including every HTTP operation. With a test that accepts, refuses and checks limits: positive 376, negative 376, boundary 376; a named regression test: 43.
 - The existing scanners (CodeQL, Semgrep, Gitleaks, OSV-Scanner, npm, NuGet, Trivy, OWASP ZAP) keep running in `security.yml`; nothing was removed.
 - Active tests run only against instances that the tests start themselves.
 
@@ -40,6 +40,17 @@ Where to find the results: the workflow `audit-stage11` waits for the other work
 | S11-021 | Medium | Windows installer | A drive root or a system directory was accepted as the data directory (`DATADIR`) and as the program directory (`INSTALLDIR`). The installer then replaced the access rights of that whole directory, and the uninstaller could delete it. | `InstallerConfigTests.cs`<br>`FakeSmtpDeployment.Tests.ps1` |
 | S11-022 | Low | Terminal settings | Saving settings in the terminal interface dropped the other sections of the settings file, and a damaged file was replaced by a new one without its contents. | `WorkbookAndTerminalSettingsTests.cs` |
 | S11-023 | Medium | Terminal interface | Saving settings in the terminal interface switched IMAP and POP3 on when they were off (the installer's default): the empty port was shown as 143 and 110 and saved. "Delete ALL messages" emptied only the first mailbox. | `WorkbookAndTerminalSettingsTests.cs` |
+| S11-024 | Medium | Settings API | `POST /api/Server` replaced all settings: a setting left out of a script's body counted as 0 or false, and a body without `isRunning` stopped the listeners. A setting that is left out now stays as it is. | `OpenPointsTests.cs`<br>`test_api_admin.py` |
+| S11-025 | Low | Settings file | The settings file was not written atomically, and the settings screen, the certificate renewal and the terminal interface did not share a lock, so a crash or two writers could damage or lose settings. | `OpenPointsTests.cs` |
+| S11-026 | Low | Relay | The sender address of a relay rule was used only by automatic relay, not by Compose, Send and Reply. | `RelayDeliveryTests.cs` |
+| S11-027 | Low | SMTP (V2) | `STARTTLS` and `EHLO` did not end a started message, so data given before TLS stayed valid inside it (RFC 3207), and a second `STARTTLS` was accepted. | `StartTlsVerbTests.cs`<br>`test_configuration_observability.py` |
+| S11-028 | Low | Export | Cancelling an export at the moment it ended could fail with an error 500. | `OpenPointsTests.cs` |
+| S11-029 | Low | IMAP | A command that could not start (for example on a locked database) left its database connection open. | `OpenPointsTests.cs` |
+| S11-030 | Low | Audit log | The audit entry of "delete all" could name a wrong number of messages when mail arrived at the same time. | `OpenPointsTests.cs` |
+| S11-031 | Low | Relay | A relay rule that points to this server's own listener could be saved and was refused only when it was used. It is refused with a reason when it is saved; the check before sending stays, because a listener can be added later. | `OpenPointsTests.cs`<br>`E2ETests_RelayNonBlocking.cs` |
+| S11-032 | Info | Secrets (V13) | `--debugsettings` printed passwords to the console. | `OpenPointsTests.cs`<br>`test_configuration_observability.py` |
+| S11-033 | Info | Messages | Some server messages were still Polish (search errors, user administration, first setup). | `OpenPointsTests.cs` |
+| S11-034 | Low | SMTP | When a message could not be stored, the client saw only a closed connection. It gets 451 now, so it keeps the mail and tries again. | `DataVerbTests.cs`<br>`test_recovery.py` |
 
 ### Tests and workflows
 
@@ -49,27 +60,22 @@ Where to find the results: the workflow `audit-stage11` waits for the other work
 | S11-C02 | Seven assertions ended with `or True` and could not fail. | Made real (all of them hold); the `policy` job refuses such assertions. |
 | S11-C03 | The CSP test of the settings screen opened no section. | It opens every section now; no violation was found. |
 | S11-C04 | Four workflows gave write access to the whole workflow. | Given to the one job that needs it. |
+| S11-C05 | The test of an unavailable relay server sent no request body and took the answer 415 for the expected failure; its stand-in server also accepted one more connection after it was closed. | The test sends a valid request to a closed port; a second test covers a server that accepts and stays silent. |
 
 ## Open points and recommendations
 
 | Severity | Point | Recommendation |
 |---|---|---|
-| Medium | `PUT`/`POST /api/Server` replaces all settings: a missing number or switch in a script's body counts as 0 or false (missing texts are refused). | Read the settings first and send them back complete. A partial update operation would be the clean solution. |
-| Low | The settings file is not written atomically, and the settings screen and the certificate renewal do not share a lock. | Write to a temporary file and rename it; one lock for both writers. |
-| Low | The sender address of a relay rule is not used by Compose and Send. | Decide whether it should be. |
-| Low | A relay rule that points to this server's own listener can be saved and is refused only when it is used. | Also check when saving. |
-| Low | IMAP: a failed name lookup can leave a command scope open; starting and cancelling an export at the same moment can race. | Small code changes; no effect on data was seen. |
-| Low | `STARTTLS` and `EHLO` do not reset a started message; `MAIL` before `EHLO` and loose addresses are accepted. | Acceptable for a test server; do not use it as a mail gateway. |
-| Low | The number of messages in the audit entry of "delete all" can be inaccurate when mail arrives at the same time. | Count in the same statement. |
-| Info | The raw source shows a `Bcc:` header that the sender put there; `--debugsettings` prints settings to the console. | Documented; keep console output private. |
-| Info | Some server messages are still Polish (search errors, user administration, first setup). | Translate with the next text change. |
+| Low | `MAIL` before `EHLO` and loosely written addresses are accepted. | Kept on purpose: scripts and old devices depend on it. Do not use the server as a mail gateway. |
+| Info | The raw source shows a `Bcc:` header that the sender put there. | Kept on purpose: the stored source has to equal the sent one. Only accounts that may see all recipients should get access to such mail. |
+| Info | The installer (MSI texts, PowerShell scripts) and the descriptions of the two roles in the database are Polish. | Translate with the next change of the installer; the role descriptions need a database migration. |
 
 ## Not tested, not read
 
-- Sign-in with a real Microsoft Entra tenant (a local identity provider is used instead).
-- Opening PST and MSG files in Microsoft Outlook (independent parsers are used).
+- Sign-in with a real Microsoft Entra tenant (a local identity provider is used instead). The owner tests it by hand.
+- Opening PST and MSG files in Microsoft Outlook (independent parsers are used). The owner tests it by hand.
 - Load, soak and long fuzz runs on a dedicated runner (it does not exist).
-- The window of the desktop application (only its start and the panel's answer are tested).
+- The window of the desktop application (the start, refused options, two copies at once and the panel's answer are tested).
 - Physical security keys (Chromium's virtual authenticator is used).
 - Code taken over from other projects (`third_party/wix`, the LumiSoft mail library) and some helper functions of `FakeSmtpDeployment.psm1` were covered by tests and scanners, but not read line by line.
 
@@ -94,4 +100,4 @@ New in this stage: `audit-stage11.yml` (rules for workflows and tests, coverage 
 
 ## Coverage matrix
 
-`python3 tools/audit11/matrix.py --out out` lists every feature with its positive, negative, boundary and regression tests, read from the source of the tests. Gaps are accepted only with a written reason in `tools/audit11/accepted-gaps.json`; `--strict` fails on any other gap. "Regression" is listed only where a defect was fixed: a feature that never had a defect has no regression test of its own.
+`python3 tools/audit11/matrix.py --out out` lists every feature with its positive, negative, boundary and regression tests, read from the source of the tests, those of the Windows installer included. Two features have gaps: the sign-in with a live Entra tenant and opening exports in Outlook. Gaps are accepted only with a written reason in `tools/audit11/accepted-gaps.json`; `--strict` fails on any other gap. "Regression" is listed only where a defect was fixed: a feature that never had a defect has no regression test of its own.

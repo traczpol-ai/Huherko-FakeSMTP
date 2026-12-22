@@ -154,3 +154,21 @@ def test_an_ordinary_user_is_refused_by_every_administrator_operation(own):
                 allowed.append((method, path, r.status_code))
     assert checked >= 70, checked
     assert not allowed, allowed
+
+
+@pytest.mark.covers("API.sweep.user_role", "PUT /api/admin/users/{id}")
+def test_a_changed_role_works_at_once_and_own_operations_stay_available(own):
+    """The limit between the two roles, crossed twice while the user stays signed in."""
+    admin = own.admin()
+    uid = admin.create_user("role-switch")["id"]
+    assert admin.put(f"/api/admin/users/{uid}", json={"mustChangePassword": False}).status_code == 200
+    user = Api.login(own, "role-switch", "Tymczasowe-Haslo-Zielone-2026")
+    for path in ("/api/account/me", "/api/Messages", "/api/account/tokens", "/api/mail/folders", "/api/mail/rules", "/api/exports"):
+        assert user.get(path).status_code == 200, path
+    assert user.get("/api/admin/users").status_code == 403
+    for role, expected in (("Administrator", 200), ("User", 403)):
+        r = admin.put(f"/api/admin/users/{uid}", json={"role": role})
+        assert r.status_code == 200, r.text
+        old = user.get("/api/admin/users").status_code           # the session issued for the other role
+        assert old in (401, 403), (role, old)
+        assert Api.login(own, "role-switch", "Tymczasowe-Haslo-Zielone-2026").get("/api/admin/users").status_code == expected

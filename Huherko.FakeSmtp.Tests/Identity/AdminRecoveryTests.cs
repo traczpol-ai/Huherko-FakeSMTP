@@ -105,7 +105,7 @@ namespace Huherko.FakeSmtp.Tests.Identity
             var (code, output) = await Run("rescue", NewPassword + "\n" + NewPassword + "\n");
 
             code.Should().Be(AdminBootstrapCli.ExitOk);
-            output.Should().Contain("Utworzono");
+            output.Should().Contain("created");
             world.NewContext().AppUsers.Single(u => u.UserName == "rescue").IsAdministrator.Should().BeTrue();
             (await Login("rescue", NewPassword)).Succeeded.Should().BeTrue();
         }

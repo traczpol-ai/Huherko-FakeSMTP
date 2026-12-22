@@ -36,8 +36,15 @@ namespace Huherko.FakeSmtp.Server.Export
         {
             if (running.TryGetValue(jobId, out CancellationTokenSource source))
             {
-                source.Cancel();
-                return true;
+                try
+                {
+                    source.Cancel();
+                    return true;
+                }
+                catch (ObjectDisposedException)
+                {
+                    return false; // S11-028: the export ended between the lookup and this call
+                }
             }
 
             return false;

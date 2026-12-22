@@ -50,6 +50,26 @@ public class DataVerbTests
         await TestGoodDataAsync(new[] { data, "." }, data);
     }
 
+    /// <summary>S11-034: a message that could not be stored ended with a closed connection and no reply.</summary>
+    [Fact]
+    public async Task Data_StorageFails_Returns451AndReportsTheError()
+    {
+        TestMocks mocks = new TestMocks();
+        mocks.Connection.SetupGet(c => c.CurrentMessage).Returns(BuilderWithRecipient());
+        mocks.ServerOptions.Setup(b => b.GetMaximumMessageSize(It.IsAny<IConnection>())).ReturnsAsync((long?)null);
+        mocks.ServerOptions.Setup(b => b.OnMessageCompleted(It.IsAny<IConnection>())).Returns(Task.CompletedTask);
+        string[] messageData = { "x", "." };
+        int messageLine = 0;
+        mocks.Connection.Setup(c => c.ReadLineBytes()).Returns(() => Task.FromResult(Encoding.ASCII.GetBytes(messageData[messageLine++])));
+        mocks.Connection.Setup(c => c.CommitMessage()).ThrowsAsync(new System.InvalidOperationException("disk full, internal details"));
+
+        await Assert.ThrowsAsync<System.InvalidOperationException>(() => new DataVerb().Process(mocks.Connection.Object, new SmtpCommand("DATA")));
+
+        mocks.Connection.Verify(c => c.WriteResponse(It.Is<SmtpResponse>(r => r.Code == 451 && !r.Message.Contains("internal"))), Times.Once);
+        mocks.Connection.Verify(c => c.WriteResponse(It.Is<SmtpResponse>(r => r.Code == 250)), Times.Never);
+        mocks.Connection.Verify(c => c.AbortMessage());
+    }
+
     /// <summary>
     ///     The Data_AboveSizeLimit_Rejected
     /// </summary>

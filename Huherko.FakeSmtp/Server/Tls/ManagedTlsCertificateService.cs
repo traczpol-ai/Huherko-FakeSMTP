@@ -30,7 +30,6 @@ namespace Huherko.FakeSmtp.Server.Tls
         public const int MinRsaKeySize = 2048;
 
         private const string ServerAuthOid = "1.3.6.1.5.5.7.3.1";
-        private static readonly Lock SettingsLock = new();
 
         private readonly IOptionsMonitor<ServerOptions> serverOptions;
         private readonly IHostingEnvironmentHelper hostingEnvironmentHelper;
@@ -656,7 +655,7 @@ namespace Huherko.FakeSmtp.Server.Tls
         private void MutateSettings(Action<ServerOptionsSource> change)
         {
             string path = hostingEnvironmentHelper.GetEditableSettingsFilePath();
-            lock (SettingsLock)
+            lock (SettingsFileStore.SyncRoot)
             {
                 SettingsFile file = File.Exists(path)
                     ? JsonSerializer.Deserialize(File.ReadAllText(path), SettingsFileSerializationContext.Default.SettingsFile) ?? new SettingsFile()
@@ -670,7 +669,7 @@ namespace Huherko.FakeSmtp.Server.Tls
                     System.IO.Directory.CreateDirectory(dir);
                 }
 
-                File.WriteAllText(path, JsonSerializer.Serialize(file, SettingsFileSerializationContext.Default.SettingsFile));
+                SettingsFileStore.Write(path, JsonSerializer.Serialize(file, SettingsFileSerializationContext.Default.SettingsFile));
             }
         }
 

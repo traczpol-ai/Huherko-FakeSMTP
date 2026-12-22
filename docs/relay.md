@@ -75,10 +75,12 @@ name (`smtp.partner.example`), a port from 1 to 65535 and a TLS mode (`None`, `A
 `StartTlsWhenAvailable`). The name is stored in ASCII (Punycode). The login and password belong to the rule and are used only
 for that rule's server (no login = unauthenticated connection). The password is stored in the database like the former global
 relay password was stored in the settings file, is never returned by the API and never written to the audit log. An optional
-sender address replaces the envelope sender and `From` header of automatically relayed messages.
+sender address replaces the envelope sender and `From` header of every message that this rule sends, relayed automatically or
+sent with Relay, Reply, Compose or the API.
 
 **The relay server is set only in the rules** (ADR-090). Save refuses a Forward or Redirect rule without a server (`400`,
-field `rules[n].targetHost`). Older rules saved without a server, and the former global server of Settings → Message Relay
+field `rules[n].targetHost`), and a server that is a listener of this instance, because the message would come back to it. A
+listener added later is recognised before sending. Older rules saved without a server, and the former global server of Settings → Message Relay
 (`RelayOptions:SmtpServer`, `SmtpPort`, `TlsMode`, `Login`, `Password`, `SenderAddress`), are handled once at the first start
 of this version: every rule without a server gets that server and its login and password, and the former sender address is
 copied into the rules that have none. After that the global values are not used any more (they may stay in the settings
