@@ -8,6 +8,13 @@ Requirements (unchanged since 1.0.8): Windows 10 1809 / Server 2019+, x64, Power
 
 ## [Unreleased]
 
+## [1.0.25] - 2026-12-22
+
+Security maintenance release: upgrading from 1.0.24 is recommended. No database migrations, no breaking changes.
+
+### Security
+- YamlDotNet is pinned to 18.1.2. Version 16.3.0, pulled in indirectly by NSwag, became subject to the high-severity advisory GHSA-r5w3-c3gf-w53h on 2026-12-22, and the package scan blocked the 1.0.24 pipeline. The server code does not parse YAML, so 1.0.24 was not known to be exploitable, but the vulnerable library was part of its package.
+
 ## [1.0.24] - 2026-12-21
 
 Upgrading from 1.0.23 is recommended: relaying no longer blocks the SMTP server, and the panel Content-Security-Policy is enforced. No database migrations.
