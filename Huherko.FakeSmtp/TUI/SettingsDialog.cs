@@ -186,7 +186,7 @@ namespace Huherko.FakeSmtp.TUI
 
             contentView.Add(new Label
             {
-                Text = "IMAP Port:",
+                Text = "IMAP Port (empty = off):",
                 X = 3,
                 Y = y
             });
@@ -201,7 +201,7 @@ namespace Huherko.FakeSmtp.TUI
 
             contentView.Add(new Label
             {
-                Text = "POP3 Port:",
+                Text = "POP3 Port (empty = off):",
                 X = 3,
                 Y = y
             });
@@ -474,8 +474,8 @@ namespace Huherko.FakeSmtp.TUI
             bindAddressField.Text = serverOptions.BindAddress ?? "";
             remoteConnectionsCheck.SetChecked(serverOptions.AllowRemoteConnections);
             disableIPv6Check.SetChecked(serverOptions.DisableIPv6);
-            imapPortField.Text = serverOptions.ImapPort?.ToString() ?? "143";
-            pop3PortField.Text = serverOptions.Pop3Port?.ToString() ?? "110";
+            imapPortField.Text = PortText(serverOptions.ImapPort);
+            pop3PortField.Text = PortText(serverOptions.Pop3Port);
 
             // TLS settings
             tlsModeCombo.Text = serverOptions.TlsMode.ToString();
@@ -518,11 +518,9 @@ namespace Huherko.FakeSmtp.TUI
                 serverOptions.AllowRemoteConnections = remoteConnectionsCheck.IsChecked();
                 serverOptions.DisableIPv6 = disableIPv6Check.IsChecked();
 
-                if (int.TryParse(imapPortField.Text.ToString(), out int imapPort))
-                    serverOptions.ImapPort = imapPort;
+                serverOptions.ImapPort = ParseOptionalPort(imapPortField.Text.ToString(), serverOptions.ImapPort);
 
-                if (int.TryParse(pop3PortField.Text.ToString(), out int pop3Port))
-                    serverOptions.Pop3Port = pop3Port;
+                serverOptions.Pop3Port = ParseOptionalPort(pop3PortField.Text.ToString(), serverOptions.Pop3Port);
 
                 // TLS settings
                 serverOptions.TlsMode = Enum.Parse<TlsMode>(tlsModeCombo.Text);
@@ -568,6 +566,22 @@ namespace Huherko.FakeSmtp.TUI
                 Tui.ErrorQuery("Error", $"Failed to save settings: {ex.Message}", "OK");
             }
         }
+
+        /// <summary>
+        /// An empty field means that the protocol is off (S11-023: the field used to show the default port of a protocol that was off,
+        /// so saving any setting switched it on). Text that is not a port keeps the current value.
+        /// </summary>
+        internal static int? ParseOptionalPort(string text, int? current)
+        {
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                return null;
+            }
+
+            return int.TryParse(text, out int port) && port is >= 0 and <= 65535 ? port : current;
+        }
+
+        internal static string PortText(int? port) => port?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "";
 
         private void ManageUsers()
         {

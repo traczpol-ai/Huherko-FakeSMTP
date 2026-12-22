@@ -225,6 +225,7 @@ try {
     $DataDir = [System.IO.Path]::GetFullPath($DataDir)
     # Instalacja zmienia uprawnienia całego katalogu danych, a odinstalowanie go usuwa (S11-021).
     if (-not (Test-FakeSmtpSafeDataDirectory -Path $DataDir)) { throw "Katalog danych $DataDir jest katalogiem systemowym albo głównym dysku. Podaj osobny podkatalog (-DataDir)." }
+    if (-not (Test-FakeSmtpSafeDataDirectory -Path $InstallDir)) { throw "Katalog programu $InstallDir jest katalogiem systemowym albo głównym dysku. Podaj osobny podkatalog (-InstallDir)." }
     $sourceExe = Join-Path $SourcePath 'Huherko.FakeSmtp.exe'
     if (-not (Test-Path -LiteralPath $sourceExe)) {
         throw "Nie znaleziono $sourceExe. Podaj -SourcePath z opublikowanym programem (self-contained win-x64)."

@@ -215,7 +215,7 @@
       "id": "S11-021",
       "severity": "Medium",
       "area": "Windows installer",
-      "description": "A drive root or a system directory was accepted as the data directory (`DATADIR`). The installer then replaced the access rights of that whole directory, and the fallback of the uninstaller could delete it, although the uninstall script had refused.",
+      "description": "A drive root or a system directory was accepted as the data directory (`DATADIR`) and as the program directory (`INSTALLDIR`). The installer then replaced the access rights of that whole directory, and the uninstaller could delete it.",
       "status": "fixed",
       "regression_tests": [
         "deploy/windows/msi/CustomActions.Tests/InstallerConfigTests.cs",
@@ -227,6 +227,16 @@
       "severity": "Low",
       "area": "Terminal settings",
       "description": "Saving settings in the terminal interface dropped the other sections of the settings file, and a damaged file was replaced by a new one without its contents.",
+      "status": "fixed",
+      "regression_tests": [
+        "Huherko.FakeSmtp.Tests/Stage11/WorkbookAndTerminalSettingsTests.cs"
+      ]
+    },
+    {
+      "id": "S11-023",
+      "severity": "Medium",
+      "area": "Terminal interface",
+      "description": "Saving settings in the terminal interface switched IMAP and POP3 on when they were off (the installer's default): the empty port was shown as 143 and 110 and saved. \"Delete ALL messages\" emptied only the first mailbox.",
       "status": "fixed",
       "regression_tests": [
         "Huherko.FakeSmtp.Tests/Stage11/WorkbookAndTerminalSettingsTests.cs"
@@ -310,6 +320,6 @@
     "Physical security keys (Chromium's virtual authenticator is used)"
   ],
   "not_read_in_detail": [
-    "Part of the terminal user interface (dialogs and tabs) and part of the Windows installation scripts were covered by tests and scanners, but not read line by line."
+    "Code taken over from other projects (`third_party/wix`, the LumiSoft mail library) and some helper functions of `FakeSmtpDeployment.psm1` were covered by tests and scanners, but not read line by line."
   ]
 }

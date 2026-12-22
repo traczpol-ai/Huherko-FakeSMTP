@@ -78,6 +78,10 @@ namespace Huherko.FakeSmtp.MsiActions
             {
                 errors.Add(new InstallerError(InstallerErrors.InvalidProperty, $"INSTALLDIR musi być pełną ścieżką (np. C:\\Program Files\\HuherkoFakeSMTP), jest '{c.InstallDir}'."));
             }
+            else if (IsProtectedDirectory(c.InstallDir))
+            {
+                errors.Add(new InstallerError(InstallerErrors.InvalidProperty, $"INSTALLDIR nie może być katalogiem głównym dysku ani katalogiem systemowym ('{c.InstallDir}'); podaj osobny podkatalog."));
+            }
 
             c.DataDir = Get("DATADIR");
             if (c.DataDir.Length > 0)

@@ -107,6 +107,8 @@ namespace Huherko.FakeSmtp.MsiActions.Tests
         }
 
         [Theory]
+        [InlineData("INSTALLDIR", @"C:\")]
+        [InlineData("INSTALLDIR", @"C:\Program Files")]
         [InlineData("SMTP_PORT", "0")]
         [InlineData("SMTP_PORT", "65536")]
         [InlineData("SMTP_PORT", "25a")]

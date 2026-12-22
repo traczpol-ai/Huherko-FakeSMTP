@@ -7,9 +7,11 @@ using AwesomeAssertions;
 using DocumentFormat.OpenXml.Packaging;
 using DocumentFormat.OpenXml.Spreadsheet;
 using DocumentFormat.OpenXml.Validation;
+using Huherko.FakeSmtp.Data;
 using Huherko.FakeSmtp.Server.Export;
 using Huherko.FakeSmtp.Server.Settings;
 using Huherko.FakeSmtp.TUI;
+using NSubstitute;
 using Xunit;
 
 namespace Huherko.FakeSmtp.Tests.Stage11
@@ -72,6 +74,38 @@ namespace Huherko.FakeSmtp.Tests.Stage11
             await File.WriteAllTextAsync(file, "{ damaged");
             await Assert.ThrowsAnyAsync<Exception>(() => SettingsManager.SaveSettings(file, new ServerOptions(), new RelayOptions()));
             (await File.ReadAllTextAsync(file)).Should().Be("{ damaged");
+        }
+
+        [Theory]
+        [InlineData("", null)]
+        [InlineData("  ", null)]
+        [InlineData("1143", 1143)]
+        [InlineData("0", 0)]
+        [InlineData("65535", 65535)]
+        [InlineData("65536", 143)]
+        [InlineData("-1", 143)]
+        [InlineData("abc", 143)]
+        public void TerminalSettings_EmptyMailPortMeansOff(string text, int? expected)
+        {
+            SettingsDialog.ParseOptionalPort(text, 143).Should().Be(expected);
+        }
+
+        [Fact]
+        public void TerminalSettings_ProtocolThatIsOffStaysOff()
+        {
+            SettingsDialog.ParseOptionalPort(SettingsDialog.PortText(null), null).Should().BeNull();
+            SettingsDialog.ParseOptionalPort(SettingsDialog.PortText(143), 143).Should().Be(143);
+        }
+
+        [Fact]
+        public async Task Terminal_DeleteAll_EmptiesEveryMailbox()
+        {
+            var repository = Substitute.For<IMessagesRepository>();
+
+            await MessagesTab.DeleteAllMessages(repository, ["Default", "Second"]);
+
+            await repository.Received(1).DeleteAllMessages("Default");
+            await repository.Received(1).DeleteAllMessages("Second");
         }
     }
 }

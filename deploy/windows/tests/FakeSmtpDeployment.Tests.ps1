@@ -1069,6 +1069,16 @@ Describe 'Sprzątanie przy odinstalowaniu (ADR-072)' {
         $check = $text.IndexOf('Test-FakeSmtpSafeDataDirectory -Path $DataDir')
         $check | Should -BeGreaterThan 0
         $check | Should -BeLessThan $text.IndexOf('Set-FakeSmtpDataDirAcl -Path $DataDir')
+        $program = $text.IndexOf('Test-FakeSmtpSafeDataDirectory -Path $InstallDir')
+        $program | Should -BeGreaterThan 0
+        $program | Should -BeLessThan $text.IndexOf('Set-FakeSmtpInstallDirAcl -Path $InstallDir')
+    }
+
+    It 'uninstall-service.ps1 nie usuwa katalogu programu, który jest katalogiem systemowym (S11-021)' {
+        $text = Get-Content -LiteralPath (Join-Path (Split-Path -Path $PSScriptRoot -Parent) 'uninstall-service.ps1') -Raw
+        $program = $text.IndexOf('Test-FakeSmtpSafeDataDirectory -Path $InstallDir')
+        $program | Should -BeGreaterThan 0
+        $program | Should -BeLessThan $text.IndexOf('Remove-FakeSmtpDirectory -Path $InstallDir')
     }
 
     It 'Remove-FakeSmtpDirectory usuwa katalog z zawartością i nie przeszkadza, gdy go nie ma' {

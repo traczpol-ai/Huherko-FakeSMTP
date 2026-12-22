@@ -74,6 +74,7 @@ if (-not $KeepProgramFiles -and (Test-Path -LiteralPath $InstallDir)) {
     if (-not (Test-Path -LiteralPath (Join-Path $InstallDir 'Huherko.FakeSmtp.exe'))) {
         throw "W $InstallDir nie ma Huherko.FakeSmtp.exe; nie usuwam katalogu, który nie wygląda na instalację Huherko FakeSMTP."
     }
+    if (-not (Test-FakeSmtpSafeDataDirectory -Path $InstallDir)) { throw "Katalog programu $InstallDir wygląda na katalog systemowy albo główny dysku; nie usuwam go. Usuń pliki programu ręcznie." }
     Set-Location -LiteralPath ([System.IO.Path]::GetTempPath())
     Remove-FakeSmtpDirectory -Path $InstallDir
     Write-Host "Usunięto katalog programu $InstallDir."

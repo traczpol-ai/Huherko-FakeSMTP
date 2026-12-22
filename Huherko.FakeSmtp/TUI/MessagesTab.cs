@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Data;
 using System.Linq;
+using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -569,9 +570,17 @@ namespace Huherko.FakeSmtp.TUI
             {
                 var messagesRepo = host.Services.GetRequiredService<IMessagesRepository>();
                 var dbContext = host.Services.GetRequiredService<FakeSmtpDbContext>();
-                var mailboxName = dbContext.Mailboxes.FirstOrDefault()?.Name ?? "Default";
-                messagesRepo.DeleteAllMessages(mailboxName).Wait();
+                DeleteAllMessages(messagesRepo, dbContext.Mailboxes.Select(m => m.Name).ToList()).Wait();
                 Refresh();
+            }
+        }
+
+        /// <summary>Empties every mailbox, as the question says; only the first one used to be emptied (S11-023).</summary>
+        internal static async Task DeleteAllMessages(IMessagesRepository repository, IEnumerable<string> mailboxNames)
+        {
+            foreach (string name in mailboxNames)
+            {
+                await repository.DeleteAllMessages(name);
             }
         }
 
