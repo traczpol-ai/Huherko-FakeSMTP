@@ -25,6 +25,7 @@ Result of the stage 11 audit (see [docs/security/audit-stage11.md](docs/security
 - At most 8 messages are relayed at the same time. (S11-012)
 
 ### Fixed
+- Panel: the search box and the field filters work at once. They took effect only when something else refreshed the message list, for example new mail. The panel now also shows when live updates have stopped, and the button to reconnect works. The page size is limited to 1000; a larger one left the list with an error. (S11-019)
 - SMTP and POP3 listeners keep accepting connections after a failed accept; the SMTP one stopped for good while it was still shown as running. (S11-006)
 - SMTP: client text with braces in a reply (for example `{0}`) no longer drops the session. (S11-007)
 - POP3: an empty line is answered with an error instead of dropping the session; messages are sent in blocks instead of byte by byte. (S11-008)

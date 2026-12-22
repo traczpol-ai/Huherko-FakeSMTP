@@ -1,0 +1,93 @@
+# Security, function and code audit, stage 11
+
+December 2026, based on `master` after `fork-v1.0.25`. The machine-readable findings are in [audit-stage11.json](audit-stage11.json).
+
+**Result: 19 groups of defects confirmed and fixed (8 medium, 11 low, none high or critical), each with a regression test.** The open points are listed below. The audit does not show that the application is free of vulnerabilities; it shows what was looked at and what was found.
+
+Where to find the results: the workflow `audit-stage11` waits for the other workflows of the same commit and writes one table with the real result and a link for every job. A job that is missing, skipped or unfinished is reported as NOT PROVEN and never as a pass.
+
+## Scope
+
+- Reading of the server, SMTP, IMAP and POP3 code and of the risky parts of the panel, guided by the chapters of OWASP ASVS 5.0 (the V numbers below).
+- 378 features, including every HTTP operation. With a test that accepts, refuses and checks limits: positive 371, negative 337, boundary 348; a named regression test: 38.
+- The existing scanners (CodeQL, Semgrep, Gitleaks, OSV-Scanner, npm, NuGet, Trivy, OWASP ZAP) keep running in `security.yml`; nothing was removed.
+- Active tests run only against instances that the tests start themselves.
+
+## Fixed
+
+| Id | Severity | Area | What was wrong | Regression test |
+|---|---|---|---|---|
+| S11-001 | Medium | XSS (V1, V3) | The HTML sanitiser and the browser read some markup differently (`<%`, `javascript&colon;`, character references without a semicolon), so active content could pass the sanitiser. The sandboxed preview frame and the Content-Security-Policy still stood in the way. | `HtmlSanitizerParserDifferenceTests.cs`<br>`sanitizer` |
+| S11-002 | Low | XSS (V1, V3) | A duplicated `http-equiv` attribute hid a refresh to another address from the sanitiser. | `HtmlSanitizerParserDifferenceTests.cs`<br>`sanitizer` |
+| S11-003 | Low | Privacy, remote content (V3) | An unterminated `url(` in CSS loaded a remote image although remote content is blocked. | `HtmlSanitizerParserDifferenceTests.cs`<br>`sanitizer` |
+| S11-004 | Medium | Path traversal (V5) | A mail folder named `..` or `C:` became a path in the exported archive, so unpacking it could write outside the chosen folder (Zip Slip). | `ExportSafetyTests.cs`<br>`test_ui_edges.py` |
+| S11-005 | Medium | Denial of service (V12) | SMTP and POP3 waited for ever for a client that connected and stayed silent in the TLS handshake. | `ServerResilienceTests.cs`<br>`Pop3ResilienceTests.cs` |
+| S11-006 | Medium | Availability | One failed accept ended the SMTP listener for good while it was still shown as running. | `ServerResilienceTests.cs`<br>`Pop3ResilienceTests.cs` |
+| S11-007 | Low | Input handling (V2) | Client text with braces was used as a format string in SMTP replies and dropped the session. | `ServerResilienceTests.cs` |
+| S11-008 | Low | Input handling (V2) | An empty POP3 line dropped the session; messages were sent byte by byte. | `Pop3ResilienceTests.cs` |
+| S11-009 | Low | Concurrency | Code that waited for the message queue ran on the queue's own thread and could block it. | `ServerRobustnessTests.cs` |
+| S11-010 | Low | Denial of service | An export that failed unexpectedly stayed "running"; a user could start any number of exports. | `ExportSafetyTests.cs` |
+| S11-011 | Medium | Secrets (V13) | The stored password of a relay rule was kept when the target server changed, so it could be sent to another server. | `RelayDeliveryTests.cs` |
+| S11-012 | Medium | Relay | Attachments reached only the first of several target servers, bounces got a sender, one invalid recipient stopped the others, connections stayed open, Compose and Reply accepted the server's own listener as the target. | `RelayDeliveryTests.cs` |
+| S11-013 | Low | Logic | An SMTP session that was still open could be deleted, which broke the running session. | `ServerRobustnessTests.cs` |
+| S11-014 | Low | Input validation (V2) | Several invalid inputs answered 500; missing server settings would have been stored as zero. | `ServerRobustnessTests.cs`<br>`ServerSettingsInputTests.cs`<br>`test_api_boundary_sweep.py` |
+| S11-015 | Low | Performance | Bulk operations and every start loaded whole messages into memory. | `ServerRobustnessTests.cs` |
+| S11-016 | Low | HTML injection (V1) | The From header was put into the reply as HTML: the address was lost and a remote image could be inserted. The editor does not run scripts. | `replyquote.test.ts`<br>`test_ui_forms.py` |
+| S11-017 | Low | Function | The syntax check of the expression editor used `new Function`, which the enforced policy blocks, so every expression was reported as invalid. | `test_ui_forms.py` |
+| S11-018 | Medium | SMTP smuggling (V1) | `<LF>.<LF>` and a stray carriage return next to the dot ended the message of a client that uses CRLF. Behind another mail server this allowed a second message with a forged sender. The earlier fix RA-004 covered only part of the cases. | `test_protocol_edges.py` |
+| S11-019 | Medium | Function | Search box and field filters did nothing by themselves: the result came only when something else refreshed the list. The panel did not show that live updates had stopped, and the reconnect button had no effect. A page size over 1000 left the list with an error. | `test_ui_edges.py`<br>`componentfields.test.ts` |
+
+### Tests and workflows
+
+| Id | What was wrong | Now |
+|---|---|---|
+| S11-C01 | `test_admin_more.py` and the desktop test project were started by no workflow; the desktop test also looked for the program in a folder that does not exist. | Both run now; the `policy` job fails when a test file or project is started by no workflow. |
+| S11-C02 | Seven assertions ended with `or True` and could not fail. | Made real (all of them hold); the `policy` job refuses such assertions. |
+| S11-C03 | The CSP test of the settings screen opened no section. | It opens every section now; no violation was found. |
+| S11-C04 | Four workflows gave write access to the whole workflow. | Given to the one job that needs it. |
+
+## Open points and recommendations
+
+| Severity | Point | Recommendation |
+|---|---|---|
+| Medium | `PUT`/`POST /api/Server` replaces all settings: a missing number or switch in a script's body counts as 0 or false (missing texts are refused). | Read the settings first and send them back complete. A partial update operation would be the clean solution. |
+| Low | The settings file is not written atomically, and the settings screen and the certificate renewal do not share a lock. | Write to a temporary file and rename it; one lock for both writers. |
+| Low | The sender address of a relay rule is not used by Compose and Send. | Decide whether it should be. |
+| Low | A relay rule that points to this server's own listener can be saved and is refused only when it is used. | Also check when saving. |
+| Low | IMAP: a failed name lookup can leave a command scope open; starting and cancelling an export at the same moment can race. | Small code changes; no effect on data was seen. |
+| Low | `STARTTLS` and `EHLO` do not reset a started message; `MAIL` before `EHLO` and loose addresses are accepted. | Acceptable for a test server; do not use it as a mail gateway. |
+| Low | The number of messages in the audit entry of "delete all" can be inaccurate when mail arrives at the same time. | Count in the same statement. |
+| Info | The raw source shows a `Bcc:` header that the sender put there; `--debugsettings` prints settings to the console. | Documented; keep console output private. |
+| Info | Some server messages are still Polish (search errors, user administration, first setup). | Translate with the next text change. |
+
+## Not tested, not read
+
+- Sign-in with a real Microsoft Entra tenant (a local identity provider is used instead).
+- Opening PST and MSG files in Microsoft Outlook (independent parsers are used).
+- Load, soak and long fuzz runs on a dedicated runner (it does not exist).
+- The window of the desktop application (only its start and the panel's answer are tested).
+- Physical security keys (Chromium's virtual authenticator is used).
+- The table and CSV writers of the export, the terminal user interface, the desktop window code and part of the Windows installation scripts were covered by tests and scanners, but not read line by line.
+
+## The 12 test categories
+
+| Category | Where it runs |
+|---|---|
+| Unit tests | `fork - Windows package (win-x64)`: unit-tests; `audit-stage6`: unit-extra |
+| Integration tests | `QA - functional tests`: Integration tests; `fork - Windows package (win-x64)`: Build win-x64; `fork - Windows package (win-x64)`: Instalacja uslugi; `fork - Windows package (win-x64)`: Test MSI |
+| Functional tests | `QA - functional tests`: QA api; `QA - functional tests`: QA ui; `QA - functional tests`: Panel forms; `audit-stage6`: functional-ui; `audit-stage11`: desktop |
+| Security tests | `security-stage8`: integrity-resilience; `security-stage8`: ui-security; `security`: dast; `security`: container; `audit-stage11`: sanitizer |
+| SMTP protocol tests | `QA - functional tests`: QA smtp; `QA - quality tests`: contract-conformance-idempotency |
+| SMTP and MIME fuzzing | `security-stage8`: mime-fuzz; `QA - quality tests`: property-differential |
+| API security tests (with OWASP ZAP) | `security`: dast; `security-stage8`: authz-session; `QA - functional tests`: QA api |
+| ACL isolation tests | `security-stage8`: authz-session; `fork - Windows package (win-x64)`: unit-tests |
+| Dependency scanning (OSV-Scanner, npm, NuGet, Trivy) | `security`: dependencies; `security`: trivy |
+| Secret scanning (Gitleaks) | `security`: secrets |
+| Static code analysis (CodeQL, Semgrep) | `security`: codeql (csharp); `security`: codeql (javascript-typescript); `security`: semgrep; `audit-stage11`: policy |
+| Regression tests | `QA - functional tests`: QA regression-recovery; `QA - quality tests`: configuration-observability; `audit-stage6`: report |
+
+New in this stage: `audit-stage11.yml` (rules for workflows and tests, coverage matrix, sanitiser fuzzing in Chromium, desktop start, combined table) and, in the existing workflows, boundary values and an ordinary user against every API operation, the edges of the SMTP protocol, administrator operations, passkeys, and refused and boundary input in the panel.
+
+## Coverage matrix
+
+`python3 tools/audit11/matrix.py --out out` lists every feature with its positive, negative, boundary and regression tests, read from the source of the tests. Gaps are accepted only with a written reason in `tools/audit11/accepted-gaps.json`; `--strict` fails on any other gap. "Regression" is listed only where a defect was fixed: a feature that never had a defect has no regression test of its own.

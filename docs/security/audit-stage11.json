@@ -1,0 +1,284 @@
+{
+  "stage": 11,
+  "findings": [
+    {
+      "id": "S11-001",
+      "severity": "Medium",
+      "area": "XSS (V1, V3)",
+      "description": "The HTML sanitiser and the browser read some markup differently (`<%`, `javascript&colon;`, character references without a semicolon), so active content could pass the sanitiser. The sandboxed preview frame and the Content-Security-Policy still stood in the way.",
+      "status": "fixed",
+      "regression_tests": [
+        "Huherko.FakeSmtp.Tests/Stage11/HtmlSanitizerParserDifferenceTests.cs",
+        "tools/audit11/sanitizer"
+      ]
+    },
+    {
+      "id": "S11-002",
+      "severity": "Low",
+      "area": "XSS (V1, V3)",
+      "description": "A duplicated `http-equiv` attribute hid a refresh to another address from the sanitiser.",
+      "status": "fixed",
+      "regression_tests": [
+        "Huherko.FakeSmtp.Tests/Stage11/HtmlSanitizerParserDifferenceTests.cs",
+        "tools/audit11/sanitizer"
+      ]
+    },
+    {
+      "id": "S11-003",
+      "severity": "Low",
+      "area": "Privacy, remote content (V3)",
+      "description": "An unterminated `url(` in CSS loaded a remote image although remote content is blocked.",
+      "status": "fixed",
+      "regression_tests": [
+        "Huherko.FakeSmtp.Tests/Stage11/HtmlSanitizerParserDifferenceTests.cs",
+        "tools/audit11/sanitizer"
+      ]
+    },
+    {
+      "id": "S11-004",
+      "severity": "Medium",
+      "area": "Path traversal (V5)",
+      "description": "A mail folder named `..` or `C:` became a path in the exported archive, so unpacking it could write outside the chosen folder (Zip Slip).",
+      "status": "fixed",
+      "regression_tests": [
+        "Huherko.FakeSmtp.Tests/Stage11/ExportSafetyTests.cs",
+        "tools/qa/tests/test_ui_edges.py"
+      ]
+    },
+    {
+      "id": "S11-005",
+      "severity": "Medium",
+      "area": "Denial of service (V12)",
+      "description": "SMTP and POP3 waited for ever for a client that connected and stayed silent in the TLS handshake.",
+      "status": "fixed",
+      "regression_tests": [
+        "smtpserver/Rnwood.SmtpServer.Tests/ServerResilienceTests.cs",
+        "Huherko.FakeSmtp.Tests/Stage11/Pop3ResilienceTests.cs"
+      ]
+    },
+    {
+      "id": "S11-006",
+      "severity": "Medium",
+      "area": "Availability",
+      "description": "One failed accept ended the SMTP listener for good while it was still shown as running.",
+      "status": "fixed",
+      "regression_tests": [
+        "smtpserver/Rnwood.SmtpServer.Tests/ServerResilienceTests.cs",
+        "Huherko.FakeSmtp.Tests/Stage11/Pop3ResilienceTests.cs"
+      ]
+    },
+    {
+      "id": "S11-007",
+      "severity": "Low",
+      "area": "Input handling (V2)",
+      "description": "Client text with braces was used as a format string in SMTP replies and dropped the session.",
+      "status": "fixed",
+      "regression_tests": [
+        "smtpserver/Rnwood.SmtpServer.Tests/ServerResilienceTests.cs"
+      ]
+    },
+    {
+      "id": "S11-008",
+      "severity": "Low",
+      "area": "Input handling (V2)",
+      "description": "An empty POP3 line dropped the session; messages were sent byte by byte.",
+      "status": "fixed",
+      "regression_tests": [
+        "Huherko.FakeSmtp.Tests/Stage11/Pop3ResilienceTests.cs"
+      ]
+    },
+    {
+      "id": "S11-009",
+      "severity": "Low",
+      "area": "Concurrency",
+      "description": "Code that waited for the message queue ran on the queue's own thread and could block it.",
+      "status": "fixed",
+      "regression_tests": [
+        "Huherko.FakeSmtp.Tests/Stage11/ServerRobustnessTests.cs"
+      ]
+    },
+    {
+      "id": "S11-010",
+      "severity": "Low",
+      "area": "Denial of service",
+      "description": "An export that failed unexpectedly stayed \"running\"; a user could start any number of exports.",
+      "status": "fixed",
+      "regression_tests": [
+        "Huherko.FakeSmtp.Tests/Stage11/ExportSafetyTests.cs"
+      ]
+    },
+    {
+      "id": "S11-011",
+      "severity": "Medium",
+      "area": "Secrets (V13)",
+      "description": "The stored password of a relay rule was kept when the target server changed, so it could be sent to another server.",
+      "status": "fixed",
+      "regression_tests": [
+        "Huherko.FakeSmtp.Tests/Stage11/RelayDeliveryTests.cs"
+      ]
+    },
+    {
+      "id": "S11-012",
+      "severity": "Medium",
+      "area": "Relay",
+      "description": "Attachments reached only the first of several target servers, bounces got a sender, one invalid recipient stopped the others, connections stayed open, Compose and Reply accepted the server's own listener as the target.",
+      "status": "fixed",
+      "regression_tests": [
+        "Huherko.FakeSmtp.Tests/Stage11/RelayDeliveryTests.cs"
+      ]
+    },
+    {
+      "id": "S11-013",
+      "severity": "Low",
+      "area": "Logic",
+      "description": "An SMTP session that was still open could be deleted, which broke the running session.",
+      "status": "fixed",
+      "regression_tests": [
+        "Huherko.FakeSmtp.Tests/Stage11/ServerRobustnessTests.cs"
+      ]
+    },
+    {
+      "id": "S11-014",
+      "severity": "Low",
+      "area": "Input validation (V2)",
+      "description": "Several invalid inputs answered 500; missing server settings would have been stored as zero.",
+      "status": "fixed",
+      "regression_tests": [
+        "Huherko.FakeSmtp.Tests/Stage11/ServerRobustnessTests.cs",
+        "Huherko.FakeSmtp.Tests/Stage11/ServerSettingsInputTests.cs",
+        "tools/qa/tests/test_api_boundary_sweep.py"
+      ]
+    },
+    {
+      "id": "S11-015",
+      "severity": "Low",
+      "area": "Performance",
+      "description": "Bulk operations and every start loaded whole messages into memory.",
+      "status": "fixed",
+      "regression_tests": [
+        "Huherko.FakeSmtp.Tests/Stage11/ServerRobustnessTests.cs"
+      ]
+    },
+    {
+      "id": "S11-016",
+      "severity": "Low",
+      "area": "HTML injection (V1)",
+      "description": "The From header was put into the reply as HTML: the address was lost and a remote image could be inserted. The editor does not run scripts.",
+      "status": "fixed",
+      "regression_tests": [
+        "Huherko.FakeSmtp/ClientApp/tests/replyquote.test.ts",
+        "tools/qa/tests/test_ui_forms.py"
+      ]
+    },
+    {
+      "id": "S11-017",
+      "severity": "Low",
+      "area": "Function",
+      "description": "The syntax check of the expression editor used `new Function`, which the enforced policy blocks, so every expression was reported as invalid.",
+      "status": "fixed",
+      "regression_tests": [
+        "tools/qa/tests/test_ui_forms.py"
+      ]
+    },
+    {
+      "id": "S11-018",
+      "severity": "Medium",
+      "area": "SMTP smuggling (V1)",
+      "description": "`<LF>.<LF>` and a stray carriage return next to the dot ended the message of a client that uses CRLF. Behind another mail server this allowed a second message with a forged sender. The earlier fix RA-004 covered only part of the cases.",
+      "status": "fixed",
+      "regression_tests": [
+        "tools/qa/tests/test_protocol_edges.py"
+      ]
+    },
+    {
+      "id": "S11-019",
+      "severity": "Medium",
+      "area": "Function",
+      "description": "Search box and field filters did nothing by themselves: the result came only when something else refreshed the list. The panel did not show that live updates had stopped, and the reconnect button had no effect. A page size over 1000 left the list with an error.",
+      "status": "fixed",
+      "regression_tests": [
+        "tools/qa/tests/test_ui_edges.py",
+        "Huherko.FakeSmtp/ClientApp/tests/componentfields.test.ts"
+      ]
+    }
+  ],
+  "ci_findings": [
+    {
+      "id": "S11-C01",
+      "description": "`test_admin_more.py` and the desktop test project were started by no workflow; the desktop test also looked for the program in a folder that does not exist.",
+      "resolution": "Both run now; the `policy` job fails when a test file or project is started by no workflow."
+    },
+    {
+      "id": "S11-C02",
+      "description": "Seven assertions ended with `or True` and could not fail.",
+      "resolution": "Made real (all of them hold); the `policy` job refuses such assertions."
+    },
+    {
+      "id": "S11-C03",
+      "description": "The CSP test of the settings screen opened no section.",
+      "resolution": "It opens every section now; no violation was found."
+    },
+    {
+      "id": "S11-C04",
+      "description": "Four workflows gave write access to the whole workflow.",
+      "resolution": "Given to the one job that needs it."
+    }
+  ],
+  "open": [
+    {
+      "severity": "Medium",
+      "description": "`PUT`/`POST /api/Server` replaces all settings: a missing number or switch in a script's body counts as 0 or false (missing texts are refused).",
+      "recommendation": "Read the settings first and send them back complete. A partial update operation would be the clean solution."
+    },
+    {
+      "severity": "Low",
+      "description": "The settings file is not written atomically, and the settings screen and the certificate renewal do not share a lock.",
+      "recommendation": "Write to a temporary file and rename it; one lock for both writers."
+    },
+    {
+      "severity": "Low",
+      "description": "The sender address of a relay rule is not used by Compose and Send.",
+      "recommendation": "Decide whether it should be."
+    },
+    {
+      "severity": "Low",
+      "description": "A relay rule that points to this server's own listener can be saved and is refused only when it is used.",
+      "recommendation": "Also check when saving."
+    },
+    {
+      "severity": "Low",
+      "description": "IMAP: a failed name lookup can leave a command scope open; starting and cancelling an export at the same moment can race.",
+      "recommendation": "Small code changes; no effect on data was seen."
+    },
+    {
+      "severity": "Low",
+      "description": "`STARTTLS` and `EHLO` do not reset a started message; `MAIL` before `EHLO` and loose addresses are accepted.",
+      "recommendation": "Acceptable for a test server; do not use it as a mail gateway."
+    },
+    {
+      "severity": "Low",
+      "description": "The number of messages in the audit entry of \"delete all\" can be inaccurate when mail arrives at the same time.",
+      "recommendation": "Count in the same statement."
+    },
+    {
+      "severity": "Info",
+      "description": "The raw source shows a `Bcc:` header that the sender put there; `--debugsettings` prints settings to the console.",
+      "recommendation": "Documented; keep console output private."
+    },
+    {
+      "severity": "Info",
+      "description": "Some server messages are still Polish (search errors, user administration, first setup).",
+      "recommendation": "Translate with the next text change."
+    }
+  ],
+  "not_tested": [
+    "Sign-in with a real Microsoft Entra tenant (a local identity provider is used instead)",
+    "Opening PST and MSG files in Microsoft Outlook (independent parsers are used)",
+    "Load, soak and long fuzz runs on a dedicated runner (it does not exist)",
+    "The window of the desktop application (only its start and the panel's answer are tested)",
+    "Physical security keys (Chromium's virtual authenticator is used)"
+  ],
+  "not_read_in_detail": [
+    "The table and CSV writers of the export, the terminal user interface, the desktop window code and part of the Windows installation scripts were covered by tests and scanners, but not read line by line."
+  ]
+}

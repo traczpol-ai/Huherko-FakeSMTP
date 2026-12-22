@@ -20,8 +20,12 @@ namespace Huherko.FakeSmtp.Desktop.Tests
         [Fact]
         public void LaunchAndCheckUILoaded()
         {
-            RunE2ETest(ctx => { });
-
+            RunE2ETest(ctx =>
+            {
+                using HttpClient client = new() { BaseAddress = ctx.BaseUrl, Timeout = TimeSpan.FromSeconds(20) };
+                Assert.Equal(System.Net.HttpStatusCode.OK, client.GetAsync("api/Version").GetAwaiter().GetResult().StatusCode);
+                Assert.Contains("<script", client.GetStringAsync("/").GetAwaiter().GetResult());
+            });
         }
 
 
@@ -46,16 +50,14 @@ namespace Huherko.FakeSmtp.Desktop.Tests
             {
                 binary = "dotnet";
 
-                //.NETCoreapp,Version=v3.1
-                string framework = typeof(Huherko.FakeSmtp.Desktop.Program)
-                    .Assembly
-                    .GetCustomAttribute<TargetFrameworkAttribute>()?
-                    .FrameworkName!;
+                // The tests run from bin/<configuration>/<framework>; the application is built with the same two names. The name made
+                // from TargetFrameworkAttribute lacked "-windows", so the test looked in a folder that does not exist (stage 11).
+                string testFolder = Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory);
+                string framework = Path.GetFileName(testFolder);
+                string configuration = Path.GetFileName(Path.GetDirectoryName(testFolder)!);
 
-                //netcoreapp3.1
-                string folder = framework.TrimStart('.').Replace("CoreApp,Version=v", "").ToLower();
-
-                string mainModule = Path.GetFullPath($"../../../../Huherko.FakeSmtp.Desktop/bin/Debug/{folder}/Huherko.FakeSmtp.Desktop.dll");
+                string mainModule = Path.GetFullPath($"../../../../Huherko.FakeSmtp.Desktop/bin/{configuration}/{framework}/Huherko.FakeSmtp.Desktop.dll", testFolder);
+                Assert.True(File.Exists(mainModule), $"The application is not built: {mainModule}");
                 args.Insert(0, mainModule);
 
             }

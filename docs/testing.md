@@ -116,6 +116,7 @@ ones; `history.py` keeps results on the `qa-history` branch and compares perform
 |---|---|---|
 | `qa-functional` | PR, push, daily | build, unit, API, SMTP, UI, E2E, security-relevant suites |
 | `qa-quality` | PR, push, daily | contract, conformance, idempotency, configuration, property/differential, gate self-tests, reproducible build, light load (daily) |
+| `audit-stage11` | PR, push, weekly | rules for workflows and tests, coverage matrix with positive, negative and boundary tests, sanitiser fuzzing in Chromium, desktop start, one table of all test categories |
 | `quality-gate` | PR | single check "Quality Gate" built from `tools/qa/gate-policy.json` |
 | `qa-docker` | PR (docker paths), push | fresh install, configuration, recovery in a container |
 | `qa-reliability` | push, daily | reliability, recovery, chaos |

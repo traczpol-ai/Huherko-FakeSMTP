@@ -8,7 +8,7 @@
     <div style="flex: 0 0 content; align-self: center;">Page size:</div>
 
 
-    <el-input style="flex: 0 0 85px;" placeholder="Page size" v-model.number="pageSize" min="1" type="number" @change="onPageSizeChange"
+    <el-input style="flex: 0 0 85px;" placeholder="Page size" v-model.number="pageSize" min="1" max="1000" type="number" @change="onPageSizeChange"
       size="small"></el-input>
   </div>
 </template>
@@ -17,7 +17,7 @@
 import { Component, Vue, Emit, Prop, Watch, toNative } from "vue-facing-decorator";
 
 import PagedResult from "@/ApiClient/PagedResult";
-import ClientSettingsManager from "@/ApiClient/ClientSettingsManager";
+import ClientSettingsManager, { clampPageSize } from "@/ApiClient/ClientSettingsManager";
 
 
 @Component({})
@@ -60,7 +60,7 @@ class MessageListPager extends Vue {
 
   @Emit()
   onPageSizeChange(pageSize: number) {
-    if (pageSize < 1) this.pageSize = 1;
+    this.pageSize = clampPageSize(pageSize);
     // Save the page size to local storage
     ClientSettingsManager.updateClientSettings({ pageSize: this.pageSize });
     return this.pageSize;

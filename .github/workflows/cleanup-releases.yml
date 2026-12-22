@@ -5,12 +5,14 @@ on:
     types: [published]
   workflow_dispatch:
 
-permissions:
-  contents: write
+# The write access is given to the job that needs it, not to the whole workflow.
+permissions: {}
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write        # delete releases
     steps:
       # Replaces dev-drprasad/delete-older-releases@v0.3.4 (node20 action, no node24 release)
       # with the same logic: among non-draft releases whose tag matches DELETE_TAG_PATTERN

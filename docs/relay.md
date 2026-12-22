@@ -28,7 +28,7 @@ The **Relay rules** tab (`#/relay-rules`), for the Administrator role only. A ru
 | Action | **Forward**: send to the recipient; **Redirect**: send to the given addresses instead of the recipient; **Block**: do not send (an exception to rules further down) |
 | Scope | **Automatic**: messages received over SMTP; **Manual**: the administrator's Relay, Reply and Compose; **Both**: both |
 | Target server | **required** for Forward and Redirect: IP address or DNS name of an SMTP server, port (default 25) and TLS mode (default Auto) |
-| Login, Password | optional login and password for that server (empty = no authentication); the password is never shown again, an empty field keeps it |
+| Login, Password | optional login and password for that server (empty = no authentication); the password is never shown again, an empty field keeps it, unless the server of the rule changes: then type it again |
 | Sender address | optional; replaces the envelope sender and the `From` header of messages sent by this rule (empty = original sender) |
 | Conditions | at least one (list below) |
 

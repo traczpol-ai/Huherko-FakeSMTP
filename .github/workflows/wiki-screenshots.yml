@@ -6,8 +6,8 @@ name: Wiki screenshots
 on:
   workflow_dispatch:
 
-permissions:
-  contents: write
+# The write access is given to the job that needs it, not to the whole workflow.
+permissions: {}
 
 env:
   DOTNET_NOLOGO: 'true'
@@ -17,8 +17,12 @@ jobs:
   screenshots:
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: true   # this job pushes the review branch
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
         with:
           dotnet-version: '11.0.x'

@@ -28,9 +28,10 @@ VALUES = {
 }
 
 
-@pytest.fixture(scope="module")
+@pytest.fixture()
 def own():
-    # The sweep changes settings, so it has its own instance, without the API rate limit it would run into.
+    # Each part changes settings and sends wrong passwords (the account is locked afterwards), so each has its own instance,
+    # without the API rate limit it would run into.
     s = Server(env={"SERVEROPTIONS__APIRATELIMITPERMINUTE": "0", "SERVEROPTIONS__APIANONYMOUSRATELIMITPERMINUTE": "0"}).start()
     yield s
     s.cleanup()

@@ -31,6 +31,9 @@ BOUNDARY = re.compile(
     re.I)
 DEFECT = re.compile(r"\b(?:S11|QA|SA|R[345]|S8|A6|R\d)-\d{2,3}\b|\bqa0\d\d\b|\bO[1-8]\b|issue #\d+|regress", re.I)
 
+# Endpoints that the OpenAPI document leaves out on purpose.
+OUTSIDE_OPENAPI = {"GET /setup", "POST /setup", "POST /csp-report"}
+
 
 def norm(op):
     method, _, path = op.partition(" ")
@@ -116,7 +119,7 @@ def build():
     known = {f[0] for f in qa.FEATURES}
     for op in ops:
         rows.append((op, "HTTP API", op, by_feature.get(norm(op), [])))
-    unknown = sorted(c for c in by_feature if c not in known and not c.startswith("BUG.") and c not in {norm(o) for o in ops})
+    unknown = sorted(c for c in by_feature if c not in known and not c.startswith("BUG.") and c not in {norm(o) for o in ops} | OUTSIDE_OPENAPI)
     out = []
     for fid, area, name, tests in rows:
         cell = {k: sorted({t["id"] for t in tests if k in t["kinds"]}) for k in KINDS}

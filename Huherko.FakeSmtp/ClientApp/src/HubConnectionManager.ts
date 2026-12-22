@@ -1,4 +1,5 @@
 import { HubConnection, HubConnectionBuilder, LogLevel } from '@microsoft/signalr';
+import { reactive } from 'vue';
 import Server from './ApiClient/Server';
 import ServerController from './ApiClient/ServerController';
 
@@ -12,7 +13,8 @@ export default class HubConnectionManager {
 
     constructor(url: string) {
         this._connection = new HubConnectionBuilder().withUrl(url, { logMessageContent: true }).configureLogging(LogLevel.Trace).build();
-        this._connection.onclose(this.onConnectionClosed.bind(this));
+        // S11-019: the state must change on the reactive object, otherwise the panel never shows that live updates stopped.
+        this._connection.onclose(this.onConnectionClosed.bind(reactive(this)));
         this._connection.onreconnected(() => {
             for (const connectedCallback of this.connectedCallbacks) {
                 connectedCallback();

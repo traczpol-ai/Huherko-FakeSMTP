@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Uses the published application (AppDir), so the check runs against the same files as the other tests. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <Nullable>disable</Nullable>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="Huherko.FakeSmtp"><HintPath>$(AppDir)/Huherko.FakeSmtp.dll</HintPath></Reference>
+    <Reference Include="HtmlAgilityPack"><HintPath>$(AppDir)/HtmlAgilityPack.dll</HintPath></Reference>
+  </ItemGroup>
+</Project>

@@ -141,7 +141,7 @@ jobs:
           - layer: smtp
             files: tests/test_smtp_flow.py tests/test_imap_pop3.py
           - layer: ui
-            files: tests/test_ui.py tests/test_ui_forms.py tests/test_ui_relay_rules.py tests/test_ui_csp.py tests/test_ui_passkeys.py
+            files: tests/test_ui.py tests/test_ui_forms.py tests/test_ui_relay_rules.py tests/test_ui_csp.py tests/test_ui_edges.py tests/test_ui_passkeys.py
           - layer: regression-recovery
             files: tests/test_regressions.py tests/test_recovery.py tests/test_scale_regression.py
     steps:

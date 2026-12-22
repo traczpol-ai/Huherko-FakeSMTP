@@ -1,0 +1,175 @@
+# Stage 11 audit: the checks that no other workflow has, and one table with the real results of all of them.
+#
+#   policy     every workflow is pinned and has the smallest permissions; every test file is started by some workflow;
+#              no assertion that is always true; every feature has a positive, negative and boundary test or a written reason
+#   sanitizer  random HTML and CSS through the message sanitiser, the result opened in Chromium (scripts on and off)
+#   desktop    the Windows desktop application starts and shows the panel (its test project ran in no workflow before)
+#   siblings   waits for the other workflows of this commit and records their conclusions
+#   report     table of the 12 test categories of the audit; a category without a finished successful run is not a PASS
+#
+# Active tests only use instances and pages that the job itself starts.
+name: audit-stage11
+
+on:
+  pull_request:
+  push:
+    branches:
+      - master
+  schedule:
+    - cron: '15 5 * * 3'   # Wednesday, sanitiser with new random samples
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: audit-stage11-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_NOLOGO: 'true'
+  DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
+
+jobs:
+  policy:
+    name: policy
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - run: python3 -m pip install "pyyaml>=6" "pytest>=8"
+      - name: Self-tests of the rules
+        run: python3 -m pytest tools/audit11/selftest -q
+      - name: Rules for workflows and tests
+        run: python3 tools/audit11/workflow_policy.py --out out/policy.json
+      - name: Coverage matrix (positive, negative, boundary, regression)
+        if: always()
+        run: python3 tools/audit11/matrix.py --out out --strict
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: audit11-policy
+          path: out
+          retention-days: 90
+
+  sanitizer:
+    name: sanitizer
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          dotnet-version: '11.0.x'
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '26'
+      - name: Build the application and the sample generator
+        run: |
+          dotnet publish Huherko.FakeSmtp/Huherko.FakeSmtp.csproj -c Release -p:SkipClientApp=true -o out/app
+          dotnet build tools/audit11/sanitizer -c Release -p:AppDir="$GITHUB_WORKSPACE/out/app" -o out/generator
+      - name: Chromium
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npx playwright install --with-deps chromium
+      - name: Sanitise and open in the browser
+        env:
+          # Pull requests: fixed seeds, so a failure can be repeated. Schedule: new samples each time (the seed is printed).
+          RANDOM_SEEDS: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
+          RUN: ${{ github.run_id }}
+        run: |
+          seeds="11 12"
+          if [ "$RANDOM_SEEDS" = true ]; then seeds="$((RUN % 1000000)) $((RUN % 999983 + 1)) $((RUN % 999979 + 2))"; fi
+          rc=0
+          for seed in $seeds; do
+            dotnet out/generator/sanitizer.dll "$seed" 1500 "out/pairs-$seed.json"
+            node tools/audit11/sanitizer/check.js "out/pairs-$seed.json" | tee -a out/sanitizer.log || rc=1
+          done
+          exit $rc
+        shell: bash
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: audit11-sanitizer
+          path: |
+            out/pairs-*.json
+            out/sanitizer.log
+          retention-days: 30
+          if-no-files-found: warn
+
+  desktop:
+    name: desktop
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          dotnet-version: '11.0.x'
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '26'
+      - name: Start the desktop application and read the panel
+        run: dotnet test Huherko.FakeSmtp.Desktop.Tests/Huherko.FakeSmtp.Desktop.Tests.csproj --logger "console;verbosity=detailed"
+
+  siblings:
+    name: siblings
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Wait for the other workflows of this commit and record their jobs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          EVENT: ${{ github.event_name }}
+        run: python3 tools/audit11/category_report.py collect --repo "$GITHUB_REPOSITORY" --sha "$SHA" --event "$EVENT" --self "$GITHUB_RUN_ID" --wait-minutes 90 --out out/runs.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: audit11-runs
+          path: out/runs.json
+          retention-days: 90
+          if-no-files-found: warn
+
+  report:
+    name: report
+    needs: [policy, sanitizer, desktop, siblings]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        continue-on-error: true
+        with:
+          pattern: audit11-*
+          path: artifacts
+      - name: Table of the categories
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          rc=0
+          python3 tools/audit11/category_report.py write --runs artifacts/audit11-runs/runs.json --matrix artifacts/audit11-policy/matrix.json \
+            --run-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --out out || rc=$?
+          cat out/audit-stage11-results.md | tee -a "$GITHUB_STEP_SUMMARY"
+          exit $rc
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: audit-stage11-report
+          path: out
+          retention-days: 90

@@ -28,7 +28,7 @@ def start_data(c, to="edge@host.test"):
 @pytest.mark.covers("RFC5321.end_of_data", "SMTP.receive")
 @pytest.mark.parametrize("name,ending", [("LF.LF", b"\n.\n"), ("LF.CRLF", b"\n.\r\n"), ("CRLF.LF", b"\r\n.\n"), ("CR.CR", b"\r.\r"),
                                          ("CRLF-CR.CRLF", b"\r\n\r.\r\n"), ("CRLF.CRCRLF", b"\r\n.\r\r\n"), ("CR.CRLF", b"\r.\r\n")])
-def test_only_crlf_dot_crlf_ends_the_message_of_a_crlf_client(srv, admin, c, name, ending):
+def test_other_line_ends_around_the_dot_are_refused_as_end_of_data(srv, admin, c, name, ending):
     """S11-018 (RFC 5321 2.3.8, 4.1.1.4): a relay passes a message on with such a sequence inside; if it ended the message here, the rest
     would run as commands and store a second message with any sender (SMTP smuggling)."""
     tag = uuid.uuid4().hex[:10]

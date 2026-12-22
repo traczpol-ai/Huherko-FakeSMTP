@@ -1292,7 +1292,6 @@
             }
         }
 
-        private debouncedRefresh = debounce(() => this.refresh(false), 200);
 
         @Watch("searchTerm")
         onSearchTermChanged() {
@@ -1301,7 +1300,13 @@
             // Don't update URL for search - filters not stored in URL
         }
         
-        debouncedDoSearch = debounce(() => this.refresh(false), 200);
+        // S11-019: created per component in created(). In a field initialiser "this" is the sample object that
+        // vue-facing-decorator reads the defaults from, so the search refreshed that object and not the list.
+        debouncedDoSearch!: () => void;
+
+        created() {
+            this.debouncedDoSearch = debounce(() => this.refresh(false), 200);
+        }
 
         @Watch("selectedMailbox")
         async onMailboxChanged() {
