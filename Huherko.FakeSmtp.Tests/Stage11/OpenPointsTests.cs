@@ -104,7 +104,7 @@ namespace Huherko.FakeSmtp.Tests.Stage11
         }
 
         [Fact]
-        public void SettingsFile_IsNeverSeenHalfWritten()
+        public async Task SettingsFile_IsNeverSeenHalfWritten()
         {
             string path = Path.Combine(dir, "appsettings.json");
             string[] versions = { new('a', 300_000), new('b', 300_000) };
@@ -131,7 +131,7 @@ namespace Huherko.FakeSmtp.Tests.Stage11
             finally
             {
                 stop.Cancel();
-                writer.GetAwaiter().GetResult();
+                await writer;
             }
         }
 
