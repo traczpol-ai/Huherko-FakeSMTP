@@ -21,6 +21,9 @@ Requirements (unchanged since 1.0.8): Windows 10 1809 / Server 2019+, x64, Power
 - A relay error no longer tells a user without the permission the address of a hidden recipient.
 - Windows installer: an update always writes every program file. Windows Installer skips a file whose installed copy has a higher file version and then deletes that copy together with the old version, so an update with an older library file could end without that file.
 
+### Security
+- The library `domutils` (part of the HTML compatibility check in the browser) is updated from 3.2.2 to 4.1.2 because of GHSA-42h4-gpjh-8xhf and four related advisories. The panel does not call the affected functions.
+
 ### Upgrade notes
 - One database migration. At the first start the server reads the stored messages once to find `Bcc` headers.
 - Mail clients of users without the permission download their folders again once. A message with a `Bcc` header that a client saved earlier stays in that client.
