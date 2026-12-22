@@ -37,7 +37,9 @@ namespace Huherko.FakeSmtp.Tests.E2E.WebUI.PageModel
             };
             if (group != null)
             {
-                await page.Locator($"#tab-group-{group}").ClickAsync();
+                // The menu opens on hover. A mouse click on the label selects the group's tab and closes the menu again,
+                // so a click here left the entry visible only for a fraction of a second.
+                await page.Locator($"#tab-group-{group}").HoverAsync();
                 await page.Locator(".el-dropdown-menu__item:visible").Filter(new() { HasText = tabName }).ClickAsync();
             }
             else
