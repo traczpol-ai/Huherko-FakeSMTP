@@ -30,7 +30,7 @@ def ui():
     admin = s.admin()
     make_user(admin, "uia", "uia@s8.test"); make_user(admin, "uib", "uib@s8.test")
     send(s, make_message(sender="<script>window.__pwn=9</script>@evil.test", to=("uia@s8.test",), subject=XSS_SUBJECT, text="plain <b>x</b> <script>window.__pwn=10</script>",
-                         html_body=XSS_HTML, attachments=[(XSS_NAME, b"<script>window.__pwn=11</script>", "text", "html")]))
+                         html_body=XSS_HTML, attachments=[(XSS_NAME, b"<script>window.__pwn=11</script>", "text", "html")]), from_addr="hostile@evil.test")  # the server refuses the header text as an envelope address
     send(s, make_message(to=("uib@s8.test",), subject="UIB-ONLY-SECRET", text="secret of B"))
     Api.login(s, "uia", PW).wait_messages(1)
     yield s
