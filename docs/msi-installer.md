@@ -82,7 +82,7 @@ before any change to the system; a wrong value ends the installation with code `
 | Property | Values | Default (first installation) | Description |
 |---|---|---|---|
 | `INSTALLDIR` | full path | `C:\Program Files\HuherkoFakeSMTP\` | program directory; on upgrade taken from the registry |
-| `DATADIR` | full path | `C:\ProgramData\HuherkoFakeSMTP` | database, settings, keys; must not be inside `INSTALLDIR` |
+| `DATADIR` | full path | `C:\ProgramData\HuherkoFakeSMTP` | database, settings, keys; must not be inside `INSTALLDIR`; a drive root or a system directory is refused |
 | `SERVICE_ACCOUNT` | `Virtual`, `LocalService`, `NetworkService`, `NT SERVICE\...`, gMSA `DOMAIN\account$` | `Virtual` (`NT SERVICE\HuherkoFakeSMTP`) | service account; `LocalSystem` and accounts with a password are rejected (account with a password: the script `install-service.ps1 -ServiceCredential`) |
 | `SMTP_PORT` | 1-65535 | 25 | SMTP port |
 | `ENABLE_IMAP` | `1` / `0` | off | turns IMAP on / off |

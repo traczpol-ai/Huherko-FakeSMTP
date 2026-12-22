@@ -2,7 +2,7 @@
 
 December 2026, based on `master` after `fork-v1.0.25`. The machine-readable findings are in [audit-stage11.json](audit-stage11.json).
 
-**Result: 19 groups of defects confirmed and fixed (8 medium, 11 low, none high or critical), each with a regression test.** The open points are listed below. The audit does not show that the application is free of vulnerabilities; it shows what was looked at and what was found.
+**Result: 22 groups of defects confirmed and fixed (9 medium, 13 low, none high or critical), each with a regression test.** The open points are listed below. The audit does not show that the application is free of vulnerabilities; it shows what was looked at and what was found.
 
 Where to find the results: the workflow `audit-stage11` waits for the other workflows of the same commit and writes one table with the real result and a link for every job. A job that is missing, skipped or unfinished is reported as NOT PROVEN and never as a pass.
 
@@ -36,6 +36,9 @@ Where to find the results: the workflow `audit-stage11` waits for the other work
 | S11-017 | Low | Function | The syntax check of the expression editor used `new Function`, which the enforced policy blocks, so every expression was reported as invalid. | `test_ui_forms.py` |
 | S11-018 | Medium | SMTP smuggling (V1) | `<LF>.<LF>` and a stray carriage return next to the dot ended the message of a client that uses CRLF. Behind another mail server this allowed a second message with a forged sender. The earlier fix RA-004 covered only part of the cases. | `test_protocol_edges.py` |
 | S11-019 | Medium | Function | Search box and field filters did nothing by themselves: the result came only when something else refreshed the list. The panel did not show that live updates had stopped, and the reconnect button had no effect. A page size over 1000 left the list with an error. | `test_ui_edges.py`<br>`componentfields.test.ts` |
+| S11-020 | Low | Export | A long text or folder name that was cut in the middle of an emoji made the whole Excel (XLSX) export fail. | `WorkbookAndTerminalSettingsTests.cs` |
+| S11-021 | Medium | Windows installer | A drive root or a system directory was accepted as the data directory (`DATADIR`). The installer then replaced the access rights of that whole directory, and the fallback of the uninstaller could delete it, although the uninstall script had refused. | `InstallerConfigTests.cs`<br>`FakeSmtpDeployment.Tests.ps1` |
+| S11-022 | Low | Terminal settings | Saving settings in the terminal interface dropped the other sections of the settings file, and a damaged file was replaced by a new one without its contents. | `WorkbookAndTerminalSettingsTests.cs` |
 
 ### Tests and workflows
 
@@ -67,7 +70,7 @@ Where to find the results: the workflow `audit-stage11` waits for the other work
 - Load, soak and long fuzz runs on a dedicated runner (it does not exist).
 - The window of the desktop application (only its start and the panel's answer are tested).
 - Physical security keys (Chromium's virtual authenticator is used).
-- The table and CSV writers of the export, the terminal user interface, the desktop window code and part of the Windows installation scripts were covered by tests and scanners, but not read line by line.
+- Part of the terminal user interface (dialogs and tabs) and part of the Windows installation scripts were covered by tests and scanners, but not read line by line.
 
 ## The 12 test categories
 

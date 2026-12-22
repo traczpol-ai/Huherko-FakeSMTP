@@ -90,6 +90,10 @@ namespace Huherko.FakeSmtp.MsiActions
                 {
                     errors.Add(new InstallerError(InstallerErrors.InvalidProperty, "DATADIR nie może leżeć w katalogu programu (INSTALLDIR)."));
                 }
+                else if (IsProtectedDirectory(c.DataDir))
+                {
+                    errors.Add(new InstallerError(InstallerErrors.InvalidProperty, $"DATADIR nie może być katalogiem głównym dysku ani katalogiem systemowym ('{c.DataDir}'); podaj osobny podkatalog."));
+                }
             }
 
             c.ServiceAccount = Get("SERVICE_ACCOUNT");
@@ -414,6 +418,52 @@ namespace Huherko.FakeSmtp.MsiActions
 
         /// <summary>Łączenie ścieżek Windows niezależnie od systemu, na którym działają testy.</summary>
         public static string JoinWindows(string directory, string name) => directory.TrimEnd('\\') + "\\" + name;
+
+        /// <summary>
+        /// Katalog, którego instalator nie może przejąć ani usunąć jako katalogu danych: główny katalog dysku lub udziału,
+        /// katalog Windows (także jego wnętrze), Program Files, ProgramData, katalogi użytkowników (S11-021).
+        /// </summary>
+        public static bool IsProtectedDirectory(string path)
+        {
+            string p = NormalizeWindowsPath(path);
+            if (p.Length == 0 || Regex.IsMatch(p, @"^[A-Za-z]:$|^\\\\[^\\]+(\\[^\\]+)?$")) return true;
+
+            string windows = NormalizeWindowsPath(Environment.GetFolderPath(Environment.SpecialFolder.Windows));
+            string system = windows.Length > 0 ? windows : @"C:\Windows";
+            string drive = system.Substring(0, 2);
+            string profile = NormalizeWindowsPath(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
+            var folders = new[]
+            {
+                drive + @"\Users", drive + @"\Program Files", drive + @"\Program Files (x86)", drive + @"\ProgramData", profile,
+                NormalizeWindowsPath(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles)),
+                NormalizeWindowsPath(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86)),
+                NormalizeWindowsPath(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData)),
+            };
+            return IsSameOrInside(p, system) || folders.Any(f => f.Length > 0 && string.Equals(f, p, StringComparison.OrdinalIgnoreCase));
+        }
+
+        /// <summary>Bez "." i "..", powtórzonych i końcowych ukośników; działa tak samo na każdym systemie.</summary>
+        private static string NormalizeWindowsPath(string path)
+        {
+            string text = (path ?? string.Empty).Trim().Replace('/', '\\');
+            string prefix = text.StartsWith(@"\\", StringComparison.Ordinal) ? @"\\" : string.Empty;
+            var parts = new List<string>();
+            foreach (string part in text.Split(new[] { '\\' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                // Windows pomija kropki i spacje na końcu nazwy.
+                string name = part == ".." ? part : part.TrimEnd('.', ' ');
+                if (name == "..")
+                {
+                    if (parts.Count > 1) parts.RemoveAt(parts.Count - 1);
+                }
+                else if (name.Length > 0)
+                {
+                    parts.Add(name);
+                }
+            }
+
+            return prefix + string.Join(@"\", parts);
+        }
 
         private static bool IsRootedWindowsPath(string path) => Regex.IsMatch(path, @"^([A-Za-z]:\\|\\\\[^\\]+\\[^\\]+)");
 

@@ -1064,6 +1064,13 @@ Describe 'Sprzątanie przy odinstalowaniu (ADR-072)' {
         Test-FakeSmtpSafeDataDirectory -Path (Join-Path ([System.IO.Path]::GetTempPath()) 'HuherkoFakeSMTP-test') | Should -BeTrue
     }
 
+    It 'install-service.ps1 odmawia katalogu systemowego jako katalogu danych, zanim zmieni uprawnienia (S11-021)' {
+        $text = Get-Content -LiteralPath (Join-Path (Split-Path -Path $PSScriptRoot -Parent) 'install-service.ps1') -Raw
+        $check = $text.IndexOf('Test-FakeSmtpSafeDataDirectory -Path $DataDir')
+        $check | Should -BeGreaterThan 0
+        $check | Should -BeLessThan $text.IndexOf('Set-FakeSmtpDataDirAcl -Path $DataDir')
+    }
+
     It 'Remove-FakeSmtpDirectory usuwa katalog z zawartością i nie przeszkadza, gdy go nie ma' {
         $dir = Join-Path ([System.IO.Path]::GetTempPath()) ('fakesmtp-rm-' + [guid]::NewGuid().ToString('N'))
         New-Item -ItemType Directory -Path (Join-Path $dir 'branding') -Force | Out-Null

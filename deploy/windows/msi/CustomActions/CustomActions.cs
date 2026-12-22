@@ -308,7 +308,12 @@ namespace Huherko.FakeSmtp.MsiActions
                 RunTool(session, "sc.exe", "stop " + Prerequisites.ServiceName);
                 RunTool(session, "sc.exe", "delete " + Prerequisites.ServiceName);
                 RunTool(session, "powershell.exe", InstallerConfig.BuildFallbackCleanupArguments(removeData));
-                if (removeData && !string.IsNullOrEmpty(dataDir) && Directory.Exists(dataDir))
+                if (removeData && !string.IsNullOrEmpty(dataDir) && InstallerConfig.IsProtectedDirectory(dataDir))
+                {
+                    // S11-021: skrypt odmawia usunięcia takiego katalogu, a próba awaryjna usuwała go mimo to.
+                    session.Log(InstallerErrors.Format(InstallerErrors.UninstallIncomplete, $"Nie usunięto katalogu danych {dataDir}: to katalog systemowy albo główny dysku."));
+                }
+                else if (removeData && !string.IsNullOrEmpty(dataDir) && Directory.Exists(dataDir))
                 {
                     try
                     {

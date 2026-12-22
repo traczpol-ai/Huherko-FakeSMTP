@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Hosting;
@@ -32,19 +33,31 @@ namespace Huherko.FakeSmtp.TUI
 
         public async Task SaveSettings(ServerOptions serverOptions, RelayOptions relayOptions)
         {
-            var settings = new
-            {
-                ServerOptions = serverOptions,
-                RelayOptions = relayOptions
-            };
+            await SaveSettings(settingsPath, serverOptions, relayOptions);
+        }
 
-            var options = new JsonSerializerOptions
+        /// <summary>
+        /// Replaces the two sections and keeps the others (S11-022: saving removed, for example, DesktopOptions). The file is replaced
+        /// in one step, so an interrupted write leaves the old settings.
+        /// </summary>
+        internal static async Task SaveSettings(string path, ServerOptions serverOptions, RelayOptions relayOptions)
+        {
+            var root = new JsonObject();
+            if (File.Exists(path))
             {
-                WriteIndented = true
-            };
+                string existing = await File.ReadAllTextAsync(path);
+                if (!string.IsNullOrWhiteSpace(existing))
+                {
+                    root = JsonNode.Parse(existing, null, new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true }) as JsonObject ?? root;
+                }
+            }
 
-            var json = JsonSerializer.Serialize(settings, options);
-            await File.WriteAllTextAsync(settingsPath, json);
+            root[nameof(ServerOptions)] = JsonSerializer.SerializeToNode(serverOptions);
+            root[nameof(RelayOptions)] = JsonSerializer.SerializeToNode(relayOptions);
+
+            string temporary = path + ".tmp";
+            await File.WriteAllTextAsync(temporary, root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+            File.Move(temporary, path, overwrite: true);
         }
     }
 }

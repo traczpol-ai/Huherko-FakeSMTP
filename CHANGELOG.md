@@ -17,6 +17,7 @@ Result of the stage 11 audit (see [docs/security/audit-stage11.md](docs/security
 - SMTP and POP3: a client that connects and stays silent in the TLS handshake is disconnected after 30 seconds instead of holding its connection slot. (S11-005)
 - Relay rules: the stored password is not kept when the target server of a rule changes; it has to be typed again. It could otherwise be sent to another server. (S11-011)
 - Reply: the sender of the original message is quoted as text. Its address in angle brackets used to disappear, and markup in a crafted From header (for example a remote image) was put into the reply. (S11-016)
+- Windows installer: a drive root or a system directory is refused as the data directory (`DATADIR`, `-DataDir`), and the uninstaller never deletes one. (S11-021)
 
 ### Changed
 - Export: at most 20 unfinished export jobs per user. (S11-010)
@@ -34,6 +35,8 @@ Result of the stage 11 audit (see [docs/security/audit-stage11.md](docs/security
 - Relay: attachments reach every target server and not only the first one, bounces keep their empty sender, one invalid recipient no longer stops the others, connections are closed, and Compose and Reply also refuse this server's own listener as the target. (S11-012)
 - 400 with a reason instead of 500 for server settings with missing or unknown values, an attachment over the size limit in Compose, and an invalid relay address. (S11-014)
 - "Mark all as read", "delete all" and the start of the server no longer load whole messages into memory; the MIME data of messages without text is not computed again at every start. (S11-015)
+- Excel export no longer fails when a long text or folder name is cut in the middle of an emoji. (S11-020)
+- Saving settings in the terminal interface keeps the other sections of the settings file and does not replace a damaged file. (S11-022)
 - The syntax check in the JavaScript expression editor works again; the enforced Content-Security-Policy made it report every expression as invalid. (S11-017)
 
 ## [1.0.25] - 2026-12-22

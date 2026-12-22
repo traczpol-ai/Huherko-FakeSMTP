@@ -200,6 +200,37 @@
         "tools/qa/tests/test_ui_edges.py",
         "Huherko.FakeSmtp/ClientApp/tests/componentfields.test.ts"
       ]
+    },
+    {
+      "id": "S11-020",
+      "severity": "Low",
+      "area": "Export",
+      "description": "A long text or folder name that was cut in the middle of an emoji made the whole Excel (XLSX) export fail.",
+      "status": "fixed",
+      "regression_tests": [
+        "Huherko.FakeSmtp.Tests/Stage11/WorkbookAndTerminalSettingsTests.cs"
+      ]
+    },
+    {
+      "id": "S11-021",
+      "severity": "Medium",
+      "area": "Windows installer",
+      "description": "A drive root or a system directory was accepted as the data directory (`DATADIR`). The installer then replaced the access rights of that whole directory, and the fallback of the uninstaller could delete it, although the uninstall script had refused.",
+      "status": "fixed",
+      "regression_tests": [
+        "deploy/windows/msi/CustomActions.Tests/InstallerConfigTests.cs",
+        "deploy/windows/tests/FakeSmtpDeployment.Tests.ps1"
+      ]
+    },
+    {
+      "id": "S11-022",
+      "severity": "Low",
+      "area": "Terminal settings",
+      "description": "Saving settings in the terminal interface dropped the other sections of the settings file, and a damaged file was replaced by a new one without its contents.",
+      "status": "fixed",
+      "regression_tests": [
+        "Huherko.FakeSmtp.Tests/Stage11/WorkbookAndTerminalSettingsTests.cs"
+      ]
     }
   ],
   "ci_findings": [
@@ -279,6 +310,6 @@
     "Physical security keys (Chromium's virtual authenticator is used)"
   ],
   "not_read_in_detail": [
-    "The table and CSV writers of the export, the terminal user interface, the desktop window code and part of the Windows installation scripts were covered by tests and scanners, but not read line by line."
+    "Part of the terminal user interface (dialogs and tabs) and part of the Windows installation scripts were covered by tests and scanners, but not read line by line."
   ]
 }
