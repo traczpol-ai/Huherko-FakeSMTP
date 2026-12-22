@@ -85,7 +85,7 @@
     <!-- Jawne przypięcie nowszych wersji zależności pośrednich (poprawki i wydania mniejsze).
          Pakiety nadrzędne w najnowszych wersjach nadal wskazują starsze minimum:
          SQLite (natywna biblioteka) przez SQLitePCLRaw.bundle_e_sqlite3 (EF Core Sqlite), Newtonsoft.Json
-         przez NSwag/NJsonSchema, Acornima przez Jint, Markdig i System.IO.Abstractions przez Terminal.Gui
+         przez NSwag/NJsonSchema, YamlDotNet (NSwag; advisory GHSA-r5w3-c3gf-w53h w 16.3.0), Acornima przez Jint, Markdig i System.IO.Abstractions przez Terminal.Gui
          (System.IO.Abstractions 23.1.0 sam podnosi TestableIO.* do 23.1.0 i Testably.* do 11.1.0).
          Usunąć, gdy pakiety nadrzędne same zaczną wymagać tych (lub nowszych) wersji. -->
     <PackageReference Include="SQLite" Version="3.55.0" />
@@ -93,6 +93,7 @@
     <PackageReference Include="Acornima" Version="1.9.4" />
     <PackageReference Include="Markdig" Version="1.6.0" />
     <PackageReference Include="System.IO.Abstractions" Version="23.1.1" />
+    <PackageReference Include="YamlDotNet" Version="18.1.2" />
     </ItemGroup>
 
   <ItemGroup>
