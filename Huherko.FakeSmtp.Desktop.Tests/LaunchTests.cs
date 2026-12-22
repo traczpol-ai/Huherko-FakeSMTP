@@ -23,8 +23,16 @@ namespace Huherko.FakeSmtp.Desktop.Tests
             RunE2ETest(ctx =>
             {
                 using HttpClient client = new() { BaseAddress = ctx.BaseUrl, Timeout = TimeSpan.FromSeconds(20) };
-                Assert.Equal(System.Net.HttpStatusCode.OK, client.GetAsync("api/Version").GetAwaiter().GetResult().StatusCode);
-                Assert.Contains("<script", client.GetStringAsync("/").GetAwaiter().GetResult());
+                System.Net.HttpStatusCode Status(string path) => client.GetAsync(path).GetAwaiter().GetResult().StatusCode;
+
+                Assert.Equal(System.Net.HttpStatusCode.OK, Status("api/health"));
+                // Nobody is signed in: the panel's address is open to every program on this computer.
+                Assert.Equal(System.Net.HttpStatusCode.Unauthorized, Status("api/Version"));
+
+                string page = client.GetStringAsync("/").GetAwaiter().GetResult();
+                Match script = Regex.Match(page, "<script[^>]*type=\"module\"[^>]*src=\"([^\"]+)\"");
+                Assert.True(script.Success, "The start page does not load the panel's script.");
+                Assert.Equal(System.Net.HttpStatusCode.OK, Status(script.Groups[1].Value));
             });
         }
 
