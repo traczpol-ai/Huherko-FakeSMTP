@@ -19,6 +19,7 @@ Requirements (unchanged since 1.0.8): Windows 10 1809 / Server 2019+, x64, Power
 
 ### Fixed
 - A relay error no longer tells a user without the permission the address of a hidden recipient.
+- Windows installer: an update always writes every program file. Windows Installer skips a file whose installed copy has a higher file version and then deletes that copy together with the old version, so an update with an older library file could end without that file.
 
 ### Upgrade notes
 - One database migration. At the first start the server reads the stored messages once to find `Bcc` headers.

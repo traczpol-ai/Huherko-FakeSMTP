@@ -27,6 +27,9 @@
     <!-- Aktualizacja: stara wersja jest usuwana przed instalacją nowej (dane i deployment.json zostają, patrz FakeSmtpUninstall). -->
     <MajorUpgrade Schedule="afterInstallValidate" IgnoreLanguage="yes"
                   DowngradeErrorMessage="A newer version of [ProductName] is already installed. Uninstall it first." />
+    <!-- Domyślnie (omus) Windows Installer pomija plik, gdy na dysku jest wyższa wersja, i liczy to PRZED usunięciem starej
+         wersji: plik znika razem z nią i nikt go nie wgrywa. "a" = zawsze wgraj wszystkie pliki (są tylko nasze). -->
+    <SetProperty Id="REINSTALLMODE" Value="amus" Before="CostInitialize" Sequence="execute" Condition="NOT REINSTALLMODE" />
     <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
 
     <Property Id="ARPNOMODIFY" Value="1" />

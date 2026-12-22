@@ -373,6 +373,8 @@ if ($ReleasedMsiPath) {
     Assert-True ($r.ExitCode -eq 0) "instalacja opublikowanego wydania: kod $($r.ExitCode), log $($r.LogPath)"
     Assert-True ((Get-StoreCertificate $pfxThumbprint).FriendlyName -like '*zaimportowany*') 'opublikowane wydanie nie ma polskiego znacznika certyfikatu: ten krok niczego nie sprawdza'
     $r = Invoke-Msi 'released-upgrade' @('/i', "`"$UpgradeMsiPath`"")
+    # Program z tego buildu ma niższą wersję pliku (0.0.0) niż wydanie: sprawdza też, że żaden plik nie zostaje pominięty.
+    if ($r.ExitCode -ne 0) { $r.Log -split "`r?`n" | Where-Object { $_ -match 'Disallowing|REINSTALLMODE|FAKESMTP-' } | Select-Object -First 40 | Out-Host }
     Assert-True ($r.ExitCode -eq 0) "aktualizacja opublikowanego wydania: kod $($r.ExitCode), log $($r.LogPath)"
     $products = @(Get-ChildItem 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall' | Get-ItemProperty | Where-Object DisplayName -eq 'Huherko FakeSMTP')
     Assert-True ($products.Count -eq 1) "stara i nowa wersja zostały obok siebie: $($products.Count) wpisów w Programy i funkcje"
