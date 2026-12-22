@@ -8,6 +8,33 @@ Requirements (unchanged since 1.0.8): Windows 10 1809 / Server 2019+, x64, Power
 
 ## [Unreleased]
 
+Result of the stage 11 audit (see [docs/security/audit-stage11.md](docs/security/audit-stage11.md)). No database migrations.
+
+### Security
+- SMTP: only `<CRLF>.<CRLF>` ends the message data of a client that uses CRLF. `<LF>.<LF>`, and a stray carriage return next to the dot, used to end it too, so a message passed on by another mail server could carry hidden commands and store a second message with a forged sender (SMTP smuggling). A client that ends the `DATA` command itself with a bare line feed (a script, telnet) still works as before. (S11-018)
+- HTML sanitiser: markup that browsers read differently from the server's parser (`<%`, `javascript&colon;`, character references without a semicolon, duplicated `http-equiv`, unterminated `url(`) no longer passes. The sandboxed preview and the Content-Security-Policy were further barriers. (S11-001 to S11-003)
+- Export: a user's folder named `..` or `C:` can no longer place files outside the folder where the exported archive is unpacked. (S11-004)
+- SMTP and POP3: a client that connects and stays silent in the TLS handshake is disconnected after 30 seconds instead of holding its connection slot. (S11-005)
+- Relay rules: the stored password is not kept when the target server of a rule changes; it has to be typed again. It could otherwise be sent to another server. (S11-011)
+- Reply: the sender of the original message is quoted as text. Its address in angle brackets used to disappear, and markup in a crafted From header (for example a remote image) was put into the reply. (S11-016)
+
+### Changed
+- Export: at most 20 unfinished export jobs per user. (S11-010)
+- A mail folder name made only of dots is refused. (S11-004)
+- An SMTP session that is still open cannot be deleted (409); deleting all sessions leaves the open ones. (S11-013)
+- At most 8 messages are relayed at the same time. (S11-012)
+
+### Fixed
+- SMTP and POP3 listeners keep accepting connections after a failed accept; the SMTP one stopped for good while it was still shown as running. (S11-006)
+- SMTP: client text with braces in a reply (for example `{0}`) no longer drops the session. (S11-007)
+- POP3: an empty line is answered with an error instead of dropping the session; messages are sent in blocks instead of byte by byte. (S11-008)
+- The message queue can no longer be blocked by the code that waits for its result. (S11-009)
+- An export job that fails unexpectedly ends as failed instead of staying "running". (S11-010)
+- Relay: attachments reach every target server and not only the first one, bounces keep their empty sender, one invalid recipient no longer stops the others, connections are closed, and Compose and Reply also refuse this server's own listener as the target. (S11-012)
+- 400 with a reason instead of 500 for server settings with missing or unknown values, an attachment over the size limit in Compose, and an invalid relay address. (S11-014)
+- "Mark all as read", "delete all" and the start of the server no longer load whole messages into memory; the MIME data of messages without text is not computed again at every start. (S11-015)
+- The syntax check in the JavaScript expression editor works again; the enforced Content-Security-Policy made it report every expression as invalid. (S11-017)
+
 ## [1.0.25] - 2026-12-22
 
 Security maintenance release: upgrading from 1.0.24 is recommended. No database migrations, no breaking changes.

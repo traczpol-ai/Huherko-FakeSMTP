@@ -57,7 +57,6 @@ public class SmtpStreamReader : IDisposable
     public async Task<byte[]> ReadLineBytesAsync(CancellationToken cancellationToken)
     {
         lineBytes.Clear();
-        bool foundCr = false;
         int lineLength = 0;
 
         while (true)
@@ -68,6 +67,14 @@ public class SmtpStreamReader : IDisposable
 
                 if (bufferByte == '\n')
                 {
+                    // S11-018: only the CR directly before the LF belongs to the line ending. A CR elsewhere used to be dropped, so
+                    // <CR>.<CRLF> looked like a lone "." (end of message data) and the stored message differed from the sent one.
+                    bool foundCr = lineBytes.Count > 0 && lineBytes[^1] == '\r';
+                    if (foundCr)
+                    {
+                        lineBytes.RemoveAt(lineBytes.Count - 1);
+                    }
+
                     LastLineHadBareLineFeed = !foundCr;
                     return lineBytes.ToArray();
                 }
@@ -77,14 +84,7 @@ public class SmtpStreamReader : IDisposable
                     throw new InvalidDataException($"Line exceeds the maximum length of {MaximumLineLength} bytes.");
                 }
 
-                if (bufferByte == '\r')
-                {
-                    foundCr = true;
-                }
-                else
-                {
-                    lineBytes.Add(bufferByte);
-                }
+                lineBytes.Add(bufferByte);
             }
 
             bufferPos = 0;
@@ -100,12 +100,12 @@ public class SmtpStreamReader : IDisposable
 
     /// <summary>
     ///     Reads the a line from the stream which is terminated with a \n. The string will be decoded using UTF8 and
-    ///     falling back to the provided encoding if decoding fails.
+    ///     falling back to the provided encoding if decoding fails. Stray carriage returns inside the line are left out.
     /// </summary>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>A Task representing the asynchronous operation.</returns>
     public async Task<string> ReadLineAsync(CancellationToken cancellationToken) =>
-        Decode(await ReadLineBytesAsync(cancellationToken).ConfigureAwait(false));
+        Decode(await ReadLineBytesAsync(cancellationToken).ConfigureAwait(false))?.Replace("\r", string.Empty);
 
     /// <summary>Releases unmanaged and - optionally - managed resources.</summary>
     /// <param name="disposing">

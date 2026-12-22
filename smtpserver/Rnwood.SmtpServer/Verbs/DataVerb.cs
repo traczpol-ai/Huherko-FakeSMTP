@@ -3,6 +3,7 @@
 // Licensed under the BSD license. See LICENSE.md file in the project root for full license information.
 // </copyright>
 
+using System;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
@@ -69,6 +70,9 @@ public class DataVerb : IVerb
             return;
         }
 
+        // S11-018: line ending of the DATA command itself, read before the message data overwrites it.
+        bool clientUsesBareLineFeeds = connection.LastLineHadBareLineFeed;
+
         // Reset bare line feed tracking for this message
         connection.CurrentMessage.HasBareLineFeed = false;
 
@@ -98,11 +102,13 @@ public class DataVerb : IVerb
                 {
                     byte[] data = await connection.ReadLineBytes().ConfigureAwait(false);
 
-                    // RA-004 (SMTP smuggling): a lone "." ends DATA only when its line ending matches the previous line's
-                    // (CRLF.CRLF, or LF.LF from a client that uses LF throughout). A mixed <LF>.<CRLF> or <CRLF>.<LF> is data.
+                    // RA-004, S11-018 (SMTP smuggling): a lone "." ends DATA only as <CRLF>.<CRLF>. <LF>.<LF> counts only for a client
+                    // that ended the DATA command itself with a bare LF (a script or telnet); a relay that passes a message on uses CRLF
+                    // for its commands, so an <LF>.<LF> inside the message it carries is data. Mixed endings are always data.
                     bool thisLineBare = connection.LastLineHadBareLineFeed;
-                    bool isTerminator = "."u8.ToArray().SequenceEqual(data)
-                                        && !(previousLineBare.HasValue && previousLineBare.Value != thisLineBare);
+                    bool isTerminator = "."u8.SequenceEqual(data)
+                                        && (previousLineBare ?? thisLineBare) == thisLineBare
+                                        && (!thisLineBare || clientUsesBareLineFeeds);
                     previousLineBare = thisLineBare;
 
                     if (!isTerminator)

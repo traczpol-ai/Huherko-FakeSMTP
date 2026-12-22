@@ -285,6 +285,19 @@ namespace Huherko.FakeSmtp.Controllers
 
         private const int MAX_ATTACHMENT_SIZE = 10 * 1024 * 1024; // 10 MB per file
         
+        /// <summary>S11-014: an attachment above the limit is an error of the request (400), not of the server.</summary>
+        private ActionResult FindTooLargeAttachment(List<IFormFile> attachments)
+        {
+            IFormFile tooLarge = attachments?.FirstOrDefault(a => a.Length > MAX_ATTACHMENT_SIZE);
+            return tooLarge == null
+                ? null
+                : BadRequest(new ProblemDetails
+                {
+                    Title = "Attachment too large",
+                    Detail = $"Attachment '{tooLarge.FileName}' exceeds maximum size of {MAX_ATTACHMENT_SIZE / (1024 * 1024)} MB",
+                });
+        }
+
         private async Task<List<Server.AttachmentInfo>> ProcessAttachments(List<IFormFile> attachments)
         {
             if (attachments == null || attachments.Count == 0)
@@ -389,6 +402,11 @@ namespace Huherko.FakeSmtp.Controllers
             List<string> envelopeRecips = deliverToAll ? [.. toRecips, .. ccRecips, .. bccRecips] : [.. toRecips];
 
             // Process attachments if provided
+            if (FindTooLargeAttachment(attachments) is ActionResult tooLarge)
+            {
+                return tooLarge;
+            }
+
             var attachmentInfos = await ProcessAttachments(attachments);
 
             try
@@ -471,6 +489,11 @@ namespace Huherko.FakeSmtp.Controllers
             List<string> envelopeRecips = deliverToAll ? [.. toRecips, .. ccRecips, .. bccRecips] : [.. toRecips];
 
             // Process attachments if provided
+            if (FindTooLargeAttachment(attachments) is ActionResult tooLarge)
+            {
+                return tooLarge;
+            }
+
             var attachmentInfos = await ProcessAttachments(attachments);
 
             try
@@ -747,6 +770,12 @@ namespace Huherko.FakeSmtp.Controllers
         public async Task<IActionResult> RelayMessage(Guid id, [FromBody] MessageRelayOptions options)
         {
             var message = await GetDbMessage(id, true);
+            string invalidAddress = options?.OverrideRecipientAddresses?.FirstOrDefault(a => !MailboxAddress.TryParse(a ?? "", out _));
+            if (options?.OverrideRecipientAddresses?.Any(a => a == null) == true || invalidAddress != null)
+            {
+                return BadRequest(new ProblemDetails { Title = "Invalid recipient address", Detail = $"'{invalidAddress}' is not a valid e-mail address." });
+            }
+
             RelayOutcome outcome = await RelayOneAsync(message, options?.OverrideRecipientAddresses);
 
             if (outcome.Status == BulkRelayStatus.Blocked)

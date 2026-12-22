@@ -144,10 +144,11 @@ def test_themes_settings_and_export_wizard_have_no_csp_violation(page):
     expect(page.locator(ROWS).first).to_be_visible()
     page.get_by_role("button", name="Settings", exact=True).click()
     expect(page.locator(".el-dialog:visible").first).to_be_visible()
-    for tab in page.locator(".el-dialog:visible div[class*='el-tabs__item']").all()[:8]:
-        if tab.is_visible():  # the settings navigation may be collapsed into a menu; hidden items are skipped
-            tab.click()
-            page.wait_for_timeout(200)
+    sections = page.locator(".el-dialog:visible .settings-nav-item")   # the el-tabs headers are hidden, the sections are these buttons
+    assert sections.count() >= 8, sections.count()
+    for i in range(sections.count()):
+        sections.nth(i).click()
+        page.wait_for_timeout(200)
     page.keyboard.press("Escape")
     for _ in range(3):  # light / dark / light again
         page.locator("header button, .el-header button").first.click()

@@ -275,6 +275,11 @@ namespace Huherko.FakeSmtp.Server.Pop3
 			return Task.CompletedTask;
 		}
 
+		private static readonly TimeSpan AcceptFailureDelay = TimeSpan.FromMilliseconds(100);
+
+		/// <summary>S11-005: a client that never answers the TLS handshake is disconnected after this time.</summary>
+		internal TimeSpan TlsHandshakeTimeout { get; set; } = Pop3SessionContext.DefaultTlsHandshakeTimeout;
+
 		private int activeClients;
 
 		/// <summary>Security audit 2026-12 (SA-004): the connection above MaxConnections gets a one-line refusal and is closed.</summary>
@@ -338,6 +343,16 @@ namespace Huherko.FakeSmtp.Server.Pop3
 				{
 					logger.LogError(ex, "Error accepting POP3 client");
 					client?.Close();
+
+					// S11-006: a lasting error (for example no free file handles) must not spin the CPU and flood the log.
+					try
+					{
+						await Task.Delay(AcceptFailureDelay, cancellationToken).ConfigureAwait(false);
+					}
+					catch (OperationCanceledException)
+					{
+						// shutting down
+					}
 				}
 			}
 		}
@@ -364,6 +379,7 @@ namespace Huherko.FakeSmtp.Server.Pop3
 						Options = tlsOverride.HasValue ? optionsMonitor.CurrentValue with { Pop3TlsMode = tlsOverride.Value } : optionsMonitor.CurrentValue,
 						CancellationToken = sessionTokenSource.Token,
 						ScopeFactory = this.serviceScopeFactory,
+						TlsHandshakeTimeout = TlsHandshakeTimeout,
 						RemoteAddress = Huherko.FakeSmtp.Server.Audit.AuditLog.FormatIp(client.Client.RemoteEndPoint)
 					};
 
@@ -410,7 +426,9 @@ namespace Huherko.FakeSmtp.Server.Pop3
 							try
 							{
 								// Diagnostic file logging for integration test debugging
-								await ssl.AuthenticateAsServerAsync(sslOptions, sessionTokenSource.Token).ConfigureAwait(false);
+								using var handshake = CancellationTokenSource.CreateLinkedTokenSource(sessionTokenSource.Token);
+								handshake.CancelAfter(TlsHandshakeTimeout);
+								await ssl.AuthenticateAsServerAsync(sslOptions, handshake.Token).ConfigureAwait(false);
 								logger.LogInformation("POP3 implicit TLS handshake completed for client {clientAddress}", client.Client.RemoteEndPoint);
 							}
 							catch (Exception ex)
@@ -451,6 +469,13 @@ namespace Huherko.FakeSmtp.Server.Pop3
 							if (line == null)
 								break;
 							var parts = line.Split(new[] { ' ' }, 2, StringSplitOptions.RemoveEmptyEntries);
+							if (parts.Length == 0)
+							{
+								// S11-008: an empty line used to end the session with an exception.
+								await ctx.WriteLineAsync("-ERR Empty command").ConfigureAwait(false);
+								continue;
+							}
+
 							var verb = parts[0].ToUpperInvariant();
 							var arg = parts.Length > 1 ? parts[1] : null;
 

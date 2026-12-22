@@ -44,6 +44,9 @@ namespace Huherko.FakeSmtp.Server
         void TryStart();
         void Stop();
         Task DeleteSession(Guid id);
+
+        /// <summary>True while the client of this SMTP session is connected; such a session cannot be deleted.</summary>
+        bool IsSessionActive(Guid id);
         Task DeleteAllSessions();
         void Send(IDictionary<string, string> headers, string[] to, string[] cc, string from, string[] envelopeRecipients, string subject, string bodyHtml, IEnumerable<AttachmentInfo> attachments = null);
 

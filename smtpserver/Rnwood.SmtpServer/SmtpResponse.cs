@@ -27,7 +27,10 @@ public sealed class SmtpResponse : IEquatable<SmtpResponse>
     public SmtpResponse(int code, string messageFormatString, params object[] args)
     {
         Code = code;
-        Message = string.Format(CultureInfo.InvariantCulture, messageFormatString, args);
+        // Without arguments the text is final: braces in it (client input, administrator's expression) are not placeholders (S11-007).
+        Message = args == null || args.Length == 0
+            ? messageFormatString
+            : string.Format(CultureInfo.InvariantCulture, messageFormatString, args);
     }
 
     /// <summary>

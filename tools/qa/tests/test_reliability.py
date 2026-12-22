@@ -168,7 +168,7 @@ def test_every_stored_message_and_attachment_matches_what_was_sent_byte_for_byte
         got = admin.get(f"/api/Messages/{row['id']}/part/{atts[0]['partId']}/content", params={"download": "true"}).content
         assert sha(got) == sent[row["subject"]], f"attachment corrupted for {row['subject']}"
         raw = admin.get(f"/api/Messages/{row['id']}/raw").text
-        assert row["subject"].split(" ")[1] in raw or True
+        assert row["subject"].split(" ")[1] in raw
         assert "treść" in admin.get(f"/api/Messages/{row['id']}/plaintext").text
 
 
@@ -429,7 +429,7 @@ def test_thousands_of_recipients_and_enormous_header_do_not_crash_the_server(own
         cmd(b"MAIL FROM:<a@b.test>")
         codes = [cmd(f"RCPT TO:<r{i}@x.test>".encode())[:3] for i in range(3000)]
         assert set(codes) <= {b"250", b"452", b"451", b"550", b"554", b"421"}
-        assert codes.count(b"250") < 3000 or True
+        assert codes.count(b"250") < 3000
         f.write(b"DATA\r\n"); f.flush()
         r = f.readline()
         if r.startswith(b"354"):

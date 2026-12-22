@@ -98,10 +98,20 @@ namespace Huherko.FakeSmtp.Controllers
         /// <param name="id">The ID of the session to delete.</param>
         /// <returns></returns>
         [HttpDelete("{id}")]
-        public async Task Delete(Guid id)
+        [SwaggerResponse(System.Net.HttpStatusCode.OK, typeof(void), Description = "")]
+        [SwaggerResponse(System.Net.HttpStatusCode.Conflict, typeof(ProblemDetails), Description = "If the client of the session is still connected")]
+        public async Task<ActionResult> Delete(Guid id)
         {
+            if (server.IsSessionActive(id))
+            {
+                // S11-013: deleting the row of a connected client made the rest of its session fail.
+                return Conflict(new ProblemDetails { Title = "The session is still active", Detail = "Wait until the client disconnects." });
+            }
+
             await server.DeleteSession(id);
+            return Ok();
         }
+
         /// <summary>
         /// Deletes all sessions.
         /// </summary>

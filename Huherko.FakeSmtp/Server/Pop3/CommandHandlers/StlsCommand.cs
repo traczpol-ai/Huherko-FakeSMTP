@@ -35,26 +35,29 @@ namespace Huherko.FakeSmtp.Server.Pop3.CommandHandlers
 				return;
 			}
 
+			// The certificate is checked before "+OK": afterwards the client expects a TLS handshake and not another text line.
+			var cert = Huherko.FakeSmtp.Server.CertificateHelper.GetTlsCertificate(context.Options, Serilog.Log.ForContext<StlsCommand>());
+			if (cert == null)
+			{
+				await context.WriteLineAsync("-ERR TLS certificate unavailable");
+				return;
+			}
+
 			await context.WriteLineAsync("+OK Begin TLS negotiation");
 
 			// Upgrade stream to SSL
 			var ssl = new SslStream(context.Stream, leaveInnerStreamOpen: false);
 			try
 			{
-				var cert = Huherko.FakeSmtp.Server.CertificateHelper.GetTlsCertificate(context.Options, Serilog.Log.ForContext<StlsCommand>());
-				if (cert == null)
-				{
-					await context.WriteLineAsync("-ERR TLS certificate unavailable");
-					return;
-				}
-
 				var sslOptions = new SslServerAuthenticationOptions
 				{
 					ServerCertificate = cert,
 					EnabledSslProtocols = SslProtocols.Tls12 | SslProtocols.Tls13,
 					CertificateRevocationCheckMode = System.Security.Cryptography.X509Certificates.X509RevocationMode.NoCheck
 				};
-				await ssl.AuthenticateAsServerAsync(sslOptions, cancellationToken);
+				using var handshake = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+				handshake.CancelAfter(context.TlsHandshakeTimeout);
+				await ssl.AuthenticateAsServerAsync(sslOptions, handshake.Token);
 
 				context.Stream = ssl; // update session stream to SSL stream
 				context.Writer = new StreamWriter(ssl, System.Text.Encoding.ASCII) { NewLine = "\r\n", AutoFlush = true };
@@ -66,7 +69,8 @@ namespace Huherko.FakeSmtp.Server.Pop3.CommandHandlers
 			catch (Exception ex)
 			{
 				logger?.LogWarning(ex, "STLS handshake failed");
-				await context.WriteLineAsync("-ERR TLS handshake failed");
+				// S11-005: the channel is in an undefined state after a failed handshake, so the session ends without a plaintext reply.
+				throw new OperationCanceledException("STLS handshake failed", ex);
 			}
 		}
 	}

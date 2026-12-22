@@ -305,6 +305,30 @@ namespace Huherko.FakeSmtp.Controllers
         }
 
         /// <summary>
+        /// S11-014: the first problem with values that cannot be saved, or <c>null</c>. The request replaces all settings, so one
+        /// without the required fields is refused as a whole: filling in only some of them would silently reset the numbers and
+        /// switches that a JSON body cannot mark as missing (for example "messages to keep" to 0).
+        /// </summary>
+        private static string FindInvalidValue(ApiModel.Server update)
+        {
+            foreach (var (name, value) in new[] { ("tlsMode", update.TlsMode), ("imapTlsMode", update.ImapTlsMode), ("pop3TlsMode", update.Pop3TlsMode) })
+            {
+                // No IMAP TLS mode means the default one (clients older than this field).
+                if (string.IsNullOrWhiteSpace(value) ? name != "imapTlsMode" : !Enum.GetNames<TlsMode>().Contains(value, StringComparer.Ordinal))
+                {
+                    return $"{name} must be one of: {string.Join(", ", Enum.GetNames<TlsMode>())}.";
+                }
+            }
+
+            if (update.SmtpEnabledAuthTypesWhenNotSecureConnection == null || update.SmtpEnabledAuthTypesWhenSecureConnection == null)
+            {
+                return "smtpEnabledAuthTypesWhenNotSecureConnection and smtpEnabledAuthTypesWhenSecureConnection are required.";
+            }
+
+            return update.RelayAutomaticEmails == null ? "relayAutomaticEmails is required." : null;
+        }
+
+        /// <summary>
         /// Updates the state of and settings for the Huherko FakeSMTP server.
         /// </summary>
         /// Settings can not be updated if disabled in Huherko FakeSMTP settings or if the settings file is not writable.
@@ -337,6 +361,11 @@ namespace Huherko.FakeSmtp.Controllers
 
                     }
                 }
+            }
+
+            if (FindInvalidValue(serverUpdate) is string invalidValue) // S11-014: used to end with status 500
+            {
+                return BadRequest(invalidValue);
             }
 
             // Etap 14 (ADR-034): brak pola retencji w żądaniu = bez zmian (starszy klient nie zmienia retencji).

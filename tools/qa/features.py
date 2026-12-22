@@ -69,6 +69,13 @@ FEATURES = [
     ("EXPORT.user_cannot_export_others", "Export", "A User cannot export mail outside the scope or another user's job", "Server/Export", ["Acl.Export"]),
     # ---- operations --------------------------------------------------------------------------------------------
     ("PERSIST.restart", "Operations", "Data survives restart", "Data/FakeSmtpDbContext.cs", ["DBMigrations."]),
+    ("RESILIENCE.tls_handshake", "Resilience", "A client that stays silent in the TLS handshake releases its slot (SMTP, POP3)", "smtpserver TlsHandshake.cs, Server/Pop3", ["Tests.ServerResilience", "Stage11.Pop3Resilience"]),
+    ("RESILIENCE.accept_loop", "Resilience", "Listeners keep accepting after a failed accept", "smtpserver SmtpServer.cs, Pop3Server.cs", ["Tests.ServerResilience", "Stage11.Pop3Resilience"]),
+    ("RESILIENCE.task_queue", "Resilience", "The processing queue is not blocked by the code that waits for its results", "Server/TaskQueue.cs", ["Stage11.ServerRobustness"]),
+    ("RELAY.background_delivery", "Relay", "Background relay: parallel limit, null sender, attachments to several servers, invalid addresses", "Server/FakeSmtpServer.cs", ["Stage11.RelayDelivery"]),
+    ("EXPORT.archive_paths", "Export", "Folder names cannot leave the export archive (Zip Slip)", "Server/Export/ArchivePath.cs", ["Stage11.ExportSafety"]),
+    ("SEC.html_parser_differences", "Security", "HTML sanitizer: markup that browsers and the server parse differently", "Server/Html/MessageHtmlSanitizer.cs", ["Stage11.HtmlSanitizerParserDifference", "MessageHtmlSanitizer"]),
+    ("ADMIN.server_settings_input", "Administration", "Server settings with missing or unknown values are refused, nothing is saved", "Controllers/ServerController.cs", ["Stage11.ServerSettingsInput"]),
     ("RECOVERY.kill9", "Operations", "Recovery after kill -9", "Program.cs", []),
     ("RECOVERY.smtp_interrupted_transfer", "Operations", "Interrupted SMTP transfer", "smtpserver", []),
     ("RECOVERY.database_locked", "Operations", "Database locked for a while", "Data", []),
@@ -81,6 +88,8 @@ FEATURES = [
     ("NOTIFY.signalr", "Message view", "SignalR notifications per user", "Hubs/NotificationsHub.cs", ["SecurityGaps.SignalR"]),
     ("API.sweep.anonymous", "API", "Every operation refuses anonymous calls unless public", "all controllers", []),
     ("API.sweep.admin_robustness", "API", "Every operation survives garbage input (no 5xx)", "all controllers", []),
+    ("API.sweep.boundary", "API", "Boundary values in every body property and query parameter (no 5xx, no stack trace)", "all controllers", []),
+    ("API.sweep.user_role", "API", "Every administrator operation refuses an ordinary user", "all admin controllers", []),
     ("PERF.list_scaling", "Performance", "List latency independent of mailbox size", "Controllers/MessagesController.cs", []),
     # ---- web panel ---------------------------------------------------------------------------------------------
     ("UI.login_logout", "Web panel", "Login and logout", "ClientApp/src/components/login.vue", []),
@@ -122,7 +131,9 @@ FEATURES = [
     ("UI.relay_rules_form_xunit", "Web panel forms", "Relay rules form: invalid expression shown, save, rule test", "relayrules.vue", ["E2ETests_WebUI_RelayRules", "E2ETests_WebUI_ExternalRelay"]),
     ("UI.eml_import_to_mailbox", "Web panel forms", "Import to mailbox button, HTML sanitisation setting, encodings, search", "messagelist.vue", ["E2ETests_WebUI_CheckEmlImport", "E2ETests_WebUI_CheckHtmlSanitization", "E2ETests_WebUI_SearchMessages", "E2ETests_WebUI_CheckMessageBodyEncodings"]),
     # known gaps: cannot run in CI (reported as NOT TESTED on purpose)
-    ("UI.passkeys_form", "Web panel forms", "Passkey registration and sign-in needs a WebAuthn authenticator (only the API and unit tests run in CI)", "passkeys.vue, passkeysettings.vue", []),
+    ("UI.reply_quote", "Web panel forms", "Reply quotes the sender and the plain text body as text", "messagecompose.vue, utils/replyQuote.ts", []),
+    ("UI.expression_editor", "Web panel forms", "Syntax check in the JavaScript expression editor works under the enforced CSP", "jsexpressioneditor.vue, utils/expressionSyntax.ts", []),
+    ("UI.passkeys_form", "Web panel forms", "Passkey registration, second sign-in step, refusal without user verification, reset (virtual authenticator of Chromium; no physical key)", "passkeys.vue, passkeysettings.vue", ["Identity.Passkey"]),
     ("AUTH.entra_live_signin", "Accounts", "Entra ID sign-in against a real tenant (needs a tenant and a browser session at Microsoft)", "Server/Entra", []),
     ("EXPORT.outlook_open", "Export", "PST and MSG files opened in Outlook (needs Outlook on Windows)", "Server/Export/Pst, MSG", []),
     # ---- stage 9: reliability and compatibility ----------------------------------------------------------------

@@ -25,7 +25,9 @@ namespace Huherko.FakeSmtp.Server
 
         public Task QueueTask(Action action, bool priority)
         {
-            TaskCompletionSource<object> tcs = new TaskCompletionSource<object>();
+            // S11-009: without this option the awaiting code (SMTP session, HTTP request) would run on the single queue thread and
+            // block every other queued operation.
+            TaskCompletionSource<object> tcs = new TaskCompletionSource<object>(TaskCreationOptions.RunContinuationsAsynchronously);
 
             Action wrapper = () =>
             {

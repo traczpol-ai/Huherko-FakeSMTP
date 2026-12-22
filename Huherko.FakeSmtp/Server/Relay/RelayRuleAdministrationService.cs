@@ -284,6 +284,21 @@ namespace Huherko.FakeSmtp.Server.Relay
                         RelayRule previous = existing.FirstOrDefault(e => e.Id == id.Value);
                         if (previous != null && string.Equals(previous.TargetLogin, rule.TargetLogin, StringComparison.Ordinal))
                         {
+                            // S11-011: the stored password belongs to one server. It is never returned by the API, so it must not be possible
+                            // to read it by pointing the rule at another server either.
+                            if (!string.IsNullOrEmpty(previous.TargetPassword) && previous.TargetHost != null
+                                && !string.Equals(previous.TargetHost, rule.TargetHost, StringComparison.OrdinalIgnoreCase))
+                            {
+                                return new RelayRulesResult
+                                {
+                                    Outcome = RelayRulesOutcome.Invalid,
+                                    Errors = new Dictionary<string, string[]>
+                                    {
+                                        [$"rules[{i}].targetPassword"] = new[] { "The target server has changed. Enter the password for the new server again." },
+                                    },
+                                };
+                            }
+
                             rule.TargetPassword = previous.TargetPassword;
                         }
                     }

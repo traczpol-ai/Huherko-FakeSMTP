@@ -37,12 +37,8 @@ public class StartTlsVerb : IVerb
 
         SslServerAuthenticationOptions options = await GetSslAuthOptions(connection, certificate);
 
-        await connection.ApplyStreamFilter(async stream =>
-        {
-            SslStream sslStream = new SslStream(stream);
-            await sslStream.AuthenticateAsServerAsync(options).ConfigureAwait(false);
-            return sslStream;
-        }).ConfigureAwait(false);
+        await connection.ApplyStreamFilter(stream => TlsHandshake.AuthenticateAsync(stream, options, connection.Server))
+            .ConfigureAwait(false);
 
         connection.Session.SecureConnection = true;
     }

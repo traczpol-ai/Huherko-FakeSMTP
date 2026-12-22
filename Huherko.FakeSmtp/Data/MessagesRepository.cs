@@ -68,7 +68,9 @@ namespace Huherko.FakeSmtp.Data
         private void SetReadFor(Guid userId, IEnumerable<Guid> messageIds, bool isRead)
         {
             var ids = messageIds.Distinct().ToList();
-            var existing = dbContext.UserMessageStates.Where(s => s.UserId == userId && ids.Contains(s.MessageId)).ToDictionary(s => s.MessageId);
+            var existing = ids.Chunk(IdBatch)
+                .SelectMany(batch => dbContext.UserMessageStates.Where(s => s.UserId == userId && batch.Contains(s.MessageId)).ToList())
+                .ToDictionary(s => s.MessageId);
             DateTime now = DateTime.UtcNow;
             foreach (Guid id in ids)
             {
@@ -84,24 +86,26 @@ namespace Huherko.FakeSmtp.Data
             }
         }
 
+        private const int IdBatch = 500;
+
         private void MarkRead(IQueryable<Message> query, string mailbox, Guid? userId = null)
         {
-            // More performant to bulk update but will need to test platform compat of SQLitePCLRaw.bundle_e_sqlite3 https://github.com/borisdj/EFCore.BulkExtensions
-            var unReadMessages = query.Where(m => m.Mailbox.Name == mailbox).Where(UnreadFor(userId)).ToList();
+            // S11-015: only the ids are read. Loading the messages themselves (with their raw content) took as much memory as the mailbox is big.
+            Guid[] unread = query.Where(m => m.Mailbox.Name == mailbox).Where(UnreadFor(userId)).Select(m => m.Id).ToArray();
             if (userId != null)
             {
-                SetReadFor(userId.Value, unReadMessages.Select(m => m.Id), true);
+                SetReadFor(userId.Value, unread, true);
+                dbContext.SaveChanges();
             }
             else
             {
-                foreach (var msg in unReadMessages)
+                foreach (Guid[] batch in unread.Chunk(IdBatch))
                 {
-                    msg.IsUnread = false;
+                    dbContext.Messages.Where(m => batch.Contains(m.Id)).ExecuteUpdate(u => u.SetProperty(m => m.IsUnread, false));
                 }
             }
 
-            dbContext.SaveChanges();
-            Notify(mailbox, Audience(unReadMessages.Select(m => m.Id).ToArray()));
+            Notify(mailbox, Audience(unread));
         }
 
         public Task MarkAllMessagesRead(string mailbox)
@@ -311,10 +315,14 @@ namespace Huherko.FakeSmtp.Data
 
         private void DeleteAll(IQueryable<Message> query, string mailbox)
         {
-            var messages = query.Where(m => m.Mailbox.Name == mailbox).ToList();
-            var audience = Audience(messages.Select(m => m.Id).ToArray());
-            dbContext.Messages.RemoveRange(messages);
-            dbContext.SaveChanges();
+            // S11-015: see MarkRead; dependent rows are removed by the database (ON DELETE CASCADE), as in retention.
+            Guid[] ids = query.Where(m => m.Mailbox.Name == mailbox).Select(m => m.Id).ToArray();
+            var audience = Audience(ids);
+            foreach (Guid[] batch in ids.Chunk(IdBatch))
+            {
+                dbContext.Messages.Where(m => batch.Contains(m.Id)).ExecuteDelete();
+            }
+
             Notify(mailbox, audience);
         }
 

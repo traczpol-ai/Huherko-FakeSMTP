@@ -118,7 +118,8 @@ public class Connection : IConnection
 
     /// <inheritdoc />
     public async Task WriteResponse(SmtpResponse response) =>
-        await WriteLineAndFlush(response.ToString().TrimEnd()).ConfigureAwait(false);
+        // S11-007: the text can contain client input, so it is passed as data and never as a format string.
+        await WriteLineAndFlush("{0}", response.ToString().TrimEnd()).ConfigureAwait(false);
 
     /// <inheritdoc />
     public async Task<byte[]> ReadLineBytes()
@@ -184,12 +185,9 @@ public class Connection : IConnection
     /// <returns>A <see cref="Task{TResult}" /> representing the result of the asynchronous operation.</returns>
     internal async Task<Stream> StartImplicitTls(Stream s)
     {
-        SslStream sslStream = new SslStream(s);
-
         var options = await GetSslAuthOptions();
 
-        await sslStream.AuthenticateAsServerAsync(options).ConfigureAwait(false);
-        return sslStream;
+        return await TlsHandshake.AuthenticateAsync(s, options, Server).ConfigureAwait(false);
     }
 
     /// <summary>

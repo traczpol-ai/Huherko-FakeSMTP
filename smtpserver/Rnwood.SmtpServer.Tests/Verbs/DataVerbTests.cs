@@ -485,7 +485,7 @@ public class DataVerbTests
             .Returns(() => Task.FromResult(Encoding.UTF8.GetBytes(messageData[messageLine++])));
         
         mocks.Connection.SetupGet(c => c.LastLineHadBareLineFeed)
-            .Returns(() => bareLineFeedFlags[messageLine - 1]);
+            .Returns(() => messageLine > 0 && bareLineFeedFlags[messageLine - 1]); // before the first line: the DATA command, sent with CRLF
 
         DataVerb verb = new DataVerb();
         await verb.Process(mocks.Connection.Object, new SmtpCommand("DATA"));
@@ -517,7 +517,7 @@ public class DataVerbTests
         int messageLine = 0;
         mocks.Connection.Setup(c => c.ReadLineBytes())
             .Returns(() => Task.FromResult(Encoding.UTF8.GetBytes(messageData[messageLine++])));
-        mocks.Connection.SetupGet(c => c.LastLineHadBareLineFeed).Returns(() => bare[messageLine - 1]);
+        mocks.Connection.SetupGet(c => c.LastLineHadBareLineFeed).Returns(() => messageLine > 0 && bare[messageLine - 1]);
 
         DataVerb verb = new DataVerb();
         await verb.Process(mocks.Connection.Object, new SmtpCommand("DATA"));

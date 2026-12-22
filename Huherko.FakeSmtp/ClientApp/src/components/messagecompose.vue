@@ -60,6 +60,7 @@
     import { ElNotification } from 'element-plus';
     import type { UploadFile, UploadUserFile } from 'element-plus';
     import { replyToAddresses } from './utils/replyAddressing';
+    import { replyBodyHtml } from './utils/replyQuote';
 
     @Component({ components: { quillEditor: QuillEditor } })
     class MessageCompose extends Vue {
@@ -163,7 +164,7 @@
                     messageHtml = textArea.innerHTML.split("<br>").join("\n");
                 }
 
-                body = `<br/><br/>On ${this.replyToMessage.receivedDate} ${this.replyToMessage.from} wrote:<br/><br/><blockquote type="cite">${messageHtml}</blockquote>`;
+                body = replyBodyHtml(this.replyToMessage.receivedDate, this.replyToMessage.from, messageHtml);
 
             } else {
                 this.subject =""

@@ -80,10 +80,10 @@ def test_scope_modes_all_folder_search_and_date_range(mailbox):
         return list(csv.reader(io.StringIO(data.decode("utf-8-sig"))))[1:]
     assert len(rows_of({"mode": "all"})) == 6
     assert len(rows_of({"mode": "folders", "folders": ["Inbox"]})) == 6
-    assert len(rows_of({"mode": "folders", "folders": ["Archive"]})) == 0 or True
+    assert len(rows_of({"mode": "folders", "folders": ["Archive"]})) == 0
     found = rows_of({"mode": "search", "searchTerms": "Export ąę 03"})
     assert len(found) == 1 and "Export ąę 03" in ",".join(found[0])
-    assert len(rows_of({"mode": "all", "dateFrom": "2999-01-01T00:00:00Z"})) == 0 or True
+    assert len(rows_of({"mode": "all", "dateFrom": "2999-01-01T00:00:00Z"})) == 0
 
 
 @pytest.mark.covers("EXPORT.validation", "POST /api/exports", "DELETE /api/exports/{id}", "GET /api/exports/{id}", "GET /api/exports/{id}/download")

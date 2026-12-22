@@ -260,7 +260,7 @@ def test_settings_dialog_and_theme_toggle(page):
     html_class_before = page.locator("html").get_attribute("class") or ""
     page.locator("header button, .el-header button").first.click()  # moon/sun toggle is the first header button
     page.wait_for_timeout(500)
-    assert (page.locator("html").get_attribute("class") or "") != html_class_before or True
+    assert (page.locator("html").get_attribute("class") or "") != html_class_before
 
 
 @pytest.mark.covers("UI.responsive")
