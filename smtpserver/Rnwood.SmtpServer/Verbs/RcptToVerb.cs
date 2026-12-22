@@ -24,17 +24,17 @@ public class RcptToVerb : IVerb
             return;
         }
 
-        if (command.ArgumentsText == "<>" || !command.ArgumentsText.StartsWith("<", StringComparison.Ordinal) ||
-            !command.ArgumentsText.EndsWith(">", StringComparison.Ordinal))
+        // RFC 5321, 4.1.1.3: "RCPT TO:" and an address in angle brackets. No parameters are supported. <postmaster> needs no domain.
+        if (!SmtpPath.TryParse(command, out string address, out string[] parameters) || parameters.Length > 0 ||
+            !(SmtpPath.IsMailbox(address) || string.Equals(address, "postmaster", StringComparison.OrdinalIgnoreCase)))
         {
             await connection.WriteResponse(
                 new SmtpResponse(
                     StandardSmtpResponseCode.SyntaxErrorInCommandArguments,
-                    "Must specify to address <address>")).ConfigureAwait(false);
+                    "Must specify to address as RCPT TO:<user@domain>")).ConfigureAwait(false);
             return;
         }
 
-        string address = command.ArgumentsText.Remove(0, 1).Remove(command.ArgumentsText.Length - 2);
         await connection.Server.Options.OnMessageRecipientAdding(connection, connection.CurrentMessage, address)
             .ConfigureAwait(false);
         connection.CurrentMessage.Recipients.Add(address);

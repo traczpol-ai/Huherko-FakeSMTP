@@ -83,12 +83,13 @@ namespace Huherko.FakeSmtp.Server.Transfer
             var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var row in rows.Where(r => r.Data != null))
             {
-                byte[] content = row.Data;
+                byte[] data = HiddenRecipientHeaders.ForPrincipal(row.Data, principal); // ADR-091
+                byte[] content = data;
                 if (format == "msg")
                 {
                     try
                     {
-                        using var stream = new MemoryStream(row.Data, writable: false);
+                        using var stream = new MemoryStream(data, writable: false);
                         content = MsgConverter.FromMime(await MimeMessage.LoadAsync(stream, cancellationToken));
                     }
                     catch (Exception ex) when (ex is not OperationCanceledException)

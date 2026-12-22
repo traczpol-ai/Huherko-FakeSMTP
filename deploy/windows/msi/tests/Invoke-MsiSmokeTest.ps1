@@ -16,6 +16,9 @@
 .PARAMETER MsiPath
     MSI w wersji bazowej.
 
+.PARAMETER ReleasedMsiPath
+    MSI opublikowanego wydania z polskim instalatorem (np. 1.0.25): aktualizacja nie może zostawić dwóch produktów. Opcjonalny.
+
 .PARAMETER UpgradeMsiPath
     To samo MSI zbudowane z wyższą wersją (test aktualizacji).
 #>
@@ -24,6 +27,7 @@
 param(
     [Parameter(Mandatory)] [string] $MsiPath,
     [Parameter(Mandatory)] [string] $UpgradeMsiPath,
+    [string] $ReleasedMsiPath,
     [string] $LogDir = (Join-Path (Get-Location) 'msi-logs'),
     # Limit czasu jednego wywołania msiexec (instalacja/aktualizacja/odinstalowanie trwają zwykle poniżej minuty).
     [int] $MsiTimeoutSeconds = 300
@@ -32,6 +36,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $MsiPath = (Resolve-Path -LiteralPath $MsiPath).Path
 $UpgradeMsiPath = (Resolve-Path -LiteralPath $UpgradeMsiPath).Path
+if ($ReleasedMsiPath) { $ReleasedMsiPath = (Resolve-Path -LiteralPath $ReleasedMsiPath).Path }
 New-Item -ItemType Directory -Path $LogDir -Force | Out-Null
 $installDir = Join-Path $env:ProgramFiles 'HuherkoFakeSMTP'
 $dataDir = Join-Path $env:ProgramData 'HuherkoFakeSMTP'
@@ -50,7 +55,7 @@ if ($env:GITHUB_ACTIONS) { Write-Host "::add-mask::$passwordCore" }
 [Security.Cryptography.RandomNumberGenerator]::Fill($bytes)
 $pfxPassword = ([Convert]::ToBase64String($bytes) -replace '[+/=]', 'y') + 'Pfx'
 if ($env:GITHUB_ACTIONS) { Write-Host "::add-mask::$pfxPassword" }
-$importedMarker = 'Huherko FakeSMTP (zaimportowany przez instalator)'
+$importedMarker = 'Huherko FakeSMTP (imported by the installer)'
 function Export-TestPfx([string] $Path) {
     $key = [Security.Cryptography.RSA]::Create(2048)
     $req = [Security.Cryptography.X509Certificates.CertificateRequest]::new('CN=localhost', $key, [Security.Cryptography.HashAlgorithmName]::SHA256, [Security.Cryptography.RSASignaturePadding]::Pkcs1)
@@ -235,7 +240,7 @@ $r = Invoke-Msi 'install' @('/i', "`"$MsiPath`"", 'SMTP_PORT=2525', 'ENABLE_IMAP
     'ADMIN_USER=ciadmin', "ADMIN_PASSWORD=`"$password`"", "TLS_PFX_FILE=`"$pfxPath`"", "TLS_PFX_PASSWORD=`"$pfxPassword`"")
 Assert-True ($r.ExitCode -eq 0) "instalacja: kod $($r.ExitCode), log $($r.LogPath)"
 # Login administratora jest stały: ADMIN_USER=ciadmin jest ignorowany (konto nazywa się 'admin', patrz sprawdzenie IMAP niżej).
-Assert-True ($r.Log -match 'ADMIN_USER=zignorowany') 'w logu brak informacji, że ADMIN_USER został zignorowany'
+Assert-True ($r.Log -match 'ADMIN_USER=ignored') 'w logu brak informacji, że ADMIN_USER został zignorowany'
 $svc = Get-CimInstance Win32_Service -Filter "Name='$service'"
 Assert-True ($svc.State -eq 'Running') "usługa nie działa ($($svc.State))"
 Assert-True ($svc.StartName -eq "NT SERVICE\$service") "konto usługi: $($svc.StartName)"
@@ -359,6 +364,28 @@ foreach ($port in 2525, 143, 5000) {
     try { if ($c.ConnectAsync('127.0.0.1', $port).Wait(1000) -and $c.Connected) { $leftovers.Add("port $port nadal nasłuchuje") } } catch { $null = $_ } finally { $c.Dispose() }
 }
 Assert-True ($leftovers.Count -eq 0) "pozostałości po odinstalowaniu: $($leftovers -join '; ')"
+
+if ($ReleasedMsiPath) {
+    # =================================================================================================
+    Write-Step '6. Aktualizacja opublikowanego wydania z polskim instalatorem (1045) do obecnego (1033)'
+    $r = Invoke-Msi 'released' @('/i', "`"$ReleasedMsiPath`"", 'SMTP_PORT=2525', 'ENABLE_IMAP=1', 'FIREWALL_REMOTE_ADDRESSES=10.0.0.0/8',
+        "ADMIN_PASSWORD=`"$password`"", "TLS_PFX_FILE=`"$pfxPath`"", "TLS_PFX_PASSWORD=`"$pfxPassword`"")
+    Assert-True ($r.ExitCode -eq 0) "instalacja opublikowanego wydania: kod $($r.ExitCode), log $($r.LogPath)"
+    Assert-True ((Get-StoreCertificate $pfxThumbprint).FriendlyName -like '*zaimportowany*') 'opublikowane wydanie nie ma polskiego znacznika certyfikatu: ten krok niczego nie sprawdza'
+    $r = Invoke-Msi 'released-upgrade' @('/i', "`"$UpgradeMsiPath`"")
+    # Program z tego buildu ma niższą wersję pliku (0.0.0) niż wydanie: sprawdza też, że żaden plik nie zostaje pominięty.
+    if ($r.ExitCode -ne 0) { $r.Log -split "`r?`n" | Where-Object { $_ -match 'Disallowing|REINSTALLMODE|FAKESMTP-' } | Select-Object -First 40 | Out-Host }
+    Assert-True ($r.ExitCode -eq 0) "aktualizacja opublikowanego wydania: kod $($r.ExitCode), log $($r.LogPath)"
+    $products = @(Get-ChildItem 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall' | Get-ItemProperty | Where-Object DisplayName -eq 'Huherko FakeSMTP')
+    Assert-True ($products.Count -eq 1) "stara i nowa wersja zostały obok siebie: $($products.Count) wpisów w Programy i funkcje"
+    Wait-Port 2525; Wait-Port 143
+    Assert-True ((Get-ImapMessageCount 'admin' $password) -ge 0) 'po aktualizacji opublikowanego wydania administrator nie może się zalogować'
+    Assert-True ((Get-StartTlsThumbprint 2525) -eq $pfxThumbprint) 'po aktualizacji opublikowanego wydania: STARTTLS bez certyfikatu'
+    $r = Invoke-Msi 'released-uninstall' @('/x', "`"$UpgradeMsiPath`"")
+    Assert-True ($r.ExitCode -eq 0) "odinstalowanie: kod $($r.ExitCode)"
+    Assert-True ($null -eq (Get-StoreCertificate $pfxThumbprint)) 'certyfikat z polskim znacznikiem został po odinstalowaniu'
+    Assert-True (-not (Test-Path -LiteralPath $dataDir)) 'katalog danych został po odinstalowaniu'
+}
 Remove-Item -LiteralPath $pfxDir -Recurse -Force
 
 Write-Host "`nTest MSI OK" -ForegroundColor Green

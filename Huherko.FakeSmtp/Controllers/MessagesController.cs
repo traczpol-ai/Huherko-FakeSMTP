@@ -266,6 +266,12 @@ namespace Huherko.FakeSmtp.Controllers
             // ADR-082, ADR-088: każdy odczyt wiadomości zostawia ślad w audycie (z oknem anty-spamowym).
             await Huherko.FakeSmtp.Server.Audit.MessageReadAudit.RecordAsync(accessService, audit, principal, new[] { id },
                 Huherko.FakeSmtp.Server.Audit.MessageReadAudit.Kinds.View);
+            if (!tracked)
+            {
+                // ADR-091: Bcc headers only for those who may see all recipients. Never on a tracked entity: it would be saved.
+                found.Data = HiddenRecipientHeaders.ForPrincipal(found.Data, principal);
+            }
+
             return found;
         }
 

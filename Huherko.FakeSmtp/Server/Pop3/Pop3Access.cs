@@ -169,14 +169,15 @@ namespace Huherko.FakeSmtp.Server.Pop3
 
         /// <summary>Treść wiadomości pobrana przez widok (zakres sprawdzany w tym samym zapytaniu).</summary>
         public static byte[] LoadData(Pop3Command command, Guid id) =>
-            command.Messages.Where(m => m.Id == id).Select(m => m.Data).FirstOrDefault();
+            Acl.HiddenRecipientHeaders.ForPrincipal(command.Messages.Where(m => m.Id == id).Select(m => m.Data).FirstOrDefault(), command.View.Principal);
 
         /// <summary>Maildrop sesji w chwili logowania: wiadomości widoku od najstarszej.</summary>
         public static List<Pop3MaildropEntry> Snapshot(Pop3Command command)
         {
+            bool allRecipients = command.View.Principal.CanViewAllRecipients; // ADR-091: the size without the Bcc headers
             var rows = command.Messages
                 .OrderBy(m => m.ImapUid).ThenBy(m => m.ReceivedDate)
-                .Select(m => new { m.Id, Size = m.Data.Length })
+                .Select(m => new { m.Id, Size = m.Data.Length - (allRecipients ? 0 : m.HiddenHeaderLength ?? 0) })
                 .ToList();
             return rows.Select((r, i) => new Pop3MaildropEntry(i + 1, r.Id, r.Size)).ToList();
         }

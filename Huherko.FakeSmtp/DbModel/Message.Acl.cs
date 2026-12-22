@@ -40,6 +40,13 @@ namespace Huherko.FakeSmtp.DbModel
         /// </summary>
         public string HeaderRecipients { get; set; }
 
+        /// <summary>
+        /// ADR-091: number of bytes of the <c>Bcc</c> and <c>Resent-Bcc</c> headers in <c>Data</c>, which a User without
+        /// <c>CanViewAllRecipients</c> does not get. IMAP and POP3 need it to announce the exact size without reading the content.
+        /// <c>null</c> = not counted yet (filled at startup by <see cref="Server.Acl.HiddenRecipientHeaders.Backfill"/>).
+        /// </summary>
+        public int? HiddenHeaderLength { get; set; }
+
         /// <summary>Zdalny adres IP połączenia TCP w postaci tekstowej (IPv4-mapped zamienione na IPv4, bez scope id).</summary>
         public string ClientAddress { get; set; }
 

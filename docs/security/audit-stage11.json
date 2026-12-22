@@ -388,18 +388,18 @@
   "open": [
     {
       "severity": "Low",
-      "description": "`MAIL` before `EHLO` and loosely written addresses are accepted.",
-      "recommendation": "Kept on purpose: scripts and old devices depend on it. Do not use the server as a mail gateway."
+      "description": "`MAIL` before `EHLO` and loosely written addresses were accepted.",
+      "recommendation": "Fixed after the audit (ADR-092): `503` without a greeting, `501` for a badly written address."
     },
     {
       "severity": "Info",
-      "description": "The raw source shows a `Bcc:` header that the sender put there.",
-      "recommendation": "Kept on purpose: the stored source has to equal the sent one. Only accounts that may see all recipients should get access to such mail."
+      "description": "The raw source showed a `Bcc:` header that the sender put there.",
+      "recommendation": "Fixed after the audit (ADR-091): the header is shown only with the permission \"Can see all recipients\", which the administrator grants."
     },
     {
       "severity": "Info",
-      "description": "The installer (MSI texts, PowerShell scripts) and the descriptions of the two roles in the database are Polish.",
-      "recommendation": "Translate with the next change of the installer; the role descriptions need a database migration."
+      "description": "The installer (MSI texts, PowerShell scripts) and the descriptions of the two roles in the database were Polish.",
+      "recommendation": "Fixed after the audit (ADR-092): all of them are in English."
     }
   ],
   "not_tested": [

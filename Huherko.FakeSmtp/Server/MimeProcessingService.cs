@@ -19,7 +19,7 @@ namespace Huherko.FakeSmtp.Server
             if (!string.IsNullOrEmpty(message.MimeParseError) || message.Data == null)
             {
                 // If there's a parse error, use fallback
-                bodyText = message.Data != null ? Encoding.UTF8.GetString(message.Data) : "";
+                bodyText = message.Data != null ? SourceAsBodyText(message.Data) : "";
                 return (metadata, bodyText);
             }
 
@@ -34,11 +34,17 @@ namespace Huherko.FakeSmtp.Server
             catch (Exception)
             {
                 // If MIME parsing fails, use the complete message as body text
-                bodyText = Encoding.UTF8.GetString(message.Data);
+                bodyText = SourceAsBodyText(message.Data);
             }
 
             return (metadata, bodyText);
         }
+
+        /// <summary>
+        /// Search text of a message that is not valid MIME: its whole source, without the Bcc headers (ADR-091), because everybody who
+        /// sees the message can search it.
+        /// </summary>
+        public static string SourceAsBodyText(byte[] data) => Encoding.UTF8.GetString(Acl.HiddenRecipientHeaders.Remove(data));
 
         public MimeMetadata ExtractMimeMetadata(MimeMessage mime)
         {

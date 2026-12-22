@@ -415,6 +415,8 @@ namespace Huherko.FakeSmtp.Server.Export
                     continue;
                 }
 
+                // ADR-091: every format is made from this content; the entity is not tracked, so nothing is saved.
+                message.Data = HiddenRecipientHeaders.ForPrincipal(message.Data, principal);
                 states.TryGetValue(message.Id, out UserMessageState state);
                 result.Add(new ExportMessageData
                 {

@@ -45,6 +45,8 @@ namespace Huherko.FakeSmtp.Tests.TestHelpers
         /// <summary>Nagłówek To (domyślnie jak koperta).</summary>
         public string[] HeaderTo { get; init; }
         public string[] Cc { get; init; }
+        /// <summary>Raw header lines put before the generated ones (ADR-091), for example <c>"Bcc: a@b.example\r\n"</c>.</summary>
+        public string ExtraHeaders { get; init; }
         public string HeaderFrom { get; init; } = "sender@sender.example";
         public string EnvelopeFrom { get; init; } = "sender@sender.example";
         public string MessageId { get; init; }
@@ -190,6 +192,7 @@ namespace Huherko.FakeSmtp.Tests.TestHelpers
             await using (Stream data = await builder.WriteData())
             {
                 // CRLF jak w prawdziwym SMTP (domyślny format MimeKit na Linuksie to LF, a parser IMAP LumiSoft wymaga CRLF).
+                await data.WriteAsync(System.Text.Encoding.UTF8.GetBytes(spec.ExtraHeaders ?? string.Empty));
                 mime.WriteTo(new FormatOptions { NewLineFormat = NewLineFormat.Dos }, data);
             }
 

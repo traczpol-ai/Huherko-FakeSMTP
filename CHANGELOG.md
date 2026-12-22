@@ -8,6 +8,27 @@ Requirements (unchanged since 1.0.8): Windows 10 1809 / Server 2019+, x64, Power
 
 ## [Unreleased]
 
+### Breaking changes
+- SMTP: `MAIL` is refused with `503` until the client sent `EHLO` or `HELO`. After `STARTTLS` the client has to greet again. Mail programs and libraries always do this; a hand-written script may need one more line.
+- SMTP: a badly written address in `MAIL` or `RCPT` is refused with `501`, for example without angle brackets, without a closing bracket, with a space inside or without a domain (`<root>`; only `RCPT TO:<postmaster>` may leave it out). `<user@localhost>`, plus addresses, quoted names and an empty sender (`<>`) work as before.
+- A user without the permission "Can see all recipients (incl. BCC)" no longer sees the `Bcc` header of a message: not in the message view, the source, the download or an export, and not over IMAP or POP3. The administrator gives the permission to a user or a user group; it is off by default, and administrators always see everything. The stored message is not changed.
+
+### Changed
+- The Windows installer (wizard, error messages, log) and the installation scripts are in English. Error numbers (`FAKESMTP-250xx`), MSI properties and exit codes are the same; the scripts now start an error line with `ERROR (<code>)`.
+- The descriptions of the two roles are in English.
+
+### Fixed
+- A relay error no longer tells a user without the permission the address of a hidden recipient.
+- Windows installer: an update always writes every program file. Windows Installer skips a file whose installed copy has a higher file version and then deletes that copy together with the old version, so an update with an older library file could end without that file.
+
+### Security
+- The library `domutils` (part of the HTML compatibility check in the browser) is updated from 3.2.2 to 4.1.2 because of GHSA-42h4-gpjh-8xhf and four related advisories. The panel does not call the affected functions.
+
+### Upgrade notes
+- One database migration. At the first start the server reads the stored messages once to find `Bcc` headers.
+- Mail clients of users without the permission download their folders again once. A message with a `Bcc` header that a client saved earlier stays in that client.
+- An update replaces the earlier version although its installer was in Polish.
+
 ## [1.0.26] - 2026-12-22
 
 Security and maintenance release: the result of the stage 11 audit (see [docs/security/audit-stage11.md](docs/security/audit-stage11.md)). Upgrading from 1.0.25 is recommended. No database migrations.

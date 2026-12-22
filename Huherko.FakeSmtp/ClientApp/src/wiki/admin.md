@@ -92,7 +92,7 @@ Permission meanings:
 | --- | --- |
 | Can mark messages as read | read/unread marking in the web UI and `\Seen` over IMAP |
 | Can delete messages | the "Delete from server" function (permanent, for everybody; internally `DELETE_MESSAGE_FROM_SERVER`), `Clear`, and POP3 `DELE` when POP3 deletion is enabled. Ordinary per-user deletion to Deleted Items needs no permission. |
-| Can see all recipients (incl. BCC) | show envelope recipients that are not in the To/Cc headers (BCC and other recipients) in list, view, search and sorting. Off by default. IMAP and POP3 return the message body, which has no envelope, so they are unaffected. |
+| Can see all recipients (incl. BCC) | show envelope recipients that are not in the To/Cc headers (BCC and other recipients) in list, view, search and sorting. Off by default. The permission also decides about a `Bcc` header in the message itself: without it the header is left out of the message view, the source, the download, the exports, IMAP and POP3 (the stored message is not changed). Give it to one user here, or to many through a user group. |
 
 ## User groups
 

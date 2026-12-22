@@ -196,6 +196,13 @@ namespace Huherko.FakeSmtp.Server.MailAccess
                 canonical.Append(group);
             }
 
+            // ADR-091: without this permission the messages come without Bcc headers. The mark is on this side on purpose: after the
+            // update, and after the permission is taken away, a client drops the copies that still have the header.
+            if (!Principal.CanViewAllRecipients)
+            {
+                canonical.Append("|without-bcc");
+            }
+
             // FNV-1a 32 bit: stabilny między procesami (string.GetHashCode nie jest).
             uint hash = 2166136261;
             foreach (byte b in Encoding.UTF8.GetBytes(canonical.ToString()))

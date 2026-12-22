@@ -229,9 +229,9 @@ def make_message(sender="qa@sender.test", to=("rcpt@host.test",), subject="QA", 
     return m
 
 
-def send(server: Server, msg: EmailMessage, to_addrs=None) -> dict:
+def send(server: Server, msg: EmailMessage, to_addrs=None, from_addr=None) -> dict:
     with server.smtp() as c:
-        return c.send_message(msg, to_addrs=to_addrs)
+        return c.send_message(msg, from_addr=from_addr, to_addrs=to_addrs)
 
 
 class SmtpSink:

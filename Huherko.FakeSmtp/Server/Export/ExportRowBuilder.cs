@@ -152,9 +152,9 @@ namespace Huherko.FakeSmtp.Server.Export
                 case "recipientDomains":
                     return Blank(Join(Mailboxes(mime?.To).Concat(Mailboxes(mime?.Cc)).Select(a => a.Domain?.ToLowerInvariant()).Distinct()));
                 case "relayed": return m.Relays != null && m.Relays.Count > 0 ? "Yes" : "No";
-                case "relayTo": return m.Relays == null || m.Relays.Count == 0 ? null : Blank(Join(m.Relays.Select(r => r.To).Distinct()));
+                case "relayTo": return m.Relays == null || m.Relays.Count == 0 ? null : Blank(Join(RecipientVisibility.Filter(m.Relays.Select(r => r.To).Distinct(), principal, m.HeaderRecipients)));
                 case "relayDate": return m.Relays == null || m.Relays.Count == 0 ? null : (object)AsUtc(m.Relays.Max(r => r.SendDate));
-                case "relayError": return Blank(m.RelayError);
+                case "relayError": return Blank(RecipientVisibility.FilterRelayError(m.RelayError, m.Recipients?.Select(r => r.Address), principal, m.HeaderRecipients));
                 case "bodyText": return Blank(mime?.TextBody);
                 case "bodyHtml": return Blank(mime?.HtmlBody);
                 default: return null;

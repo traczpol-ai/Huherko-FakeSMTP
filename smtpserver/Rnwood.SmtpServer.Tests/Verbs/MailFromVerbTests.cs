@@ -25,13 +25,12 @@ public class MailFromVerbTests
             ;
 
     /// <summary>
-    ///     The Process_Address_BracketedWithName
+    ///     A display name belongs to the From header, not to MAIL FROM (RFC 5321, 4.1.2)
     /// </summary>
     /// <returns>A <see cref="Task{T}" /> representing the async operation</returns>
     [Fact]
-    public async Task Process_Address_BracketedWithName() =>
-        await Process_AddressAsync("<Robert Wood <rob@rnwood.co.uk>>", "Robert Wood <rob@rnwood.co.uk>",
-            StandardSmtpResponseCode.OK);
+    public async Task Process_Address_BracketedWithName_Rejected() =>
+        await Process_AddressRejectedAsync("<Robert Wood <rob@rnwood.co.uk>>");
 
     /// <summary>
     ///     The Process_Address_NonAsciiChars_Rejected
@@ -39,7 +38,7 @@ public class MailFromVerbTests
     /// <returns>A <see cref="Task{T}" /> representing the async operation</returns>
     [Fact]
     public async Task Process_NonAsciiChars_SmtpUtf8_Accepted() =>
-        await Process_AddressAsync("<ظػؿقط <rob@rnwood.co.uk>>", "ظػؿقط <rob@rnwood.co.uk>",
+        await Process_AddressAsync("<ظػؿقط@rnwood.co.uk>", "ظػؿقط@rnwood.co.uk",
             StandardSmtpResponseCode.OK, eightBitMessage: true);
 
     /// <summary>
@@ -57,11 +56,11 @@ public class MailFromVerbTests
     [Fact]
     public async Task Process_AlreadyGivenFrom_ErrorResponse()
     {
-        TestMocks mocks = new TestMocks();
+        TestMocks mocks = GreetedMocks();
         mocks.Connection.SetupGet(c => c.CurrentMessage).Returns(new Mock<IMessageBuilder>().Object);
 
         MailFromVerb mailFromVerb = new MailFromVerb();
-        await mailFromVerb.Process(mocks.Connection.Object, new SmtpCommand("FROM <foo@bar.com>"))
+        await mailFromVerb.Process(mocks.Connection.Object, new SmtpCommand("FROM:<foo@bar.com>"))
             ;
 
         mocks.VerifyWriteResponse(StandardSmtpResponseCode.BadSequenceOfCommands);
@@ -74,7 +73,7 @@ public class MailFromVerbTests
     [Fact]
     public async Task Process_MissingAddress_ErrorResponse()
     {
-        TestMocks mocks = new TestMocks();
+        TestMocks mocks = GreetedMocks();
 
         MailFromVerb mailFromVerb = new MailFromVerb();
         await mailFromVerb.Process(mocks.Connection.Object, new SmtpCommand("FROM"));
@@ -106,7 +105,7 @@ public class MailFromVerbTests
     [Fact]
     public async Task Process_WithUnrecognizedParameter_Rejected()
     {
-        TestMocks mocks = new TestMocks();
+        TestMocks mocks = GreetedMocks();
         Mock<IMessageBuilder> message = new Mock<IMessageBuilder>();
         IMessageBuilder currentMessage = null;
         mocks.Connection.Setup(c => c.NewMessage()).ReturnsAsync(() =>
@@ -120,7 +119,7 @@ public class MailFromVerbTests
         
         // Should throw exception for unrecognized SIZE parameter
         var exception = await Assert.ThrowsAsync<SmtpServerException>(() =>
-            mailFromVerb.Process(mocks.Connection.Object, new SmtpCommand("FROM <test@example.com> SIZE=1000")));
+            mailFromVerb.Process(mocks.Connection.Object, new SmtpCommand("FROM:<test@example.com> SIZE=1000")));
         
         Assert.Contains("SIZE", exception.Message);
     }
@@ -150,14 +149,14 @@ public class MailFromVerbTests
     [Fact]
     public async Task Process_MultipleMailFrom_SecondRejected()
     {
-        TestMocks mocks = new TestMocks();
+        TestMocks mocks = GreetedMocks();
         Mock<IMessageBuilder> message = new Mock<IMessageBuilder>();
         mocks.Connection.SetupGet(c => c.CurrentMessage).Returns(message.Object);
 
         MailFromVerb mailFromVerb = new MailFromVerb();
         
         // Second MAIL FROM should be rejected
-        await mailFromVerb.Process(mocks.Connection.Object, new SmtpCommand("FROM <second@example.com>"));
+        await mailFromVerb.Process(mocks.Connection.Object, new SmtpCommand("FROM:<second@example.com>"));
         
         mocks.VerifyWriteResponse(StandardSmtpResponseCode.BadSequenceOfCommands);
     }
@@ -190,7 +189,7 @@ public class MailFromVerbTests
     private async Task Process_AddressAsync(string address, string expectedParsedAddress,
         StandardSmtpResponseCode expectedResponse, bool asException = false, bool eightBitMessage = false)
     {
-        TestMocks mocks = new TestMocks();
+        TestMocks mocks = GreetedMocks();
         Mock<IMessageBuilder> message = new Mock<IMessageBuilder>();
         message.SetupGet(m => m.EightBitTransport).Returns(eightBitMessage);
         IMessageBuilder currentMessage = null;
@@ -205,14 +204,14 @@ public class MailFromVerbTests
 
         if (!asException)
         {
-            await mailFromVerb.Process(mocks.Connection.Object, new SmtpCommand("FROM " + address))
+            await mailFromVerb.Process(mocks.Connection.Object, new SmtpCommand("FROM:" + address))
                 ;
             mocks.VerifyWriteResponse(expectedResponse);
         }
         else
         {
             SmtpServerException e = await Assert.ThrowsAsync<SmtpServerException>(() =>
-                mailFromVerb.Process(mocks.Connection.Object, new SmtpCommand("FROM " + address)));
+                mailFromVerb.Process(mocks.Connection.Object, new SmtpCommand("FROM:" + address)));
             Assert.Equal((int)expectedResponse, e.SmtpResponse.Code);
         }
 
@@ -229,7 +228,7 @@ public class MailFromVerbTests
     /// <returns>A <see cref="Task{T}" /> representing the async operation</returns>
     private async Task Process_AddressRejectedAsync(string address)
     {
-        TestMocks mocks = new TestMocks();
+        TestMocks mocks = GreetedMocks();
         Mock<IMessageBuilder> message = new Mock<IMessageBuilder>();
         IMessageBuilder currentMessage = null;
         mocks.Connection.Setup(c => c.NewMessage()).ReturnsAsync(() =>
@@ -240,8 +239,48 @@ public class MailFromVerbTests
         mocks.Connection.SetupGet(c => c.CurrentMessage).Returns(() => currentMessage);
 
         MailFromVerb mailFromVerb = new MailFromVerb();
-        await mailFromVerb.Process(mocks.Connection.Object, new SmtpCommand("FROM " + address));
+        await mailFromVerb.Process(mocks.Connection.Object, new SmtpCommand("FROM:" + address));
 
         mocks.VerifyWriteResponse(StandardSmtpResponseCode.SyntaxErrorInCommandArguments);
+    }
+
+    private static TestMocks GreetedMocks()
+    {
+        TestMocks mocks = new TestMocks();
+        mocks.Session.Object.ClientName = "client.example.com";
+        return mocks;
+    }
+
+    /// <summary>RFC 5321, 4.1.1.1: MAIL before EHLO or HELO is a bad sequence (503) and starts no message.</summary>
+    /// <returns>A <see cref="Task{T}" /> representing the async operation</returns>
+    [Fact]
+    public async Task Process_BeforeGreeting_BadSequence()
+    {
+        TestMocks mocks = new TestMocks();
+
+        await new MailFromVerb().Process(mocks.Connection.Object, new SmtpCommand("FROM:<a@example.com>"));
+
+        mocks.VerifyWriteResponse(StandardSmtpResponseCode.BadSequenceOfCommands);
+        mocks.Connection.Verify(c => c.NewMessage(), Times.Never);
+    }
+
+    /// <summary>EHLO or HELO without a name is a greeting too; the name is not checked.</summary>
+    /// <param name="ehlo">EHLO or HELO</param>
+    /// <returns>A <see cref="Task{T}" /> representing the async operation</returns>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Process_AfterGreetingWithoutName_Accepted(bool ehlo)
+    {
+        TestMocks mocks = new TestMocks();
+        IMessageBuilder currentMessage = null;
+        mocks.Connection.Setup(c => c.NewMessage()).ReturnsAsync(() => currentMessage = mocks.MessageBuilder.Object);
+        mocks.Connection.SetupGet(c => c.CurrentMessage).Returns(() => currentMessage);
+
+        IVerb greeting = ehlo ? new EhloVerb() : new HeloVerb();
+        await greeting.Process(mocks.Connection.Object, new SmtpCommand(ehlo ? "EHLO" : "HELO"));
+        await new MailFromVerb().Process(mocks.Connection.Object, new SmtpCommand("FROM:<a@example.com>"));
+
+        Assert.Equal("a@example.com", currentMessage?.From);
     }
 }

@@ -61,7 +61,7 @@ function Assert-FakeSmtpFirewallRemoteAddress {
 
     $items = @($RemoteAddress | ForEach-Object { if ($null -ne $_) { $_ -split ',' } } | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne '' })
     if ($items.Count -eq 0) {
-        throw 'Podaj adresy zdalne dla reguł zapory (np. LocalSubnet, 10.0.0.0/24). Pusta lista oznaczałaby Any.'
+        throw 'Give the remote addresses for the firewall rules (for example LocalSubnet, 10.0.0.0/24). An empty list would mean Any.'
     }
 
     $allowedKeywords = @{ 'localsubnet' = 'LocalSubnet'; 'intranet' = 'Intranet' }
@@ -71,7 +71,7 @@ function Assert-FakeSmtpFirewallRemoteAddress {
     foreach ($item in $items) {
         $lower = $item.ToLowerInvariant()
         if ($forbiddenKeywords -contains $lower) {
-            throw "Adres zdalny '$item' jest zbyt szeroki. Reguła Any/Any jest niedozwolona; podaj podsieć albo LocalSubnet."
+            throw "Remote address '$item' is too broad. An Any/Any rule is not allowed; give a subnet or LocalSubnet."
         }
 
         if ($allowedKeywords.ContainsKey($lower)) {
@@ -84,15 +84,15 @@ function Assert-FakeSmtpFirewallRemoteAddress {
             $start = $null
             $end = $null
             if ($parts.Count -ne 2 -or -not [System.Net.IPAddress]::TryParse($parts[0].Trim(), [ref] $start) -or -not [System.Net.IPAddress]::TryParse($parts[1].Trim(), [ref] $end)) {
-                throw "Niepoprawny zakres adresów '$item'. Oczekiwano np. 10.0.0.10-10.0.0.50."
+                throw "Invalid address range '$item'. Expected for example 10.0.0.10-10.0.0.50."
             }
             if ($start.AddressFamily -ne $end.AddressFamily) {
-                throw "Zakres '$item' łączy IPv4 i IPv6."
+                throw "Range '$item' mixes IPv4 and IPv6."
             }
             $fullV4 = $start.ToString() -eq '0.0.0.0' -and $end.ToString() -eq '255.255.255.255'
             $fullV6 = $start.ToString() -eq '::' -and $end.ToString() -eq 'ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff'
             if ($fullV4 -or $fullV6) {
-                throw "Zakres '$item' obejmuje wszystkie adresy (Any). Podaj węższy zakres."
+                throw "Range '$item' covers all addresses (Any). Give a narrower range."
             }
             $result.Add("$start-$end")
             continue
@@ -105,14 +105,14 @@ function Assert-FakeSmtpFirewallRemoteAddress {
             $parts = $item.Split('/')
             $prefixValue = 0
             if ($parts.Count -ne 2 -or -not [int]::TryParse($parts[1], [ref] $prefixValue)) {
-                throw "Niepoprawna podsieć '$item'. Oczekiwano np. 192.168.1.0/24."
+                throw "Invalid subnet '$item'. Expected for example 192.168.1.0/24."
             }
             $prefix = $prefixValue
             $text = $parts[0]
         }
 
         if (-not [System.Net.IPAddress]::TryParse($text, [ref] $address)) {
-            throw "Niepoprawny adres zdalny '$item'. Dozwolone: LocalSubnet, Intranet, adres IP, podsieć CIDR, zakres a-b."
+            throw "Invalid remote address '$item'. Allowed: LocalSubnet, Intranet, an IP address, a CIDR subnet, a range a-b."
         }
 
         $isV6 = $address.AddressFamily -eq [System.Net.Sockets.AddressFamily]::InterNetworkV6
@@ -121,13 +121,13 @@ function Assert-FakeSmtpFirewallRemoteAddress {
             $min = 8
             if ($isV6) { $max = 128; $min = 16 }
             if ($prefix -lt $min -or $prefix -gt $max) {
-                throw "Podsieć '$item' jest zbyt szeroka albo niepoprawna (dozwolony prefiks $min-$max)."
+                throw "Subnet '$item' is too broad or invalid (allowed prefix $min-$max)."
             }
             $result.Add("$address/$prefix")
         }
         else {
             if ($address.ToString() -eq '0.0.0.0' -or $address.ToString() -eq '::') {
-                throw "Adres '$item' oznacza Any. Podaj konkretny adres albo podsieć."
+                throw "Address '$item' means Any. Give a specific address or a subnet."
             }
             $result.Add($address.ToString())
         }
@@ -168,14 +168,14 @@ function Resolve-FakeSmtpServiceAccount {
             return [pscustomobject]@{ Kind = 'NetworkService'; StartName = 'NT AUTHORITY\NetworkService'; AclIdentity = $script:Sid.NetworkService; NeedsPassword = $false }
         }
         '^(?i)(localsystem|(nt authority\\)?system)$' {
-            throw 'Konto LocalSystem ma pełne uprawnienia do systemu. Użyj konta wirtualnego (domyślnie), LocalService, NetworkService, gMSA albo dedykowanego konta.'
+            throw 'The LocalSystem account has full rights to the system. Use the virtual account (default), LocalService, NetworkService, a gMSA or a dedicated account.'
         }
         '\$$' {
             return [pscustomobject]@{ Kind = 'Gmsa'; StartName = $value; AclIdentity = $value; NeedsPassword = $false }
         }
         default {
             if ($value -notmatch '^[^\\/"]+\\[^\\/"]+$' -and $value -notmatch '^[^@\\/"]+@[^@\\/"]+$') {
-                throw "Konto usługi '$value' musi mieć postać DOMENA\nazwa, .\nazwa albo nazwa@domena."
+                throw "Service account '$value' must have the form DOMAIN\name, .\name or name@domain."
             }
             return [pscustomobject]@{ Kind = 'Account'; StartName = $value; AclIdentity = $value; NeedsPassword = $true }
         }
@@ -235,7 +235,7 @@ function Get-FakeSmtpDataDirArgument {
     param([Parameter(Mandatory)] [string] $DataDir)
 
     $dir = $DataDir.Trim()
-    if ($dir.Contains('"')) { throw 'Ścieżka katalogu danych nie może zawierać cudzysłowu.' }
+    if ($dir.Contains('"')) { throw 'The data directory path cannot contain a quotation mark.' }
     # Bez końcowego "\": w "--baseappdatapath=C:\dane\" backslash przed cudzysłowem zostałby źle zinterpretowany.
     while ($dir.Length -gt 3 -and ($dir.EndsWith('\') -or $dir.EndsWith('/'))) { $dir = $dir.Substring(0, $dir.Length - 1) }
     return "--baseappdatapath=$dir"
@@ -254,7 +254,7 @@ function Get-FakeSmtpServiceBinaryPath {
         [Parameter(Mandatory)] [string] $DataDir
     )
 
-    if ($ExePath.Contains('"')) { throw 'Ścieżka programu nie może zawierać cudzysłowu.' }
+    if ($ExePath.Contains('"')) { throw 'The program path cannot contain a quotation mark.' }
     $exe = '"' + $ExePath + '"'
     return $exe + ' ' + (ConvertTo-FakeSmtpCommandLine -Argument @('--service', (Get-FakeSmtpDataDirArgument -DataDir $DataDir)))
 }
@@ -300,9 +300,9 @@ function Get-FakeSmtpFirewallPlan {
     $remote = Assert-FakeSmtpFirewallRemoteAddress -RemoteAddress $RemoteAddress
     $profiles = @($FirewallProfile | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
     foreach ($p in $profiles) {
-        if (@('Domain', 'Private', 'Public') -notcontains $p) { throw "Nieznany profil zapory '$p' (Domain, Private, Public)." }
+        if (@('Domain', 'Private', 'Public') -notcontains $p) { throw "Unknown firewall profile '$p' (Domain, Private, Public)." }
     }
-    if ($profiles.Count -eq 0) { throw 'Podaj co najmniej jeden profil zapory.' }
+    if ($profiles.Count -eq 0) { throw 'Give at least one firewall profile.' }
     $profileText = ($profiles | Sort-Object -Unique) -join ','
 
     $endpoints = New-Object System.Collections.Generic.List[object]
@@ -420,7 +420,7 @@ function Merge-FakeSmtpSettingsJson {
             $parsed = $ExistingJson | ConvertFrom-Json -ErrorAction Stop
         }
         catch {
-            throw "Plik ustawień nie jest poprawnym JSON-em i nie zostanie nadpisany: $($_.Exception.Message)"
+            throw "The settings file is not valid JSON and will not be overwritten: $($_.Exception.Message)"
         }
         foreach ($p in $parsed.PSObject.Properties) { $root[$p.Name] = $p.Value }
     }
@@ -430,8 +430,8 @@ function Merge-FakeSmtpSettingsJson {
         foreach ($p in $root['ServerOptions'].PSObject.Properties) { $section[$p.Name] = $p.Value }
     }
     foreach ($key in ($ServerOptions.Keys | Sort-Object)) {
-        if ($key -notmatch '^[A-Za-z0-9]+$') { throw "Niepoprawny klucz ustawień '$key'." }
-        if ($key -match '(?i)password|secret|token') { throw "Instalator nie zapisuje sekretów do ustawień ('$key')." }
+        if ($key -notmatch '^[A-Za-z0-9]+$') { throw "Invalid settings key '$key'." }
+        if ($key -match '(?i)password|secret|token') { throw "The installer does not write secrets to the settings ('$key')." }
         $section[$key] = $ServerOptions[$key]
     }
     $root['ServerOptions'] = [pscustomobject] $section
@@ -463,7 +463,7 @@ function Get-FakeSmtpMailProtocolSetting {
         [switch] $KeepWhenMissing
     )
 
-    if ($Disable -and ($Enable -or $Port -gt 0)) { throw "Sprzeczne parametry dla ${Key}: włączenie i wyłączenie jednocześnie." }
+    if ($Disable -and ($Enable -or $Port -gt 0)) { throw "Contradictory parameters for ${Key}: enable and disable at the same time." }
 
     $hasKey = $false
     $current = $null
@@ -506,7 +506,7 @@ function Test-FakeSmtpDataDirAclRule {
 
     $problems = New-Object System.Collections.Generic.List[string]
     if (-not $InheritanceProtected) {
-        $problems.Add('Katalog danych dziedziczy uprawnienia z katalogu nadrzędnego (np. Users ma odczyt w ProgramData).')
+        $problems.Add('The data directory inherits permissions from its parent directory (for example Users can read in ProgramData).')
     }
 
     $broad = @($script:Sid.Everyone, $script:Sid.Users, $script:Sid.AuthenticatedUsers, $script:Sid.Interactive, $script:Sid.Guests, $script:Sid.AnonymousLogon)
@@ -514,10 +514,10 @@ function Test-FakeSmtpDataDirAclRule {
     foreach ($r in $Rule) {
         if ([string] $r.Type -ne 'Allow') { continue }
         if ($broad -contains [string] $r.Sid) {
-            $problems.Add("Szeroki dostęp do katalogu danych: $($r.Sid) ($($r.Rights)).")
+            $problems.Add("Broad access to the data directory: $($r.Sid) ($($r.Rights)).")
         }
         elseif ($allowed -notcontains [string] $r.Sid) {
-            $problems.Add("Dodatkowe konto z dostępem do katalogu danych: $($r.Sid) ($($r.Rights)).")
+            $problems.Add("Another account has access to the data directory: $($r.Sid) ($($r.Rights)).")
         }
     }
 
@@ -527,7 +527,7 @@ function Test-FakeSmtpDataDirAclRule {
         if ([string] $s.Rights -match 'FullControl|Modify') { $canWrite = $true }
     }
     if (-not $canWrite) {
-        $problems.Add("Konto usługi ($ServiceSid) nie ma prawa Modify do katalogu danych.")
+        $problems.Add("The service account ($ServiceSid) does not have the Modify right to the data directory.")
     }
 
     return , ([string[]] $problems)
@@ -586,7 +586,7 @@ function Invoke-FakeSmtpCli {
     )
 
     foreach ($a in $Argument) {
-        if ($a -match '(?i)^--?(admin-?pass|password)') { throw 'Hasło nie może być przekazywane w argumentach procesu.' }
+        if ($a -match '(?i)^--?(admin-?pass|password)') { throw 'A password cannot be passed in process arguments.' }
     }
 
     $psi = New-Object System.Diagnostics.ProcessStartInfo
@@ -613,7 +613,7 @@ function Invoke-FakeSmtpCli {
 
         if (-not $process.WaitForExit($TimeoutSeconds * 1000)) {
             try { $process.Kill() } catch { Write-Verbose "Kill: $($_.Exception.Message)" }
-            throw "Huherko FakeSMTP nie zakończył się w ciągu $TimeoutSeconds s ($($Argument[0]))."
+            throw "Huherko FakeSMTP did not finish within $TimeoutSeconds s ($($Argument[0]))."
         }
         $process.WaitForExit()
 
@@ -644,15 +644,15 @@ function Get-FakeSmtpDeploymentInfo {
     $cliArgs = @('--deployment-info', (Get-FakeSmtpDataDirArgument -DataDir $DataDir)) + $ExtraArgument
     $result = Invoke-FakeSmtpCli -ExePath $ExePath -Argument $cliArgs
     if ($result.ExitCode -ne 0) {
-        throw "Huherko.FakeSmtp --deployment-info zakończył się kodem $($result.ExitCode): $($result.StdErr.Trim())"
+        throw "Huherko.FakeSmtp --deployment-info exited with code $($result.ExitCode): $($result.StdErr.Trim())"
     }
 
     $text = $result.StdOut.Trim()
     $start = $text.IndexOf('{')
-    if ($start -lt 0) { throw "Huherko.FakeSmtp --deployment-info nie zwrócił JSON-a: $text" }
+    if ($start -lt 0) { throw "Huherko.FakeSmtp --deployment-info did not return JSON: $text" }
     $info = $text.Substring($start) | ConvertFrom-Json
     if ($info.schemaVersion -ne $script:SupportedDeploymentInfoSchema) {
-        throw "Nieobsługiwana wersja opisu instalacji ($($info.schemaVersion)); zaktualizuj skrypty deploy/windows razem z programem."
+        throw "Unsupported version of the deployment description ($($info.schemaVersion)); update the deploy/windows scripts together with the program."
     }
     return $info
 }
@@ -686,7 +686,7 @@ function Invoke-FakeSmtpBootstrapAdmin {
         [string[]] $ExtraArgument = @()
     )
 
-    if (-not $PSCmdlet.ShouldProcess($DataDir, "Utworzenie pierwszego administratora '$AdminUser'")) {
+    if (-not $PSCmdlet.ShouldProcess($DataDir, "Create the first administrator '$AdminUser'")) {
         return [pscustomobject]@{ ExitCode = -1; Message = 'WhatIf' }
     }
 
@@ -696,7 +696,7 @@ function Invoke-FakeSmtpBootstrapAdmin {
         $plain = ConvertFrom-FakeSmtpSecureString -SecureString $Password
         $confirm = ConvertFrom-FakeSmtpSecureString -SecureString $ConfirmPassword
         if ($plain.Contains("`n") -or $plain.Contains("`r") -or $confirm.Contains("`n") -or $confirm.Contains("`r")) {
-            throw 'Hasło nie może zawierać znaku nowej linii.'
+            throw 'The password cannot contain a new line character.'
         }
         $result = Invoke-FakeSmtpCli -ExePath $ExePath `
             -Argument (@('--bootstrap-admin', '--admin-user', $AdminUser, (Get-FakeSmtpDataDirArgument -DataDir $DataDir)) + $ExtraArgument) `
@@ -801,7 +801,7 @@ function Assert-FakeSmtpWindows {
     [CmdletBinding()]
     param()
     if ([System.Environment]::OSVersion.Platform -ne [System.PlatformID]::Win32NT) {
-        throw 'Ta operacja działa tylko na Windows.'
+        throw 'This operation works only on Windows.'
     }
 }
 
@@ -853,7 +853,7 @@ function Invoke-FakeSmtpScExe {
     param([Parameter(Mandatory)] [string[]] $Argument)
 
     foreach ($a in $Argument) {
-        if ($a -match '(?i)^password=') { throw 'Hasło konta usługi nie może być przekazywane w wierszu poleceń sc.exe.' }
+        if ($a -match '(?i)^password=') { throw 'The service account password cannot be passed on the sc.exe command line.' }
     }
     $output = & sc.exe @Argument 2>&1 | Out-String
     return [pscustomobject]@{ ExitCode = [int] $LASTEXITCODE; Output = $output.Trim() }
@@ -873,7 +873,7 @@ function Get-FakeSmtpServiceCim {
 function Invoke-FakeSmtpServiceCimMethod {
     <#
     .SYNOPSIS
-        Wywołuje metodę Win32_Service (Change, Delete) i zwraca obiekt z ReturnValue (15 = usługa nie istnieje).
+        Wywołuje metodę Win32_Service (Change, Delete) i zwraca obiekt z ReturnValue (15 = the service does not exist).
     #>
     [CmdletBinding()]
     param(
@@ -896,12 +896,12 @@ function Get-FakeSmtpServiceChangeError {
     [OutputType([string])]
     param([Parameter(Mandatory)] [int] $ReturnValue)
     switch ($ReturnValue) {
-        2 { return 'brak uprawnień (uruchom jako administrator)' }
-        15 { return 'usługa nie istnieje' }
-        16 { return 'usługa jest oznaczona do usunięcia' }
-        21 { return 'nieprawidłowy parametr' }
-        22 { return 'konto usługi jest nieprawidłowe albo nie ma uprawnień do uruchomienia usługi (dla kont wirtualnych NT SERVICE\... i gMSA hasło musi być NULL, nie pusty tekst)' }
-        default { return 'zobacz dokumentację Win32_Service' }
+        2 { return 'access denied (run as administrator)' }
+        15 { return 'the service does not exist' }
+        16 { return 'the service is marked for deletion' }
+        21 { return 'invalid parameter' }
+        22 { return 'the service account is invalid or has no right to run the service (for virtual accounts NT SERVICE\... and gMSA the password must be NULL, not an empty string)' }
+        default { return 'see the Win32_Service documentation' }
     }
 }
 
@@ -924,18 +924,18 @@ function Set-FakeSmtpServiceAccount {
         [Parameter(Mandatory)] $Account,
         [System.Management.Automation.PSCredential] $Credential
     )
-    if (-not $PSCmdlet.ShouldProcess($Name, "Konto usługi $($Account.StartName)")) { return }
+    if (-not $PSCmdlet.ShouldProcess($Name, "Service account $($Account.StartName)")) { return }
 
     if ($Account.Kind -in @('Virtual', 'Gmsa')) {
         $r = Invoke-FakeSmtpScExe -Argument @('config', $Name, 'obj=', $Account.StartName)
         if ($r.ExitCode -ne 0) {
-            throw "Nie udało się ustawić konta usługi $($Account.StartName) (sc.exe config obj= zakończył się kodem $($r.ExitCode)): $($r.Output)"
+            throw "Could not set the service account $($Account.StartName) (sc.exe config obj= exited with code $($r.ExitCode)): $($r.Output)"
         }
     }
     else {
         $arguments = @{ StartName = $Account.StartName; StartPassword = '' }
         if ($Account.NeedsPassword) {
-            if ($null -eq $Credential) { throw "Konto $($Account.StartName) wymaga -ServiceCredential." }
+            if ($null -eq $Credential) { throw "Account $($Account.StartName) requires -ServiceCredential." }
             $arguments.StartPassword = $Credential.GetNetworkCredential().Password
         }
         try {
@@ -945,13 +945,13 @@ function Set-FakeSmtpServiceAccount {
             $arguments.StartPassword = $null
         }
         if ($r.ReturnValue -ne 0) {
-            throw "Nie udało się ustawić konta usługi $($Account.StartName) (Win32_Service.Change = $($r.ReturnValue): $(Get-FakeSmtpServiceChangeError -ReturnValue $r.ReturnValue))."
+            throw "Could not set the service account $($Account.StartName) (Win32_Service.Change = $($r.ReturnValue): $(Get-FakeSmtpServiceChangeError -ReturnValue $r.ReturnValue))."
         }
     }
 
     $actual = (Get-FakeSmtpServiceCim -Name $Name).StartName
     if ([string] $actual -ine [string] $Account.StartName) {
-        throw "Usługa $Name ma konto '$actual' zamiast '$($Account.StartName)' po zmianie konfiguracji."
+        throw "Service $Name has the account '$actual' instead of '$($Account.StartName)' after the configuration change."
     }
 }
 
@@ -971,7 +971,7 @@ function Set-FakeSmtpService {
         [Parameter(Mandatory)] $Account,
         [System.Management.Automation.PSCredential] $Credential,
         [string] $DisplayName = 'Huherko FakeSMTP',
-        [string] $Description = 'Huherko FakeSMTP - kontrolowany serwer SMTP/IMAP/POP3 do testów (mail sink, bez relay).'
+        [string] $Description = 'Huherko FakeSMTP - a controlled SMTP/IMAP/POP3 server for testing (mail sink, no relay).'
     )
     Assert-FakeSmtpWindows
 
@@ -981,22 +981,22 @@ function Set-FakeSmtpService {
             New-Service -Name $Name -BinaryPathName $BinaryPath -DisplayName $DisplayName -Description $Description -StartupType Automatic | Out-Null
         }
     }
-    elseif ($PSCmdlet.ShouldProcess($Name, 'Aktualizacja konfiguracji usługi')) {
+    elseif ($PSCmdlet.ShouldProcess($Name, 'Update the service configuration')) {
         $r = Invoke-FakeSmtpServiceCimMethod -Name $Name -MethodName Change -Arguments @{ PathName = $BinaryPath; DisplayName = $DisplayName; StartMode = 'Automatic' }
-        if ($r.ReturnValue -ne 0) { throw "Nie udało się zmienić usługi $Name (Win32_Service.Change = $($r.ReturnValue): $(Get-FakeSmtpServiceChangeError -ReturnValue $r.ReturnValue))." }
+        if ($r.ReturnValue -ne 0) { throw "Could not change service $Name (Win32_Service.Change = $($r.ReturnValue): $(Get-FakeSmtpServiceChangeError -ReturnValue $r.ReturnValue))." }
         Set-Service -Name $Name -Description $Description
     }
 
-    if ($PSCmdlet.ShouldProcess($Name, "Konto usługi $($Account.StartName)")) {
+    if ($PSCmdlet.ShouldProcess($Name, "Service account $($Account.StartName)")) {
         # SID usługi (NT SERVICE\<nazwa>) w tokenie procesu: potrzebny do ACL katalogu danych.
         $r = Invoke-FakeSmtpScExe -Argument @('sidtype', $Name, 'unrestricted')
-        if ($r.ExitCode -ne 0) { throw "sc.exe sidtype $Name zakończył się kodem $($r.ExitCode): $($r.Output)" }
+        if ($r.ExitCode -ne 0) { throw "sc.exe sidtype $Name exited with code $($r.ExitCode): $($r.Output)" }
 
         Set-FakeSmtpServiceAccount -Name $Name -Account $Account -Credential $Credential -Confirm:$false
 
         # Restart po awarii: 1 min, 1 min, 5 min; licznik zerowany po dobie.
         $r = Invoke-FakeSmtpScExe -Argument @('failure', $Name, 'reset=', '86400', 'actions=', 'restart/60000/restart/60000/restart/300000')
-        if ($r.ExitCode -ne 0) { Write-Warning "Nie ustawiono restartu po awarii (sc.exe failure = $($r.ExitCode))." }
+        if ($r.ExitCode -ne 0) { Write-Warning "Restart after a failure was not set (sc.exe failure = $($r.ExitCode))." }
     }
 }
 
@@ -1014,7 +1014,7 @@ function Stop-FakeSmtpService {
 
     $service = Get-Service -Name $Name -ErrorAction SilentlyContinue
     if ($null -eq $service -or $service.Status -eq 'Stopped') { return }
-    if (-not $PSCmdlet.ShouldProcess($Name, 'Zatrzymanie usługi')) { return }
+    if (-not $PSCmdlet.ShouldProcess($Name, 'Stop the service')) { return }
 
     $servicePid = 0
     $cim = Get-FakeSmtpServiceCim -Name $Name
@@ -1028,7 +1028,7 @@ function Stop-FakeSmtpService {
     if ($servicePid -gt 0) {
         Wait-Process -Id $servicePid -Timeout $TimeoutSeconds -ErrorAction SilentlyContinue
         if (Get-Process -Id $servicePid -ErrorAction SilentlyContinue) {
-            throw "Proces usługi $Name (PID $servicePid) nie zakończył się w ciągu $TimeoutSeconds s."
+            throw "The process of service $Name (PID $servicePid) did not finish within $TimeoutSeconds s."
         }
     }
 }
@@ -1046,7 +1046,7 @@ function Start-FakeSmtpService {
 
     $service = Get-Service -Name $Name -ErrorAction Stop
     if ($service.Status -eq 'Running') { return }
-    if (-not $PSCmdlet.ShouldProcess($Name, 'Uruchomienie usługi')) { return }
+    if (-not $PSCmdlet.ShouldProcess($Name, 'Start the service')) { return }
     if ($service.Status -ne 'StartPending') { $service.Start() }
     $service.WaitForStatus('Running', [TimeSpan]::FromSeconds($TimeoutSeconds))
 }
@@ -1065,17 +1065,17 @@ function Remove-FakeSmtpService {
 
     $service = Get-Service -Name $Name -ErrorAction SilentlyContinue
     if ($null -eq $service) { return $false }
-    if (-not $PSCmdlet.ShouldProcess($Name, 'Zatrzymanie i usunięcie usługi')) { return $false }
+    if (-not $PSCmdlet.ShouldProcess($Name, 'Stop and delete the service')) { return $false }
 
     Stop-FakeSmtpService -Name $Name -TimeoutSeconds $StopTimeoutSeconds -Confirm:$false
     $service.Dispose()
     $r = Invoke-FakeSmtpServiceCimMethod -Name $Name -MethodName Delete
-    if ($r.ReturnValue -ne 0) { throw "Nie udało się usunąć usługi $Name (Win32_Service.Delete = $($r.ReturnValue): $(Get-FakeSmtpServiceChangeError -ReturnValue $r.ReturnValue))." }
+    if ($r.ReturnValue -ne 0) { throw "Could not delete service $Name (Win32_Service.Delete = $($r.ReturnValue): $(Get-FakeSmtpServiceChangeError -ReturnValue $r.ReturnValue))." }
 
     $deadline = [DateTime]::UtcNow.AddSeconds($DeleteTimeoutSeconds)
     while ($null -ne (Get-Service -Name $Name -ErrorAction SilentlyContinue)) {
         if ([DateTime]::UtcNow -gt $deadline) {
-            Write-Warning "Usługa $Name jest oznaczona do usunięcia, ale SCM jeszcze jej nie usunął (otwarte uchwyty, np. konsola Usługi). Zniknie po ich zamknięciu albo po restarcie."
+            Write-Warning "Service $Name is marked for deletion, but the SCM has not deleted it yet (open handles, for example the Services console). It disappears when they are closed or after a restart."
             break
         }
         Start-Sleep -Milliseconds 500
@@ -1097,12 +1097,12 @@ function Register-FakeSmtpEventSource {
     Assert-FakeSmtpWindows
     try {
         if ([System.Diagnostics.EventLog]::SourceExists($Source)) { return }
-        if ($PSCmdlet.ShouldProcess("$LogName/$Source", 'Rejestracja źródła dziennika zdarzeń')) {
+        if ($PSCmdlet.ShouldProcess("$LogName/$Source", 'Register the event log source')) {
             [System.Diagnostics.EventLog]::CreateEventSource($Source, $LogName)
         }
     }
     catch {
-        Write-Warning "Nie zarejestrowano źródła dziennika zdarzeń '$Source': $($_.Exception.Message)"
+        Write-Warning "Could not register the event log source '$Source': $($_.Exception.Message)"
     }
 }
 
@@ -1132,11 +1132,11 @@ function Remove-FakeSmtpDirectory {
     [CmdletBinding(SupportsShouldProcess)]
     param([Parameter(Mandatory)] [string] $Path, [int] $Attempts = 10)
     if (-not (Test-Path -LiteralPath $Path)) { return }
-    if (-not $PSCmdlet.ShouldProcess($Path, 'Usunięcie katalogu')) { return }
+    if (-not $PSCmdlet.ShouldProcess($Path, 'Delete the directory')) { return }
     for ($i = 1; $i -le $Attempts; $i++) {
         try { Remove-Item -LiteralPath $Path -Recurse -Force -Confirm:$false -ErrorAction Stop; return }
         catch {
-            if ($i -eq $Attempts) { throw "Nie udało się usunąć katalogu ${Path}: $($_.Exception.Message)" }
+            if ($i -eq $Attempts) { throw "Could not delete the directory ${Path}: $($_.Exception.Message)" }
             Start-Sleep -Milliseconds (500 * $i)
         }
     }
@@ -1152,12 +1152,12 @@ function Unregister-FakeSmtpEventSource {
     Assert-FakeSmtpWindows
     try {
         if (-not [System.Diagnostics.EventLog]::SourceExists($Source)) { return }
-        if ($PSCmdlet.ShouldProcess($Source, 'Usunięcie źródła dziennika zdarzeń')) {
+        if ($PSCmdlet.ShouldProcess($Source, 'Delete the event log source')) {
             [System.Diagnostics.EventLog]::DeleteEventSource($Source)
         }
     }
     catch {
-        Write-Warning "Nie usunięto źródła dziennika zdarzeń '$Source': $($_.Exception.Message)"
+        Write-Warning "Could not delete the event log source '$Source': $($_.Exception.Message)"
     }
 }
 
@@ -1174,7 +1174,7 @@ function Set-FakeSmtpDataDirAcl {
     Assert-FakeSmtpWindows
 
     if (-not (Test-Path -LiteralPath $Path)) { New-Item -ItemType Directory -Path $Path -Force | Out-Null }
-    if (-not $PSCmdlet.ShouldProcess($Path, 'Ustawienie ACL katalogu danych')) { return }
+    if (-not $PSCmdlet.ShouldProcess($Path, 'Set the ACL of the data directory')) { return }
 
     $inherit = [System.Security.AccessControl.InheritanceFlags] 'ContainerInherit, ObjectInherit'
     $propagation = [System.Security.AccessControl.PropagationFlags]::None
@@ -1219,7 +1219,7 @@ function Set-FakeSmtpInstallDirAcl {
     param([Parameter(Mandatory)] [string] $Path)
     Assert-FakeSmtpWindows
 
-    if (-not $PSCmdlet.ShouldProcess($Path, 'Ustawienie ACL katalogu programu')) { return }
+    if (-not $PSCmdlet.ShouldProcess($Path, 'Set the ACL of the program directory')) { return }
     $inherit = [System.Security.AccessControl.InheritanceFlags] 'ContainerInherit, ObjectInherit'
     $propagation = [System.Security.AccessControl.PropagationFlags]::None
     $allow = [System.Security.AccessControl.AccessControlType]::Allow
@@ -1250,7 +1250,7 @@ function Test-FakeSmtpInstallDirAclRule {
     foreach ($r in $Rule) {
         if ([string] $r.Type -ne 'Allow' -or $trusted -contains [string] $r.Sid) { continue }
         if ([string] $r.Rights -match 'FullControl|Modify|Write|CreateFiles|AppendData|Delete|ChangePermissions|TakeOwnership') {
-            $problems.Add("Konto $($r.Sid) może zmieniać pliki programu ($($r.Rights)).")
+            $problems.Add("Account $($r.Sid) can change the program files ($($r.Rights)).")
         }
     }
     return , ([string[]] $problems)
@@ -1303,7 +1303,7 @@ function Sync-FakeSmtpFirewallRule {
         if ($PSCmdlet.ShouldProcess($r.Name, 'Remove-NetFirewallRule')) { Remove-NetFirewallRule -Name $r.Name }
     }
     foreach ($r in $diff.ToAdd) {
-        if ($PSCmdlet.ShouldProcess($r.Name, "New-NetFirewallRule TCP $($r.LocalPort) z $($r.RemoteAddress -join ',')")) {
+        if ($PSCmdlet.ShouldProcess($r.Name, "New-NetFirewallRule TCP $($r.LocalPort) from $($r.RemoteAddress -join ',')")) {
             New-NetFirewallRule -Name $r.Name -DisplayName $r.DisplayName -Group $r.Group -Description $r.Description `
                 -Direction Inbound -Action Allow -Protocol TCP -LocalPort $r.LocalPort -LocalAddress $r.LocalAddress `
                 -RemoteAddress $r.RemoteAddress -Profile $r.Profile -Program $r.Program -Enabled True | Out-Null
@@ -1396,7 +1396,7 @@ function Read-FakeSmtpPasswordFromStdin {
         [System.IO.TextReader] $Reader = [Console]::In
     )
 
-    $secure = Read-FakeSmtpSecretFromStdin -Description 'hasło administratora' -Reader $Reader
+    $secure = Read-FakeSmtpSecretFromStdin -Description 'the administrator password' -Reader $Reader
     return New-Object System.Management.Automation.PSCredential($UserName, $secure)
 }
 
@@ -1421,7 +1421,7 @@ function Save-FakeSmtpInstallConfig {
     [CmdletBinding(SupportsShouldProcess)]
     param([Parameter(Mandatory)] [string] $InstallDir, [Parameter(Mandatory)] [hashtable] $Config)
     $path = Join-Path $InstallDir 'deployment.json'
-    if ($PSCmdlet.ShouldProcess($path, 'Zapis konfiguracji instalacji')) {
+    if ($PSCmdlet.ShouldProcess($path, 'Save the deployment configuration')) {
         $json = [pscustomobject] $Config | ConvertTo-Json -Depth 5
         [System.IO.File]::WriteAllText($path, $json, (New-Object System.Text.UTF8Encoding($false)))
     }
@@ -1434,7 +1434,9 @@ function Save-FakeSmtpInstallConfig {
 $script:ServerAuthenticationOid = '1.3.6.1.5.5.7.3.1'
 # Znacznik certyfikatów zaimportowanych przez instalator (przyjazna nazwa w magazynie). Tylko takie instalator usuwa
 # przy wymianie certyfikatu i przy odinstalowaniu (domyślnie; z -KeepData zostaje); certyfikatu, który już był w magazynie, nie rusza.
-$script:ImportedCertificateFriendlyName = 'Huherko FakeSMTP (zaimportowany przez instalator)'
+$script:ImportedCertificateFriendlyName = 'Huherko FakeSMTP (imported by the installer)'
+# Wersje do 1.0.26 zapisywały znacznik po polsku; takie certyfikaty też trzeba umieć usunąć.
+$script:ImportedCertificateFriendlyNames = @($script:ImportedCertificateFriendlyName, 'Huherko FakeSMTP (zaimportowany przez instalator)')
 
 function Read-FakeSmtpSecretFromStdin {
     <#
@@ -1454,7 +1456,7 @@ function Read-FakeSmtpSecretFromStdin {
     )
 
     $line = $Reader.ReadLine()
-    if ($null -eq $line -or ($line.Length -eq 0 -and -not $AllowEmpty)) { throw "Na stdin oczekiwano: $Description (jedna linia)." }
+    if ($null -eq $line -or ($line.Length -eq 0 -and -not $AllowEmpty)) { throw "Expected on stdin: $Description (one line)." }
     $secure = New-Object System.Security.SecureString
     foreach ($ch in $line.ToCharArray()) { $secure.AppendChar($ch) }
     $secure.MakeReadOnly()
@@ -1482,8 +1484,8 @@ function Test-FakeSmtpPfxCertificate {
         [AllowNull()] [AllowEmptyString()] [string] $HostName
     )
 
-    if (-not [System.IO.Path]::IsPathRooted($Path)) { throw "Plik PFX: podaj pełną ścieżkę (np. C:\certyfikaty\serwer.pfx), jest '$Path'." }
-    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { throw "Plik PFX '$Path' nie istnieje albo nie jest plikiem." }
+    if (-not [System.IO.Path]::IsPathRooted($Path)) { throw "PFX file: give the full path (for example C:\certificates\server.pfx), got '$Path'." }
+    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { throw "PFX file '$Path' does not exist or is not a file." }
     if ($null -eq $Password) { $Password = New-Object System.Security.SecureString }
 
     $collection = $null
@@ -1494,19 +1496,19 @@ function Test-FakeSmtpPfxCertificate {
         try { $collection.Import($Path, $plain, [System.Security.Cryptography.X509Certificates.X509KeyStorageFlags]::EphemeralKeySet) } finally { $plain = $null }
     }
     catch {
-        throw "Nie można otworzyć pliku PFX '$Path': nieprawidłowe hasło albo plik nie jest w formacie PFX (PKCS#12)."
+        throw "Cannot open PFX file '$Path': wrong password or the file is not in the PFX (PKCS#12) format."
     }
 
     try {
-        $name = "Certyfikat '$($cert.Subject)' z pliku '$Path'"
-        if (-not $cert.HasPrivateKey) { throw "$name nie zawiera klucza prywatnego. Wyeksportuj go razem z kluczem prywatnym." }
-        if ($cert.NotAfter.ToUniversalTime() -lt $Now) { throw "$name wygasł $($cert.NotAfter.ToString('yyyy-MM-dd'))." }
-        if ($cert.NotBefore.ToUniversalTime() -gt $Now) { throw "$name jest ważny dopiero od $($cert.NotBefore.ToString('yyyy-MM-dd'))." }
+        $name = "Certificate '$($cert.Subject)' from file '$Path'"
+        if (-not $cert.HasPrivateKey) { throw "$name has no private key. Export it together with the private key." }
+        if ($cert.NotAfter.ToUniversalTime() -lt $Now) { throw "$name expired on $($cert.NotAfter.ToString('yyyy-MM-dd'))." }
+        if ($cert.NotBefore.ToUniversalTime() -gt $Now) { throw "$name is not valid until $($cert.NotBefore.ToString('yyyy-MM-dd'))." }
         foreach ($extension in $cert.Extensions) {
             if ($extension -is [System.Security.Cryptography.X509Certificates.X509EnhancedKeyUsageExtension]) {
                 $usages = @($extension.EnhancedKeyUsages | ForEach-Object { $_.Value })
                 if ($usages -notcontains $script:ServerAuthenticationOid) {
-                    throw "$name nie jest przeznaczony do uwierzytelniania serwera (brak rozszerzenia Server Authentication $($script:ServerAuthenticationOid))."
+                    throw "$name is not meant for server authentication (no Server Authentication extension $($script:ServerAuthenticationOid))."
                 }
             }
         }
@@ -1516,7 +1518,7 @@ function Test-FakeSmtpPfxCertificate {
         }
         $warnings = @()
         if ($HostName -and -not (Test-FakeSmtpCertificateHostName -DnsNames $dns -Subject $cert.Subject -HostName $HostName)) {
-            $warnings += "Certyfikat nie obejmuje nazwy serwera '$HostName' (CN ani SAN); klienci zgłoszą błąd nazwy. Ustaw ServerOptions:HostName albo użyj certyfikatu z tą nazwą."
+            $warnings += "The certificate does not cover the server name '$HostName' (neither CN nor SAN); clients will report a name error. Set ServerOptions:HostName or use a certificate with this name."
         }
         $chainWarning = Test-FakeSmtpCertificateChain -Certificate $cert -Collection $collection
         if ($chainWarning) { $warnings += $chainWarning }
@@ -1576,9 +1578,9 @@ function Test-FakeSmtpCertificateChain {
         $chain.ChainPolicy.RevocationMode = [System.Security.Cryptography.X509Certificates.X509RevocationMode]::NoCheck
         if ($null -ne $Collection) { foreach ($c in $Collection) { if ($c.Thumbprint -ne $Certificate.Thumbprint) { [void] $chain.ChainPolicy.ExtraStore.Add($c) } } }
         if ($chain.Build($Certificate)) { return $null }
-        if ($Certificate.Subject -eq $Certificate.Issuer) { return 'Certyfikat jest samopodpisany: klienci muszą mu zaufać ręcznie.' }
+        if ($Certificate.Subject -eq $Certificate.Issuer) { return 'The certificate is self-signed: clients must be told to trust it.' }
         $statuses = @($chain.ChainStatus | ForEach-Object { $_.Status.ToString() }) -join ', '
-        return "Łańcuch certyfikatu jest niepełny albo niezaufany ($statuses). Dołącz certyfikaty pośrednie do pliku PFX; w przeciwnym razie klienci zgłoszą błąd zaufania."
+        return "The certificate chain is incomplete or not trusted ($statuses). Add the intermediate certificates to the PFX file; otherwise clients will report a trust error."
     }
     finally { $chain.Dispose() }
 }
@@ -1609,8 +1611,8 @@ function Get-FakeSmtpWebHttpsSetting {
         [switch] $AutoEnable
     )
 
-    if ($Disable -and ($Enable -or $Redirect)) { throw 'Podaj -WebHttps/-WebHttpsRedirect albo -DisableWebHttps, nie oba.' }
-    if ($Redirect -and $DisableRedirect) { throw 'Podaj -WebHttpsRedirect albo -DisableWebHttpsRedirect, nie oba.' }
+    if ($Disable -and ($Enable -or $Redirect)) { throw 'Give -WebHttps/-WebHttpsRedirect or -DisableWebHttps, not both.' }
+    if ($Redirect -and $DisableRedirect) { throw 'Give -WebHttpsRedirect or -DisableWebHttpsRedirect, not both.' }
 
     $settings = @{}
     if ($Disable) {
@@ -1627,7 +1629,7 @@ function Get-FakeSmtpWebHttpsSetting {
     }
     if (-not $wantHttps) { return $settings }
 
-    if (-not $TlsThumbprint -and -not $auto) { throw 'HTTPS panelu wymaga certyfikatu TLS: podaj -TlsCertificatePath z plikiem PFX (albo najpierw zainstaluj certyfikat).' }
+    if (-not $TlsThumbprint -and -not $auto) { throw 'HTTPS of the web panel requires a TLS certificate: give -TlsCertificatePath with a PFX file (or install a certificate first).' }
     if (-not $TlsThumbprint) { return @{} }
 
     $urls = $WebUrls
@@ -1673,7 +1675,7 @@ function Get-FakeSmtpTlsSetting {
         [AllowNull()] [AllowEmptyString()] [string] $PreviousThumbprint
     )
 
-    if ($TlsMode -and @('None', 'StartTls', 'ImplicitTls') -notcontains $TlsMode) { throw "Nieznany tryb TLS '$TlsMode' (None, StartTls, ImplicitTls)." }
+    if ($TlsMode -and @('None', 'StartTls', 'ImplicitTls') -notcontains $TlsMode) { throw "Unknown TLS mode '$TlsMode' (None, StartTls, ImplicitTls)." }
     $settings = @{}
     if ($Thumbprint) {
         $settings['TlsCertificateStoreThumbprint'] = $Thumbprint.ToUpperInvariant()
@@ -1683,7 +1685,7 @@ function Get-FakeSmtpTlsSetting {
         $settings['ImapTlsMode'] = $(if ($TlsMode -eq 'None') { 'None' } else { 'StartTls' })
     }
     elseif ($TlsMode) {
-        if ($TlsMode -ne 'None' -and -not $PreviousThumbprint) { throw "-TlsMode $TlsMode wymaga certyfikatu: podaj -TlsCertificatePath z plikiem PFX." }
+        if ($TlsMode -ne 'None' -and -not $PreviousThumbprint) { throw "-TlsMode $TlsMode requires a certificate: give -TlsCertificatePath with a PFX file." }
         $settings['TlsMode'] = $TlsMode
         $settings['Pop3TlsMode'] = $(if ($TlsMode -eq 'None') { 'None' } else { 'StartTls' })
         $settings['ImapTlsMode'] = $(if ($TlsMode -eq 'None') { 'None' } else { 'StartTls' })
@@ -1724,13 +1726,13 @@ function Get-FakeSmtpPrivateKeyFile {
 
     $key = [System.Security.Cryptography.X509Certificates.RSACertificateExtensions]::GetRSAPrivateKey($Certificate)
     if ($null -eq $key) { $key = [System.Security.Cryptography.X509Certificates.ECDsaCertificateExtensions]::GetECDsaPrivateKey($Certificate) }
-    if ($null -eq $key) { throw "Certyfikat $($Certificate.Thumbprint): nieobsługiwany typ klucza (obsługiwane RSA i ECDSA)." }
+    if ($null -eq $key) { throw "Certificate $($Certificate.Thumbprint): unsupported key type (RSA and ECDSA are supported)." }
 
     $crypto = Join-Path ([Environment]::GetFolderPath('CommonApplicationData')) 'Microsoft\Crypto'
     $name = $null
     if ($key -is [System.Security.Cryptography.RSACng] -or $key -is [System.Security.Cryptography.ECDsaCng]) { $name = $key.Key.UniqueName }
     elseif ($key -is [System.Security.Cryptography.RSACryptoServiceProvider]) { $name = $key.CspKeyContainerInfo.UniqueKeyContainerName }
-    if ([string]::IsNullOrEmpty($name)) { throw "Certyfikat $($Certificate.Thumbprint): nie można ustalić nazwy pliku klucza prywatnego." }
+    if ([string]::IsNullOrEmpty($name)) { throw "Certificate $($Certificate.Thumbprint): cannot determine the name of the private key file." }
 
     # Klucz CNG leży w Keys albo SystemKeys, klucz CSP (także starszy klucz z PFX, który .NET otwiera przez CNG) w
     # RSA\MachineKeys, więc sprawdzamy wszystkie trzy miejsca niezależnie od typu obiektu klucza (błąd FAKESMTP-25023).
@@ -1741,7 +1743,7 @@ function Get-FakeSmtpPrivateKeyFile {
         $found = Get-ChildItem -LiteralPath $crypto -Recurse -File -Filter $name -Force -ErrorAction SilentlyContinue | Select-Object -First 1
         if ($found) { $file = $found.FullName }
     }
-    if (-not $file) { throw "Nie znaleziono pliku klucza prywatnego certyfikatu $($Certificate.Thumbprint) (nazwa klucza $name; szukano w $($candidates -join ', ') i w całym $crypto). Upewnij się, że plik PFX zawiera klucz prywatny i że instalator działa jako administrator (SYSTEM)." }
+    if (-not $file) { throw "The private key file of certificate $($Certificate.Thumbprint) was not found (key name $name; searched in $($candidates -join ', ') and in the whole $crypto). Make sure that the PFX file contains the private key and that the installer runs as administrator (SYSTEM)." }
     return [string] $file
 }
 
@@ -1758,7 +1760,7 @@ function Grant-FakeSmtpPrivateKeyAccess {
     Assert-FakeSmtpWindows
 
     $file = Get-FakeSmtpPrivateKeyFile -Certificate $Certificate
-    if (-not $PSCmdlet.ShouldProcess($file, "Odczyt klucza prywatnego dla $Identity")) { return }
+    if (-not $PSCmdlet.ShouldProcess($file, "Read access to the private key for $Identity")) { return }
     $sid = New-Object System.Security.Principal.SecurityIdentifier((Get-FakeSmtpSid -Identity $Identity))
     $accessOnly = [System.Security.AccessControl.AccessControlSections]::Access
     $acl = [System.IO.FileSystemAclExtensions]::GetAccessControl([System.IO.FileInfo] $file, $accessOnly)
@@ -1836,7 +1838,7 @@ function Import-FakeSmtpPfxCertificate {
 
     $flags = [System.Security.Cryptography.X509Certificates.X509KeyStorageFlags] 'MachineKeySet, PersistKeySet'
     $cert = [System.Security.Cryptography.X509Certificates.X509Certificate2]::new($Path, $Password, $flags)
-    if (-not $PSCmdlet.ShouldProcess("LocalMachine\My $($cert.Thumbprint)", 'Import certyfikatu TLS')) { return $null }
+    if (-not $PSCmdlet.ShouldProcess("LocalMachine\My $($cert.Thumbprint)", 'Import the TLS certificate')) { return $null }
 
     $store = New-Object System.Security.Cryptography.X509Certificates.X509Store('My', 'LocalMachine')
     $store.Open([System.Security.Cryptography.X509Certificates.OpenFlags]::ReadWrite)
@@ -1887,9 +1889,9 @@ function Remove-FakeSmtpTlsCertificate {
     $store.Open([System.Security.Cryptography.X509Certificates.OpenFlags]::ReadWrite)
     try {
         $found = @($store.Certificates.Find([System.Security.Cryptography.X509Certificates.X509FindType]::FindByThumbprint, $Thumbprint, $false) |
-            Where-Object { $_.FriendlyName -eq $script:ImportedCertificateFriendlyName })
+            Where-Object { $script:ImportedCertificateFriendlyNames -contains $_.FriendlyName })
         if ($found.Count -eq 0) { return $false }
-        if (-not $PSCmdlet.ShouldProcess("LocalMachine\My $Thumbprint", 'Usunięcie certyfikatu TLS z kluczem')) { return $false }
+        if (-not $PSCmdlet.ShouldProcess("LocalMachine\My $Thumbprint", 'Delete the TLS certificate and its key')) { return $false }
         foreach ($cert in $found) {
             try {
                 $key = [System.Security.Cryptography.X509Certificates.RSACertificateExtensions]::GetRSAPrivateKey($cert)
@@ -1897,7 +1899,7 @@ function Remove-FakeSmtpTlsCertificate {
                 if ($key -is [System.Security.Cryptography.RSACng] -or $key -is [System.Security.Cryptography.ECDsaCng]) { $key.Key.Delete() }
                 elseif ($key -is [System.Security.Cryptography.RSACryptoServiceProvider]) { $key.PersistKeyInCsp = $false; $key.Clear() }
             }
-            catch { Write-Verbose "Klucz certyfikatu ${Thumbprint}: $($_.Exception.Message)" }
+            catch { Write-Verbose "Key of certificate ${Thumbprint}: $($_.Exception.Message)" }
             $store.Remove($cert)
         }
         return $true

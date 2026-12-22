@@ -117,7 +117,7 @@ namespace Huherko.FakeSmtp.MsiActions
             }
             catch (Exception ex) when (ex is System.ComponentModel.Win32Exception || ex is DllNotFoundException || ex is EntryPointNotFoundException)
             {
-                log($"port {port}: nie ustalono właściciela: {ex.Message}");
+                log($"port {port}: owner not determined: {ex.Message}");
                 return null;
             }
         }

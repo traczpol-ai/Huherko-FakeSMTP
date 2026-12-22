@@ -76,11 +76,11 @@ namespace Huherko.FakeSmtp.MsiActions
             c.InstallDir = Get("INSTALLDIR");
             if (c.InstallDir.Length == 0 || !IsRootedWindowsPath(c.InstallDir))
             {
-                errors.Add(new InstallerError(InstallerErrors.InvalidProperty, $"INSTALLDIR musi być pełną ścieżką (np. C:\\Program Files\\HuherkoFakeSMTP), jest '{c.InstallDir}'."));
+                errors.Add(new InstallerError(InstallerErrors.InvalidProperty, $"INSTALLDIR must be a full path (for example C:\\Program Files\\HuherkoFakeSMTP), got '{c.InstallDir}'."));
             }
             else if (IsProtectedDirectory(c.InstallDir))
             {
-                errors.Add(new InstallerError(InstallerErrors.InvalidProperty, $"INSTALLDIR nie może być katalogiem głównym dysku ani katalogiem systemowym ('{c.InstallDir}'); podaj osobny podkatalog."));
+                errors.Add(new InstallerError(InstallerErrors.InvalidProperty, $"INSTALLDIR cannot be the root of a drive or a system directory ('{c.InstallDir}'); give a separate subdirectory."));
             }
 
             c.DataDir = Get("DATADIR");
@@ -88,15 +88,15 @@ namespace Huherko.FakeSmtp.MsiActions
             {
                 if (!IsRootedWindowsPath(c.DataDir))
                 {
-                    errors.Add(new InstallerError(InstallerErrors.InvalidProperty, $"DATADIR musi być pełną ścieżką, jest '{c.DataDir}'."));
+                    errors.Add(new InstallerError(InstallerErrors.InvalidProperty, $"DATADIR must be a full path, got '{c.DataDir}'."));
                 }
                 else if (c.InstallDir.Length > 0 && IsSameOrInside(c.DataDir, c.InstallDir))
                 {
-                    errors.Add(new InstallerError(InstallerErrors.InvalidProperty, "DATADIR nie może leżeć w katalogu programu (INSTALLDIR)."));
+                    errors.Add(new InstallerError(InstallerErrors.InvalidProperty, "DATADIR cannot be inside the program directory (INSTALLDIR)."));
                 }
                 else if (IsProtectedDirectory(c.DataDir))
                 {
-                    errors.Add(new InstallerError(InstallerErrors.InvalidProperty, $"DATADIR nie może być katalogiem głównym dysku ani katalogiem systemowym ('{c.DataDir}'); podaj osobny podkatalog."));
+                    errors.Add(new InstallerError(InstallerErrors.InvalidProperty, $"DATADIR cannot be the root of a drive or a system directory ('{c.DataDir}'); give a separate subdirectory."));
                 }
             }
 
@@ -115,7 +115,7 @@ namespace Huherko.FakeSmtp.MsiActions
             c.ListenAddress = Get("LISTEN_ADDRESS");
             if (c.ListenAddress.Length > 0 && !IPAddress.TryParse(c.ListenAddress, out _))
             {
-                errors.Add(new InstallerError(InstallerErrors.InvalidProperty, $"LISTEN_ADDRESS musi być adresem IP (np. 0.0.0.0 albo 192.168.1.10), jest '{c.ListenAddress}'."));
+                errors.Add(new InstallerError(InstallerErrors.InvalidProperty, $"LISTEN_ADDRESS must be an IP address (for example 0.0.0.0 or 192.168.1.10), got '{c.ListenAddress}'."));
             }
 
             c.WebUrls = Get("WEB_URLS");
@@ -124,7 +124,7 @@ namespace Huherko.FakeSmtp.MsiActions
                 var m = WebUrlPattern.Match(url);
                 if (!m.Success || (m.Groups["port"].Success && !IsPort(m.Groups["port"].Value)))
                 {
-                    errors.Add(new InstallerError(InstallerErrors.InvalidProperty, $"WEB_URLS: '{url}' nie jest adresem http(s)://host:port (kilka adresów rozdziel średnikiem)."));
+                    errors.Add(new InstallerError(InstallerErrors.InvalidProperty, $"WEB_URLS: '{url}' is not an http(s)://host:port address (separate several addresses with a semicolon)."));
                 }
             }
 
@@ -133,11 +133,11 @@ namespace Huherko.FakeSmtp.MsiActions
             {
                 if (ForbiddenRemote.Contains(a.ToLowerInvariant()))
                 {
-                    errors.Add(new InstallerError(InstallerErrors.InvalidProperty, $"FIREWALL_REMOTE_ADDRESSES: '{a}' otwiera usługę dla wszystkich; podaj podsieci (np. 10.0.0.0/8), LocalSubnet albo Intranet."));
+                    errors.Add(new InstallerError(InstallerErrors.InvalidProperty, $"FIREWALL_REMOTE_ADDRESSES: '{a}' opens the service to everyone; give subnets (for example 10.0.0.0/8), LocalSubnet or Intranet."));
                 }
                 else if (!Regex.IsMatch(a, @"^[A-Za-z0-9.:/\-]+$"))
                 {
-                    errors.Add(new InstallerError(InstallerErrors.InvalidProperty, $"FIREWALL_REMOTE_ADDRESSES: niepoprawny wpis '{a}'."));
+                    errors.Add(new InstallerError(InstallerErrors.InvalidProperty, $"FIREWALL_REMOTE_ADDRESSES: invalid entry '{a}'."));
                 }
             }
 
@@ -145,13 +145,13 @@ namespace Huherko.FakeSmtp.MsiActions
                 .Select(p => Profiles.FirstOrDefault(x => x.Equals(p, StringComparison.OrdinalIgnoreCase)) ?? p).ToList();
             foreach (string p in c.FirewallProfiles.Where(p => !Profiles.Contains(p)))
             {
-                errors.Add(new InstallerError(InstallerErrors.InvalidProperty, $"FIREWALL_PROFILES: nieznany profil '{p}' (Domain, Private, Public)."));
+                errors.Add(new InstallerError(InstallerErrors.InvalidProperty, $"FIREWALL_PROFILES: unknown profile '{p}' (Domain, Private, Public)."));
             }
 
             c.SkipFirewall = ParseTriState(Get("SKIP_FIREWALL"), "SKIP_FIREWALL", errors) == true;
             if (c.SkipFirewall && c.FirewallRemoteAddresses.Count > 0)
             {
-                errors.Add(new InstallerError(InstallerErrors.InvalidProperty, "Podaj SKIP_FIREWALL=1 albo FIREWALL_REMOTE_ADDRESSES, nie oba."));
+                errors.Add(new InstallerError(InstallerErrors.InvalidProperty, "Give SKIP_FIREWALL=1 or FIREWALL_REMOTE_ADDRESSES, not both."));
             }
 
             c.StartService = ParseTriState(Get("START_SERVICE"), "START_SERVICE", errors) != false;
@@ -173,7 +173,7 @@ namespace Huherko.FakeSmtp.MsiActions
 
                 if (c.AdminPassword.IndexOf('\n') >= 0 || c.AdminPassword.IndexOf('\r') >= 0)
                 {
-                    errors.Add(new InstallerError(InstallerErrors.InvalidAdminAccount, "ADMIN_PASSWORD nie może zawierać znaku nowej linii."));
+                    errors.Add(new InstallerError(InstallerErrors.InvalidAdminAccount, "ADMIN_PASSWORD cannot contain a new line character."));
                 }
             }
 
@@ -182,24 +182,24 @@ namespace Huherko.FakeSmtp.MsiActions
             c.TlsPfxPassword = getProperty("TLS_PFX_PASSWORD") ?? string.Empty;
             if (c.TlsPfxFile.Length > 0 && !IsRootedWindowsPath(c.TlsPfxFile))
             {
-                errors.Add(new InstallerError(InstallerErrors.InvalidProperty, $"TLS_PFX_FILE musi być pełną ścieżką do pliku PFX (np. C:\\Certyfikaty\\serwer.pfx), jest '{c.TlsPfxFile}'."));
+                errors.Add(new InstallerError(InstallerErrors.InvalidProperty, $"TLS_PFX_FILE must be the full path of a PFX file (for example C:\\Certificates\\server.pfx), got '{c.TlsPfxFile}'."));
             }
 
             if (c.TlsPfxFile.Length == 0 && c.TlsPfxPassword.Length > 0)
             {
-                errors.Add(new InstallerError(InstallerErrors.InvalidProperty, "TLS_PFX_PASSWORD podano bez TLS_PFX_FILE."));
+                errors.Add(new InstallerError(InstallerErrors.InvalidProperty, "TLS_PFX_PASSWORD was given without TLS_PFX_FILE."));
             }
 
             if (c.TlsPfxPassword.IndexOf('\n') >= 0 || c.TlsPfxPassword.IndexOf('\r') >= 0)
             {
-                errors.Add(new InstallerError(InstallerErrors.InvalidProperty, "TLS_PFX_PASSWORD nie może zawierać znaku nowej linii."));
+                errors.Add(new InstallerError(InstallerErrors.InvalidProperty, "TLS_PFX_PASSWORD cannot contain a new line character."));
             }
 
             string mode = Get("TLS_MODE");
             c.TlsMode = mode.Length == 0 ? string.Empty : TlsModes.FirstOrDefault(m => m.Equals(mode, StringComparison.OrdinalIgnoreCase));
             if (c.TlsMode == null)
             {
-                errors.Add(new InstallerError(InstallerErrors.InvalidProperty, $"TLS_MODE musi mieć wartość StartTls, ImplicitTls albo None, jest '{mode}'."));
+                errors.Add(new InstallerError(InstallerErrors.InvalidProperty, $"TLS_MODE must be StartTls, ImplicitTls or None, got '{mode}'."));
                 c.TlsMode = string.Empty;
             }
 
@@ -207,14 +207,14 @@ namespace Huherko.FakeSmtp.MsiActions
             c.WebHttpsRedirect = ParseTriState(Get("WEB_HTTPS_REDIRECT"), "WEB_HTTPS_REDIRECT", errors);
             if (c.WebHttps == false && c.WebHttpsRedirect == true)
             {
-                errors.Add(new InstallerError(InstallerErrors.InvalidProperty, "WEB_HTTPS_REDIRECT=1 wymaga włączonego HTTPS panelu (WEB_HTTPS nie może być 0)."));
+                errors.Add(new InstallerError(InstallerErrors.InvalidProperty, "WEB_HTTPS_REDIRECT=1 requires HTTPS of the web panel (WEB_HTTPS cannot be 0)."));
             }
 
             foreach (var (name, value) in new[] { ("INSTALLDIR", c.InstallDir), ("DATADIR", c.DataDir), ("SERVICE_ACCOUNT", c.ServiceAccount), ("PWSH_PATH", c.PwshPath), ("TLS_PFX_FILE", c.TlsPfxFile) })
             {
                 if (value.Any(ch => char.IsControl(ch) || ch == '"'))
                 {
-                    errors.Add(new InstallerError(InstallerErrors.InvalidProperty, $"{name} zawiera niedozwolone znaki (cudzysłów albo znaki sterujące)."));
+                    errors.Add(new InstallerError(InstallerErrors.InvalidProperty, $"{name} contains characters that are not allowed (a quotation mark or control characters)."));
                 }
             }
 
@@ -316,7 +316,7 @@ namespace Huherko.FakeSmtp.MsiActions
             sb.Append("if ([System.Diagnostics.EventLog]::SourceExists('HuherkoFakeSMTP')) { [System.Diagnostics.EventLog]::DeleteEventSource('HuherkoFakeSMTP') }");
             if (removeData)
             {
-                sb.Append("; Get-ChildItem Cert:\\LocalMachine\\My | Where-Object { $_.FriendlyName -eq 'Huherko FakeSMTP (zaimportowany przez instalator)' } | ");
+                sb.Append("; Get-ChildItem Cert:\\LocalMachine\\My | Where-Object { 'Huherko FakeSMTP (imported by the installer)','Huherko FakeSMTP (zaimportowany przez instalator)' -contains $_.FriendlyName } | ");
                 sb.Append("ForEach-Object { certutil.exe -delstore My $_.Thumbprint | Out-Null }");
             }
             return sb.Append('"').ToString();
@@ -346,15 +346,15 @@ namespace Huherko.FakeSmtp.MsiActions
         /// <summary>Opis konfiguracji do logu (bez hasła).</summary>
         public string Describe(bool firstInstall)
         {
-            string P(int? v) => v.HasValue ? v.Value.ToString(CultureInfo.InvariantCulture) : "(bez zmian)";
-            string T(bool? v) => v == null ? "(bez zmian)" : v.Value ? "włączony" : "wyłączony";
-            string S(string v) => string.IsNullOrEmpty(v) ? "(bez zmian)" : v;
+            string P(int? v) => v.HasValue ? v.Value.ToString(CultureInfo.InvariantCulture) : "(unchanged)";
+            string T(bool? v) => v == null ? "(unchanged)" : v.Value ? "on" : "off";
+            string S(string v) => string.IsNullOrEmpty(v) ? "(unchanged)" : v;
             return $"INSTALLDIR={InstallDir}; DATADIR={S(DataDir)}; SERVICE_ACCOUNT={S(ServiceAccount)}; SMTP_PORT={P(SmtpPort)}; " +
                    $"IMAP={T(EnableImap)} port {P(ImapPort)}; POP3={T(EnablePop3)} port {P(Pop3Port)}; LISTEN_ADDRESS={S(ListenAddress)}; " +
-                   $"WEB_URLS={S(WebUrls)}; FIREWALL={(SkipFirewall ? "pominięta" : string.Join(",", FirewallRemoteAddresses.DefaultIfEmpty("(bez zmian)")))}; " +
-                   $"PROFILES={string.Join(",", FirewallProfiles.DefaultIfEmpty("(bez zmian)"))}; ADMIN_USER={(IgnoredAdminUser.Length > 0 ? "zignorowany (login administratora jest stały: " + FixedAdminUser + ")" : FixedAdminUser)}; ADMIN_PASSWORD={(AdminPassword.Length > 0 ? "(podane, ukryte)" : "(brak)")}; " +
-                   $"TLS_PFX_FILE={S(TlsPfxFile)}; TLS_PFX_PASSWORD={(TlsPfxPassword.Length > 0 ? "(podane, ukryte)" : "(brak)")}; TLS_MODE={S(TlsMode)}; WEB_HTTPS={T(WebHttps)}; WEB_HTTPS_REDIRECT={T(WebHttpsRedirect)}; " +
-                   $"START_SERVICE={(StartService ? 1 : 0)}; pierwsza instalacja={(firstInstall ? "tak" : "nie")}";
+                   $"WEB_URLS={S(WebUrls)}; FIREWALL={(SkipFirewall ? "skipped" : string.Join(",", FirewallRemoteAddresses.DefaultIfEmpty("(unchanged)")))}; " +
+                   $"PROFILES={string.Join(",", FirewallProfiles.DefaultIfEmpty("(unchanged)"))}; ADMIN_USER={(IgnoredAdminUser.Length > 0 ? "ignored (the administrator login is fixed: " + FixedAdminUser + ")" : FixedAdminUser)}; ADMIN_PASSWORD={(AdminPassword.Length > 0 ? "(given, hidden)" : "(none)")}; " +
+                   $"TLS_PFX_FILE={S(TlsPfxFile)}; TLS_PFX_PASSWORD={(TlsPfxPassword.Length > 0 ? "(given, hidden)" : "(none)")}; TLS_MODE={S(TlsMode)}; WEB_HTTPS={T(WebHttps)}; WEB_HTTPS_REDIRECT={T(WebHttpsRedirect)}; " +
+                   $"START_SERVICE={(StartService ? 1 : 0)}; first installation={(firstInstall ? "yes" : "no")}";
         }
 
         private static void AppendMailProtocol(StringBuilder sb, string name, bool? enable, int? port)
@@ -378,7 +378,7 @@ namespace Huherko.FakeSmtp.MsiActions
             if (value.Length == 0) return null;
             if (!IsPort(value))
             {
-                errors.Add(new InstallerError(InstallerErrors.InvalidProperty, $"{name} musi być liczbą 1-65535, jest '{value}'."));
+                errors.Add(new InstallerError(InstallerErrors.InvalidProperty, $"{name} must be a number from 1 to 65535, got '{value}'."));
                 return null;
             }
 
@@ -396,7 +396,7 @@ namespace Huherko.FakeSmtp.MsiActions
                 case "1": case "true": case "yes": case "tak": return true;
                 case "0": case "false": case "no": case "nie": return false;
                 default:
-                    errors.Add(new InstallerError(InstallerErrors.InvalidProperty, $"{name} musi mieć wartość 1 albo 0, jest '{value}'."));
+                    errors.Add(new InstallerError(InstallerErrors.InvalidProperty, $"{name} must be 1 or 0, got '{value}'."));
                     return null;
             }
         }
@@ -407,7 +407,7 @@ namespace Huherko.FakeSmtp.MsiActions
             string a = account.Trim();
             if (Regex.IsMatch(a, @"^(?i)(localsystem|(nt authority\\)?system)$"))
             {
-                error = "SERVICE_ACCOUNT: LocalSystem ma pełne uprawnienia do systemu; użyj Virtual (domyślnie), LocalService, NetworkService albo gMSA (DOMENA\\konto$).";
+                error = "SERVICE_ACCOUNT: LocalSystem has full rights to the system; use Virtual (default), LocalService, NetworkService or a gMSA (DOMAIN\\account$).";
                 return false;
             }
 
@@ -416,7 +416,7 @@ namespace Huherko.FakeSmtp.MsiActions
                 return true;
             }
 
-            error = $"SERVICE_ACCOUNT '{a}': instalator MSI obsługuje konta bez hasła (Virtual, LocalService, NetworkService, gMSA z '$' na końcu). Konto z hasłem ustaw skryptem install-service.ps1 -ServiceCredential.";
+            error = $"SERVICE_ACCOUNT '{a}': the MSI installer supports accounts without a password (Virtual, LocalService, NetworkService, a gMSA ending with '$'). Set an account with a password with the script install-service.ps1 -ServiceCredential.";
             return false;
         }
 

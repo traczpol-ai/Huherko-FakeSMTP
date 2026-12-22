@@ -213,6 +213,9 @@ namespace Huherko.FakeSmtp
                         // O1 (ADR-037): adresy nagłówków To/Cc dla wiadomości sprzed migracji AddRecipientVisibility.
                         Server.Acl.HeaderRecipientsBackfill.Run(context);
 
+                        // ADR-091: size of the Bcc headers of messages stored before the migration AddHiddenHeaderLength.
+                        Server.Acl.HiddenRecipientHeaders.Backfill(context);
+
                         // ADR-090: dawny globalny serwer relay -> reguły relay bez własnego serwera.
                         Server.Relay.LegacyRelayServerMigration.Run(context, Configuration.GetSection("RelayOptions").Get<RelayOptions>());
 

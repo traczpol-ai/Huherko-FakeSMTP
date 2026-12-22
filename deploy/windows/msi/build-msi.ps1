@@ -7,7 +7,7 @@
     1. kompiluje akcje niestandardowe (CustomActions, .NET Framework 4.7.2, pakiet DTF *.CA.dll),
     2. przygotowuje katalog skryptów wdrożenia (te same pliki co w paczce zip) i zasoby kreatora
        (License.rtf generowany z LICENSE.md, banner.bmp, dialog.bmp, ikona),
-    3. wywołuje "wix build" (x64, kultura pl-PL, rozszerzenie WixToolset.UI.wixext),
+    3. wywołuje "wix build" (x64, kultura en-US, rozszerzenie WixToolset.UI.wixext),
     4. sprawdza pakiet ICE ("wix msi validate") i zapisuje sumę SHA256 obok pliku MSI.
 
     Wymaga: .NET SDK (11.x) i WiX (wersja z third_party/wix-source.json) zbudowanego z third_party/wix (build-wix-from-source.ps1, ADR-051):
@@ -39,7 +39,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-if (-not $IsWindows) { throw 'MSI można zbudować tylko na Windows (WiX używa Windows Installer API).' }
+if (-not $IsWindows) { throw 'The MSI can only be built on Windows (WiX uses the Windows Installer API).' }
 
 $msiDir = $PSScriptRoot
 $deploySource = Split-Path -Parent $msiDir
@@ -52,13 +52,13 @@ if (Test-Path -LiteralPath $work) { Remove-Item -LiteralPath $work -Recurse -For
 New-Item -ItemType Directory -Path $work | Out-Null
 
 foreach ($required in 'Huherko.FakeSmtp.exe', 'wwwroot\index.html', 'LICENSE.md') {
-    if (-not (Test-Path -LiteralPath (Join-Path $AppPath $required))) { throw "Brak $required w $AppPath (dotnet publish -r win-x64)." }
+    if (-not (Test-Path -LiteralPath (Join-Path $AppPath $required))) { throw "$required is missing in $AppPath (dotnet publish -r win-x64)." }
 }
 
 function Invoke-Native([string] $File, [string[]] $Arguments) {
     Write-Host "> $File $($Arguments -join ' ')"
     & $File @Arguments
-    if ($LASTEXITCODE -ne 0) { throw "$File zakończył się kodem $LASTEXITCODE" }
+    if ($LASTEXITCODE -ne 0) { throw "$File exited with code $LASTEXITCODE" }
 }
 
 # --- 1. Akcje niestandardowe ---------------------------------------------------------------------------
@@ -110,7 +110,7 @@ $caDll = Join-Path $caOut 'HuherkoFakeSmtp.MsiActions.CA.dll'
 if (-not (Test-Path -LiteralPath $caDll)) {
     # Część wersji DTF zostawia pakiet *.CA.dll w obj, a nie w katalogu wyjściowym.
     $found = Get-ChildItem -Path (Join-Path $msiDir 'CustomActions') -Recurse -Filter 'HuherkoFakeSmtp.MsiActions.CA.dll' | Sort-Object LastWriteTime -Descending | Select-Object -First 1
-    if ($null -eq $found) { throw 'Nie powstał HuherkoFakeSmtp.MsiActions.CA.dll (MakeSfxCA).' }
+    if ($null -eq $found) { throw 'HuherkoFakeSmtp.MsiActions.CA.dll was not created (MakeSfxCA).' }
     Copy-Item -LiteralPath $found.FullName -Destination $caDll
 }
 
@@ -143,15 +143,15 @@ function ConvertTo-RtfText([string] $Text) {
 }
 
 $license = Get-Content -LiteralPath (Join-Path $repoRoot 'LICENSE.md') -Raw
-$intro = "Huherko FakeSMTP jest oparty na projekcie smtp4dev (https://github.com/rnwood/smtp4dev) i rozpowszechniany na warunkach licencji BSD 3-Clause projektu smtp4dev (tekst poniżej). Instalując program, akceptujesz te warunki.`n`n"
-$rtf = "{\rtf1\ansi\ansicpg1250\deff0{\fonttbl{\f0\fnil\fcharset238 Tahoma;}}\viewkind4\uc1\pard\f0\fs16 " + (ConvertTo-RtfText ($intro + $license)) + '}'
+$intro = "Huherko FakeSMTP is based on the smtp4dev project (https://github.com/rnwood/smtp4dev) and is distributed under the terms of the BSD 3-Clause licence of the smtp4dev project (text below). By installing the program you accept these terms.`n`n"
+$rtf = "{\rtf1\ansi\ansicpg1252\deff0{\fonttbl{\f0\fnil\fcharset0 Tahoma;}}\viewkind4\uc1\pard\f0\fs16 " + (ConvertTo-RtfText ($intro + $license)) + '}'
 [System.IO.File]::WriteAllText((Join-Path $resources 'License.rtf'), $rtf, [System.Text.Encoding]::ASCII)
 
 # --- 3. wix build ---------------------------------------------------------------------------------------
 $msiName = "HuherkoFakeSMTP-$Version-x64.msi"
 $msiPath = Join-Path $OutputPath $msiName
 Invoke-Native 'wix' @(
-    'build', '-arch', 'x64', '-culture', 'pl-PL',
+    'build', '-arch', 'x64', '-culture', 'en-US',
     '-ext', $uiExtension,
     '-d', "ProductVersion=$Version",
     '-bindpath', "app=$AppPath",
@@ -193,9 +193,9 @@ finally {
         if ($null -ne $com) { [void] [System.Runtime.InteropServices.Marshal]::FinalReleaseComObject($com) }
     }
 }
-if ($rows -eq 0) { throw 'Tabela ControlEvent w MSI nie ma zdarzeń NewDialog/SpawnDialog: sprawdzenie kreatora nie zadziałało.' }
-if ($selfOpen.Count -gt 0) { throw "Dialog kreatora otwiera sam siebie (błąd 2856 w Windows Installer): $($selfOpen -join '; ')" }
-Write-Host "Kreator: $rows zdarzeń NewDialog/SpawnDialog, żaden dialog nie otwiera samego siebie."
+if ($rows -eq 0) { throw 'The ControlEvent table of the MSI has no NewDialog/SpawnDialog events: the wizard check did not work.' }
+if ($selfOpen.Count -gt 0) { throw "A wizard dialog opens itself (error 2856 in Windows Installer): $($selfOpen -join '; ')" }
+Write-Host "Wizard: $rows NewDialog/SpawnDialog events, no dialog opens itself."
 
 $hash = (Get-FileHash -LiteralPath $msiPath -Algorithm SHA256).Hash.ToLowerInvariant()
 "$hash  $msiName" | Set-Content -LiteralPath "$msiPath.sha256" -Encoding ascii

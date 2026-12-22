@@ -2,17 +2,17 @@
 #Requires -RunAsAdministrator
 <#
 .SYNOPSIS
-    Odinstalowuje usługę Huherko FakeSMTP i usuwa wszystko, co instalator utworzył (etap 12, ADR-032, ADR-072).
+    Uninstalls the Huherko FakeSMTP service and deletes everything the installer created (ADR-032, ADR-072).
 
 .DESCRIPTION
-    Domyślnie usuwa WSZYSTKO: usługę (czeka na koniec procesu), reguły zapory z grupy "HuherkoFakeSMTP", źródło dziennika
-    zdarzeń "HuherkoFakeSMTP", katalog programu, katalog danych (baza z kontami, regułami i wiadomościami, ustawienia,
-    branding, certyfikat wgrany w panelu) oraz certyfikat TLS z kluczem prywatnym, który instalator zaimportował z pliku
-    PFX do LocalMachine\My (certyfikatu, który już był w magazynie, nie rusza). Usunięcie danych jest nieodwracalne;
-    bez -Confirm:$false skrypt prosi o potwierdzenie.
-    Z -KeepData zostają katalog danych i certyfikat TLS (zachowane ustawienia go używają), więc ponowna instalacja
-    podejmuje dane. Aktualizacja (major upgrade MSI) w ogóle nie uruchamia tego skryptu, dane i branding zostają zawsze.
-    -RemoveData jest przestarzałe i nic nie zmienia (usuwanie danych jest teraz domyślne); zostaje dla starszych skryptów.
+    By default it deletes EVERYTHING: the service (it waits until the process ends), the firewall rules of the group
+    "HuherkoFakeSMTP", the event log source "HuherkoFakeSMTP", the program directory, the data directory (the database with
+    accounts, rules and messages, settings, branding, the certificate uploaded in the web panel) and the TLS certificate with
+    its private key that the installer imported from a PFX file to LocalMachine\My (a certificate that was already in the store
+    is left alone). Deleted data cannot be recovered; without -Confirm:$false the script asks for confirmation.
+    With -KeepData the data directory and the TLS certificate stay (the kept settings use it), so the next installation
+    picks the data up. An update (MSI major upgrade) does not run this script at all; data and branding are always kept.
+    -RemoveData is obsolete and changes nothing (deleting the data is the default now); it stays for older scripts.
 
 .EXAMPLE
     .\uninstall-service.ps1
@@ -38,44 +38,44 @@ if (-not $ServiceName) {
     if ($null -ne $config) { $ServiceName = $config.serviceName } else { $ServiceName = 'HuherkoFakeSMTP' }
 }
 
-if (Remove-FakeSmtpService -Name $ServiceName -Confirm:$false) { Write-Host "Usunięto usługę $ServiceName." } else { Write-Host "Usługa $ServiceName nie istnieje albo pominięto." }
+if (Remove-FakeSmtpService -Name $ServiceName -Confirm:$false) { Write-Host "Service $ServiceName was deleted." } else { Write-Host "Service $ServiceName does not exist or was skipped." }
 
 Remove-FakeSmtpFirewallRule -Confirm:$false
-Write-Host 'Usunięto reguły zapory z grupy HuherkoFakeSMTP.'
+Write-Host 'The firewall rules of the group HuherkoFakeSMTP were deleted.'
 
 Unregister-FakeSmtpEventSource -Confirm:$false
 
-if ($RemoveData -and $KeepData) { throw 'Podaj albo -KeepData, albo -RemoveData (przestarzałe), nie oba naraz.' }
+if ($RemoveData -and $KeepData) { throw 'Give -KeepData or -RemoveData (obsolete), not both.' }
 if (-not $KeepData) {
     $dataDir = $null
     if ($null -ne $config) { $dataDir = $config.dataDir }
     if (-not $dataDir) { $dataDir = Join-Path ([Environment]::GetFolderPath('CommonApplicationData')) 'HuherkoFakeSMTP' }
     $dataDir = [System.IO.Path]::GetFullPath($dataDir)
-    if (-not (Test-FakeSmtpSafeDataDirectory -Path $dataDir)) { throw "Katalog danych $dataDir wygląda na katalog systemowy albo główny dysku; nie usuwam go. Usuń zawartość ręcznie." }
-    if ($PSCmdlet.ShouldProcess($dataDir, 'Trwałe usunięcie katalogu danych (baza, konta, wiadomości, ustawienia, branding) i certyfikatu TLS z instalatora')) {
+    if (-not (Test-FakeSmtpSafeDataDirectory -Path $dataDir)) { throw "The data directory $dataDir looks like a system directory or the root of a drive; it is not deleted. Delete its content by hand." }
+    if ($PSCmdlet.ShouldProcess($dataDir, 'Permanently delete the data directory (database, accounts, messages, settings, branding) and the TLS certificate imported by the installer')) {
         # Certyfikat TLS zaimportowany przez instalator z pliku PFX znika razem z ustawieniami, które go wskazują.
         $settingsFile = Join-Path $dataDir 'appsettings.json'
         $settingsJson = ''
         if (Test-Path -LiteralPath $settingsFile) { $settingsJson = Get-Content -LiteralPath $settingsFile -Raw }
         $thumbprint = Get-FakeSmtpConfiguredTlsThumbprint -Previous $config -SettingsJson $settingsJson
-        if ($thumbprint -and (Remove-FakeSmtpTlsCertificate -Thumbprint $thumbprint -Confirm:$false)) { Write-Host "Usunięto certyfikat TLS $thumbprint (zaimportowany przez instalator) z magazynu LocalMachine\My." }
+        if ($thumbprint -and (Remove-FakeSmtpTlsCertificate -Thumbprint $thumbprint -Confirm:$false)) { Write-Host "TLS certificate $thumbprint (imported by the installer) was deleted from the LocalMachine\My store." }
 
         if (Test-Path -LiteralPath $dataDir) {
             Remove-FakeSmtpDirectory -Path $dataDir
-            Write-Host "Usunięto katalog danych $dataDir."
+            Write-Host "The data directory $dataDir was deleted."
         }
     }
 }
 elseif ($null -ne $config) {
-    Write-Host "Katalog danych i certyfikat TLS zostają: $($config.dataDir) (-KeepData)."
+    Write-Host "The data directory and the TLS certificate are kept: $($config.dataDir) (-KeepData)."
 }
 
 if (-not $KeepProgramFiles -and (Test-Path -LiteralPath $InstallDir)) {
     if (-not (Test-Path -LiteralPath (Join-Path $InstallDir 'Huherko.FakeSmtp.exe'))) {
-        throw "W $InstallDir nie ma Huherko.FakeSmtp.exe; nie usuwam katalogu, który nie wygląda na instalację Huherko FakeSMTP."
+        throw "There is no Huherko.FakeSmtp.exe in $InstallDir; a directory that does not look like a Huherko FakeSMTP installation is not deleted."
     }
-    if (-not (Test-FakeSmtpSafeDataDirectory -Path $InstallDir)) { throw "Katalog programu $InstallDir wygląda na katalog systemowy albo główny dysku; nie usuwam go. Usuń pliki programu ręcznie." }
+    if (-not (Test-FakeSmtpSafeDataDirectory -Path $InstallDir)) { throw "The program directory $InstallDir looks like a system directory or the root of a drive; it is not deleted. Delete the program files by hand." }
     Set-Location -LiteralPath ([System.IO.Path]::GetTempPath())
     Remove-FakeSmtpDirectory -Path $InstallDir
-    Write-Host "Usunięto katalog programu $InstallDir."
+    Write-Host "The program directory $InstallDir was deleted."
 }

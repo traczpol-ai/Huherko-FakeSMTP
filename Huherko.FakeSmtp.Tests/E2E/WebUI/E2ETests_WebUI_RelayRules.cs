@@ -57,6 +57,9 @@ namespace Huherko.FakeSmtp.Tests.E2E.WebUI
 
                 // Test bez wysyłki: jeden adres pasuje, drugi zostaje (blokada domyślna).
                 await page.Locator(".relay-test .el-collapse-item__header").ClickAsync();
+                // The section opens with an animation. A click while the button still moves can press in one place and release in another,
+                // and then the browser sends no click to the button.
+                await Assertions.Expect(page.Locator(".relay-test [class*='el-collapse-transition']")).ToHaveCountAsync(0);
                 await page.Locator("#relay-test-sender").FillAsync("app@sender.test");
                 await page.Locator("#relay-test-recipients").FillAsync("a@customer.test, b@other.test");
                 await page.Locator("#relay-test-run").ClickAsync();

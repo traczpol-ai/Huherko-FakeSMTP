@@ -17,20 +17,23 @@
            Version="$(var.ProductVersion)"
            UpgradeCode="6B8E4C1A-2F3D-4E5B-9A7C-1D2E3F4A5B6C"
            Scope="perMachine"
-           Language="1045"
-           Codepage="1250"
+           Language="1033"
+           Codepage="1252"
            InstallerVersion="500"
            Compressed="yes">
 
-    <SummaryInformation Description="Huherko FakeSMTP - wieloużytkownikowy serwer-pułapka poczty (na bazie smtp4dev)" Manufacturer="Huherko FakeSMTP" />
+    <SummaryInformation Description="Huherko FakeSMTP - a multi-user mail trap server (based on smtp4dev)" Manufacturer="Huherko FakeSMTP" />
 
     <!-- Aktualizacja: stara wersja jest usuwana przed instalacją nowej (dane i deployment.json zostają, patrz FakeSmtpUninstall). -->
-    <MajorUpgrade Schedule="afterInstallValidate"
-                  DowngradeErrorMessage="Zainstalowana jest nowsza wersja [ProductName]. Najpierw ją odinstaluj." />
+    <MajorUpgrade Schedule="afterInstallValidate" IgnoreLanguage="yes"
+                  DowngradeErrorMessage="A newer version of [ProductName] is already installed. Uninstall it first." />
+    <!-- Domyślnie (omus) Windows Installer pomija plik, gdy na dysku jest wyższa wersja, i liczy to PRZED usunięciem starej
+         wersji: plik znika razem z nią i nikt go nie wgrywa. "a" = zawsze wgraj wszystkie pliki (są tylko nasze). -->
+    <SetProperty Id="REINSTALLMODE" Value="amus" Before="CostInitialize" Sequence="execute" Condition="NOT REINSTALLMODE" />
     <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
 
     <Property Id="ARPNOMODIFY" Value="1" />
-    <Property Id="ARPCOMMENTS" Value="Serwer-pułapka poczty z kontrolą dostępu. Usługa Windows HuherkoFakeSMTP." />
+    <Property Id="ARPCOMMENTS" Value="Mail trap server with access control. Windows service HuherkoFakeSMTP." />
     <Property Id="ARPCONTACT" Value="Huherko FakeSMTP" />
     <Property Id="ARPPRODUCTICON" Value="FakeSmtpIcon" />
     <WixVariable Id="WixUILicenseRtf" Value="!(bindpath.msi)\License.rtf" />
@@ -144,8 +147,8 @@
     </InstallExecuteSequence>
 
     <UI>
-      <ProgressText Action="FakeSmtpInstall" Message="Konfiguracja usługi Huherko FakeSMTP" Template="[1]" />
-      <ProgressText Action="FakeSmtpUninstall" Message="Usuwanie usługi Huherko FakeSMTP" Template="[1]" />
+      <ProgressText Action="FakeSmtpInstall" Message="Configuring the Huherko FakeSMTP service" Template="[1]" />
+      <ProgressText Action="FakeSmtpUninstall" Message="Removing the Huherko FakeSMTP service" Template="[1]" />
       <!-- Wszystkie błędy akcji: tekst "FAKESMTP-250xx: ..." (log MSI, dziennik zdarzeń, okno w kreatorze). -->
       <Error Id="25000" Message="[2]" />
     </UI>
