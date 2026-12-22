@@ -83,7 +83,7 @@ namespace Huherko.FakeSmtp.Server.Relay
 
             if (IPAddress.TryParse(normalizedDomain, out _))
             {
-                error = message + " Adres IP podaj w warunku typu IP.";
+                error = message + " Use a condition of an IP type for an IP address.";
                 return false;
             }
 

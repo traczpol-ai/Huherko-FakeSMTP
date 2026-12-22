@@ -197,7 +197,7 @@
                     await this.api().validate(this.input(), this.editing?.id);
                     this.validateOk = "OK: the configuration is valid and the port can be bound.";
                 } catch (e: any) {
-                    this.showError(e, "Konfiguracja jest niepoprawna.");
+                    this.showError(e, "The configuration is invalid.");
                 } finally {
                     this.validating = false;
                 }

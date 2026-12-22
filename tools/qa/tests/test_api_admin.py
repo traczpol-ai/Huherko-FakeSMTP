@@ -4,7 +4,7 @@ import uuid
 
 import pytest
 
-from harness import Api, make_message, send
+from harness import Api, Server, make_message, send
 
 pytestmark = pytest.mark.layer("api")
 PW = "Tymczasowe-Haslo-Zielone-2026"
@@ -156,6 +156,34 @@ def test_server_settings_roundtrip_and_validation(srv, admin):
         assert admin.post("/api/Server", json={**cur, "maxMessageSize": -1}).status_code in (400, 403, 409, 200)
     finally:  # restore: the retention limit would otherwise trim every later test's mailbox (it does work as designed)
         admin.post("/api/Server", json=cur)
+
+
+@pytest.mark.covers("POST /api/Server")
+def test_server_settings_that_are_left_out_stay_as_they_are():
+    """S11-024: a script that sent only one setting reset all the others, and a request without isRunning stopped the server."""
+    s = Server(extra_args=["--sessionstokeep=77"], env={"SERVEROPTIONS__USERS__0__USERNAME": "script", "SERVEROPTIONS__USERS__0__PASSWORD": "Script-Pass-1"}).start()
+    try:
+        a = s.admin()
+        before = a.get("/api/Server").json()
+        assert before["numberOfSessionsToKeep"] == 77 and before["isRunning"]
+        r = a.post("/api/Server", json={"numberOfMessagesToKeep": 5})
+        assert r.status_code in (200, 204), r.text
+        end = time.time() + 10                                   # the settings file is read again and the listeners restart
+        while time.time() < end and a.get("/api/Server").json() != {**before, "numberOfMessagesToKeep": 5}:
+            time.sleep(0.2)
+        after = a.get("/api/Server").json()
+        assert after == {**before, "numberOfMessagesToKeep": 5}
+        with s.smtp() as c:
+            c.login("script", "Script-Pass-1")                   # listeners run on and the password was kept
+        assert a.post("/api/Server", json={}).status_code in (200, 204)
+        assert a.get("/api/Server").json() == after
+        for invalid in ("[]", "null", "5", "{bad"):
+            assert a.post("/api/Server", data=invalid, headers={"Content-Type": "application/json"}).status_code == 400, invalid
+        assert a.get("/api/Server").json() == after
+        s.restart()
+        assert s.admin().get("/api/Server").json()["numberOfMessagesToKeep"] == 5, "the change was written to the settings file"
+    finally:
+        s.cleanup()
 
 
 @pytest.mark.covers("GET /api/admin/audit", "GET /api/admin/audit/{id}", "GET /api/admin/audit/filters", "GET /api/admin/audit/export")

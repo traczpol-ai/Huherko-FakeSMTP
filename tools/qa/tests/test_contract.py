@@ -224,3 +224,69 @@ def test_committed_inventory_equals_the_live_document(doc):
     live = {(m.upper(), p) for p, i in doc["paths"].items() for m in i if m in ("get", "post", "put", "delete", "patch")}
     old = {(m.upper(), p) for p, i in committed["paths"].items() for m in i if m in ("get", "post", "put", "delete", "patch")}
     assert live == old, {"added": sorted(live - old), "removed": sorted(old - live)}
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Limits and refusals of the contract (stage 11)
+@pytest.fixture(scope="module")
+def blank():
+    """An instance nobody has used: every list is empty."""
+    from harness import Server
+    s = Server().start()
+    yield s.admin()
+    s.cleanup()
+
+
+@pytest.mark.covers("CONTRACT.frontend_calls", "CONTRACT.frontend_models", "CONTRACT.response_schemas")
+def test_every_list_the_panel_reads_is_valid_on_an_empty_instance(blank, doc):
+    """The panel calls .map/.length on these answers without a check, so an empty list must be [] and never null."""
+    schemas = doc["components"]["schemas"]
+    panel = {url.lower() for url, _, method in frontend_calls() if method == "GET"}
+    checked = 0
+    for path, sch in get_operations(doc):
+        if path.lower() not in panel:
+            continue
+        r = blank.get(path)
+        if r.status_code in (204, 404) or "json" not in r.headers.get("content-type", ""):
+            continue
+        assert r.status_code == 200, (path, r.status_code)
+        body = r.json()
+        jsonschema.validate(body, to_jsonschema(sch, schemas))
+        if sch.get("type") == "array":
+            assert isinstance(body, list), (path, body)
+        elif isinstance(body, dict) and "results" in body:
+            assert body["results"] == [] and body["rowCount"] == 0, (path, body)
+        checked += 1
+    assert checked >= 15, f"only {checked} answers compared: extraction broke"
+
+
+@pytest.mark.covers("CONTRACT.message_detail_schema")
+def test_detail_of_an_unknown_and_of_an_empty_message(admin, srv, doc):
+    r = admin.get("/api/Messages/11111111-2222-3333-4444-555555555555")
+    assert r.status_code == 404 and "stack" not in r.text.lower()
+    assert admin.get("/api/Messages/not-a-guid").status_code in (400, 404)
+    admin.delete_all_messages()
+    with srv.smtp() as c:                                        # no header, no body, no sender: the smallest message
+        c.sendmail("", ["empty@example.com"], b"\r\n")
+    mid = admin.wait_messages(1)["results"][0]["id"]
+    detail = admin.get(f"/api/Messages/{mid}")
+    assert detail.status_code == 200
+    jsonschema.validate(detail.json(), to_jsonschema({"$ref": "#/components/schemas/Message2"}, doc["components"]["schemas"]))
+
+
+@pytest.mark.covers("CONTRACT.inventory_current")
+def test_methods_missing_from_the_document_are_refused(admin, doc):
+    """The inventory is only complete when the application answers nothing that the document leaves out."""
+    documented = {(m.upper(), _regex_for(p).pattern) for p, i in doc["paths"].items() for m in i}
+    answered = []
+    for path in doc["paths"]:
+        if "*" in path:
+            continue
+        probe = re.sub(r"\{[^}]+\}", "11111111-2222-3333-4444-555555555555", path)
+        matching = [m for m, rx in documented if re.match(rx, probe.strip("/").lower())]
+        for method in {"GET", "POST", "PUT", "DELETE", "PATCH"} - set(matching):
+            code = admin.request(method, probe, json={} if method != "GET" else None, timeout=30).status_code
+            if code not in (404, 405):
+                answered.append((method, path, code))
+    assert not answered, answered
+    assert admin.get("/api/no-such-operation").status_code == 404

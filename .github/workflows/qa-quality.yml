@@ -67,7 +67,7 @@ jobs:
       matrix:
         include:
           - suite: contract-conformance-idempotency
-            files: tests/test_contract.py tests/test_protocol_conformance.py tests/test_idempotency.py
+            files: tests/test_contract.py tests/test_protocol_conformance.py tests/test_protocol_edges.py tests/test_idempotency.py
           - suite: configuration-observability
             files: tests/test_configuration_observability.py
           - suite: property-differential

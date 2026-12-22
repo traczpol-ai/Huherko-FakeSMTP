@@ -16,6 +16,8 @@ public class EhloVerb : IVerb
     /// <inheritdoc />
     public async Task Process(IConnection connection, SmtpCommand command)
     {
+        // S11-027 (RFC 5321, 4.1.4): a new greeting ends a started message, as RSET does.
+        await connection.AbortMessage().ConfigureAwait(false);
         connection.Session.ClientName = command.ArgumentsText ?? string.Empty;
 
         SmtpStringBuilder text = new SmtpStringBuilder();

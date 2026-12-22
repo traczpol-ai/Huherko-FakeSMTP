@@ -187,6 +187,12 @@ namespace Huherko.FakeSmtp.Server.Mail
                 return "Folder name cannot contain slashes or control characters.";
             }
 
+            if (trimmed.All(c => c == '.'))
+            {
+                // S11-004: "." and ".." are path elements outside this application (exported archives, mail clients).
+                return "Folder name cannot consist of dots only.";
+            }
+
             return null;
         }
 

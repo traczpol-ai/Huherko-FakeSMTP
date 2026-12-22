@@ -336,3 +336,279 @@ def test_api_rate_limit_lets_exactly_the_configured_number_of_requests_through(m
         assert codes[:5] == [200] * 5 and all(c == 429 for c in codes[5:]), codes
     finally:
         s.cleanup()
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Refused values and limits of the options above (stage 11, gaps of the coverage matrix)
+@pytest.mark.covers("CONFIG.messages_to_keep", "CONFIG.sessions_to_keep", "CONFIG.env_equals_cli", "CONFIG.appsettings_file")
+@pytest.mark.parametrize("args,env,file,name", [
+    (["--messagestokeep=many"], {}, None, "NumberOfMessagesToKeep"),
+    (["--sessionstokeep=many"], {}, None, "NumberOfSessionsToKeep"),
+    ([], {"SERVEROPTIONS__NUMBEROFMESSAGESTOKEEP": "many"}, None, "NumberOfMessagesToKeep"),
+    ([], {}, '{"ServerOptions": {"NumberOfMessagesToKeep": "many"}}', "NumberOfMessagesToKeep"),
+    ([], {}, '{"ServerOptions": {', "appsettings.json")], ids=["cli-messages", "cli-sessions", "environment", "file-value", "file-damaged"])
+def test_an_invalid_value_from_any_source_stops_the_start_and_names_the_option(args, env, file, name):
+    s = Server(extra_args=args, env={**FAST, **env})
+    settings = s.dir / "data" / "appsettings.json"
+    if file is not None:
+        settings.parent.mkdir(parents=True)
+        settings.write_text(file)
+    try:
+        with pytest.raises(RuntimeError, match="exited with"):
+            s.start(timeout=60)
+        assert name.lower() in s.log_path.read_text(errors="replace").lower(), s.tail()
+        assert file is None or settings.read_text() == file, "a damaged settings file must not be replaced"
+    finally:
+        s.cleanup()
+
+
+@pytest.mark.covers("CONFIG.sessions_to_keep")
+def test_exactly_the_configured_number_of_finished_sessions_is_kept(make):
+    s = make(["--sessionstokeep=3"])
+    a = s.admin()
+
+    def kept(sent):
+        send(s, make_message(subject=f"sess-{sent}"))
+        a.wait_messages(sent)
+        deadline = time.time() + 15
+        while time.time() < deadline and a.get("/api/Sessions").json()["rowCount"] != min(sent, 3):
+            time.sleep(0.2)
+        return a.get("/api/Sessions").json()["rowCount"]
+    assert [kept(i) for i in range(1, 6)] == [1, 2, 3, 3, 3]        # below, at and over the limit
+    assert a.messages()["rowCount"] == 5, "the limit of sessions must not delete messages"
+
+
+@pytest.mark.covers("CONFIG.in_memory_database")
+def test_a_database_that_cannot_be_created_is_refused_and_never_replaced_by_memory():
+    s = Server(extra_args=["--db=/proc/no-such-folder/qa.db"], env=FAST)
+    try:
+        with pytest.raises(RuntimeError, match="exited with"):
+            s.start(timeout=60)
+        log = s.log_path.read_text(errors="replace")
+        assert "/proc/no-such-folder" in log and "in memory" not in log.lower(), log[-600:]
+    finally:
+        s.cleanup()
+
+
+@pytest.mark.covers("CONFIG.env_equals_cli", "CONFIG.appsettings_file")
+def test_command_line_wins_over_environment_and_environment_over_the_file(make):
+    """The limit of each source is different, so the number of kept messages tells which one was used."""
+    def limit(args, env, file):
+        s = Server(extra_args=args, env={**FAST, **env})
+        (s.dir / "data").mkdir(parents=True)
+        (s.dir / "data" / "appsettings.json").write_text(json.dumps(file))
+        try:
+            return s.start().admin().get("/api/Server").json()["numberOfMessagesToKeep"]
+        finally:
+            s.cleanup()
+    file, env = {"ServerOptions": {"NumberOfMessagesToKeep": 1}}, {"SERVEROPTIONS__NUMBEROFMESSAGESTOKEEP": "2"}
+    assert limit(["--messagestokeep=3"], env, file) == 3
+    assert limit([], env, file) == 2
+    assert limit([], {}, file) == 1
+    assert limit([], {}, {}) == 0            # an empty file means the default: no limit
+
+
+@pytest.mark.covers("CONFIG.invalid_values")
+def test_values_at_the_edge_of_what_is_valid_start(make):
+    """The counterpart of the refused values: port 0 (any free port), a limit of 0 and an enum in another letter case are valid."""
+    s = make(["--smtpport=0", "--messagestokeep=0", "--sessionstokeep=0", "--tlsmode=starttls"])
+    log = s.log_path.read_text(errors="replace")
+    port = int(re.search(r"SMTP Server is listening on port (\d+)", log).group(1))
+    assert port > 0
+    with smtplib.SMTP("127.0.0.1", port, timeout=20) as c:
+        c.ehlo()
+        assert c.has_extn("starttls")
+        c.send_message(make_message(subject="edge values"))
+    assert s.admin().wait_messages(1)["results"][0]["subject"] == "edge values"
+
+
+def no_verify(minimum=None, maximum=None):
+    ctx = ssl.create_default_context(); ctx.check_hostname = False; ctx.verify_mode = ssl.CERT_NONE
+    if minimum:
+        ctx.minimum_version = minimum
+    if maximum:
+        ctx.maximum_version = maximum
+    return ctx
+
+
+@pytest.mark.covers("CONFIG.tls_starttls", "SMTP.tls")
+def test_starttls_forgets_the_plaintext_and_is_refused_inside_tls(make):
+    """RFC 3207: commands put behind STARTTLS in the same packet are dropped, a started message ends, a second STARTTLS is refused."""
+    s = make(["--tlsmode=StartTls"])
+    with s.smtp() as c:
+        c.ehlo("before.example")
+        assert c.docmd("MAIL FROM:<plain@example.com>")[0] == 250
+        c.sock.sendall(b"STARTTLS\r\nRSET\r\nNOOP\r\n")          # injected by somebody between client and server
+        assert c.getreply()[0] == 220
+        c.sock = no_verify().wrap_socket(c.sock, server_hostname="localhost")
+        c.file = None
+        assert c.docmd("RCPT TO:<b@example.com>")[0] == 503, "S11-027: the message started before TLS must be forgotten"
+        code, text = c.docmd("EHLO", "after.example")
+        assert code == 250 and b"STARTTLS" not in text.upper(), "the answer belongs to EHLO and TLS is not offered twice"
+        assert c.docmd("STARTTLS")[0] == 503, "S11-027"
+        assert c.docmd("NOOP")[0] == 250
+    assert s.admin().messages()["rowCount"] == 0
+
+
+@pytest.mark.covers("CONFIG.tls_starttls", "CONFIG.tls_implicit")
+def test_tls_versions_below_the_minimum_are_refused(make):
+    """1.2 is the oldest version offered: the limit itself works, one version below does not."""
+    s = make(["--tlsmode=ImplicitTls"])
+    for version in (ssl.TLSVersion.TLSv1_2, ssl.TLSVersion.TLSv1_3):
+        with smtplib.SMTP_SSL("127.0.0.1", s.smtp_port, context=no_verify(version, version), timeout=20) as c:
+            assert c.noop()[0] == 250
+    old = no_verify()
+    old.set_ciphers("ALL:@SECLEVEL=0")
+    old.minimum_version = old.maximum_version = ssl.TLSVersion.TLSv1_1
+    with pytest.raises((ssl.SSLError, OSError)):
+        smtplib.SMTP_SSL("127.0.0.1", s.smtp_port, context=old, timeout=20)
+
+
+@pytest.mark.covers("CONFIG.tls_implicit", "SMTP.tls")
+def test_implicit_tls_answers_nothing_to_a_client_without_tls(make):
+    s = make(["--tlsmode=ImplicitTls"])
+    with socket.create_connection(("127.0.0.1", s.smtp_port), timeout=10) as c:
+        c.sendall(b"EHLO plain\r\nMAIL FROM:<a@example.com>\r\n")
+        try:
+            data = c.recv(200)
+        except ConnectionResetError:
+            data = b""
+    assert not data.startswith(b"2"), data                      # closed or a TLS alert, never an SMTP reply
+    with smtplib.SMTP_SSL("127.0.0.1", s.smtp_port, context=no_verify(), timeout=20) as c:
+        assert c.noop()[0] == 250, "the refused client must not disturb the listener"
+
+
+@pytest.mark.covers("CONFIG.no_tls_by_default")
+def test_starttls_is_refused_by_default_and_the_session_goes_on(make):
+    s = make()
+    with s.smtp() as c:
+        c.ehlo()
+        for _ in range(3):                                      # repeated attempts do not end the session either
+            assert c.docmd("STARTTLS")[0] in (500, 502, 503)
+        c.send_message(make_message(subject="plain after refused starttls"))
+    assert s.admin().wait_messages(1)["results"][0]["subject"] == "plain after refused starttls"
+
+
+@pytest.mark.covers("CONFIG.port_conflict")
+def test_an_occupied_web_port_is_refused_at_the_start_and_an_occupied_imap_port_leaves_smtp_working():
+    with socket.socket() as busy:
+        busy.bind(("127.0.0.1", 0)); busy.listen(1)
+        port = busy.getsockname()[1]
+        web = Server(extra_args=[f"--urls=http://127.0.0.1:{port}"], env=FAST)
+        try:
+            with pytest.raises(RuntimeError, match="exited with"):   # without the panel nobody could repair the settings
+                web.start(timeout=60)
+            assert "address already in use" in web.log_path.read_text(errors="replace").lower()
+        finally:
+            web.cleanup()
+        imap = Server(extra_args=[f"--imapport={port}"], env=FAST)
+        try:
+            imap.start()
+            send(imap, make_message(subject="smtp works"))
+            assert imap.admin().wait_messages(1)["rowCount"] == 1
+            assert re.search(r"IMAP.*(failed|error|in use)", imap.log_path.read_text(errors="replace"), re.I), imap.tail()
+        finally:
+            imap.cleanup()
+
+
+@pytest.mark.covers("OBS.startup_log")
+def test_startup_log_leaves_out_disabled_listeners_and_passwords(make):
+    s = make(["--imapport=", "--pop3port=", "--relaypassword=Startup-Secret-1", "--debugsettings"])
+    log = s.log_path.read_text(errors="replace")
+    assert len(re.findall(r"SMTP Server is listening on port", log)) == 1, "exactly one line for the one SMTP listener"
+    assert "IMAP Server is listening" not in log and "POP3 Server is listening" not in log
+    assert "Startup-Secret-1" not in log and "***" in log, "S11-032: --debugsettings printed passwords"
+
+
+@pytest.mark.covers("OBS.server_log_api")
+@pytest.mark.parametrize("params", [{"days": 0}, {"days": -5}, {"days": 2**31 - 1}, {"search": ""}, {"level": "x" * 500}, {"source": "no such source"}],
+                         ids=["zero-days", "negative-days", "max-days", "empty-search", "long-level", "unknown-source"])
+def test_server_log_filters_accept_their_limits(admin, params):
+    r = admin.get("/api/ServerLog/entries", params=params)
+    assert r.status_code == 200, r.text[:300]
+    assert bool(r.json()) == ("level" not in params and "source" not in params), "numbers are cut to the allowed range; an unknown filter value finds nothing"
+
+
+@pytest.mark.covers("OBS.session_log")
+def test_sessions_with_no_message_and_with_several_are_counted_exactly(make):
+    s = make()
+    a = s.admin()
+
+    def session(*subjects):
+        with s.smtp() as c:
+            c.ehlo("count.example")
+            for subject in subjects:
+                c.send_message(make_message(subject=subject))
+        deadline = time.time() + 15
+        while time.time() < deadline:
+            page = a.get("/api/Sessions", params={"pageSize": 1}).json()
+            if page["rowCount"] and page["results"][0]["endDate"] and page["results"][0]["id"] not in seen:
+                seen.add(page["results"][0]["id"])
+                return page["results"][0]["numberOfMessages"]
+            time.sleep(0.2)
+        raise AssertionError("the session was not recorded")
+    seen = set()
+    assert [session(), session("a"), session("b", "c", "d")] == [0, 1, 3]
+    assert a.get("/api/Sessions", params={"page": 99}).json()["results"] == []
+
+
+@pytest.mark.covers("OBS.no_secrets_in_logs")
+def test_rejected_passwords_and_tokens_never_reach_the_log(srv, admin):
+    """People type a password into the wrong field or mistype it, so refused values are as secret as accepted ones."""
+    s = requests.Session()
+    s.headers["Sec-Fetch-Site"] = "same-origin"
+    s.get(srv.base + "/api/account/me")
+    r = s.post(srv.base + "/api/account/login", json={"userName": "obs-nobody", "password": "Refused-Web-Secret-1"},
+               headers={"X-XSRF-TOKEN": s.cookies.get("XSRF-TOKEN", "")})
+    assert r.status_code in (400, 401)
+    assert requests.get(srv.base + "/api/Messages", headers={"Authorization": "Bearer Refused-Token-Secret-2"}, timeout=10).status_code == 401
+    r = admin.post("/api/admin/users", json={"userName": "obs bad name", "role": "User", "password": "Refused-New-Secret-3", "confirmPassword": "different"})
+    assert r.status_code == 400
+    import poplib
+    p = poplib.POP3("127.0.0.1", srv.pop3_port, timeout=30)
+    with pytest.raises(poplib.error_proto):
+        p.user("obs-nobody"); p.pass_("Refused-Pop3-Secret-4")
+    p.close()
+    time.sleep(1)
+    places = [srv.log_path.read_text(errors="replace"), json.dumps(admin.get("/api/ServerLog/entries").json()), admin.get("/api/admin/audit").text]
+    assert not [x for x in places if "-Secret-" in x and "Refused-" in x]
+
+
+@pytest.mark.covers("OBS.audit_trail", "GET /api/admin/audit")
+def test_refused_sign_in_is_audited_and_ordinary_users_cannot_read_the_trail(srv, admin):
+    user = admin.create_user("obs-audit-denied")
+    with pytest.raises(AssertionError):
+        Api.login(srv, "obs-audit-denied", "Wrong-Password-2026-x")
+    page = admin.get("/api/admin/audit", params={"target": "obs-audit-denied", "pageSize": 50}).json()
+    actor = admin.get("/api/admin/audit", params={"actor": "obs-audit-denied", "pageSize": 50}).json()
+    failed = [e for e in page["items"] + actor["items"] if e["action"].startswith("auth.login") and e["outcome"] != "Success"]
+    assert failed, [e["action"] for e in page["items"] + actor["items"]]
+    assert admin.put(f"/api/admin/users/{user['id']}", json={"mustChangePassword": False}).status_code == 200
+    assert Api.login(srv, "obs-audit-denied", "Tymczasowe-Haslo-Zielone-2026").get("/api/admin/audit").status_code == 403
+
+
+@pytest.mark.covers("OBS.audit_trail", "GET /api/admin/audit")
+def test_audit_page_size_is_limited(admin):
+    total = admin.get("/api/admin/audit", params={"pageSize": 1}).json()["total"]
+    assert total >= 1
+    limit = int(re.search(r"between 1 and (\d+)", admin.get("/api/admin/audit", params={"pageSize": 0}).text).group(1))
+    assert admin.get("/api/admin/audit", params={"pageSize": limit}).status_code == 200
+    assert admin.get("/api/admin/audit", params={"pageSize": limit + 1}).status_code == 400
+    assert admin.get("/api/admin/audit", params={"page": 10**6}).json()["items"] == []
+
+
+@pytest.mark.covers("OBS.csp_report_endpoint", "POST /csp-report")
+def test_csp_reports_that_are_damaged_or_too_large_leave_no_trace(srv, admin):
+    """The address is open to everybody, so it must not become a way to fill the log or to write text of one's choice into it."""
+    def post(data, kind="application/csp-report"):
+        return requests.post(srv.base + "/csp-report", data=data, headers={"Content-Type": kind}, timeout=20).status_code
+    assert post(json.dumps({"csp-report": {"blocked-uri": "https://csp-marker.example.test/x.png", "effective-directive": "img-src"}})) == 204
+    assert "csp-marker.example.test" in json.dumps(admin.get("/api/ServerLog/entries", params={"search": "CSP violation"}).json())
+    before = len(admin.get("/api/ServerLog/entries", params={"search": "CSP violation"}).json())
+    assert post(b"{damaged csp-bad-marker") == 204
+    assert post(b"") == 204
+    assert post(b"x" * 200_000) == 413
+    assert requests.get(srv.base + "/csp-report", timeout=20).status_code in (401, 404, 405)
+    after = json.dumps(admin.get("/api/ServerLog/entries").json())
+    assert "csp-bad-marker" not in after
+    assert len(admin.get("/api/ServerLog/entries", params={"search": "CSP violation"}).json()) == before

@@ -202,52 +202,10 @@ namespace Huherko.FakeSmtp
                         EnsureImapStateInitialized(context);
 
                         //For message before delivered to was added, assume all recipients.
-                        foreach (var m in context.Messages.Where(m => m.DeliveredTo == null))
-                        {
-                            m.DeliveredTo = m.To;
-                        }
-                        context.SaveChanges();
+                        context.Messages.Where(m => m.DeliveredTo == null).ExecuteUpdate(u => u.SetProperty(m => m.DeliveredTo, m => m.To));
 
                         // Populate MIME metadata for existing messages synchronously during startup
-                        var messagesWithoutMetadata = context.Messages
-                            .Where(m => string.IsNullOrEmpty(m.MimeMetadata) || string.IsNullOrEmpty(m.BodyText))
-                            .ToList();
-
-                        if (messagesWithoutMetadata.Any())
-                        {
-                            Log.Logger.Information("Populating MIME metadata for {count} existing messages during startup", messagesWithoutMetadata.Count);
-                            var mimeProcessingService = new MimeProcessingService();
-
-                            int processed = 0;
-                            int batchSize = 50; // Process in batches to avoid memory issues
-
-                            foreach (var batch in messagesWithoutMetadata.Chunk(batchSize))
-                            {
-                                foreach (var message in batch)
-                                {
-                                    try
-                                    {
-                                        var (mimeMetadata, bodyText) = mimeProcessingService.ExtractMimeDataFromMessage(message);
-                                        message.MimeMetadata = JsonSerializer.Serialize(mimeMetadata);
-                                        message.BodyText = bodyText;
-                                    }
-                                    catch (Exception ex)
-                                    {
-                                        Log.Logger.Warning(ex, "Failed to extract MIME metadata. MessageId: {messageId}, ExceptionType: {exceptionType}", 
-                                            message.Id, ex.GetType().Name);
-                                        // Set fallback values
-                                        message.MimeMetadata = JsonSerializer.Serialize(new Server.MimeMetadata());
-                                        message.BodyText = Encoding.UTF8.GetString(message.Data);
-                                    }
-                                }
-
-                                context.SaveChanges();
-                                processed += batch.Length;
-                                Log.Logger.Information("Processed {processed}/{total} messages", processed, messagesWithoutMetadata.Count);
-                            }
-
-                            Log.Logger.Information("Successfully populated MIME metadata for all existing messages during startup");
-                        }
+                        Data.MimeMetadataBackfill.Run(context);
 
                         // Etap 5a: pola ACL dla wiadomości sprzed migracji AddMessageAclFields (ADR-021).
                         Server.Acl.MessageAclBackfillService.Run(context);

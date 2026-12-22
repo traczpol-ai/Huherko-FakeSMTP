@@ -168,7 +168,7 @@ def test_every_stored_message_and_attachment_matches_what_was_sent_byte_for_byte
         got = admin.get(f"/api/Messages/{row['id']}/part/{atts[0]['partId']}/content", params={"download": "true"}).content
         assert sha(got) == sent[row["subject"]], f"attachment corrupted for {row['subject']}"
         raw = admin.get(f"/api/Messages/{row['id']}/raw").text
-        assert row["subject"].split(" ")[1] in raw or True
+        assert row["subject"].split(" ")[1] in raw
         assert "treść" in admin.get(f"/api/Messages/{row['id']}/plaintext").text
 
 
@@ -429,7 +429,7 @@ def test_thousands_of_recipients_and_enormous_header_do_not_crash_the_server(own
         cmd(b"MAIL FROM:<a@b.test>")
         codes = [cmd(f"RCPT TO:<r{i}@x.test>".encode())[:3] for i in range(3000)]
         assert set(codes) <= {b"250", b"452", b"451", b"550", b"554", b"421"}
-        assert codes.count(b"250") < 3000 or True
+        assert codes.count(b"250") < 3000
         f.write(b"DATA\r\n"); f.flush()
         r = f.readline()
         if r.startswith(b"354"):
@@ -456,3 +456,61 @@ def test_memory_stays_bounded_over_repeated_large_messages(own):
     admin.wait_messages(23, timeout=120)
     grown = proc.memory_info().rss - base
     assert grown < 400 * 1024 * 1024, f"RSS grew by {grown / 1e6:.0f} MB for 60 MB of mail"
+
+
+# ------------------------------------------------------------------------------------- refused cases (stage 11)
+@pytest.mark.covers("TEST.concurrency")
+def test_refused_requests_among_accepted_ones_have_no_effect(own):
+    """Wrong tokens, unknown ids and broken SMTP transactions run at the same time as valid work."""
+    admin = own.admin()
+    token = admin.create_token("mix")
+    codes = {"good": [], "bad": []}
+
+    def good(i):
+        send(own, make_message(subject=f"MIX {i:03d}"))
+        codes["good"].append(Api.bearer(own, token).get("/api/Messages", params={"pageSize": 1}).status_code)
+
+    def bad(i):
+        codes["bad"].append(Api.bearer(own, f"wrong-{i}").get("/api/Messages").status_code)
+        with own.smtp() as c:
+            c.ehlo()
+            assert c.docmd("DATA")[0] == 503                 # no sender and no recipient
+            assert c.docmd("MAIL FROM:<broken")[0] >= 500
+
+    with cf.ThreadPoolExecutor(12) as ex:
+        work = [ex.submit(f, i) for i in range(40) for f in (good, bad)]
+        [w.result() for w in work]
+    assert set(codes["good"]) == {200}, codes["good"]
+    assert set(codes["bad"]) <= {401, 429}, codes["bad"]
+    assert {m["subject"] for m in admin.wait_messages(40)["results"]} == {f"MIX {i:03d}" for i in range(40)}
+
+
+@pytest.mark.covers("TEST.backup_restore")
+def test_truncated_backup_is_refused_and_the_complete_one_still_restores(own):
+    admin = own.admin()
+    for i in range(30):
+        send(own, make_message(subject=f"TB {i}", text="x" * 5000))
+    admin.wait_messages(30)
+    own.stop()
+    db = dbfile(own)
+    con = sqlite3.connect(db); con.execute("PRAGMA wal_checkpoint(TRUNCATE)"); con.close()
+    whole = open(db, "rb").read()
+    for ext in ("-wal", "-shm"):
+        if os.path.exists(db + ext):
+            os.remove(db + ext)
+    cut = whole[:len(whole) // 3 // 4096 * 4096 + 100]          # a copy that stopped in the middle
+    with open(db, "wb") as f:
+        f.write(cut)
+    before = own.log_path.stat().st_size
+    with pytest.raises(RuntimeError, match="exited with"):
+        own.start(timeout=60)
+    said = own.log_path.read_text(errors="replace")[before:]
+    assert "malformed" in said or "corrupt" in said, said[-1500:]
+    assert open(db, "rb").read()[:4096] == whole[:4096], "the refused file must stay as it is"
+    for ext in ("-wal", "-shm"):
+        if os.path.exists(db + ext):
+            os.remove(db + ext)
+    with open(db, "wb") as f:
+        f.write(whole)
+    own.start()
+    assert Api.login(own, "qaadmin", "QA-Admin-Pass-2026!").messages()["rowCount"] == 30

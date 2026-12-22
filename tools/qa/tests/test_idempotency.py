@@ -115,3 +115,77 @@ def test_restart_is_idempotent_for_data_and_schema():
             assert a.messages()["rowCount"] == 1
     finally:
         s.cleanup()
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Limits and refused repetitions (stage 11)
+@pytest.mark.covers("IDEM.mark_read", "POST /api/Messages/bulk/markRead")
+def test_mark_read_with_a_repeated_id_and_with_an_empty_list(srv, admin):
+    mid = one_message(srv, admin, "idem-read-twice")
+    r = admin.post("/api/Messages/bulk/markRead", json={"ids": [mid, mid, mid]})
+    assert r.status_code == 200 and r.json() == {"updated": [mid], "notFound": []}, r.text
+    assert admin.post("/api/Messages/bulk/markRead", json={"ids": []}).status_code == 400
+    assert admin.messages()["results"][0]["isUnread"] is False
+
+
+@pytest.mark.covers("IDEM.delete_message", "POST /api/Messages/bulk/delete")
+def test_bulk_delete_with_a_repeated_id_and_with_an_empty_list(srv, admin):
+    mid = one_message(srv, admin, "idem-delete-twice")
+    assert admin.post("/api/Messages/bulk/delete", json={"ids": []}).status_code == 400
+    assert admin.messages()["rowCount"] == 1, "an empty list must not mean everything"
+    r = admin.post("/api/Messages/bulk/delete", json={"ids": [mid, mid]})
+    assert r.status_code == 200 and r.json() == {"deleted": [mid], "notFound": []}, r.text
+
+
+@pytest.mark.covers("IDEM.token_revoke", "DELETE /api/account/tokens/{tokenId}")
+def test_parallel_revocation_of_one_token_has_no_error_and_leaves_the_others(srv, admin):
+    from concurrent.futures import ThreadPoolExecutor
+    from harness import Api
+    keep, gone = admin.create_token("idem-keep"), admin.create_token("idem-gone")
+    tid = next(t["id"] for t in admin.get("/api/account/tokens").json() if t["name"] == "idem-gone")
+    with ThreadPoolExecutor(8) as ex:
+        codes = list(ex.map(lambda _: admin.delete(f"/api/account/tokens/{tid}").status_code, range(8)))
+    assert set(codes) <= {200, 204, 404} and set(codes) & {200, 204}, codes
+    assert Api.bearer(srv, gone).get("/api/Messages").status_code == 401
+    assert Api.bearer(srv, keep).get("/api/Messages").status_code == 200
+
+
+@pytest.mark.covers("IDEM.settings_put", "PUT /api/admin/relay-rules", "PUT /api/admin/api-tokens/settings", "POST /api/Server")
+def test_refused_settings_change_nothing_however_often_they_are_sent(admin):
+    invalid = {"/api/admin/relay-rules": {"rules": [{"name": "", "action": "NOPE"}]},
+               "/api/admin/api-tokens/settings": {"tokenLength": -1, "defaultExpiryDays": 0, "maxExpiryDays": -1}}
+    for path, body in invalid.items():
+        before = admin.get(path).json()
+        assert [admin.put(path, json=body).status_code for _ in range(2)] == [400, 400], path
+        assert admin.get(path).json() == before, path
+    before = admin.get("/api/Server").json()
+    assert [admin.post("/api/Server", json={"tlsMode": "Bogus", "numberOfMessagesToKeep": 9}).status_code for _ in range(2)] == [400, 400]
+    assert admin.get("/api/Server").json() == before
+
+
+@pytest.mark.covers("IDEM.restart", "RECOVERY.restart")
+def test_what_was_deleted_revoked_or_refused_stays_so_after_restarts():
+    """Also the smallest case: the last restart happens with an empty mailbox."""
+    from harness import Api, Server
+    s = Server().start()
+    try:
+        a = s.admin()
+        token = a.create_token("restart")
+        tid = next(t["id"] for t in a.get("/api/account/tokens").json() if t["name"] == "restart")
+        user = a.create_user("restart-gone")
+        send(s, make_message(subject="restart-gone"))
+        mid = a.wait_messages(1)["results"][0]["id"]
+        assert a.delete(f"/api/Messages/{mid}").status_code == 200
+        assert a.delete(f"/api/account/tokens/{tid}").status_code in (200, 204)
+        assert a.delete(f"/api/admin/users/{user['id']}").status_code in (200, 204)
+        for _ in range(2):
+            s.restart()
+            a = s.admin()
+            assert a.messages()["rowCount"] == 0
+            assert a.get(f"/api/Messages/{mid}").status_code == 404
+            assert Api.bearer(s, token).get("/api/Messages").status_code == 401
+            assert not [u for u in a.get("/api/admin/users").json() if u["userName"] == "restart-gone"]
+            with pytest.raises(AssertionError, match="login restart-gone: 40"):
+                Api.login(s, "restart-gone", "Tymczasowe-Haslo-Zielone-2026")
+    finally:
+        s.cleanup()

@@ -85,7 +85,30 @@ namespace Huherko.FakeSmtp.MsiActions.Tests
             Assert.Contains("-Pop3Port 1110", cmd);
         }
 
+        [Theory] // S11-021
+        [InlineData(@"C:\", true)]
+        [InlineData("d:", true)]
+        [InlineData(@"C:/", true)]
+        [InlineData(@"\\server\share", true)]
+        [InlineData(@"C:\Users", true)]
+        [InlineData(@"C:\Program Files (x86)\", true)]
+        [InlineData(@"c:\windows\system32\fakesmtp", true)]
+        [InlineData(@"C:\Data\..", true)]
+        [InlineData(@"C:\ProgramData\HuherkoFakeSMTP\..\", true)]
+        [InlineData(@"C:\ProgramData.", true)]
+        [InlineData("", true)]
+        [InlineData(@"C:\ProgramData\HuherkoFakeSMTP", false)]
+        [InlineData(@"D:\FakeSmtp", false)]
+        [InlineData(@"\\server\share\fakesmtp", false)]
+        [InlineData(@"C:\WindowsData", false)]
+        public void SystemDirectories_AreNeverADataDirectory(string path, bool isProtected)
+        {
+            Assert.Equal(isProtected, InstallerConfig.IsProtectedDirectory(path));
+        }
+
         [Theory]
+        [InlineData("INSTALLDIR", @"C:\")]
+        [InlineData("INSTALLDIR", @"C:\Program Files")]
         [InlineData("SMTP_PORT", "0")]
         [InlineData("SMTP_PORT", "65536")]
         [InlineData("SMTP_PORT", "25a")]
@@ -101,6 +124,9 @@ namespace Huherko.FakeSmtp.MsiActions.Tests
         [InlineData("SERVICE_ACCOUNT", "LocalSystem")]
         [InlineData("SERVICE_ACCOUNT", @"FIRMA\jan")]
         [InlineData("DATADIR", "dane")]
+        [InlineData("DATADIR", @"D:\")]
+        [InlineData("DATADIR", @"C:\Windows\Temp\x")]
+        [InlineData("DATADIR", @"C:\ProgramData\")]
         [InlineData("DATADIR", @"C:\Program Files\HuherkoFakeSMTP\data")]
         [InlineData("START_SERVICE", "2")]
         public void InvalidValues_AreRejected(string property, string value)

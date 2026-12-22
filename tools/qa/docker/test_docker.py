@@ -37,12 +37,13 @@ def docker(*args, check=True, timeout=120):
 
 
 class Box:
-    def __init__(self, env=None, read_only=False):
+    def __init__(self, env=None, read_only=False, options=()):
         self.name = "qa-" + uuid.uuid4().hex[:10]
         self.volume = self.name + "-data"
         self.http, self.smtp = free_port(), free_port()
         self.env = env or {}
         self.read_only = read_only
+        self.options = list(options)
         self.base = f"http://127.0.0.1:{self.http}"
         docker("volume", "create", self.volume)
 
@@ -53,8 +54,22 @@ class Box:
             args += ["--read-only", "--tmpfs", "/tmp"]
         for k, v in self.env.items():
             args += ["-e", f"{k}={v}"]
-        docker(*args, IMAGE)
+        docker(*args, *self.options, IMAGE)
         return self
+
+    def wait_exit(self, timeout=60):
+        """(exit code, log) of a container that must not keep running."""
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            running, code = docker("inspect", "-f", "{{.State.Running}} {{.State.ExitCode}}", self.name).split()
+            if running == "false":
+                return int(code), self.logs()
+            time.sleep(1)
+        raise AssertionError("the container still runs:\n" + self.logs())
+
+    def logs(self):
+        r = subprocess.run(["docker", "logs", self.name], capture_output=True, text=True, timeout=60)
+        return r.stdout + r.stderr
 
     def wait_healthy(self, timeout=120):
         deadline = time.time() + timeout
@@ -162,3 +177,121 @@ def test_runs_with_a_read_only_root_filesystem(box):
     b = box(read_only=True).run(); b.wait_healthy()
     b.send("docker-ro")
     assert b.api().wait_messages(1)["results"][0]["subject"] == "docker-ro"
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Refused and limiting cases of the container itself (stage 11): the mapped port, the volume, the environment, the read-only root
+@pytest.mark.covers("DOCKER.fresh_install")
+def test_setup_through_the_mapped_port_is_refused_without_the_token_from_the_volume(box):
+    """Docker makes every browser a remote client, so knowing the address must not be enough to become the administrator."""
+    import html
+    import re
+    b = box().run(); b.wait_healthy()
+    for token in ("", "wrong-token"):
+        s = requests.Session()
+        page = s.get(b.base + "/setup", timeout=20).text
+        csrf = html.unescape(re.search(r'name="__RequestVerificationToken" value="([^"]+)"', page).group(1))
+        s.post(b.base + "/setup", timeout=20, data={"__RequestVerificationToken": csrf, "login": "intruder", "password": "Docker-Intruder-2026!",
+                                                     "confirmPassword": "Docker-Intruder-2026!", "token": token})
+        with pytest.raises(AssertionError, match="login intruder: 40"):
+            Api.login(b, "intruder", "Docker-Intruder-2026!")
+    assert requests.get(b.base + "/api/Messages", timeout=20).status_code == 401
+    assert b.api().get("/api/Messages").status_code == 200, "the refused attempts must not close the setup"
+
+
+@pytest.mark.covers("DOCKER.delivery")
+def test_delivery_at_the_size_limit_and_over_it_through_the_mapped_port(box):
+    b = box(env={"SERVEROPTIONS__MAXMESSAGESIZE": "300000"}).run(); b.wait_healthy()
+    a = b.api()
+
+    def deliver(subject, size):
+        line = "x" * 98 + "\r\n"
+        with smtplib.SMTP("127.0.0.1", b.smtp, timeout=60) as c:
+            c.sendmail("d@a.test", ["d@b.test"], f"Subject: {subject}\r\n\r\n" + line * (size // 100))
+    deliver("docker-below-limit", 290_000)
+    with pytest.raises((smtplib.SMTPException, OSError)):
+        deliver("docker-over-limit", 400_000)
+    b.send("docker-after-refusal")
+    subjects = {m["subject"] for m in a.wait_messages(2)["results"]}
+    assert subjects == {"docker-below-limit", "docker-after-refusal"}
+
+
+@pytest.mark.covers("DOCKER.restart_keeps_data")
+def test_deleted_mail_stays_deleted_and_a_new_volume_is_empty(box):
+    """Restarted twice, the second time with an empty mailbox; the data belong to the volume, not to the image or the container."""
+    b = box().run(); b.wait_healthy()
+    a = b.api()
+    b.send("docker-delete-me")
+    mid = a.wait_messages(1)["results"][0]["id"]
+    assert a.delete(f"/api/Messages/{mid}").status_code == 200
+    for _ in range(2):
+        docker("restart", b.name); b.wait_healthy()
+        a = b.api()
+        assert a.messages()["rowCount"] == 0 and a.get(f"/api/Messages/{mid}").status_code == 404
+    other = box().run(); other.wait_healthy()
+    with pytest.raises(AssertionError, match="login dockeradmin: 40"):
+        Api.login(other, "dockeradmin", "Docker-Admin-Pass-2026!")
+
+
+@pytest.mark.covers("DOCKER.crash_recovery")
+def test_sigkill_during_a_transfer_leaves_no_partial_message(box):
+    import socket
+    b = box().run(); b.wait_healthy()
+    b.api()
+    b.send("docker-complete")
+    c = socket.create_connection(("127.0.0.1", b.smtp), timeout=20)
+    f = c.makefile("rwb")
+    f.readline()
+    for cmd in (b"EHLO x\r\n", b"MAIL FROM:<a@example.com>\r\n", b"RCPT TO:<b@example.com>\r\n", b"DATA\r\n"):
+        f.write(cmd); f.flush()
+        while f.readline()[3:4] == b"-":
+            pass
+    f.write(b"Subject: docker-partial\r\n\r\nhalf of the message"); f.flush()
+    docker("kill", b.name)
+    c.close()
+    docker("start", b.name); b.wait_healthy()
+    a = b.api()
+    assert [m["subject"] for m in a.messages()["results"]] == ["docker-complete"]
+    assert a.post("/api/admin/diagnostics/integrity-check").status_code == 200
+
+
+@pytest.mark.covers("DOCKER.configuration")
+def test_an_invalid_environment_variable_stops_the_container_and_names_the_option(box):
+    code, log = box(env={"SERVEROPTIONS__NUMBEROFMESSAGESTOKEEP": "many"}).run().wait_exit()
+    assert code != 0 and "NumberOfMessagesToKeep".lower() in log.lower(), log[-1500:]
+
+
+@pytest.mark.covers("DOCKER.configuration")
+def test_zero_means_no_limit_for_messages(box):
+    b = box(env={"SERVEROPTIONS__NUMBEROFMESSAGESTOKEEP": "0"}).run(); b.wait_healthy()
+    a = b.api()
+    for i in range(12):
+        b.send(f"docker-zero-{i}")
+    a.wait_messages(12)
+    assert a.get("/api/Server").json()["numberOfMessagesToKeep"] == 0
+
+
+@pytest.mark.covers("DOCKER.read_only_root")
+def test_read_only_root_refuses_writes_outside_the_volume_and_large_mail_still_fits(box):
+    b = box(read_only=True).run(); b.wait_healthy()
+    for path in ("/qa-write", "/app/qa-write", "/usr/qa-write"):
+        r = subprocess.run(["docker", "exec", b.name, "sh", "-c", f"echo x > {path}"], capture_output=True, text=True, timeout=60)
+        assert r.returncode != 0, f"{path} is writable"
+    a = b.api()
+    m = EmailMessage(); m["From"] = "d@a.test"; m["To"] = "d@b.test"; m["Subject"] = "docker-ro-large"; m.set_content("large")
+    m.add_attachment(b"\x01\x02" * 4_000_000, maintype="application", subtype="octet-stream", filename="large.bin")
+    with smtplib.SMTP("127.0.0.1", b.smtp, timeout=60) as c:
+        c.send_message(m)
+    mid = a.wait_messages(1, timeout=60)["results"][0]["id"]
+    part = a.get(f"/api/Messages/{mid}/attachments").json()[0]["partId"]
+    assert a.get(f"/api/Messages/{mid}/part/{part}/content", params={"download": "true"}).content == b"\x01\x02" * 4_000_000
+
+
+@pytest.mark.covers("DOCKER.read_only_root", "DOCKER.fresh_install")
+def test_a_read_only_volume_is_reported_and_mail_is_not_accepted(box):
+    """Nowhere to store anything: the container has to end or to say so, never to accept mail that is lost."""
+    b = box()
+    docker("run", "-d", "--name", b.name, "-p", f"127.0.0.1:{b.http}:8080", "-p", f"127.0.0.1:{b.smtp}:2525", "--read-only", "--tmpfs", "/tmp",
+           "-v", f"{b.volume}:/fakesmtp:ro", IMAGE)
+    code, log = b.wait_exit()
+    assert code != 0 and ("read-only" in log.lower() or "readonly" in log.lower() or "denied" in log.lower()), log[-1500:]

@@ -94,18 +94,35 @@ namespace Huherko.FakeSmtp.Tests.E2E
                 Task.Run(async () =>
                 {
                     var (admin, _) = await E2EAuthHelper.CreateAuthenticatedHttpClientAsync(context.BaseUrl);
+                    int laterListener;
+                    using (var probe = new TcpListener(IPAddress.Loopback, 0))
+                    {
+                        probe.Start();
+                        laterListener = ((IPEndPoint)probe.LocalEndpoint).Port;
+                    }
+
                     var current = JsonDocument.Parse(await admin.GetStringAsync("api/admin/relay-rules")).RootElement;
+                    // S11-031: a rule that points to a listener of this server is refused when it is saved.
+                    var refused = await admin.PutAsJsonAsync("api/admin/relay-rules", new { rules = new[] { Rule("own listener", "loop.test", context.SmtpPortNumber) } });
+                    refused.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+                    (await refused.Content.ReadAsStringAsync()).Should().Contain("rules[0].targetHost").And.Contain("own SMTP listener");
+
                     var saved = await admin.PutAsJsonAsync("api/admin/relay-rules", new
                     {
                         expectedVersion = current.GetProperty("version").GetString(),
                         rules = new[]
                         {
                             Rule("hanging target", "hang.test", hangingPort),
-                            Rule("own listener", "loop.test", context.SmtpPortNumber),
+                            Rule("own listener", "loop.test", laterListener),
                         },
                     });
                     (await saved.Content.ReadAsStringAsync()).Should().NotBeNull();
                     saved.StatusCode.Should().Be(HttpStatusCode.OK);
+
+                    // The port becomes a listener of this server only after the rule was saved, so the check before sending has to find it.
+                    var added = await admin.PostAsJsonAsync("api/admin/listeners",
+                        new { name = "later", protocol = "SMTP", bindAddress = "127.0.0.1", port = laterListener, enabled = true, tlsMode = "None" });
+                    added.IsSuccessStatusCode.Should().BeTrue(await added.Content.ReadAsStringAsync());
 
                     // Several messages for the hanging target, then a plain one: every reply must be quick.
                     for (int i = 0; i < 3; i++)

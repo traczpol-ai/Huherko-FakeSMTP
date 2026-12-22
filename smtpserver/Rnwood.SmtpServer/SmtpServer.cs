@@ -385,7 +385,28 @@ public class SmtpServer : ISmtpServer
         }
     }
 
+    /// <summary>
+    ///     Gets or sets how long a client may take for the TLS handshake (implicit TLS and STARTTLS). A silent client is disconnected
+    ///     after this time, because it would otherwise hold a connection slot without limit (audit stage 11, S11-005).
+    /// </summary>
+    public TimeSpan TlsHandshakeTimeout { get; set; } = TlsHandshake.DefaultTimeout;
+
     private async Task AcceptNextClient()
+    {
+        TcpClient tcpClient = null;
+        try
+        {
+            await AcceptAndStartClient(c => tcpClient = c).ConfigureAwait(false);
+        }
+        catch
+        {
+            // The connection was not handed over to ProcessAsync, so nothing else would close it.
+            tcpClient?.Dispose();
+            throw;
+        }
+    }
+
+    private async Task AcceptAndStartClient(Action<TcpClient> onAccepted)
     {
         TcpClient tcpClient = null;
         try
@@ -403,6 +424,7 @@ public class SmtpServer : ISmtpServer
             pendingAcceptTasks[completedTaskIdx] = null;
 
             tcpClient = await completedTask;
+            onAccepted(tcpClient);
         }
         catch (SocketException)
         {
@@ -470,6 +492,9 @@ public class SmtpServer : ISmtpServer
         }
     }
 
+    /// <summary>Pause after a failed accept, so that a lasting error (for example no free file handles) does not spin the CPU.</summary>
+    private static readonly TimeSpan AcceptFailureDelay = TimeSpan.FromMilliseconds(100);
+
     private async Task Core()
     {
         logger.LogDebug("Core task running");
@@ -478,7 +503,25 @@ public class SmtpServer : ISmtpServer
         {
             logger.LogDebug("Waiting for new client");
 
-            await AcceptNextClient().ConfigureAwait(false);
+            try
+            {
+                await AcceptNextClient().ConfigureAwait(false);
+            }
+#pragma warning disable CA1031 // Do not catch general exception types
+            catch (Exception exception)
+#pragma warning restore CA1031 // Do not catch general exception types
+            {
+                if (!IsRunning)
+                {
+                    break;
+                }
+
+                // S11-006: one failed accept or connection set-up (no free file handles, a client that is gone already) must not end the
+                // loop, because the server would then report that it is running and never answer again.
+                logger.LogError(exception, "Accepting a client failed; the listener continues");
+                await Task.Delay(AcceptFailureDelay).ConfigureAwait(false);
+                continue;
+            }
 
             nextConnectionEvent.Set();
         }

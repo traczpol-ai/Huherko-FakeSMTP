@@ -21,6 +21,13 @@ public class StartTlsVerb : IVerb
     /// <inheritdoc />
     public async Task Process(IConnection connection, SmtpCommand command)
     {
+        if (connection.Session.SecureConnection)
+        {
+            await connection.WriteResponse(new SmtpResponse(StandardSmtpResponseCode.BadSequenceOfCommands,
+                "TLS is already active")).ConfigureAwait(false);
+            return;
+        }
+
         X509Certificate certificate =
             await connection.Server.Options.GetSSLCertificate(connection).ConfigureAwait(false);
 
@@ -37,13 +44,12 @@ public class StartTlsVerb : IVerb
 
         SslServerAuthenticationOptions options = await GetSslAuthOptions(connection, certificate);
 
-        await connection.ApplyStreamFilter(async stream =>
-        {
-            SslStream sslStream = new SslStream(stream);
-            await sslStream.AuthenticateAsServerAsync(options).ConfigureAwait(false);
-            return sslStream;
-        }).ConfigureAwait(false);
+        await connection.ApplyStreamFilter(stream => TlsHandshake.AuthenticateAsync(stream, options, connection.Server))
+            .ConfigureAwait(false);
 
+        // S11-027 (RFC 3207, 4.2): what the client said before encryption is forgotten, because it could have been changed on the way.
+        await connection.AbortMessage().ConfigureAwait(false);
+        connection.Session.ClientName = null;
         connection.Session.SecureConnection = true;
     }
 

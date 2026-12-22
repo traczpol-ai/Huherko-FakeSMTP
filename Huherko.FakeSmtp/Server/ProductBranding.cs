@@ -8,6 +8,6 @@ namespace Huherko.FakeSmtp.Server
     {
         public const string ProductName = "Huherko FakeSMTP";
 
-        public const string UpstreamAttribution = "Oparte na smtp4dev (licencja BSD 3-Clause, Copyright (c) 2009-2018, smtp4dev project contributors).";
+        public const string UpstreamAttribution = "Based on smtp4dev (BSD 3-Clause license, Copyright (c) 2009-2018, smtp4dev project contributors).";
     }
 }

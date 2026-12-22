@@ -147,7 +147,7 @@ namespace Huherko.FakeSmtp.Controllers
 
             if (!SortColumns.TryGetValue(string.IsNullOrWhiteSpace(sortColumn) ? "receivedDate" : sortColumn.Trim(), out string sortProperty))
             {
-                errors["sortColumn"] = new[] { "Dozwolone kolumny: " + string.Join(", ", SortColumns.Keys) + "." };
+                errors["sortColumn"] = new[] { "Allowed columns: " + string.Join(", ", SortColumns.Keys) + "." };
             }
 
             if (page < 1)
@@ -157,7 +157,7 @@ namespace Huherko.FakeSmtp.Controllers
 
             if (pageSize < 1 || pageSize > MaxPageSize)
             {
-                errors["pageSize"] = new[] { $"Rozmiar strony od 1 do {MaxPageSize}." };
+                errors["pageSize"] = new[] { $"The page size must be between 1 and {MaxPageSize}." };
             }
 
             if (errors.Count > 0)
@@ -285,6 +285,19 @@ namespace Huherko.FakeSmtp.Controllers
 
         private const int MAX_ATTACHMENT_SIZE = 10 * 1024 * 1024; // 10 MB per file
         
+        /// <summary>S11-014: an attachment above the limit is an error of the request (400), not of the server.</summary>
+        private ActionResult FindTooLargeAttachment(List<IFormFile> attachments)
+        {
+            IFormFile tooLarge = attachments?.FirstOrDefault(a => a.Length > MAX_ATTACHMENT_SIZE);
+            return tooLarge == null
+                ? null
+                : BadRequest(new ProblemDetails
+                {
+                    Title = "Attachment too large",
+                    Detail = $"Attachment '{tooLarge.FileName}' exceeds maximum size of {MAX_ATTACHMENT_SIZE / (1024 * 1024)} MB",
+                });
+        }
+
         private async Task<List<Server.AttachmentInfo>> ProcessAttachments(List<IFormFile> attachments)
         {
             if (attachments == null || attachments.Count == 0)
@@ -389,6 +402,11 @@ namespace Huherko.FakeSmtp.Controllers
             List<string> envelopeRecips = deliverToAll ? [.. toRecips, .. ccRecips, .. bccRecips] : [.. toRecips];
 
             // Process attachments if provided
+            if (FindTooLargeAttachment(attachments) is ActionResult tooLarge)
+            {
+                return tooLarge;
+            }
+
             var attachmentInfos = await ProcessAttachments(attachments);
 
             try
@@ -471,6 +489,11 @@ namespace Huherko.FakeSmtp.Controllers
             List<string> envelopeRecips = deliverToAll ? [.. toRecips, .. ccRecips, .. bccRecips] : [.. toRecips];
 
             // Process attachments if provided
+            if (FindTooLargeAttachment(attachments) is ActionResult tooLarge)
+            {
+                return tooLarge;
+            }
+
             var attachmentInfos = await ProcessAttachments(attachments);
 
             try
@@ -747,6 +770,12 @@ namespace Huherko.FakeSmtp.Controllers
         public async Task<IActionResult> RelayMessage(Guid id, [FromBody] MessageRelayOptions options)
         {
             var message = await GetDbMessage(id, true);
+            string invalidAddress = options?.OverrideRecipientAddresses?.FirstOrDefault(a => !MailboxAddress.TryParse(a ?? "", out _));
+            if (options?.OverrideRecipientAddresses?.Any(a => a == null) == true || invalidAddress != null)
+            {
+                return BadRequest(new ProblemDetails { Title = "Invalid recipient address", Detail = $"'{invalidAddress}' is not a valid e-mail address." });
+            }
+
             RelayOutcome outcome = await RelayOneAsync(message, options?.OverrideRecipientAddresses);
 
             if (outcome.Status == BulkRelayStatus.Blocked)
@@ -1304,8 +1333,8 @@ namespace Huherko.FakeSmtp.Controllers
         {
             log.Information("Deleting all messages. Mailbox: {mailboxName}", mailboxName);
             AccessPrincipal principal = await GetAccessPrincipal();
-            int count = await messagesRepository.GetMessagesInScope(principal).CountAsync(m => m.Mailbox.Name == mailboxName);
-            await messagesRepository.DeleteAllMessagesInScope(mailboxName, principal);
+            // S11-030: the number of messages that were really deleted; a count made before differed when mail arrived in between.
+            int count = await messagesRepository.DeleteAllMessagesInScope(mailboxName, principal);
             await audit.RecordAsync(new Huherko.FakeSmtp.Server.Audit.AuditEntry(Huherko.FakeSmtp.Server.Audit.AuditActions.MailboxMessagesDeleted)
                 .Target(Huherko.FakeSmtp.Server.Audit.AuditTargets.Mailbox, mailboxName, mailboxName)
                 .With("messageCount", count)

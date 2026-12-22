@@ -67,7 +67,8 @@ namespace Huherko.FakeSmtp.Data
         Task<bool> DeleteMessageInScope(Guid id, AccessPrincipal principal);
 
         /// <summary>Usuwa tylko wiadomości mailboxa z zakresu principala.</summary>
-        Task DeleteAllMessagesInScope(string mailbox, AccessPrincipal principal);
+        /// <returns>The number of messages that were deleted.</returns>
+        Task<int> DeleteAllMessagesInScope(string mailbox, AccessPrincipal principal);
 
         /// <summary>Administrator: wszystkie mailboxy; User: tylko te z co najmniej jedną wiadomością w zakresie.</summary>
         IQueryable<Mailbox> GetMailboxesInScope(AccessPrincipal principal);

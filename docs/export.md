@@ -49,7 +49,7 @@ Format, columns and options can be saved as a personal template; administrators 
 
 ## Configuration
 
-`ExportRetentionHours` (default 24), `ExportMaxMessages` (default 100000 per job), `ExportMaxConcurrentJobs` (default 2). Files are stored in the `exports` folder of the data directory and removed after the retention time.
+`ExportRetentionHours` (default 24), `ExportMaxMessages` (default 100000 per job), `ExportMaxConcurrentJobs` (default 2). A user can have at most 20 unfinished jobs. Folder names that would be a path (`..`, `C:`) are changed in archives. Files are stored in the `exports` folder of the data directory and removed after the retention time.
 
 ## Limitations
 

@@ -20,10 +20,111 @@ namespace Huherko.FakeSmtp.Desktop.Tests
         [Fact]
         public void LaunchAndCheckUILoaded()
         {
-            RunE2ETest(ctx => { });
+            RunE2ETest(ctx =>
+            {
+                using HttpClient client = new() { BaseAddress = ctx.BaseUrl, Timeout = TimeSpan.FromSeconds(20) };
+                System.Net.HttpStatusCode Status(string path) => client.GetAsync(path).GetAwaiter().GetResult().StatusCode;
 
+                Assert.Equal(System.Net.HttpStatusCode.OK, Status("api/health"));
+                // Nobody is signed in: the panel's address is open to every program on this computer.
+                Assert.Equal(System.Net.HttpStatusCode.Unauthorized, Status("api/Version"));
+
+                string page = client.GetStringAsync("/").GetAwaiter().GetResult();
+                Match script = Regex.Match(page, "<script[^>]*type=\"module\"[^>]*src=\"([^\"]+)\"");
+                Assert.True(script.Success, "The start page does not load the panel's script.");
+                Assert.Equal(System.Net.HttpStatusCode.OK, Status(script.Groups[1].Value));
+            });
         }
 
+
+        /// <summary>Two copies at the same time: each has its own free port and its own data, and both listen on this computer only.</summary>
+        [Fact]
+        public void TwoInstancesInParallel_HaveSeparateAddressesAndData()
+        {
+            RunE2ETest(first => RunE2ETest(second =>
+            {
+                Assert.NotEqual(first.BaseUrl, second.BaseUrl);
+                foreach (E2ETestContext ctx in new[] { first, second })
+                {
+                    using HttpClient client = new() { BaseAddress = ctx.BaseUrl, Timeout = TimeSpan.FromSeconds(20) };
+                    Assert.Equal(System.Net.HttpStatusCode.OK, client.GetAsync("api/health").GetAwaiter().GetResult().StatusCode);
+                    Assert.Contains("127.0.0.1", ctx.ListeningLine);
+                }
+            }));
+        }
+
+        /// <summary>The desktop application has no option for the web address, so it cannot be opened to the network by a shortcut or a script.</summary>
+        [Theory]
+        [InlineData("--urls=http://0.0.0.0:0", "urls")]
+        [InlineData("--no-such-option", "no-such-option")]
+        [InlineData("--messagestokeep=many", "NumberOfMessagesToKeep")]
+        public void InvalidOption_IsRefusedAndNothingListens(string option, string expected)
+        {
+            string db = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
+            var start = new ProcessStartInfo("dotnet") { RedirectStandardError = true, RedirectStandardOutput = true, WorkingDirectory = Path.GetFullPath("../../../../Huherko.FakeSmtp.Desktop") };
+            foreach (string arg in new[] { FindApplication(), $"--db={db}", "--nousersettings", "--smtpport=0", "--imapport=0", option })
+            {
+                start.ArgumentList.Add(arg);
+            }
+
+            var text = new System.Text.StringBuilder();
+            using var refused = new ManualResetEventSlim();
+            void Add(string? line)
+            {
+                lock (text)
+                {
+                    text.AppendLine(line);
+                    if (line?.Contains(expected, StringComparison.OrdinalIgnoreCase) == true)
+                    {
+                        refused.Set();
+                    }
+                }
+            }
+
+            using Process process = Process.Start(start)!;
+            process.OutputDataReceived += (_, e) => Add(e.Data);
+            process.ErrorDataReceived += (_, e) => Add(e.Data);
+            process.BeginOutputReadLine();
+            process.BeginErrorReadLine();
+            try
+            {
+                bool found = refused.Wait(TimeSpan.FromSeconds(60));
+                Thread.Sleep(3000); // time for a listener that must not appear; the error window stays open until somebody closes it
+                string all;
+                lock (text)
+                {
+                    all = text.ToString();
+                }
+
+                output.WriteLine(all);
+                Assert.True(found, "The refusal does not name the option.");
+                Assert.DoesNotContain("is listening on port", all);
+                Assert.DoesNotContain("Now listening on", all);
+            }
+            finally
+            {
+                if (!process.HasExited)
+                {
+                    process.Kill(true);
+                    process.WaitForExit(10000);
+                }
+
+                File.Delete(db);
+            }
+        }
+
+        private static string FindApplication()
+        {
+            // The tests run from bin/<configuration>/<framework>; the application is built with the same two names. The name made
+            // from TargetFrameworkAttribute lacked "-windows", so the test looked in a folder that does not exist (stage 11).
+            string testFolder = Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory);
+            string framework = Path.GetFileName(testFolder);
+            string configuration = Path.GetFileName(Path.GetDirectoryName(testFolder)!);
+
+            string mainModule = Path.GetFullPath($"../../../../Huherko.FakeSmtp.Desktop/bin/{configuration}/{framework}/Huherko.FakeSmtp.Desktop.dll", testFolder);
+            Assert.True(File.Exists(mainModule), $"The application is not built: {mainModule}");
+            return mainModule;
+        }
 
         protected void RunE2ETest(Action<E2ETestContext> test)
         {
@@ -46,17 +147,7 @@ namespace Huherko.FakeSmtp.Desktop.Tests
             {
                 binary = "dotnet";
 
-                //.NETCoreapp,Version=v3.1
-                string framework = typeof(Huherko.FakeSmtp.Desktop.Program)
-                    .Assembly
-                    .GetCustomAttribute<TargetFrameworkAttribute>()?
-                    .FrameworkName!;
-
-                //netcoreapp3.1
-                string folder = framework.TrimStart('.').Replace("CoreApp,Version=v", "").ToLower();
-
-                string mainModule = Path.GetFullPath($"../../../../Huherko.FakeSmtp.Desktop/bin/Debug/{folder}/Huherko.FakeSmtp.Desktop.dll");
-                args.Insert(0, mainModule);
+                args.Insert(0, FindApplication());
 
             }
 
@@ -65,7 +156,7 @@ namespace Huherko.FakeSmtp.Desktop.Tests
             File.Delete(dbPath);
 
             args.AddRange(new[] {
-                $"--db={dbPath}", "--nousersettings"
+                $"--db={dbPath}", "--nousersettings", "--smtpport=0", "--imapport=0", "--pop3port=0"
             }.Where(a => a != ""));
 
 
@@ -82,6 +173,7 @@ namespace Huherko.FakeSmtp.Desktop.Tests
                     IEnumerator<string> serverOutput = serverProcess.GetOutputAndErrorLines().GetEnumerator();
 
                     Uri? baseUrl = null;
+                    string listeningLine = "";
                     int? smtpPortNumber = null;
                     int? imapPortNumber = null;
 
@@ -96,6 +188,7 @@ namespace Huherko.FakeSmtp.Desktop.Tests
                             // Handle both IPv4 (http://localhost:5000) and IPv6 (http://[::]:80) formats
                             int portNumber = int.Parse(Regex.Replace(newLine, @".*http://[^\s]+:(\d+)", "$1"));
                             baseUrl = new Uri($"http://localhost:{portNumber}");
+                            listeningLine = newLine;
                         }
 
                         if (newLine.Contains("SMTP Server is listening on port"))
@@ -135,6 +228,7 @@ namespace Huherko.FakeSmtp.Desktop.Tests
                     test(new E2ETestContext
                     {
                         BaseUrl = baseUrl!,
+                        ListeningLine = listeningLine,
                         SmtpPortNumber = smtpPortNumber!.Value,
                         ImapPortNumber = imapPortNumber!.Value
                     });
@@ -157,6 +251,7 @@ namespace Huherko.FakeSmtp.Desktop.Tests
         public class E2ETestContext
         {
             public required Uri BaseUrl { get; set; }
+            public string ListeningLine { get; set; } = "";
             public int SmtpPortNumber { get; set; }
 
             public int ImapPortNumber { get; set; }

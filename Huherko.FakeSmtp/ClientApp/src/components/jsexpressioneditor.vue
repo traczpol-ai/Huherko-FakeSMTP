@@ -169,6 +169,7 @@ import { CircleCheck, CircleClose, CaretRight } from '@element-plus/icons-vue';
 
 import { VAceEditor } from 'vue3-ace-editor';
 import { Editor } from 'brace';
+import { expressionSyntaxError } from './utils/expressionSyntax';
 import "ace-builds/src-noconflict/mode-javascript";
 import "ace-builds/src-noconflict/theme-monokai";
 import "ace-builds/src-noconflict/theme-chrome";
@@ -722,19 +723,10 @@ class JSExpressionEditor extends Vue {
     }
     
     validateExpression() {
-        try {
-            // Basic syntax validation using Function constructor
-            new Function('return ' + this.editorExpression);
-            this.validationResult = {
-                valid: true,
-                message: 'Expression syntax is valid'
-            };
-        } catch (error: any) {
-            this.validationResult = {
-                valid: false,
-                message: `Syntax error: ${error.message}`
-            };
-        }
+        const error = expressionSyntaxError(this.editorExpression ?? '');
+        this.validationResult = error === null
+            ? { valid: true, message: 'Expression syntax is valid' }
+            : { valid: false, message: `Syntax error: ${error}` };
     }
     
     @Emit('update:value')

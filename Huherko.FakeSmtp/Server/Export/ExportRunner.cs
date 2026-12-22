@@ -98,8 +98,9 @@ namespace Huherko.FakeSmtp.Server.Export
                 job.FinishedAt = UtcNow;
                 problems.Add(abort.Message);
             }
-            catch (Exception e) when (e is IOException || e is InvalidOperationException || e is DbUpdateException || e is UnauthorizedAccessException)
+            catch (Exception e)
             {
+                // S11-010: every exception ends the job. A type that was not listed here used to leave the job in "Running" until a restart.
                 logger.LogError("Export job {JobId} failed ({Error})", job.Id, e.GetType().Name);
                 store.DiscardPart(job.Id);
                 job.Status = ExportJobStatus.Failed;
@@ -123,7 +124,16 @@ namespace Huherko.FakeSmtp.Server.Export
         private async Task RecordAuditAsync(ExportJob job)
         {
             string name = await db.AppUsers.AsNoTracking().Where(u => u.Id == job.UserId).Select(u => u.UserName).SingleOrDefaultAsync();
-            ExportJobRequest request = JsonSerializer.Deserialize<ExportJobRequest>(job.RequestJson, Json);
+            ExportJobRequest request = null;
+            try
+            {
+                request = JsonSerializer.Deserialize<ExportJobRequest>(job.RequestJson, Json);
+            }
+            catch (JsonException)
+            {
+                // a damaged request is recorded without its mode
+            }
+
             string action = job.Status == ExportJobStatus.Completed ? AuditActions.ExportCompleted
                 : job.Status == ExportJobStatus.Cancelled ? AuditActions.ExportCancelled : AuditActions.ExportFailed;
             await audit.RecordAsync(new AuditEntry(action, job.Status == ExportJobStatus.Completed ? AuditOutcome.Success : AuditOutcome.Failure)
@@ -625,7 +635,7 @@ namespace Huherko.FakeSmtp.Server.Export
                     {
                         var document = new Pdf.PdfDocument(ToDocumentOptions(pdf, exportedAt, 1, false));
                         PdfMessageRenderer.Render(document, data, principal, pdf, exportedAt);
-                        string directory = string.IsNullOrEmpty(data.Folder) ? string.Empty : data.Folder.Replace(';', '_') + "/";
+                        string directory = ArchivePath.Directory(data.Folder);
                         string fileName = PdfMessageRenderer.EntryName(data.Message.Subject, data.Message.ReceivedDate);
                         string entryName = directory + fileName;
                         for (int n = 2; !names.Add(entryName); n++)
@@ -689,7 +699,7 @@ namespace Huherko.FakeSmtp.Server.Export
 
                     foreach (ExportedFile file in result.Files)
                     {
-                        string directory = string.IsNullOrEmpty(item.Folder) ? string.Empty : item.Folder.Replace(';', '_') + "/";
+                        string directory = ArchivePath.Directory(item.Folder);
                         string entryName = directory + file.Name;
                         for (int n = 2; !names.Add(entryName); n++)
                         {

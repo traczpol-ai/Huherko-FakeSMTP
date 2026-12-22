@@ -32,4 +32,18 @@ public class StartTlsVerbTests
 
         mocks.VerifyWriteResponse(StandardSmtpResponseCode.CommandNotImplemented);
     }
+
+    /// <summary>S11-027: TLS inside TLS is not possible; the command used to be accepted a second time.</summary>
+    /// <returns>A <see cref="Task{T}" /> representing the async operation</returns>
+    [Fact]
+    public async Task TlsAlreadyActive_IsABadSequence()
+    {
+        TestMocks mocks = new TestMocks();
+        mocks.Session.Object.SecureConnection = true;
+
+        await new StartTlsVerb().Process(mocks.Connection.Object, new SmtpCommand("STARTTLS"));
+
+        mocks.VerifyWriteResponse(StandardSmtpResponseCode.BadSequenceOfCommands);
+        mocks.Connection.Verify(c => c.ApplyStreamFilter(It.IsAny<System.Func<System.IO.Stream, Task<System.IO.Stream>>>()), Times.Never());
+    }
 }

@@ -7,6 +7,9 @@
 3. Environment variables `ServerOptions__<Name>`, `RelayOptions__<Name>`.
 4. Command-line arguments (`--smtpport=2525`, `--relayenabled` ...).
 
+`POST /api/server` changes only the settings that are in the request body; the others, and the state of the listeners when
+`isRunning` is left out, stay as they are. The names are those of `GET /api/server`.
+
 A setting supplied from (3) or (4) is locked in the panel. `--locksettings` locks the whole settings panel,
 `--nousersettings` skips file (2) and also blocks saving (upstream ignored this flag, fixed in stage 10b).
 

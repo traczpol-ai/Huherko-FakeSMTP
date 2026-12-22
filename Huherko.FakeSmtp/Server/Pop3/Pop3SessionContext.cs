@@ -61,6 +61,11 @@ namespace Huherko.FakeSmtp.Server.Pop3
 		/// <summary>Security audit 2026-12: a silent client is dropped after this time (RFC 1939 requires at least 10 minutes for the autologout timer).</summary>
 		public static readonly System.TimeSpan IdleTimeout = System.TimeSpan.FromMinutes(10);
 
+		/// <summary>S11-005: longest time a client may take for the TLS handshake (implicit TLS and STLS).</summary>
+		public static readonly System.TimeSpan DefaultTlsHandshakeTimeout = System.TimeSpan.FromSeconds(30);
+
+		public System.TimeSpan TlsHandshakeTimeout { get; set; } = DefaultTlsHandshakeTimeout;
+
 		public async Task<string> ReadLineAsync()
 		{
 			var ms = new MemoryStream();

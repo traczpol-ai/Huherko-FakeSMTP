@@ -83,7 +83,7 @@ namespace Huherko.FakeSmtp.Server.Acl
                 context.SaveChanges();
                 context.ChangeTracker.Clear();
                 processed += batch.Count;
-                Log.Information("Pola ACL: {processed}/{total}", processed, total);
+                Log.Information("ACL fields: {processed}/{total}", processed, total);
             }
 
             Log.Information("ACL fields backfilled. Messages: {processed}, with gaps: {withGaps}", processed, withGaps);

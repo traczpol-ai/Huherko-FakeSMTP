@@ -40,7 +40,7 @@ namespace Huherko.FakeSmtp.Server.Identity
                 tokenStore.Generate();
                 log.Warning(
                     "No administrator exists. Create one with the command `Huherko.FakeSmtp --bootstrap-admin --admin-user <login>` (password from stdin) " +
-                    "albo na stronie /setup otwartej z tego komputera (localhost). Zdalnie /setup wymaga jednorazowego tokenu z pliku {tokenFile}",
+                    "or on the /setup page opened on this computer (localhost). From another computer /setup needs the one-time token from the file {tokenFile}",
                     tokenStore.FilePath);
             }
             catch (Exception ex)

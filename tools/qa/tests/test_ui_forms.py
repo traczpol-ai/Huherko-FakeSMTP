@@ -374,3 +374,77 @@ def test_server_log_sessions_audit_and_api_browser_show_data(page, env):
     page.goto(s.base + "/#/api-browser")
     expect(page.get_by_text("/api/Messages").first).to_be_visible()
     assert not page.errors, page.errors
+
+
+# ---- reply quote and expression editor (stage 11) ----------------------------------------------------------------------
+@pytest.mark.covers("UI.reply_quote")
+def test_reply_quotes_the_sender_as_text_and_ignores_markup_in_the_from_header(page, env):
+    """S11-016: the From header was put into the reply as HTML, so `<address>` disappeared and markup in it was rendered."""
+    s, admin, sink = env
+    put = admin.put("/api/admin/relay-rules", json={"rules": [
+        {"name": "ui reply", "action": "FORWARD", "scope": "MANUAL", "targetHost": "127.0.0.1", "targetPort": sink.port,
+         "targetTlsMode": "None", "expression": "SENDER_DOMAIN = host.test"}]})
+    assert put.status_code == 200, put.text
+    try:
+        admin.delete_all_messages()
+        raw = (b'From: "Mallory <img src=https://tracker.example.test/pixel.png>" <mallory@ext.test>\r\n'
+               b"To: me@host.test\r\nSubject: quote me\r\n\r\nplain <b>text</b> body\r\n")
+        with s.smtp() as c:
+            c.sendmail("mallory@ext.test", ["me@host.test"], raw)
+        admin.wait_messages(1)
+        remote = []
+        page.on("request", lambda r: remote.append(r.url) if "tracker.example.test" in r.url else None)
+        login(page)
+        page.locator("#pane-messages .el-table__row").first.click()
+        page.get_by_role("button", name="Reply", exact=True).first.click()
+        editor = page.locator(".el-dialog .ql-editor")
+        expect(editor).to_contain_text("wrote:")
+        expect(editor).to_contain_text("<mallory@ext.test>")
+        expect(editor).to_contain_text("plain <b>text</b> body")
+        assert editor.locator("img").count() == 0
+        assert not remote, remote
+        assert not page.errors, page.errors
+    finally:
+        admin.put("/api/admin/relay-rules", json={"rules": []})
+
+
+@pytest.mark.covers("UI.reply_quote")
+def test_reply_to_a_message_without_sender_and_body_has_no_placeholder_text(page, env):
+    """Missing headers must not become the words "undefined" or "null" in a reply somebody sends."""
+    s, admin, sink = env
+    put = admin.put("/api/admin/relay-rules", json={"rules": [
+        {"name": "ui reply", "action": "FORWARD", "scope": "MANUAL", "targetHost": "127.0.0.1", "targetPort": sink.port,
+         "targetTlsMode": "None", "expression": "SENDER_DOMAIN = host.test"}]})
+    assert put.status_code == 200, put.text
+    try:
+        admin.delete_all_messages()
+        with s.smtp() as c:
+            c.sendmail("bounce@ext.test", ["me@host.test"], b"To: me@host.test\r\n\r\n")
+        admin.wait_messages(1)
+        login(page)
+        page.locator("#pane-messages .el-table__row").first.click()
+        page.get_by_role("button", name="Reply", exact=True).first.click()
+        editor = page.locator(".el-dialog .ql-editor")
+        expect(editor).to_be_visible()
+        text = editor.inner_text() + " ".join(page.locator(".el-dialog input").evaluate_all("e => e.map(x => x.value)"))
+        assert not re.search(r"undefined|null|NaN|\[object", text), text
+        assert not page.errors, page.errors
+    finally:
+        admin.put("/api/admin/relay-rules", json={"rules": []})
+
+
+@pytest.mark.covers("UI.expression_editor")
+def test_expression_editor_checks_the_syntax_under_the_content_security_policy(page, env):
+    """S11-017: the check used `new Function`, which the enforced policy refuses, so every expression was "invalid"."""
+    login(page)
+    page.get_by_role("button", name="Settings", exact=True).click()
+    settings = page.locator(".el-dialog:visible").first
+    settings.locator(".settings-nav-item", has_text="SMTP").first.click()
+    settings.locator(".el-form-item", has_text="Recipient validation expression").get_by_role("button", name="Edit").click()
+    dlg = page.locator(".expression-editor-dialog:visible, .el-dialog:has(.expression-editor)").last
+    for text, valid in (('recipient.endsWith("@example.com")', True), ("recipient.endsWith(", False), ("a) + (b", False)):
+        # Set as a whole: while typing, the editor would close the brackets by itself.
+        page.evaluate("t => document.querySelector('.expression-editor .ace_editor').env.editor.setValue(t, 1)", text)
+        dlg.get_by_role("button", name="Validate").click()
+        expect(dlg.locator(".validation-result")).to_contain_text("syntax is valid" if valid else "Syntax error")
+    assert not page.errors, page.errors

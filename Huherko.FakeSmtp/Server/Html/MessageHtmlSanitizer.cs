@@ -170,6 +170,16 @@ namespace Huherko.FakeSmtp.Server.Html
                     case HtmlNodeType.Element:
                         SanitizeElement(node, resolveCid, removed);
                         break;
+
+                    case HtmlNodeType.Text:
+                        // S11-001: HtmlAgilityPack keeps "<% ... %>" (server-side code) as text, but a browser parses the markup inside
+                        // it. A text node may therefore never contain a raw "<" (the escaped form renders the same).
+                        if (node is HtmlTextNode text && text.Text != null && text.Text.Contains('<'))
+                        {
+                            text.Text = text.Text.Replace("<", "&lt;");
+                        }
+
+                        break;
                 }
             }
         }
@@ -237,15 +247,56 @@ namespace Huherko.FakeSmtp.Server.Html
 
         private static bool IsSafeMeta(HtmlNode node)
         {
-            var httpEquiv = node.GetAttributeValue("http-equiv", null);
-            if (httpEquiv == null)
+            // S11-002: a browser uses the FIRST of two duplicated attributes, HtmlAgilityPack returns the last one, so all must be safe.
+            return node.Attributes
+                .Where(a => a.Name.Equals("http-equiv", StringComparison.OrdinalIgnoreCase))
+                .Select(a => DecodeAttributeValue(a.Value).Trim())
+                .All(value => value.Equals("content-type", StringComparison.OrdinalIgnoreCase)
+                    || value.Equals("x-ua-compatible", StringComparison.OrdinalIgnoreCase));
+        }
+
+        private static readonly Regex CharacterReference = new(
+            @"&(?:\#[xX](?<hex>[0-9a-fA-F]+);?|\#(?<dec>[0-9]+);?|(?<name>[A-Za-z][A-Za-z0-9]*);|(?<legacy>amp|lt|gt|quot|AMP|LT|GT|QUOT)(?![=A-Za-z0-9]))",
+            RegexOptions.CultureInvariant);
+
+        /// <summary>
+        /// Decodes the character references of an attribute the way a browser does for numeric references (with or without the
+        /// semicolon) and HTML 4 names. A name that is not known here stays as literal text; callers write the decoded value back
+        /// with <see cref="SetDecodedValue"/>, so a browser cannot decode more than what was checked (S11-001, e.g. <c>&amp;colon;</c>).
+        /// </summary>
+        private static string DecodeAttributeValue(string value)
+        {
+            if (string.IsNullOrEmpty(value) || !value.Contains('&'))
             {
-                return true;
+                return value ?? "";
             }
 
-            var value = HtmlEntity.DeEntitize(httpEquiv).Trim();
-            return value.Equals("content-type", StringComparison.OrdinalIgnoreCase)
-                || value.Equals("x-ua-compatible", StringComparison.OrdinalIgnoreCase);
+            return CharacterReference.Replace(value, m =>
+            {
+                bool hex = m.Groups["hex"].Success;
+                if (hex || m.Groups["dec"].Success)
+                {
+                    string digits = hex ? m.Groups["hex"].Value : m.Groups["dec"].Value;
+                    if (!int.TryParse(digits, hex ? NumberStyles.AllowHexSpecifier : NumberStyles.None, CultureInfo.InvariantCulture, out int codePoint)
+                        || codePoint <= 0 || codePoint > 0x10FFFF || (codePoint >= 0xD800 && codePoint <= 0xDFFF))
+                    {
+                        return "\uFFFD";
+                    }
+
+                    return char.ConvertFromUtf32(codePoint);
+                }
+
+                return m.Groups["legacy"].Success
+                    ? System.Net.WebUtility.HtmlDecode("&" + m.Groups["legacy"].Value.ToLowerInvariant() + ";")
+                    : System.Net.WebUtility.HtmlDecode(m.Value);
+            });
+        }
+
+        /// <summary>Writes a decoded value so that every parser reads exactly this value (always quoted, "&amp;" escaped).</summary>
+        private static void SetDecodedValue(HtmlAttribute attribute, string value)
+        {
+            attribute.QuoteType = AttributeValueQuote.DoubleQuote;
+            attribute.Value = value.Replace("&", "&amp;").Replace("\"", "&quot;");
         }
 
         private static void Unwrap(HtmlNode node)
@@ -284,7 +335,7 @@ namespace Huherko.FakeSmtp.Server.Html
                     continue;
                 }
 
-                string value = HtmlEntity.DeEntitize(attribute.Value ?? "");
+                string value = DecodeAttributeValue(attribute.Value);
 
                 switch (attrName.ToLowerInvariant())
                 {
@@ -293,6 +344,10 @@ namespace Huherko.FakeSmtp.Server.Html
                         {
                             removed.Add($"{node.Name}@href");
                             attribute.Remove();
+                        }
+                        else if (value.Contains('&'))
+                        {
+                            SetDecodedValue(attribute, value);
                         }
 
                         break;
@@ -313,25 +368,22 @@ namespace Huherko.FakeSmtp.Server.Html
                             removed.Add($"{node.Name}@{attrName}");
                             attribute.Remove();
                         }
-                        else if (resource != value)
+                        else if (resource != value || value.Contains('&'))
                         {
-                            attribute.Value = resource;
+                            SetDecodedValue(attribute, resource);
                         }
 
                         break;
 
                     case "style":
                         string css = SanitizeCss(value, resolveCid, removed, $"{node.Name}@style");
-                        if (css != value)
+                        if (css != value && string.IsNullOrWhiteSpace(css))
                         {
-                            if (string.IsNullOrWhiteSpace(css))
-                            {
-                                attribute.Remove();
-                            }
-                            else
-                            {
-                                attribute.Value = css;
-                            }
+                            attribute.Remove();
+                        }
+                        else if (css != value || value.Contains('&'))
+                        {
+                            SetDecodedValue(attribute, css);
                         }
 
                         break;
@@ -459,6 +511,14 @@ namespace Huherko.FakeSmtp.Server.Html
                 return "";
             });
 
+            // S11-003: browsers close an unterminated string or url( at the end of the style sheet and load the address,
+            // so any url( that is not a complete, checked token drops the whole CSS.
+            if (HasIncompleteUrl(result))
+            {
+                removed.Add($"{where}: unterminated url()");
+                return "";
+            }
+
             result = CssUrl.Replace(result, m =>
             {
                 string target = m.Groups["v"].Value.Trim();
@@ -475,6 +535,22 @@ namespace Huherko.FakeSmtp.Server.Html
             result = RemoveDangerousFunctions(result, removed, where);
 
             return result;
+        }
+
+        private static bool HasIncompleteUrl(string css)
+        {
+            for (int at = css.IndexOf("url(", StringComparison.OrdinalIgnoreCase); at >= 0;)
+            {
+                Match match = CssUrl.Match(css, at);
+                if (!match.Success || match.Index != at)
+                {
+                    return true;
+                }
+
+                at = css.IndexOf("url(", at + match.Length, StringComparison.OrdinalIgnoreCase);
+            }
+
+            return false;
         }
 
         /// <summary>

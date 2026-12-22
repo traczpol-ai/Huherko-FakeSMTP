@@ -305,11 +305,53 @@ namespace Huherko.FakeSmtp.Controllers
         }
 
         /// <summary>
-        /// Updates the state of and settings for the Huherko FakeSMTP server.
+        /// S11-014: the first problem with values that cannot be saved, or <c>null</c>. Settings that the request left out were filled
+        /// in before (S11-024), so an empty value here was sent on purpose and is refused.
+        /// </summary>
+        private static string FindInvalidValue(ApiModel.Server update)
+        {
+            foreach (var (name, value) in new[] { ("tlsMode", update.TlsMode), ("imapTlsMode", update.ImapTlsMode), ("pop3TlsMode", update.Pop3TlsMode) })
+            {
+                // No IMAP TLS mode means the default one (clients older than this field).
+                if (string.IsNullOrWhiteSpace(value) ? name != "imapTlsMode" : !Enum.GetNames<TlsMode>().Contains(value, StringComparer.Ordinal))
+                {
+                    return $"{name} must be one of: {string.Join(", ", Enum.GetNames<TlsMode>())}.";
+                }
+            }
+
+            if (update.SmtpEnabledAuthTypesWhenNotSecureConnection == null || update.SmtpEnabledAuthTypesWhenSecureConnection == null)
+            {
+                return "smtpEnabledAuthTypesWhenNotSecureConnection and smtpEnabledAuthTypesWhenSecureConnection are required.";
+            }
+
+            return update.RelayAutomaticEmails == null ? "relayAutomaticEmails is required." : null;
+        }
+
+        /// <summary>
+        /// S11-024: a setting that the request does not mention keeps its value. A missing number or switch used to count as 0 or
+        /// false, so a script that sent only the setting it wanted to change reset the others and stopped the listeners.
+        /// <c>supplied</c> holds the names in the request; <c>null</c> = the settings did not come from a request.
+        /// </summary>
+        private static void KeepOmittedSettings(ApiModel.Server update, ApiModel.Server current, ISet<string> supplied)
+        {
+            if (supplied == null)
+            {
+                return;
+            }
+
+            foreach (var property in typeof(ApiModel.Server).GetProperties().Where(p => p.SetMethod?.IsPublic == true && !supplied.Contains(p.Name)))
+            {
+                property.SetValue(update, property.GetValue(current));
+            }
+        }
+
+        /// <summary>
+        /// Updates the state of and settings for the Huherko FakeSMTP server. Settings that the request does not contain stay as they are.
         /// </summary>
         /// Settings can not be updated if disabled in Huherko FakeSMTP settings or if the settings file is not writable.
         /// <param name="serverUpdate"></param>
         [HttpPost]
+        [SuppliedSettingsFilter]
         [Microsoft.AspNetCore.Authorization.Authorize(Policy = Huherko.FakeSmtp.Server.Identity.AppAuth.AdminOnlyPolicy)] // etap 4
         [SwaggerResponse(System.Net.HttpStatusCode.OK, typeof(void), Description = "If settings were successfully updated and state changes initiated (not not applied synchronously and can fail).")]
         [SwaggerResponse(System.Net.HttpStatusCode.Forbidden, typeof(void), Description = "If settings are not editable")]
@@ -322,6 +364,12 @@ namespace Huherko.FakeSmtp.Controllers
             }
 
             var currentSettings = GetServer();
+            if (!SuppliedSettingsFilter.TryGetSupplied(HttpContext, out ISet<string> supplied))
+            {
+                return BadRequest("The request body must be a JSON object.");
+            }
+
+            KeepOmittedSettings(serverUpdate, currentSettings, supplied);
 
             var lockedSettings = GetLockedSettings(false);
             if (lockedSettings.Any())
@@ -339,6 +387,11 @@ namespace Huherko.FakeSmtp.Controllers
                 }
             }
 
+            if (FindInvalidValue(serverUpdate) is string invalidValue) // S11-014: used to end with status 500
+            {
+                return BadRequest(invalidValue);
+            }
+
             // Etap 14 (ADR-034): brak pola retencji w żądaniu = bez zmian (starszy klient nie zmienia retencji).
             serverUpdate.MessageRetentionDays ??= serverOptions.CurrentValue.MessageRetentionDays;
             serverUpdate.MessageRetentionMaxStorageMb ??= serverOptions.CurrentValue.MessageRetentionMaxStorageMb;
@@ -350,7 +403,13 @@ namespace Huherko.FakeSmtp.Controllers
                 return BadRequest(retentionError);
             }
 
-            string secretsError = MergeSecrets(serverUpdate, serverOptions.CurrentValue, relayOptions.CurrentValue);
+            bool usersOmitted = supplied?.Contains(nameof(ApiModel.Server.Users)) == false;
+            if (usersOmitted)
+            {
+                serverUpdate.Users = serverOptions.CurrentValue.Users; // with the passwords, which GetServer leaves out
+            }
+
+            string secretsError = usersOmitted ? null : MergeSecrets(serverUpdate, serverOptions.CurrentValue, relayOptions.CurrentValue);
             if (secretsError != null)
             {
                 return BadRequest(secretsError);
@@ -379,6 +438,58 @@ namespace Huherko.FakeSmtp.Controllers
                 }
             }
 
+            string saveError;
+            lock (SettingsFileStore.SyncRoot)
+            {
+                saveError = SaveSettings(serverUpdate);
+            }
+
+            if (saveError != null)
+            {
+                return BadRequest(saveError);
+            }
+
+            RecordSettingsAudit(settingsBefore, serverUpdate, settingsBefore.RelayEnabled);
+
+            if (supplied?.Contains(nameof(ApiModel.Server.IsRunning)) == false)
+            {
+                return Ok(); // the request says nothing about starting or stopping
+            }
+
+            if (!serverUpdate.IsRunning && this.server.IsRunning)
+            {
+                this.server.Stop();
+            }
+            else if (serverUpdate.IsRunning && !this.server.IsRunning)
+            {
+                this.server.TryStart();
+            }
+
+            if (!serverUpdate.IsRunning && this.imapServer.IsRunning)
+            {
+                this.imapServer.Stop();
+            }
+            else if (serverUpdate.IsRunning && !this.imapServer.IsRunning)
+            {
+                this.imapServer.TryStart();
+            }
+
+
+            if (!serverUpdate.IsRunning && this.pop3Server.IsRunning)
+            {
+                this.pop3Server.Stop();
+            }
+            else if (serverUpdate.IsRunning && !this.pop3Server.IsRunning)
+            {
+                this.pop3Server.TryStart();
+            }
+
+            return Ok();
+        }
+
+        /// <summary>Writes the settings that differ from the defaults and returns the reason when they are refused.</summary>
+        private string SaveSettings(ApiModel.Server serverUpdate)
+        {
             SettingsFile defaultSettingsFile = JsonSerializer.Deserialize(System.IO.File.ReadAllText(hostingEnvironmentHelper.GetDefaultSettingsFilePath()), SettingsFileSerializationContext.Default.SettingsFile);
 
 
@@ -433,7 +544,7 @@ namespace Huherko.FakeSmtp.Controllers
 
             if (serverUpdate.MaxMessageSize < 0)
             {
-                return BadRequest("Max message size cannot be negative. Use 0 for no limit.");
+                return "Max message size cannot be negative. Use 0 for no limit.";
             }
 
             // Brak pola w żądaniu = bez zmian (starszy klient nie może po cichu zdjąć limitu); 0 = bez limitu.
@@ -468,7 +579,7 @@ namespace Huherko.FakeSmtp.Controllers
                 System.IO.Directory.CreateDirectory(editableSettingsFileDir);
             }
 
-            System.IO.File.WriteAllText(editableSettingsFilePath,
+            SettingsFileStore.Write(editableSettingsFilePath,
                 JsonSerializer.Serialize(new SettingsFile
                 {
                     ServerOptions = newSettings,
@@ -478,37 +589,7 @@ namespace Huherko.FakeSmtp.Controllers
                     SettingsFileSerializationContext.Default.SettingsFile
             ));
 
-            RecordSettingsAudit(settingsBefore, serverUpdate, previousRelayEnabled);
-
-            if (!serverUpdate.IsRunning && this.server.IsRunning)
-            {
-                this.server.Stop();
-            }
-            else if (serverUpdate.IsRunning && !this.server.IsRunning)
-            {
-                this.server.TryStart();
-            }
-
-            if (!serverUpdate.IsRunning && this.imapServer.IsRunning)
-            {
-                this.imapServer.Stop();
-            }
-            else if (serverUpdate.IsRunning && !this.imapServer.IsRunning)
-            {
-                this.imapServer.TryStart();
-            }
-
-
-            if (!serverUpdate.IsRunning && this.pop3Server.IsRunning)
-            {
-                this.pop3Server.Stop();
-            }
-            else if (serverUpdate.IsRunning && !this.pop3Server.IsRunning)
-            {
-                this.pop3Server.TryStart();
-            }
-
-            return Ok();
+            return null;
         }
 
         private void RecordSettingsAudit(ApiModel.Server before, ApiModel.Server after, bool previousRelayEnabled)

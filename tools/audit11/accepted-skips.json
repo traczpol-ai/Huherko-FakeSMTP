@@ -1,0 +1,6 @@
+{
+  "Huherko.FakeSmtp.Tests/MemoryLeakStressTests.cs": {
+    "count": 1,
+    "reason": "Runs for many minutes and is started by hand. Memory growth is checked automatically by the resource tests of qa-reliability.yml and the soak run of qa-performance.yml."
+  }
+}

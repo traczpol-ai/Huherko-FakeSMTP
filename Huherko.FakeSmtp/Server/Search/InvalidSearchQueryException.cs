@@ -9,7 +9,7 @@ namespace Huherko.FakeSmtp.Server.Search
     public class InvalidSearchQueryException : Exception
     {
         public InvalidSearchQueryException(IDictionary<string, string[]> errors)
-            : base("Niepoprawne parametry wyszukiwania.")
+            : base("Invalid search parameters.")
         {
             Errors = errors;
         }

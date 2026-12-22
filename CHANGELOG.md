@@ -8,6 +8,55 @@ Requirements (unchanged since 1.0.8): Windows 10 1809 / Server 2019+, x64, Power
 
 ## [Unreleased]
 
+## [1.0.26] - 2026-12-22
+
+Security and maintenance release: the result of the stage 11 audit (see [docs/security/audit-stage11.md](docs/security/audit-stage11.md)). Upgrading from 1.0.25 is recommended. No database migrations.
+
+### Security
+- SMTP: only `<CRLF>.<CRLF>` ends the message data of a client that uses CRLF. `<LF>.<LF>`, and a stray carriage return next to the dot, used to end it too, so a message passed on by another mail server could carry hidden commands and store a second message with a forged sender (SMTP smuggling). A client that ends the `DATA` command itself with a bare line feed (a script, telnet) still works as before. (S11-018)
+- HTML sanitiser: markup that browsers read differently from the server's parser (`<%`, `javascript&colon;`, character references without a semicolon, duplicated `http-equiv`, unterminated `url(`) no longer passes. The sandboxed preview and the Content-Security-Policy were further barriers. (S11-001 to S11-003)
+- Export: a user's folder named `..` or `C:` can no longer place files outside the folder where the exported archive is unpacked. (S11-004)
+- SMTP and POP3: a client that connects and stays silent in the TLS handshake is disconnected after 30 seconds instead of holding its connection slot. (S11-005)
+- Relay rules: the stored password is not kept when the target server of a rule changes; it has to be typed again. It could otherwise be sent to another server. (S11-011)
+- Reply: the sender of the original message is quoted as text. Its address in angle brackets used to disappear, and markup in a crafted From header (for example a remote image) was put into the reply. (S11-016)
+- Windows installer: a drive root or a system directory is refused as the data directory (`DATADIR`, `-DataDir`) and as the program directory (`INSTALLDIR`, `-InstallDir`), and the uninstaller never deletes one. (S11-021)
+- SMTP: `STARTTLS` ends a message that was started before TLS, and a second `STARTTLS` is refused. (S11-027)
+- `--debugsettings` hides passwords. (S11-032)
+
+### Changed
+- `POST /api/Server`: a setting that is left out of the request stays as it is. It used to be reset to 0 or false, and a request without `isRunning` stopped the listeners. Requests that send all settings work as before. (S11-024)
+- The sender address of a relay rule is also used by Compose, Send and Reply. (S11-026)
+- A relay rule that points to a listener of this server is refused when it is saved. (S11-031)
+- The remaining Polish server messages are in English (search errors, user administration, first setup, command line). (S11-033)
+- Export: at most 20 unfinished export jobs per user. (S11-010)
+- A mail folder name made only of dots is refused. (S11-004)
+- An SMTP session that is still open cannot be deleted (409); deleting all sessions leaves the open ones. (S11-013)
+- At most 8 messages are relayed at the same time. (S11-012)
+
+### Fixed
+- Panel: the search box and the field filters work at once. They took effect only when something else refreshed the message list, for example new mail. The panel now also shows when live updates have stopped, and the button to reconnect works. The page size is limited to 1000; a larger one left the list with an error. (S11-019)
+- SMTP and POP3 listeners keep accepting connections after a failed accept; the SMTP one stopped for good while it was still shown as running. (S11-006)
+- SMTP: client text with braces in a reply (for example `{0}`) no longer drops the session. (S11-007)
+- POP3: an empty line is answered with an error instead of dropping the session; messages are sent in blocks instead of byte by byte. (S11-008)
+- The message queue can no longer be blocked by the code that waits for its result. (S11-009)
+- An export job that fails unexpectedly ends as failed instead of staying "running". (S11-010)
+- Relay: attachments reach every target server and not only the first one, bounces keep their empty sender, one invalid recipient no longer stops the others, connections are closed, and Compose and Reply also refuse this server's own listener as the target. (S11-012)
+- 400 with a reason instead of 500 for server settings with missing or unknown values, an attachment over the size limit in Compose, and an invalid relay address. (S11-014)
+- "Mark all as read", "delete all" and the start of the server no longer load whole messages into memory; the MIME data of messages without text is not computed again at every start. (S11-015)
+- Excel export no longer fails when a long text or folder name is cut in the middle of an emoji. (S11-020)
+- Saving settings in the terminal interface keeps the other sections of the settings file and does not replace a damaged file. (S11-022)
+- Saving settings in the terminal interface no longer switches IMAP and POP3 on when they are off; an empty port means off. "Delete All" there empties every mailbox and not only the first one. (S11-023)
+- The syntax check in the JavaScript expression editor works again; the enforced Content-Security-Policy made it report every expression as invalid. (S11-017)
+- The settings file is replaced in one step and has one lock for all its writers, so a crash or two changes at the same time cannot damage it. (S11-025)
+- SMTP: a message that cannot be stored is answered with 451 instead of a closed connection. (S11-034)
+- Cancelling an export at the moment it ends, an IMAP command on a locked database, and the number of messages in the audit entry of "delete all". (S11-028 to S11-030)
+
+### Upgrade notes
+- Relay rules: when the target server of a rule changes, its password has to be typed again. A rule that already points to a listener of this server must be corrected before the rules can be saved again.
+- Relay rules with a sender address: Compose, Send and Reply now use that address too. Clear the field to keep the sender chosen in the dialog.
+- Scripts that call `POST /api/Server` may send only the settings they change. A script that left a setting out on purpose to reset it has to send the value now.
+- Installer: `DATADIR` and `INSTALLDIR` must be a folder of their own, not a drive root or a system directory.
+
 ## [1.0.25] - 2026-12-22
 
 Security maintenance release: upgrading from 1.0.24 is recommended. No database migrations, no breaking changes.

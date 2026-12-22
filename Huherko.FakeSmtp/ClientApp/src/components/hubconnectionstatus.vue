@@ -34,7 +34,8 @@ var errorText = this.connection && this.connection.error ? "\nError: " + this.co
         }
 
 
-        buttonClick = () => {
+        // S11-019: a method, not an arrow function in a field: there "this" is not the component.
+        buttonClick() {
             if (this.connection) {
 
                 if (!this.connection.started) {

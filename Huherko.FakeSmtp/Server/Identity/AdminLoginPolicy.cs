@@ -21,7 +21,7 @@ namespace Huherko.FakeSmtp.Server.Identity
             string trimmed = login?.Trim();
             if (string.IsNullOrEmpty(trimmed))
             {
-                errors.Add("Login administratora jest wymagany.");
+                errors.Add("The administrator login is required.");
             }
             else
             {

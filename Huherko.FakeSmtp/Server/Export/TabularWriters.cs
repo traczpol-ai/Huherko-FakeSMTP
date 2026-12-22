@@ -53,6 +53,13 @@ namespace Huherko.FakeSmtp.Server.Export
 
         public static string Date(DateTime value) => value.ToUniversalTime().ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
 
+        /// <summary>
+        /// The first <paramref name="length"/> characters, one fewer when the cut would split a surrogate pair (an emoji):
+        /// half a pair is not valid in XML and made the whole export fail (S11-020).
+        /// </summary>
+        public static string Cut(string text, int length) =>
+            text.Length <= length ? text : text.Substring(0, char.IsHighSurrogate(text[length - 1]) ? length - 1 : length);
+
         /// <summary>Usuwa znaki niedozwolone w XML 1.0 (sterujące poza tabulatorem, LF, CR oraz niesparowane surogaty).</summary>
         public static string XmlSafe(string text)
         {
@@ -247,18 +254,18 @@ namespace Huherko.FakeSmtp.Server.Export
 
         private string UniqueSheetName(string raw)
         {
-            string name = new string((raw ?? "Messages").Where(c => "[]:*?/\\".IndexOf(c) < 0 && c >= 0x20).ToArray()).Trim('\'', ' ');
+            string name = new string(CellText.XmlSafe(raw ?? "Messages").Where(c => "[]:*?/\\".IndexOf(c) < 0 && c >= 0x20).ToArray()).Trim('\'', ' ');
             if (name.Length == 0)
             {
                 name = "Messages";
             }
 
-            string candidate = name.Length > 31 ? name.Substring(0, 31) : name;
+            string candidate = CellText.Cut(name, 31);
             int n = 2;
             while (sheetNames.Any(s => string.Equals(s, candidate, StringComparison.OrdinalIgnoreCase)))
             {
                 string suffix = " (" + n++ + ")";
-                candidate = (name.Length + suffix.Length > 31 ? name.Substring(0, 31 - suffix.Length) : name) + suffix;
+                candidate = CellText.Cut(name, 31 - suffix.Length) + suffix;
             }
 
             return candidate;
@@ -307,7 +314,7 @@ namespace Huherko.FakeSmtp.Server.Export
                     string text = CellText.XmlSafe(value.ToString());
                     if (text.Length > MaxCellChars)
                     {
-                        text = text.Substring(0, MaxCellChars - 1) + "…";
+                        text = CellText.Cut(text, MaxCellChars - 1) + "…";
                         TruncatedCells++;
                     }
 

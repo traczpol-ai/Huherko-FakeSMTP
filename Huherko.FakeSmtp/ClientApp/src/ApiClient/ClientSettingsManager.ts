@@ -17,6 +17,15 @@ export interface ClientSettingsData {
 
 type SettingsChangeCallback = (oldSettings: ClientSettingsData | null, newSettings: ClientSettingsData) => void;
 
+/** The server refuses more messages in one page (MessagesController.MaxPageSize). */
+export const MAX_PAGE_SIZE = 1000;
+
+/** S11-019: a size outside the range was stored and from then on the message list only showed an error. */
+export function clampPageSize(value: unknown): number {
+    const size = Math.trunc(Number(value));
+    return Number.isFinite(size) ? Math.min(Math.max(size, 1), MAX_PAGE_SIZE) : 1;
+}
+
 export default class ClientSettingsManager {
     private static readonly STORAGE_KEY = "fakesmtp-client-settings";
     private static settingsChangeListeners: Set<SettingsChangeCallback> = new Set();
@@ -46,7 +55,7 @@ export default class ClientSettingsManager {
 
         // Merge: local preferences override server defaults
         return new ClientSettings(
-            storedSettings?.pageSize ?? serverSettings.pageSize,
+            clampPageSize(storedSettings?.pageSize ?? serverSettings.pageSize),
             storedSettings?.autoViewNewMessages ?? serverSettings.autoViewNewMessages,
             storedSettings?.darkMode ?? serverSettings.darkMode,
             storedSettings?.invertPreviewInDarkMode ?? serverSettings.invertPreviewInDarkMode ?? true,

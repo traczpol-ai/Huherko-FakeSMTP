@@ -38,8 +38,29 @@ def test_volume_all_accepted_messages_are_stored_and_the_list_stays_interactive(
             ms = (time.perf_counter() - t) * 1000
             assert r.status_code == 200 and r.json()["results"], params
             assert ms < limit_ms * (3 if VOLUME > 20000 else 1), f"{params} took {ms:.0f} ms with {VOLUME} messages"
+        past = admin.get("/api/Messages", params={"pageSize": 50, "page": VOLUME}).json()
+        assert past["results"] == [] and past["rowCount"] == VOLUME, "a page behind the end is empty, not an error"
         s.restart()                      # volume survives a restart
         assert s.admin().messages()["rowCount"] == VOLUME
+    finally:
+        s.cleanup()
+
+
+@pytest.mark.layer("volume")
+@pytest.mark.covers("TEST.volume", "GET /api/Messages", "SMTP.recipient_limit")
+def test_volume_requests_without_a_match_find_nothing_and_change_nothing():
+    """2,000 messages: searches that match nothing, unknown ids and refused paging values."""
+    s = Server(extra_args=["--maxconnectionsperclient=0"]).start()
+    try:
+        admin = s.admin()
+        res = smtp_load.run("127.0.0.1", s.smtp_port, 10, 200, 1, admin, run_id="none")
+        assert res["acked"] == 2000 and res["lost"] == 0, res
+        assert admin.messages(searchTerms="no-such-text-anywhere")["rowCount"] == 0
+        assert admin.get("/api/Messages/11111111-2222-3333-4444-555555555555").status_code == 404
+        assert admin.get("/api/Messages", params={"pageSize": "wrong"}).status_code == 400
+        gone = admin.post("/api/Messages/bulk/delete", json={"ids": ["11111111-2222-3333-4444-555555555555"]}).json()
+        assert gone["deleted"] == [] and len(gone["notFound"]) == 1
+        assert admin.messages()["rowCount"] == 2000
     finally:
         s.cleanup()
 
@@ -84,3 +105,41 @@ def test_smtplib_variants_helo_ehlo_8bit_and_bytes(csrv):
     assert "zażółć gęślą jaźń" in admin.get(f"/api/Messages/{subj['8bit']['id']}/plaintext").text
 
 
+@pytest.mark.layer("compat")
+@pytest.mark.covers("TEST.compat", "SMTP.message_size_limit", "SMTP.auth")
+@pytest.mark.skipif(not shutil.which("curl"), reason="INCOMPLETE: curl not installed")
+def test_curl_and_smtplib_report_a_refused_message():
+    """A refusal must reach the clients as their own error, otherwise a script believes that the mail was delivered."""
+    s = Server(extra_args=["--maxmessagesize=2000", "--authenticationrequired", "--smtpallowanycredentials-"]).start()
+    try:
+        admin = s.admin()
+        eml = s.dir / "big.eml"
+        eml.write_bytes(b"Subject: refused\r\n\r\n" + b"x" * 70 + b"\r\n" + (b"y" * 70 + b"\r\n") * 100)
+        base = ["curl", "-sS", "--url", f"smtp://127.0.0.1:{s.smtp_port}", "--mail-from", "c@example.com", "--mail-rcpt", "r@example.com", "-T", str(eml)]
+        assert subprocess.run(base, capture_output=True, timeout=60).returncode != 0, "no credentials"
+        assert subprocess.run([*base, "--user", "nobody:wrong"], capture_output=True, timeout=60).returncode != 0, "wrong credentials"
+        with s.smtp() as c:
+            try:
+                c.login("nobody", "wrong")
+                raise AssertionError("wrong credentials were accepted")
+            except smtplib.SMTPException:
+                pass
+            try:
+                c.sendmail("c@example.com", ["r@example.com"], b"Subject: refused\r\n\r\nx")
+                raise AssertionError("mail without sign-in was accepted")
+            except smtplib.SMTPException:
+                pass
+        assert admin.messages()["rowCount"] == 0
+    finally:
+        s.cleanup()
+    s = Server(extra_args=["--maxmessagesize=2000"]).start()
+    try:
+        admin = s.admin()
+        eml = s.dir / "big.eml"
+        eml.write_bytes(b"Subject: refused\r\n\r\n" + (b"y" * 70 + b"\r\n") * 100)
+        r = subprocess.run(["curl", "-sS", "--url", f"smtp://127.0.0.1:{s.smtp_port}", "--mail-from", "c@example.com", "--mail-rcpt", "r@example.com",
+                            "-T", str(eml)], capture_output=True, text=True, timeout=60)
+        assert r.returncode != 0, "too large"
+        assert admin.messages()["rowCount"] == 0
+    finally:
+        s.cleanup()

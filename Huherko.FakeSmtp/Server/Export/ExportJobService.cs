@@ -36,8 +36,15 @@ namespace Huherko.FakeSmtp.Server.Export
         {
             if (running.TryGetValue(jobId, out CancellationTokenSource source))
             {
-                source.Cancel();
-                return true;
+                try
+                {
+                    source.Cancel();
+                    return true;
+                }
+                catch (ObjectDisposedException)
+                {
+                    return false; // S11-028: the export ended between the lookup and this call
+                }
             }
 
             return false;
@@ -71,6 +78,9 @@ namespace Huherko.FakeSmtp.Server.Export
     public sealed class ExportJobService : IExportJobService
     {
         public const int MaxTemplatesPerUser = 100;
+
+        /// <summary>S11-010: jobs of one user that wait or run at the same time. Without a limit one account could fill the queue and the disk.</summary>
+        public const int MaxActiveJobsPerUser = 20;
         private static readonly JsonSerializerOptions Json = new() { PropertyNameCaseInsensitive = true };
 
         private readonly FakeSmtpDbContext db;
@@ -144,6 +154,12 @@ namespace Huherko.FakeSmtp.Server.Export
             if (error != null)
             {
                 return ExportServiceResult<ExportJobView>.Invalid(error);
+            }
+
+            int active = await db.ExportJobs.CountAsync(j => j.UserId == userId && (j.Status == ExportJobStatus.Queued || j.Status == ExportJobStatus.Running), cancellationToken);
+            if (active >= MaxActiveJobsPerUser)
+            {
+                return ExportServiceResult<ExportJobView>.Invalid("You already have " + active + " exports that wait or run. Wait until one finishes or cancel it.");
             }
 
             var job = new ExportJob

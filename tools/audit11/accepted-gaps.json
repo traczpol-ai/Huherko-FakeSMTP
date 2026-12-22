@@ -1,0 +1,18 @@
+{
+  "AUTH.entra_live_signin": {
+    "kinds": [
+      "positive",
+      "negative",
+      "boundary"
+    ],
+    "reason": "NOT TESTED automatically: needs a real Microsoft Entra tenant. The owner tests it by hand. The code around it is tested with a local identity provider."
+  },
+  "EXPORT.outlook_open": {
+    "kinds": [
+      "positive",
+      "negative",
+      "boundary"
+    ],
+    "reason": "NOT TESTED automatically: needs Microsoft Outlook. The owner opens the PST and MSG files by hand. The files are read back by independent parsers."
+  }
+}

@@ -197,3 +197,103 @@ def test_qa002_250_ok_means_message_is_already_stored(attempt):
         assert con.execute("select count(*) from Messages where Subject = 'durable'").fetchone()[0] == 1
     finally:
         s.cleanup()
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Refused and limiting cases (stage 11)
+def reply(f, data):
+    f.write(data); f.flush()
+    line = f.readline()
+    while line[3:4] == b"-":
+        line = f.readline()
+    return line
+
+
+@pytest.mark.covers("SMTP.durability_ack", "RECOVERY.database_locked")
+def test_mail_that_cannot_be_stored_gets_no_250(own):
+    """The counterpart of QA-002: when the database refuses the message, the sender must hear about it and keep the mail."""
+    admin = own.admin()
+    send(own, make_message(subject="stored"))
+    admin.wait_messages(1)
+    con = sqlite3.connect(dbfile(own), timeout=20, isolation_level=None)
+    con.execute("CREATE TRIGGER qa_refuse BEFORE INSERT ON Messages BEGIN SELECT RAISE(ABORT, 'qa: storage refused'); END")
+    try:
+        with own.smtp(timeout=90) as c:
+            c.ehlo()
+            c.mail("a@example.com"); c.rcpt("b@example.com")
+            code, text = c.data(b"Subject: not stored\r\n\r\nbody\r\n")
+            assert code == 451, (code, text)                     # S11-034: the connection was closed without a reply
+            assert b"qa: storage" not in text, "the reply must not show the database error"
+    finally:
+        con.execute("DROP TRIGGER qa_refuse")
+        con.close()
+    assert [m["subject"] for m in admin.messages()["results"]] == ["stored"]
+    send(own, make_message(subject="stored again"))
+    assert admin.wait_messages(2)["results"][0]["subject"] == "stored again"
+
+
+@pytest.mark.covers("RECOVERY.database_locked")
+def test_writes_fail_with_an_error_while_the_database_is_locked_and_change_nothing(own):
+    admin = own.admin()
+    send(own, make_message(subject="locked delete"))
+    mid = admin.wait_messages(1)["results"][0]["id"]
+    con = sqlite3.connect(dbfile(own), timeout=1, isolation_level=None)
+    con.execute("BEGIN IMMEDIATE")
+    try:
+        r = admin.delete(f"/api/Messages/{mid}", timeout=120)
+        assert r.status_code >= 500, "a delete that could not be written must not be reported as done"
+        assert "SqliteException" not in r.text and " at Huherko" not in r.text, r.text[:300]
+    finally:
+        con.execute("ROLLBACK")
+        con.close()
+    assert admin.get(f"/api/Messages/{mid}").status_code == 200
+    assert admin.delete(f"/api/Messages/{mid}").status_code == 200, "after the lock is gone the same request works"
+    assert admin.get(f"/api/Messages/{mid}").status_code == 404
+
+
+@pytest.mark.covers("RECOVERY.smtp_interrupted_transfer")
+@pytest.mark.parametrize("tail", [b"", b".", b".\r", b"\r\n", b"\r\n.", b"\r\n.\r", b"\n."], ids=["cut", "dot", "dot-cr", "crlf", "crlf-dot", "crlf-dot-cr", "lf-dot"])
+def test_a_malformed_end_of_data_never_stores_the_message(srv, clean, tail):
+    c = socket.create_connection(("127.0.0.1", srv.smtp_port), timeout=10)
+    f = c.makefile("rwb")
+    f.readline()
+    for cmd in (b"EHLO x\r\n", b"MAIL FROM:<a@example.com>\r\n", b"RCPT TO:<b@example.com>\r\n", b"DATA\r\n"):
+        assert reply(f, cmd)[:1] in b"23"
+    f.write(b"Subject: incomplete\r\n\r\nhalf" + tail); f.flush()
+    c.shutdown(socket.SHUT_WR)                                   # the client is gone: nothing more will come
+    assert not f.readline().startswith(b"250")
+    c.close()
+    send(srv, make_message(subject="complete"))
+    assert [m["subject"] for m in clean.wait_messages(1)["results"]] == ["complete"]
+
+
+@pytest.mark.covers("RECOVERY.database_replaced")
+def test_credentials_of_the_old_database_are_refused_by_a_new_one(own):
+    """Sessions, tokens, passwords and message ids belong to the database, not to the process or the data folder."""
+    admin = own.admin()
+    admin.create_user("old-db-user")
+    token = admin.create_token("old-db")
+    send(own, make_message(subject="old"))
+    mid = admin.wait_messages(1)["results"][0]["id"]
+    own.stop()
+    db = dbfile(own)
+    for ext in ("", "-wal", "-shm"):
+        if os.path.exists(db + ext):
+            os.remove(db + ext)
+    own.start()
+    assert admin.get("/api/Messages").status_code == 401, "the cookie of the old administrator"
+    fresh = own.admin()
+    assert Api.bearer(own, token).get("/api/Messages").status_code == 401
+    with pytest.raises(AssertionError, match="login old-db-user: 40"):
+        Api.login(own, "old-db-user", "Tymczasowe-Haslo-Zielone-2026")
+    assert fresh.get(f"/api/Messages/{mid}").status_code == 404
+
+
+@pytest.mark.covers("RECOVERY.restart")
+def test_restart_of_an_empty_instance_repeated_and_with_kill(own):
+    for kill in (False, False, True, True):
+        own.restart(kill=kill)
+    admin = own.admin()                                          # the first administrator can still be created
+    assert admin.messages()["rowCount"] == 0
+    send(own, make_message(subject="first after restarts"))
+    assert admin.wait_messages(1)["rowCount"] == 1

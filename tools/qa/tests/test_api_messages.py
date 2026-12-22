@@ -112,7 +112,7 @@ def test_delete_single_bulk_all_and_repeat(corpus):
     r = corpus.post("/api/Messages/bulk/delete", json={"ids": ids[1:6] + [str(uuid.uuid4())]})
     assert r.status_code == 200 and len(r.json()["deleted"]) == 5 and len(r.json()["notFound"]) == 1
     assert corpus.messages()["rowCount"] == 6
-    assert corpus.post("/api/Messages/bulk/delete", json={"ids": []}).status_code == 400 or True  # empty list: must not fail with 5xx
+    assert corpus.post("/api/Messages/bulk/delete", json={"ids": []}).status_code == 400  # empty list
     assert corpus.post("/api/Messages/bulk/delete", json={"ids": [str(uuid.uuid4())] * 501}).status_code == 400  # > MaxIds
     assert corpus.delete("/api/Messages/*").status_code in (200, 204)
     assert corpus.messages()["rowCount"] == 0

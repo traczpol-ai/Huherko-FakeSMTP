@@ -224,10 +224,12 @@ namespace Huherko.FakeSmtp.Server.Relay
         private readonly IOptionsMonitor<RelayOptions> relayOptions;
         private readonly IAuditLog audit;
         private readonly ILogger<RelayRuleAdministrationService> logger;
+        private readonly Listeners.ListenerManager listeners;
 
         public RelayRuleAdministrationService(FakeSmtpDbContext dbContext, IOptionsMonitor<RelayOptions> relayOptions,
-            IAuditLog audit = null, ILogger<RelayRuleAdministrationService> logger = null)
+            IAuditLog audit = null, ILogger<RelayRuleAdministrationService> logger = null, Listeners.ListenerManager listeners = null)
         {
+            this.listeners = listeners;
             this.dbContext = dbContext ?? throw new ArgumentNullException(nameof(dbContext));
             this.relayOptions = relayOptions;
             this.audit = audit ?? NullAuditLog.Instance;
@@ -248,6 +250,14 @@ namespace Huherko.FakeSmtp.Server.Relay
             if (errors.Count == 0)
             {
                 await ValidateGroupReferencesAsync(parsed, "rules", errors, cancellationToken);
+                for (int i = 0; i < parsed.Count; i++)
+                {
+                    // S11-031: such a rule could be saved and was refused only when a message was to be sent.
+                    if (OwnListenerTarget.Matches(listeners, parsed[i].TargetHost, parsed[i].TargetPort ?? RelayRuleValueNormalizer.DefaultTargetPort))
+                    {
+                        errors[$"rules[{i}].targetHost"] = new[] { OwnListenerTarget.Message(parsed[i].TargetHost, parsed[i].TargetPort ?? RelayRuleValueNormalizer.DefaultTargetPort) };
+                    }
+                }
             }
 
             if (errors.Count > 0)
@@ -284,6 +294,21 @@ namespace Huherko.FakeSmtp.Server.Relay
                         RelayRule previous = existing.FirstOrDefault(e => e.Id == id.Value);
                         if (previous != null && string.Equals(previous.TargetLogin, rule.TargetLogin, StringComparison.Ordinal))
                         {
+                            // S11-011: the stored password belongs to one server. It is never returned by the API, so it must not be possible
+                            // to read it by pointing the rule at another server either.
+                            if (!string.IsNullOrEmpty(previous.TargetPassword) && previous.TargetHost != null
+                                && !string.Equals(previous.TargetHost, rule.TargetHost, StringComparison.OrdinalIgnoreCase))
+                            {
+                                return new RelayRulesResult
+                                {
+                                    Outcome = RelayRulesOutcome.Invalid,
+                                    Errors = new Dictionary<string, string[]>
+                                    {
+                                        [$"rules[{i}].targetPassword"] = new[] { "The target server has changed. Enter the password for the new server again." },
+                                    },
+                                };
+                            }
+
                             rule.TargetPassword = previous.TargetPassword;
                         }
                     }

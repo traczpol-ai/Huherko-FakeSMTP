@@ -79,11 +79,40 @@ def test_raw_reply_relay_and_bulk_relay(relay_env):
 @pytest.mark.covers("RELAY.upstream_down", "POST /api/Messages/{id}/relay")
 def test_upstream_unavailable_gives_error_not_hang_and_app_stays_healthy(relay_env):
     s, admin, sink = relay_env
+    assert admin.put("/api/admin/relay-rules", json={"rules": [
+        {"name": "down", "action": "FORWARD", "scope": "MANUAL", "targetHost": "127.0.0.1", "targetPort": sink.port, "targetTlsMode": "None",
+         "expression": "RECIPIENT_DOMAIN = ext.test"}]}).status_code == 200
     sink.close()  # upstream disappears
     admin.delete_all_messages()
     send(s, make_message(sender="orig@qa.test", to=("someone@ext.test",), subject="orphan"))
     row = admin.wait_messages(1)["results"][0]
     t0 = time.time()
-    r = admin.post(f"/api/Messages/{row['id']}/relay")
-    assert r.status_code >= 400 and time.time() - t0 < 45
+    # A body is needed: without one the answer is 415 before any relay is tried, which this test used to take for the error it looks for.
+    r = admin.post(f"/api/Messages/{row['id']}/relay", json={"overrideRecipientAddresses": ["someone@ext.test"]})
+    assert r.status_code not in (400, 409, 415) and r.status_code >= 400 and time.time() - t0 < 45, r.text[:300]
     assert admin.get("/api/Version").status_code == 200
+
+
+@pytest.mark.covers("RELAY.upstream_down", "POST /api/Messages/{id}/relay")
+def test_an_upstream_that_accepts_and_stays_silent_ends_with_a_timeout():
+    """The limiting case between "down" and "slow": the connection works, but no greeting ever comes (limit: 20 s)."""
+    import socket
+    silent = socket.socket()
+    silent.bind(("127.0.0.1", 0)); silent.listen(8)
+    s = Server(env={"RelayOptions__Enabled": "true"}).start()
+    try:
+        admin = s.admin()
+        assert admin.put("/api/admin/relay-rules", json={"rules": [
+            {"name": "silent", "action": "FORWARD", "scope": "MANUAL", "targetHost": "127.0.0.1", "targetPort": silent.getsockname()[1],
+             "targetTlsMode": "None", "expression": "RECIPIENT_DOMAIN = example.com"}]}).status_code == 200
+        send(s, make_message(to=("a@example.com",), subject="silent upstream"))
+        row = admin.wait_messages(1)["results"][0]
+        t0 = time.time()
+        r = admin.post(f"/api/Messages/{row['id']}/relay", json={"overrideRecipientAddresses": ["a@example.com"]}, timeout=90)
+        took = time.time() - t0
+        assert r.status_code >= 400 and 10 < took < 45, (r.status_code, took)
+        send(s, make_message(subject="received meanwhile"))
+        assert admin.wait_messages(2)["rowCount"] == 2
+    finally:
+        silent.close()
+        s.cleanup()

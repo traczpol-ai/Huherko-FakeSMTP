@@ -19,11 +19,8 @@ on:
         required: false
         default: ''
 
-permissions:
-  contents: write
-  pull-requests: write
-  issues: write
-  actions: write
+# The write access is given to the job that needs it, not to the whole workflow.
+permissions: {}
 
 concurrency:
   group: wix-update
@@ -39,8 +36,15 @@ jobs:
     name: Sprawdzenie i aktualizacja zrodel WiX
     runs-on: ubuntu-latest
     timeout-minutes: 240
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      actions: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: true   # this job pushes a branch
 
       - name: Wykrycie nowszego wydania
         id: detect
