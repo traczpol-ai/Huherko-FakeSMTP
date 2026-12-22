@@ -8,7 +8,9 @@ Requirements (unchanged since 1.0.8): Windows 10 1809 / Server 2019+, x64, Power
 
 ## [Unreleased]
 
-Result of the stage 11 audit (see [docs/security/audit-stage11.md](docs/security/audit-stage11.md)). No database migrations.
+## [1.0.26] - 2026-12-22
+
+Security and maintenance release: the result of the stage 11 audit (see [docs/security/audit-stage11.md](docs/security/audit-stage11.md)). Upgrading from 1.0.25 is recommended. No database migrations.
 
 ### Security
 - SMTP: only `<CRLF>.<CRLF>` ends the message data of a client that uses CRLF. `<LF>.<LF>`, and a stray carriage return next to the dot, used to end it too, so a message passed on by another mail server could carry hidden commands and store a second message with a forged sender (SMTP smuggling). A client that ends the `DATA` command itself with a bare line feed (a script, telnet) still works as before. (S11-018)
@@ -48,6 +50,12 @@ Result of the stage 11 audit (see [docs/security/audit-stage11.md](docs/security
 - The settings file is replaced in one step and has one lock for all its writers, so a crash or two changes at the same time cannot damage it. (S11-025)
 - SMTP: a message that cannot be stored is answered with 451 instead of a closed connection. (S11-034)
 - Cancelling an export at the moment it ends, an IMAP command on a locked database, and the number of messages in the audit entry of "delete all". (S11-028 to S11-030)
+
+### Upgrade notes
+- Relay rules: when the target server of a rule changes, its password has to be typed again. A rule that already points to a listener of this server must be corrected before the rules can be saved again.
+- Relay rules with a sender address: Compose, Send and Reply now use that address too. Clear the field to keep the sender chosen in the dialog.
+- Scripts that call `POST /api/Server` may send only the settings they change. A script that left a setting out on purpose to reset it has to send the value now.
+- Installer: `DATADIR` and `INSTALLDIR` must be a folder of their own, not a drive root or a system directory.
 
 ## [1.0.25] - 2026-12-22
 
