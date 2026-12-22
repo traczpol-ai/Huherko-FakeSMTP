@@ -46,7 +46,8 @@ def wait_export(api, jid, secs=90):
 
 @pytest.fixture()
 def own():
-    s = Server().start()
+    # No API rate limit: a fast machine makes more than 1200 requests a minute here. The limit has its own tests (test_authz_session.py).
+    s = Server(env={"SERVEROPTIONS__APIRATELIMITPERMINUTE": "0", "SERVEROPTIONS__APIANONYMOUSRATELIMITPERMINUTE": "0"}).start()
     yield s
     s.cleanup()
 
@@ -102,7 +103,7 @@ def test_concurrent_delete_deliver_read_loses_nothing_and_deletion_is_real(own):
     def reader():
         while not stop.is_set():
             r = admin.get("/api/Messages?pageSize=50")
-            if r.status_code >= 500:
+            if r.status_code != 200:
                 errors.append(r.status_code)
     ts = [threading.Thread(target=reader) for _ in range(3)]
     [t.start() for t in ts]
