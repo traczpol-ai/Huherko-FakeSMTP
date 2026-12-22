@@ -27,7 +27,6 @@ using Serilog;
 using SmtpResponse = Rnwood.SmtpServer.SmtpResponse;
 using Microsoft.Extensions.Hosting;
 using System.Threading;
-using System.Net;
 using Huherko.FakeSmtp.Server.Settings;
 using DeepEqual.Syntax;
 using MailboxOptions = Huherko.FakeSmtp.Server.Settings.MailboxOptions;
