@@ -160,7 +160,7 @@ namespace Huherko.FakeSmtp.MsiActions.Tests
             Assert.DoesNotContain("ktos-inny", cmd);
             Assert.DoesNotContain("-AdminUser", cmd);
             Assert.Contains("-AdminPasswordFromStdin", cmd);
-            Assert.Contains("zignorowany", c.Describe(true));
+            Assert.Contains("ignored", c.Describe(true));
         }
 
         [Fact]
@@ -230,6 +230,9 @@ namespace Huherko.FakeSmtp.MsiActions.Tests
         public void FallbackCleanup_RemovesImportedCertificateOnlyWithData()
         {
             Assert.Contains("Cert:\\LocalMachine\\My", InstallerConfig.BuildFallbackCleanupArguments(true));
+            // Certificates imported by the Polish installer (up to 1.0.26) carry the old marker.
+            Assert.Contains("'Huherko FakeSMTP (imported by the installer)'", InstallerConfig.BuildFallbackCleanupArguments(true));
+            Assert.Contains("'Huherko FakeSMTP (zaimportowany przez instalator)'", InstallerConfig.BuildFallbackCleanupArguments(true));
             Assert.DoesNotContain("LocalMachine", InstallerConfig.BuildFallbackCleanupArguments(false));
             Assert.Contains("Remove-NetFirewallRule", InstallerConfig.BuildFallbackCleanupArguments(false));
         }

@@ -39,7 +39,7 @@ namespace Huherko.FakeSmtp.MsiActions
 
             if (!File.Exists(path))
             {
-                errors.Add(Error($"plik '{path}' nie istnieje albo nie ma do niego dostępu. Podaj ścieżkę lokalną (konto SYSTEM musi móc czytać plik)."));
+                errors.Add(Error($"file '{path}' does not exist or cannot be accessed. Give a local path (the SYSTEM account must be able to read the file)."));
                 return errors;
             }
 
@@ -52,21 +52,21 @@ namespace Huherko.FakeSmtp.MsiActions
             }
             catch (CryptographicException)
             {
-                errors.Add(Error($"nie można otworzyć pliku '{path}': nieprawidłowe hasło (TLS_PFX_PASSWORD) albo plik nie jest w formacie PFX (PKCS#12)."));
+                errors.Add(Error($"cannot open file '{path}': wrong password (TLS_PFX_PASSWORD) or the file is not in the PFX (PKCS#12) format."));
                 return errors;
             }
 
             using (cert)
             {
-                string name = $"certyfikat '{cert.Subject}'";
-                if (!cert.HasPrivateKey) errors.Add(Error($"{name} nie zawiera klucza prywatnego. Wyeksportuj go razem z kluczem prywatnym."));
-                if (cert.NotAfter.ToUniversalTime() < nowUtc) errors.Add(Error($"{name} wygasł {cert.NotAfter:yyyy-MM-dd}."));
-                if (cert.NotBefore.ToUniversalTime() > nowUtc) errors.Add(Error($"{name} jest ważny dopiero od {cert.NotBefore:yyyy-MM-dd}."));
+                string name = $"certificate '{cert.Subject}'";
+                if (!cert.HasPrivateKey) errors.Add(Error($"{name} has no private key. Export it together with the private key."));
+                if (cert.NotAfter.ToUniversalTime() < nowUtc) errors.Add(Error($"{name} expired on {cert.NotAfter:yyyy-MM-dd}."));
+                if (cert.NotBefore.ToUniversalTime() > nowUtc) errors.Add(Error($"{name} is not valid until {cert.NotBefore:yyyy-MM-dd}."));
 
                 var eku = cert.Extensions.OfType<X509EnhancedKeyUsageExtension>().FirstOrDefault();
                 if (eku != null && !eku.EnhancedKeyUsages.Cast<Oid>().Any(o => o.Value == ServerAuthenticationOid))
                 {
-                    errors.Add(Error($"{name} nie jest przeznaczony do uwierzytelniania serwera (brak rozszerzenia Server Authentication {ServerAuthenticationOid})."));
+                    errors.Add(Error($"{name} is not meant for server authentication (no Server Authentication extension {ServerAuthenticationOid})."));
                 }
 
                 info = new Info

@@ -1,6 +1,5 @@
 using System;
 using System.Linq;
-using System.Text;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Huherko.FakeSmtp.DbModel;
@@ -49,7 +48,7 @@ namespace Huherko.FakeSmtp.Data
                         Log.Logger.Warning(ex, "Failed to extract MIME metadata. MessageId: {messageId}, ExceptionType: {exceptionType}",
                             message.Id, ex.GetType().Name);
                         message.MimeMetadata = JsonSerializer.Serialize(new MimeMetadata());
-                        message.BodyText = message.Data == null ? "" : Encoding.UTF8.GetString(message.Data);
+                        message.BodyText = message.Data == null ? "" : MimeProcessingService.SourceAsBodyText(message.Data);
                     }
                 }
 

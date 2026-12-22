@@ -26,10 +26,8 @@ public class RcptToVerbTests
     /// </summary>
     /// <returns>A <see cref="Task{T}" /> representing the async operation</returns>
     [Fact]
-    public async Task EmailAddressWithDisplayName() =>
-        //Should this format be accepted????
-        await TestGoodAddressAsync("<Robert Wood<rob@rnwood.co.uk>>", "Robert Wood<rob@rnwood.co.uk>")
-            ;
+    public async Task EmailAddressWithDisplayName_ReturnsError() =>
+        await TestBadAddressAsync("<Robert Wood<rob@rnwood.co.uk>>");
 
     /// <summary>
     ///     The EmptyAddress_ReturnsError
@@ -59,7 +57,7 @@ public class RcptToVerbTests
 
     [Fact]
     public async Task NonAsciiAddress_SmtpUtf8_Accepted() =>
-        await TestGoodAddressAsync("<ظػؿقط <rob@rnwood.co.uk>>", "ظػؿقط <rob@rnwood.co.uk>", true)
+        await TestGoodAddressAsync("<ظػؿقط@rnwood.co.uk>", "ظػؿقط@rnwood.co.uk", true)
             ;
 
     /// <summary>
@@ -73,7 +71,7 @@ public class RcptToVerbTests
         mocks.Connection.SetupGet(c => c.CurrentMessage).Returns((IMessageBuilder)null);
 
         RcptToVerb verb = new RcptToVerb();
-        await verb.Process(mocks.Connection.Object, new SmtpCommand("TO <test@example.com>"));
+        await verb.Process(mocks.Connection.Object, new SmtpCommand("TO:<test@example.com>"));
 
         mocks.VerifyWriteResponse(StandardSmtpResponseCode.BadSequenceOfCommands);
     }
@@ -132,13 +130,13 @@ public class RcptToVerbTests
         RcptToVerb verb = new RcptToVerb();
         
         // Add first recipient
-        await verb.Process(mocks.Connection.Object, new SmtpCommand("TO <first@example.com>"));
+        await verb.Process(mocks.Connection.Object, new SmtpCommand("TO:<first@example.com>"));
         
         // Add second recipient
-        await verb.Process(mocks.Connection.Object, new SmtpCommand("TO <second@example.com>"));
+        await verb.Process(mocks.Connection.Object, new SmtpCommand("TO:<second@example.com>"));
         
         // Add third recipient
-        await verb.Process(mocks.Connection.Object, new SmtpCommand("TO <third@example.com>"));
+        await verb.Process(mocks.Connection.Object, new SmtpCommand("TO:<third@example.com>"));
 
         Assert.Equal(3, messageBuilder.Recipients.Count);
         Assert.Contains("first@example.com", messageBuilder.Recipients);
@@ -147,18 +145,17 @@ public class RcptToVerbTests
     }
 
     /// <summary>
-    ///     Test edge cases for bracket validation - only checks starts with &lt; and ends with &gt;
+    ///     Exactly one pair of brackets around the address
     /// </summary>
     [Fact]
-    public async Task Process_BracketValidation_WorksAsImplemented()
+    public async Task Process_MissingOrNestedBrackets_Rejected()
     {
         // These should be rejected due to missing opening or closing bracket
         await TestBadAddressAsync("<test@example.com");
         await TestBadAddressAsync("test@example.com>");
         
-        // These have nested brackets but are accepted because they start with < and end with >
-        await TestGoodAddressAsync("<<<test@example.com>>>", "<<test@example.com>>");
-        await TestGoodAddressAsync("<<test@example.com>>", "<test@example.com>");
+        await TestBadAddressAsync("<<<test@example.com>>>");
+        await TestBadAddressAsync("<<test@example.com>>");
     }
 
 
@@ -176,14 +173,14 @@ public class RcptToVerbTests
 
         if (!asException)
         {
-            await verb.Process(mocks.Connection.Object, new SmtpCommand("TO " + address));
+            await verb.Process(mocks.Connection.Object, new SmtpCommand("TO:" + address));
             mocks.VerifyWriteResponse(StandardSmtpResponseCode.SyntaxErrorInCommandArguments);
         }
         else
         {
             SmtpServerException e = await Assert
                 .ThrowsAsync<SmtpServerException>(() =>
-                    verb.Process(mocks.Connection.Object, new SmtpCommand("TO " + address)));
+                    verb.Process(mocks.Connection.Object, new SmtpCommand("TO:" + address)));
             Assert.Equal((int)StandardSmtpResponseCode.SyntaxErrorInCommandArguments, e.SmtpResponse.Code);
         }
 
@@ -203,7 +200,7 @@ public class RcptToVerbTests
         mocks.Connection.SetupGet(c => c.CurrentMessage).Returns(messageBuilder);
 
         RcptToVerb verb = new RcptToVerb();
-        await verb.Process(mocks.Connection.Object, new SmtpCommand("TO " + address));
+        await verb.Process(mocks.Connection.Object, new SmtpCommand("TO:" + address));
 
         mocks.VerifyWriteResponse(StandardSmtpResponseCode.OK);
         Assert.Equal(expectedAddress, messageBuilder.Recipients.First());

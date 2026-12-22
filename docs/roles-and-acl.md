@@ -12,8 +12,9 @@ One role per account. Detailed User permissions (owner decision no. 1), off by d
 - `CanMarkMessagesRead`: marking as read (Web: `markRead`, `markAllRead`; IMAP: `\Seen`).
 - `CanViewAllRecipients`: visibility of all recipients from the SMTP envelope (BCC and recipients delivered to other
   people) in the list, the view, search and sorting. Off by default: a User sees from the envelope only the addresses
-  from the To/Cc headers and their own addresses from `RECIPIENT_EMAIL` rules. IMAP and POP3 return the message body, which has no
-  envelope, so they behave the same regardless of the permission. A change is audited (`user.updated`) and invalidates sessions.
+  from the To/Cc headers and their own addresses from `RECIPIENT_EMAIL` rules. The permission also decides about the
+  `Bcc` and `Resent-Bcc` headers of the message (ADR-091): without it they are left out of the message view, the source, the download, the
+  exports, IMAP and POP3; the stored message is not changed. A change is audited (`user.updated`) and invalidates sessions.
 - `CanDeleteMessages`: deleting (Web: `DELETE`, `DELETE *`; IMAP: `\Deleted`; POP3: `DELE`, when `Pop3DeleteEnabled`).
 
 The "read" state and deletion are **global** for a message (decision no. 2): deletion by one user
@@ -95,7 +96,8 @@ through Web, IMAP, POP3 and SignalR, IDOR on every endpoint).
 - If you do not see a message you expect, ask the administrator to check the rules ("Preview").
 - The **To** column, the BCC field and "Delivered to" show from the SMTP envelope only the addresses that are in the To/Cc headers
   of the message, plus your own addresses (from `RECIPIENT_EMAIL` rules). The other recipients, including hidden ones (BCC), are
-  invisible, also in search and sorting. An administrator can grant the "Can see all recipients" permission.
+  invisible, also in search and sorting. A `Bcc` header in the message itself is left out of the source, the download, the exports,
+  IMAP and POP3 as well. An administrator can grant the "Can see all recipients" permission.
 
 ## Text expressions (ADR-054)
 

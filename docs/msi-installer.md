@@ -219,7 +219,7 @@ The same mechanism in the script (zip package): `install-service.ps1 -TlsCertifi
 | `FAKESMTP-25011` | administrator password does not meet the policy | fix `ADMIN_PASSWORD` |
 | `FAKESMTP-25012` | no longer produced since 1.0.6 (without `ADMIN_PASSWORD` no administrator is created) |  |
 | `FAKESMTP-25013` | the PFX file cannot be used: no file, wrong password, no private key, expired or not yet valid certificate, no "Server Authentication" purpose | fix `TLS_PFX_FILE` / `TLS_PFX_PASSWORD` or export the certificate with its private key |
-| `FAKESMTP-25020` | `install-service.ps1` rejected the parameters (code 10) | description in the log (the `BŁĄD (10)` line; the installer's own messages are currently in Polish) |
+| `FAKESMTP-25020` | `install-service.ps1` rejected the parameters (code 10) | description in the log (the `ERROR (10)` line) |
 | `FAKESMTP-25021` | the administrator was not created (code 11) | description in the log |
 | `FAKESMTP-25022` | post-install verification found an error (code 12) | the `verify-installation` section in the log, the `HuherkoFakeSMTP` event log |
 | `FAKESMTP-25023` | another install script error | the last error lines in the log |

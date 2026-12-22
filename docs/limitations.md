@@ -6,8 +6,9 @@ State after stage 15 (2026-12-04), with later updates. Items marked **[open]** h
 ## Access and data
 
 - **[fixed, O1] Envelope recipients.** A User without the `CanViewAllRecipients` permission sees from the envelope only the addresses
-  from the To/Cc headers and their own (ADR-037). If the sender put a `Bcc:` header in the message itself (most clients
-  strip it before sending), that header is part of the message and is visible in the source, IMAP and POP3.
+  from the To/Cc headers and their own (ADR-037). A `Bcc:` header that the sender put in the message itself is shown only with
+  that permission too, in every channel (ADR-091). A copy that a mail client downloaded earlier stays in that client, and `Bcc`
+  headers inside an attached message (`message/rfc822`) are not removed.
   Messages from before the update are backfilled at startup; until then a User sees only their own addresses.
 - **[fixed, O2] API tokens** (owner decision no. 4, ADR-042): `Authorization: Bearer fakesmtp_...`, issued
   in the "API tokens" menu. Limitations: validity of at most 365 days (no indefinite tokens; the administrator can lower the maximum, ADR-077), length 64 to 128 characters set by the administrator, at most 20 active per

@@ -59,7 +59,7 @@ namespace Huherko.FakeSmtp.Server
                 {
                     mimeParseError = "Malformed MIME message. No headers found";
                     // If MIME parsing fails, use the complete message as body text
-                    bodyText = Encoding.UTF8.GetString(data);
+                    bodyText = MimeProcessingService.SourceAsBodyText(data);
                 }
                 else
                 {
@@ -80,12 +80,12 @@ namespace Huherko.FakeSmtp.Server
                     catch (OperationCanceledException e)
                     {
                         mimeParseError = e.Message;
-                        bodyText = Encoding.UTF8.GetString(data);
+                        bodyText = MimeProcessingService.SourceAsBodyText(data);
                     }
                     catch (FormatException e)
                     {
                         mimeParseError = e.Message;
-                        bodyText = Encoding.UTF8.GetString(data);
+                        bodyText = MimeProcessingService.SourceAsBodyText(data);
                     }
                 }
             }

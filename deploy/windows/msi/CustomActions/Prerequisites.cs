@@ -51,12 +51,12 @@ namespace Huherko.FakeSmtp.MsiActions
 
         public string DownloadUrl { get; set; }
 
-        public string ToLine() => (Ok ? "[OK]   " : Blocking ? "[BRAK] " : "[UWAGA] ") + Name + (string.IsNullOrEmpty(Detail) ? string.Empty : ": " + Detail);
+        public string ToLine() => (Ok ? "[OK] " : Blocking ? "[MISSING] " : "[NOTE] ") + Name + (string.IsNullOrEmpty(Detail) ? string.Empty : ": " + Detail);
     }
 
     /// <summary>
     /// Sprawdzenie wymaganych komponentów. Program jest self-contained (ma własne środowisko .NET 11, ADR-066), więc .NET nie jest wymagany. Instalator niczego nie doinstalowuje (decyzja właściciela 2026-12-05):
-    /// brak komponentu blokuje kreator (Dalej wyłączone, "Sprawdź ponownie") i kończy cichą instalację błędem FAKESMTP-250xx.
+    /// brak komponentu blokuje kreator (Dalej wyłączone, "Check again") i kończy cichą instalację błędem FAKESMTP-250xx.
     /// </summary>
     public static class Prerequisites
     {
@@ -75,18 +75,18 @@ namespace Huherko.FakeSmtp.MsiActions
             int build = probe.WindowsBuild;
             results.Add(new PrerequisiteResult
             {
-                Name = "Windows 10 1809 / Windows Server 2019 lub nowszy, 64-bitowy",
+                Name = "Windows 10 1809 / Windows Server 2019 or later, 64-bit",
                 Ok = build >= MinimumWindowsBuild && probe.Is64BitOperatingSystem,
-                Detail = $"kompilacja {build}{(probe.Is64BitOperatingSystem ? string.Empty : ", system 32-bitowy")}",
+                Detail = $"build {build}{(probe.Is64BitOperatingSystem ? string.Empty : ", 32-bit system")}",
                 ErrorCode = InstallerErrors.UnsupportedWindows,
             });
 
             results.Add(new PrerequisiteResult
             {
-                Name = "Uprawnienia administratora",
+                Name = "Administrator rights",
                 Ok = isAdmin,
                 Blocking = adminBlocking,
-                Detail = isAdmin ? "są" : adminBlocking ? "uruchom instalację jako administrator" : "przy instalacji Windows poprosi o zgodę administratora (UAC)",
+                Detail = isAdmin ? "yes" : adminBlocking ? "run the installation as administrator" : "Windows asks for the administrator's consent during the installation (UAC)",
                 ErrorCode = InstallerErrors.NotElevated,
             });
 
@@ -94,11 +94,11 @@ namespace Huherko.FakeSmtp.MsiActions
             bool pwshOk = pwsh.HasValue && pwsh.Value.Version >= MinimumPowerShell;
             results.Add(new PrerequisiteResult
             {
-                Name = $"PowerShell {MinimumPowerShell.Major}.{MinimumPowerShell.Minor} lub nowszy (pwsh.exe)",
+                Name = $"PowerShell {MinimumPowerShell.Major}.{MinimumPowerShell.Minor} or later (pwsh.exe)",
                 Ok = pwshOk,
                 Detail = pwsh.HasValue
-                    ? $"wersja {pwsh.Value.Version} w {pwsh.Value.Path}{(pwshOk ? string.Empty : " - za stara")}"
-                    : "nie znaleziono na tym komputerze (sprawdzono rejestr, C:\\Program Files\\PowerShell\\* i PATH; Windows PowerShell 5.1 nie wystarcza). Zainstaluj PowerShell 7 LTS (MSI x64) ze strony " + PowerShellDownloadUrl + " i kliknij Sprawdź ponownie",
+                    ? $"version {pwsh.Value.Version} in {pwsh.Value.Path}{(pwshOk ? string.Empty : " - too old")}"
+                    : "not found on this computer (checked the registry, C:\\Program Files\\PowerShell\\* and PATH; Windows PowerShell 5.1 is not enough). Install PowerShell 7 LTS (MSI x64) from " + PowerShellDownloadUrl + " and click Check again",
                 ErrorCode = InstallerErrors.MissingPowerShell,
                 DownloadUrl = PowerShellDownloadUrl,
             });
@@ -110,11 +110,11 @@ namespace Huherko.FakeSmtp.MsiActions
                 bool sameDir = exe != null && exe.StartsWith(config.InstallDir.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase);
                 results.Add(new PrerequisiteResult
                 {
-                    Name = "Brak konfliktu z istniejącą usługą " + ServiceName,
+                    Name = "No conflict with an existing service " + ServiceName,
                     Ok = sameDir,
                     Detail = sameDir
-                        ? "usługa istnieje w tym katalogu i zostanie zaktualizowana (dane zostają)"
-                        : $"usługa istnieje, ale uruchamia {exe ?? imagePath}; odinstaluj ją (deploy\\uninstall-service.ps1, z -KeepData, żeby zachować dane) albo instaluj do tego samego katalogu (INSTALLDIR)",
+                        ? "the service exists in this directory and will be updated (the data is kept)"
+                        : $"the service exists but runs {exe ?? imagePath}; uninstall it (deploy\\uninstall-service.ps1, with -KeepData to keep the data) or install to the same directory (INSTALLDIR)",
                     ErrorCode = InstallerErrors.ServiceConflict,
                 });
             }
@@ -129,12 +129,12 @@ namespace Huherko.FakeSmtp.MsiActions
                     .ToList();
                 results.Add(new PrerequisiteResult
                 {
-                    Name = "Wolne porty (" + string.Join(", ", ports.Select(p => $"{p.Name} {p.Port}")) + ")",
+                    Name = "Free ports (" + string.Join(", ", ports.Select(p => $"{p.Name} {p.Port}")) + ")",
                     Ok = busy.Count == 0,
-                    Detail = busy.Count == 0 ? "wolne" : "zajęte przez: " + string.Join("; ", busy.Select(p => p.Text)) +
-                        ". Zatrzymaj ten program lub usługę (usługi: services.msc; port 25 zajmuje często IIS SMTP albo Exchange), wybierz inne porty w kreatorze (SMTP_PORT, IMAP_PORT, POP3_PORT, WEB_URLS) albo użyj SKIP_PORT_CHECK=1, aby pominąć sprawdzenie" +
-                        (busy.Any(p => p.Own) ? ". Uwaga: port zajmuje " + ServiceExeName + " - prawdopodobnie ta aplikacja jest już zainstalowana lub uruchomiona ręcznie" : string.Empty) +
-                        (busy.Any(p => p.Port == 443) ? ". Port 443 (HTTPS panelu) zwykle zajmuje IIS albo inny serwer WWW: zatrzymaj go, ustaw WEB_HTTPS=0 albo podaj WEB_URLS z innym portem https" : string.Empty),
+                    Detail = busy.Count == 0 ? "free" : "used by: " + string.Join("; ", busy.Select(p => p.Text)) +
+                        ". Stop this program or service (services: services.msc; port 25 is often used by IIS SMTP or Exchange), choose other ports in the wizard (SMTP_PORT, IMAP_PORT, POP3_PORT, WEB_URLS) or use SKIP_PORT_CHECK=1 to skip this check" +
+                        (busy.Any(p => p.Own) ? ". Note: the port is used by " + ServiceExeName + " - this application is probably already installed or was started by hand" : string.Empty) +
+                        (busy.Any(p => p.Port == 443) ? ". Port 443 (HTTPS of the web panel) is usually used by IIS or another web server: stop it, set WEB_HTTPS=0 or give WEB_URLS with another https port" : string.Empty),
                     ErrorCode = InstallerErrors.PortInUse,
                 });
             }
@@ -151,7 +151,7 @@ namespace Huherko.FakeSmtp.MsiActions
         }
 
         private static string Describe(PortOwner o) =>
-            string.IsNullOrEmpty(o.Path) ? $"{o.ProcessName ?? "proces"}, PID {o.Pid}" : $"{o.Path}, PID {o.Pid}";
+            string.IsNullOrEmpty(o.Path) ? $"{o.ProcessName ?? "process"}, PID {o.Pid}" : $"{o.Path}, PID {o.Pid}";
 
         public static bool AllBlockingOk(IEnumerable<PrerequisiteResult> results) => results.All(r => r.Ok || !r.Blocking);
 

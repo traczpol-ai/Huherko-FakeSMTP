@@ -884,9 +884,10 @@ namespace Huherko.FakeSmtp.Server
                     var unreadFor = UserReadState.Unread(command.DbContext, command.View.Principal.UserId);
                     var unreadIds = command.View.GetMessages(command.DbContext, ImapFolderNames.Normalize(e.Folder))
                         .Where(unreadFor).Select(m => m.Id).ToList().ToHashSet();
+                    bool allRecipients = command.View.Principal.CanViewAllRecipients; // ADR-091: the size without the Bcc headers
                     var messages = command.View.GetMessages(command.DbContext, ImapFolderNames.Normalize(e.Folder))
                         .OrderBy(m => m.ImapUid)
-                        .Select(m => new { m.Id, m.ImapUid, Size = m.Data.Length, m.ReceivedDate })
+                        .Select(m => new { m.Id, m.ImapUid, Size = m.Data.Length - (allRecipients ? 0 : m.HiddenHeaderLength ?? 0), m.ReceivedDate })
                         .ToList();
                     HashSet<Guid> flaggedIds = new HashSet<Guid>();
                     if (command.View.UsesUserFolders)
@@ -1059,8 +1060,8 @@ namespace Huherko.FakeSmtp.Server
                     {
                         if (visible.TryGetValue(msgInfo.ID, out var dbMessage))
                         {
-                            ApiModel.Message apiMessage = new ApiModel.Message(dbMessage);
-                            e.AddData(msgInfo, ParseForFetch(apiMessage.Data, msgInfo.ID));
+                            byte[] data = Acl.HiddenRecipientHeaders.ForPrincipal(dbMessage.Data, command.View.Principal); // ADR-091
+                            e.AddData(msgInfo, ParseForFetch(data, msgInfo.ID));
                         }
                     }
                 }

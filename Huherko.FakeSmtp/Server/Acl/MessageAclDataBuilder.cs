@@ -120,6 +120,8 @@ namespace Huherko.FakeSmtp.Server.Acl
                 gaps |= MessageAclDataGaps.EnvelopeSender | MessageAclDataGaps.EnvelopeRecipients;
             }
 
+            message.HiddenHeaderLength = HiddenRecipientHeaders.Length(input.Data);
+
             // Nagłówki
             if (TryReadHeaders(input.Data, out HeaderList headers))
             {
@@ -204,6 +206,7 @@ namespace Huherko.FakeSmtp.Server.Acl
             target.MessageIdHeader = source.MessageIdHeader;
             target.HeaderCc = source.HeaderCc;
             target.HeaderRecipients = source.HeaderRecipients;
+            target.HiddenHeaderLength = source.HiddenHeaderLength;
             target.ClientAddress = source.ClientAddress;
             target.ClientAddressBytes = source.ClientAddressBytes?.ToArray();
             target.ClientName = source.ClientName;

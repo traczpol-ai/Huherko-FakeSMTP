@@ -716,17 +716,17 @@ Describe 'Read-FakeSmtpSecretFromStdin (hasło administratora, potem hasło PFX)
     It 'czyta kolejne linie: najpierw hasło administratora, potem hasło pliku PFX' {
         $reader = [System.IO.StringReader]::new("Admin-Passw0rd!`nPfx-Haslo-1`n")
         $cred = Read-FakeSmtpPasswordFromStdin -UserName 'admin' -Reader $reader
-        $pfx = Read-FakeSmtpSecretFromStdin -Description 'hasło pliku PFX' -AllowEmpty -Reader $reader
+        $pfx = Read-FakeSmtpSecretFromStdin -Description 'the PFX file password' -AllowEmpty -Reader $reader
         $cred.GetNetworkCredential().Password | Should -Be 'Admin-Passw0rd!'
         $pfx | Should -BeOfType ([System.Security.SecureString])
         (ConvertFrom-FakeSmtpSecureString -SecureString $pfx) | Should -Be 'Pfx-Haslo-1'
     }
     It 'pusta linia to plik PFX bez hasła (z -AllowEmpty)' {
-        $pfx = Read-FakeSmtpSecretFromStdin -Description 'hasło pliku PFX' -AllowEmpty -Reader ([System.IO.StringReader]::new("`n"))
+        $pfx = Read-FakeSmtpSecretFromStdin -Description 'the PFX file password' -AllowEmpty -Reader ([System.IO.StringReader]::new("`n"))
         $pfx.Length | Should -Be 0
     }
     It 'koniec strumienia to błąd także z -AllowEmpty' {
-        { Read-FakeSmtpSecretFromStdin -Description 'hasło pliku PFX' -AllowEmpty -Reader ([System.IO.StringReader]::new('')) } | Should -Throw '*hasło pliku PFX*'
+        { Read-FakeSmtpSecretFromStdin -Description 'the PFX file password' -AllowEmpty -Reader ([System.IO.StringReader]::new('')) } | Should -Throw '*the PFX file password*'
     }
     It 'pusta linia bez -AllowEmpty to błąd' {
         { Read-FakeSmtpSecretFromStdin -Description 'sekret' -Reader ([System.IO.StringReader]::new("`n")) } | Should -Throw '*sekret*'
@@ -795,14 +795,14 @@ Describe 'Test-FakeSmtpPfxCertificate' {
         $wrong = 'Zle-Haslo-777'
         $err = $null
         try { Test-FakeSmtpPfxCertificate -Path $pfx.Path -Password (ConvertTo-SecureString $wrong -AsPlainText -Force) } catch { $err = $_.Exception.Message }
-        $err | Should -BeLike '*nieprawidłowe hasło*'
+        $err | Should -BeLike '*wrong password*'
         $err | Should -Not -Match $wrong
         $err | Should -Not -Match $pfxPassword
     }
     It 'odrzuca <Case>' -ForEach @(
-        @{ Case = 'certyfikat bez klucza prywatnego'; Spec = @{ NoPrivateKey = $true }; Message = '*klucza prywatnego*' }
-        @{ Case = 'certyfikat wygasły'; Spec = @{ DaysBefore = -30; DaysAfter = -1 }; Message = '*wygasł*' }
-        @{ Case = 'certyfikat jeszcze nieważny'; Spec = @{ DaysBefore = 2; DaysAfter = 30 }; Message = '*dopiero od*' }
+        @{ Case = 'certyfikat bez klucza prywatnego'; Spec = @{ NoPrivateKey = $true }; Message = '*no private key*' }
+        @{ Case = 'certyfikat wygasły'; Spec = @{ DaysBefore = -30; DaysAfter = -1 }; Message = '*expired on*' }
+        @{ Case = 'certyfikat jeszcze nieważny'; Spec = @{ DaysBefore = 2; DaysAfter = 30 }; Message = '*not valid until*' }
         @{ Case = 'certyfikat tylko do uwierzytelniania klienta'; Spec = @{ Eku = @('1.3.6.1.5.5.7.3.2') }; Message = '*Server Authentication*' }
     ) {
         $pfx = New-TestPfx -FileName "bad-$([guid]::NewGuid()).pfx" @Spec
@@ -813,8 +813,8 @@ Describe 'Test-FakeSmtpPfxCertificate' {
         (Test-FakeSmtpPfxCertificate -Path $pfx.Path -Password $securePfxPassword).ExpiresSoon | Should -BeTrue
     }
     It 'odrzuca ścieżkę względną, brak pliku i plik, który nie jest PFX' {
-        { Test-FakeSmtpPfxCertificate -Path 'serwer.pfx' -Password $securePfxPassword } | Should -Throw '*pełną ścieżkę*'
-        { Test-FakeSmtpPfxCertificate -Path (Join-Path $TestDrive 'brak.pfx') -Password $securePfxPassword } | Should -Throw '*nie istnieje*'
+        { Test-FakeSmtpPfxCertificate -Path 'serwer.pfx' -Password $securePfxPassword } | Should -Throw '*full path*'
+        { Test-FakeSmtpPfxCertificate -Path (Join-Path $TestDrive 'brak.pfx') -Password $securePfxPassword } | Should -Throw '*does not exist*'
         $text = Join-Path $TestDrive 'tekst.pfx'
         Set-Content -LiteralPath $text -Value 'to nie jest PFX'
         { Test-FakeSmtpPfxCertificate -Path $text -Password $securePfxPassword } | Should -Throw '*PKCS#12*'
@@ -836,7 +836,7 @@ Describe 'Get-FakeSmtpWebHttpsSetting' {
         (Get-FakeSmtpWebHttpsSetting -TlsThumbprint '' -AutoEnable).Count | Should -Be 0
     }
     It '-WebHttps bez certyfikatu: błąd zamiast błędnej konfiguracji' {
-        { Get-FakeSmtpWebHttpsSetting -TlsThumbprint '' -Enable } | Should -Throw '*certyfikatu TLS*'
+        { Get-FakeSmtpWebHttpsSetting -TlsThumbprint '' -Enable } | Should -Throw '*TLS certificate*'
     }
     It '-WebHttps używa hosta z istniejących adresów i nie dubluje adresu https' {
         $s = Get-FakeSmtpWebHttpsSetting -ExistingJson '{"ServerOptions":{"Urls":"http://*:5000"}}' -TlsThumbprint 'ABC' -Enable
@@ -986,7 +986,7 @@ Describe 'Get-FakeSmtpConfiguredTlsThumbprint' {
 
 Describe 'Kreator MSI: przycisk nie otwiera ponownie dialogu, na którym jest (błąd 2856)' {
     # Windows Installer przerywa NewDialog/SpawnDialog na dialog już wyświetlony błędem 2856 ("Creating a second copy
-    # of the dialog"). "Sprawdź ponownie" przełącza więc między dwiema kopiami dialogu wymagań (PrereqDlg, PrereqDlg2).
+    # of the dialog"). "Check again" przełącza więc między dwiema kopiami dialogu wymagań (PrereqDlg, PrereqDlg2).
     BeforeAll {
         $uiPath = Join-Path (Split-Path -Path $PSScriptRoot -Parent) 'msi/Ui.wxs'
         $xml = [xml]::new()
@@ -1045,7 +1045,7 @@ Describe 'Kreator MSI: przycisk nie otwiera ponownie dialogu, na którym jest (b
         @($script:events | Where-Object { $_.Dialog -eq $_.Target } | ForEach-Object { "$($_.Dialog)/$($_.Control): $($_.Event) $($_.Target)" }) | Should -BeNullOrEmpty
     }
 
-    It 'Sprawdź ponownie przełącza między PrereqDlg i PrereqDlg2' {
+    It 'Check again przełącza między PrereqDlg i PrereqDlg2' {
         $script:dialogIds | Should -Contain 'PrereqDlg'
         $script:dialogIds | Should -Contain 'PrereqDlg2'
         ($script:events | Where-Object { $_.Dialog -eq 'PrereqDlg' -and $_.Control -eq 'Recheck' -and $_.Event -eq 'NewDialog' }).Target | Should -Be 'PrereqDlg2'
@@ -1097,7 +1097,7 @@ Describe 'Sprzątanie przy odinstalowaniu (ADR-072)' {
     }
 }
 
-Describe 'Kreator MSI: aktualizacja ma przycisk "Zaktualizuj" zamiast "Zainstaluj"' {
+Describe 'Kreator MSI: aktualizacja ma przycisk "Update" zamiast "Install"' {
     BeforeAll {
         $uiXml = [xml]::new()
         $uiXml.Load((Join-Path (Split-Path -Path $PSScriptRoot -Parent) 'msi/Ui.wxs'))
@@ -1109,12 +1109,45 @@ Describe 'Kreator MSI: aktualizacja ma przycisk "Zaktualizuj" zamiast "Zainstalu
         $upgradeEvents.Count | Should -BeGreaterThan 0
         foreach ($e in $upgradeEvents) { $e.GetAttribute('Value') | Should -Be 'UpgradeReadyDlg' }
     }
-    It 'UpgradeReadyDlg ma przycisk Zaktualizuj kończący kreator i nie ma przycisku Zainstaluj' {
+    It 'UpgradeReadyDlg ma przycisk Update kończący kreator i nie ma przycisku Install' {
         $dialog = $uiXml.SelectSingleNode("//w:Dialog[@Id='UpgradeReadyDlg']", $ns)
         $dialog | Should -Not -BeNullOrEmpty
         $update = $dialog.SelectSingleNode("w:Control[@Id='Update']", $ns)
-        $update.GetAttribute('Text') | Should -Match 'Zaktualizuj'
+        $update.GetAttribute('Text') | Should -Match 'Update'
         @($update.SelectNodes("w:Publish[@Event='EndDialog' and @Value='Return']", $ns)).Count | Should -BeGreaterThan 0
-        $dialog.InnerXml | Should -Not -Match 'Zainstaluj'
+        $dialog.InnerXml | Should -Not -Match 'Install\b'
+    }
+}
+
+Describe 'Instalator po angielsku: zgodność z wersjami do 1.0.26 (po polsku)' {
+    It 'aktualizacja usuwa także poprzednią wersję w innym języku (MajorUpgrade IgnoreLanguage)' {
+        # Bez IgnoreLanguage tabela Upgrade szuka tylko produktu w języku 1033, a wydania do 1.0.26 mają 1045:
+        # obie wersje zostałyby zainstalowane obok siebie.
+        $package = [xml]::new()
+        $package.Load((Join-Path (Split-Path -Path $PSScriptRoot -Parent) 'msi/Package.wxs'))
+        $ns = [System.Xml.XmlNamespaceManager]::new($package.NameTable)
+        $ns.AddNamespace('w', 'http://wixtoolset.org/schemas/v4/wxs')
+        $package.SelectSingleNode('//w:Package', $ns).GetAttribute('Language') | Should -Be '1033'
+        $package.SelectSingleNode('//w:MajorUpgrade', $ns).GetAttribute('IgnoreLanguage') | Should -Be 'yes'
+    }
+    It 'rozpoznaje certyfikat zaimportowany przez starszą wersję' {
+        InModuleScope FakeSmtpDeployment {
+            $script:ImportedCertificateFriendlyNames | Should -Contain $script:ImportedCertificateFriendlyName
+            $script:ImportedCertificateFriendlyNames | Should -Contain 'Huherko FakeSMTP (zaimportowany przez instalator)'
+        }
+    }
+    It 'okna kreatora i komunikaty skryptów nie mają polskich znaków' {
+        $windows = Split-Path -Path $PSScriptRoot -Parent
+        $polish = '[ąćęłńóśźżĄĆĘŁŃÓŚŹŻ]'
+        foreach ($file in 'msi/Ui.wxs', 'msi/Package.wxs') {
+            $doc = [xml]::new()
+            $doc.Load((Join-Path $windows $file))
+            @($doc.SelectNodes('//@*') | Where-Object { $_.Value -match $polish } | ForEach-Object { "${file}: $($_.Value)" }) | Should -BeNullOrEmpty
+        }
+        foreach ($file in 'install-service.ps1', 'uninstall-service.ps1', 'update-firewall-rules.ps1', 'verify-installation.ps1', 'FakeSmtpDeployment.psm1', 'msi/build-msi.ps1') {
+            $tokens = $null
+            [void] [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $windows $file), [ref] $tokens, [ref] $null)
+            @($tokens | Where-Object { $_.Kind -like 'String*' -and $_.Text -match $polish } | ForEach-Object { "${file}: $($_.Text)" }) | Should -BeNullOrEmpty
+        }
     }
 }

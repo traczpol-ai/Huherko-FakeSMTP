@@ -40,7 +40,7 @@ namespace Huherko.FakeSmtp.MsiActions.Tests
             Assert.Equal(AdminPassword + "\n" + PfxPassword, c.BuildStandardInput());
             string described = c.Describe(true);
             Assert.DoesNotContain(PfxPassword, described);
-            Assert.Contains("TLS_PFX_PASSWORD=(podane, ukryte)", described);
+            Assert.Contains("TLS_PFX_PASSWORD=(given, hidden)", described);
         }
 
         [Fact]
@@ -66,10 +66,10 @@ namespace Huherko.FakeSmtp.MsiActions.Tests
         }
 
         [Theory]
-        [InlineData("TLS_PFX_FILE", "serwer.pfx", "TLS_PFX_FILE musi być pełną ścieżką")]
-        [InlineData("TLS_PFX_FILE", "C:\\c\\\"x.pfx", "TLS_PFX_FILE zawiera niedozwolone znaki")]
-        [InlineData("TLS_MODE", "Ssl", "TLS_MODE musi mieć wartość")]
-        [InlineData("TLS_PFX_PASSWORD", "samo-haslo", "TLS_PFX_PASSWORD podano bez TLS_PFX_FILE")]
+        [InlineData("TLS_PFX_FILE", "serwer.pfx", "TLS_PFX_FILE must be the full path")]
+        [InlineData("TLS_PFX_FILE", "C:\\c\\\"x.pfx", "TLS_PFX_FILE contains characters that are not allowed")]
+        [InlineData("TLS_MODE", "Ssl", "TLS_MODE must be")]
+        [InlineData("TLS_PFX_PASSWORD", "samo-haslo", "TLS_PFX_PASSWORD was given without TLS_PFX_FILE")]
         public void InvalidTlsProperties_AreRejected(string name, string value, string expected)
         {
             InstallerConfigTests.Parse(new() { [name] = value }, out var errors);
@@ -83,7 +83,7 @@ namespace Huherko.FakeSmtp.MsiActions.Tests
         public void PfxPasswordWithNewLine_IsRejected()
         {
             InstallerConfigTests.Parse(new() { ["TLS_PFX_FILE"] = @"C:\c\s.pfx", ["TLS_PFX_PASSWORD"] = "a\nb" }, out var errors);
-            Assert.Contains(errors, e => e.Detail.Contains("nowej linii"));
+            Assert.Contains(errors, e => e.Detail.Contains("new line"));
         }
 
         [Fact]
@@ -111,7 +111,7 @@ namespace Huherko.FakeSmtp.MsiActions.Tests
             var e = Assert.Single(PfxCertificateCheck.Validate(path, "Zle-Haslo-1", DateTime.UtcNow, out var info));
             Assert.Null(info);
             Assert.Equal(InstallerErrors.InvalidTlsCertificate, e.Code);
-            Assert.Contains("nieprawidłowe hasło", e.Detail);
+            Assert.Contains("wrong password", e.Detail);
             Assert.DoesNotContain("Zle-Haslo-1", e.ToString());
             Assert.DoesNotContain(PfxPassword, e.ToString());
             Assert.StartsWith("FAKESMTP-25013: ", e.ToString());
@@ -120,7 +120,7 @@ namespace Huherko.FakeSmtp.MsiActions.Tests
         [Fact]
         public void Check_MissingFileAndNotPfx_AreRejected()
         {
-            Assert.Contains("nie istnieje", Assert.Single(PfxCertificateCheck.Validate(Path.Combine(dir, "brak.pfx"), PfxPassword, DateTime.UtcNow, out _)).Detail);
+            Assert.Contains("does not exist", Assert.Single(PfxCertificateCheck.Validate(Path.Combine(dir, "brak.pfx"), PfxPassword, DateTime.UtcNow, out _)).Detail);
             string text = Path.Combine(dir, "tekst.pfx");
             File.WriteAllText(text, "to nie jest PFX");
             Assert.Contains("PKCS#12", Assert.Single(PfxCertificateCheck.Validate(text, PfxPassword, DateTime.UtcNow, out _)).Detail);
@@ -129,9 +129,9 @@ namespace Huherko.FakeSmtp.MsiActions.Tests
         [Fact]
         public void Check_NoPrivateKey_Expired_NotYetValid_ClientOnly_AreRejected()
         {
-            Assert.Contains("klucza prywatnego", Assert.Single(PfxCertificateCheck.Validate(CreatePfx("nokey.pfx", noKey: true).Path, PfxPassword, DateTime.UtcNow, out _)).Detail);
-            Assert.Contains("wygasł", Assert.Single(PfxCertificateCheck.Validate(CreatePfx("old.pfx", from: -30, to: -1).Path, PfxPassword, DateTime.UtcNow, out _)).Detail);
-            Assert.Contains("dopiero od", Assert.Single(PfxCertificateCheck.Validate(CreatePfx("future.pfx", from: 2, to: 30).Path, PfxPassword, DateTime.UtcNow, out _)).Detail);
+            Assert.Contains("no private key", Assert.Single(PfxCertificateCheck.Validate(CreatePfx("nokey.pfx", noKey: true).Path, PfxPassword, DateTime.UtcNow, out _)).Detail);
+            Assert.Contains("expired on", Assert.Single(PfxCertificateCheck.Validate(CreatePfx("old.pfx", from: -30, to: -1).Path, PfxPassword, DateTime.UtcNow, out _)).Detail);
+            Assert.Contains("not valid until", Assert.Single(PfxCertificateCheck.Validate(CreatePfx("future.pfx", from: 2, to: 30).Path, PfxPassword, DateTime.UtcNow, out _)).Detail);
             Assert.Contains("Server Authentication", Assert.Single(PfxCertificateCheck.Validate(CreatePfx("client.pfx", eku: new[] { "1.3.6.1.5.5.7.3.2" }).Path, PfxPassword, DateTime.UtcNow, out _)).Detail);
         }
 

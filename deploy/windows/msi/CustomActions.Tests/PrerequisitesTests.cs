@@ -62,7 +62,7 @@ namespace Huherko.FakeSmtp.MsiActions.Tests
         {
             var ui = Prerequisites.Check(new FakeProbe(), Config(), isAdmin: false, adminBlocking: false, false);
             Assert.True(Prerequisites.AllBlockingOk(ui));
-            Assert.Contains("[UWAGA] Uprawnienia administratora", Prerequisites.ToText(ui));
+            Assert.Contains("[NOTE] Administrator rights", Prerequisites.ToText(ui));
             var exec = Prerequisites.Check(new FakeProbe(), Config(), isAdmin: false, adminBlocking: true, false);
             Assert.Equal(InstallerErrors.NotElevated, Assert.Single(exec, r => !r.Ok).ErrorCode);
         }
@@ -101,7 +101,7 @@ namespace Huherko.FakeSmtp.MsiActions.Tests
             probe.Owners[25] = new PortOwner { Pid = 4242, Path = @"D:\Stara\Huherko.FakeSmtp.exe", ProcessName = "Huherko.FakeSmtp" };
             var results = Prerequisites.Check(probe, Config(), true, true, false);
             Assert.False(Prerequisites.AllBlockingOk(results));
-            Assert.Contains("Huherko.FakeSmtp.exe - prawdopodobnie", Prerequisites.ToText(results));
+            Assert.Contains("Huherko.FakeSmtp.exe - this application is probably", Prerequisites.ToText(results));
         }
 
         [Fact]
@@ -126,9 +126,9 @@ namespace Huherko.FakeSmtp.MsiActions.Tests
         public void MissingPowerShell_MessageExplainsWhatWasChecked()
         {
             var r = Assert.Single(Prerequisites.Check(new FakeProbe { Pwsh = null }, Config(), true, true, false), x => !x.Ok);
-            Assert.Contains("nie znaleziono", r.Detail);
+            Assert.Contains("not found", r.Detail);
             Assert.Contains("PowerShell 5.1", r.Detail);
-            Assert.Contains("Sprawdź ponownie", r.Detail);
+            Assert.Contains("Check again", r.Detail);
         }
 
         [Fact]
@@ -208,7 +208,7 @@ namespace Huherko.FakeSmtp.MsiActions.Tests
                     Write-Host ("ADMIN=" + $AdminUser + " SMTP=" + $SmtpPort)
                     $pw = [Console]::In.ReadLine()
                     Write-Host ("PWLEN=" + $pw.Length + " PWOK=" + ($pw -ceq 'Hasło-ź$(x)`"''!'))
-                    [Console]::Error.WriteLine('BŁĄD (11): test')
+                    [Console]::Error.WriteLine('ERROR (11): test')
                     exit 11
                     """, new System.Text.UTF8Encoding(true));
 
@@ -226,7 +226,7 @@ namespace Huherko.FakeSmtp.MsiActions.Tests
                 var result = ScriptRunner.Run(pwsh, config.BuildInstallCommand().Replace("\\deploy\\install-service.ps1", "/deploy/install-service.ps1"), "Hasło-ź$(x)`\"'!", TimeSpan.FromMinutes(2), lines.Add, steps.Add);
 
                 Assert.Equal(11, result.ExitCode);
-                Assert.Equal("BŁĄD (11): test", result.LastError);
+                Assert.Equal("ERROR (11): test", result.LastError);
                 Assert.Equal(InstallerErrors.ScriptAdminNotCreated, InstallerErrors.FromInstallScriptExitCode(result.ExitCode));
                 Assert.Contains("INSTALLDIR=" + dir, lines);
                 Assert.Contains("FW=10.0.0.0/8|LocalSubnet", lines);

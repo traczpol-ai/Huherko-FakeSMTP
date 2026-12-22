@@ -168,3 +168,44 @@ def test_mail_logins_with_odd_credentials_are_refused_with_an_answer(srv, user, 
         p.pass_(password)
     p.close()
     time.sleep(0.1)
+
+
+@pytest.mark.covers("RFC5321.sequence", "RFC5321.greeting", "RFC5321.helo")
+@pytest.mark.parametrize("greeting", ["EHLO client.test", "HELO client.test"])
+def test_mail_before_the_greeting_is_503_and_works_after_it(srv, admin, c, greeting):
+    """RFC 5321 4.1.4: a client issues EHLO or HELO before it starts a mail transaction."""
+    tag = uuid.uuid4().hex[:10]
+    assert c.code("MAIL FROM:<a@example.com>") == 503
+    assert c.code("RCPT TO:<edge@host.test>") == 503
+    assert c.code("DATA") == 503
+    for allowed in ("NOOP", "RSET"):   # RFC 5321 4.1.4: these work without a greeting
+        assert c.code(allowed) == 250
+    assert c.code("MAIL FROM:<a@example.com>") == 503, "RSET is no greeting"
+    assert c.code(greeting) == 250
+    assert c.code("RSET") == 250
+    assert c.code("MAIL FROM:<a@example.com>") == 250, "RSET does not take the greeting back"
+    assert c.code("RCPT TO:<edge@host.test>") == 250 and c.code("DATA") == 354
+    assert c.cmd(f"Subject: greeted-{tag}\r\n\r\nbody\r\n.\r\n".encode(), raw=True)[-1].startswith("250")
+    assert admin.messages(searchTerms=tag)["rowCount"] == 1
+
+
+@pytest.mark.covers("RFC5321.syntax_errors", "RFC5322.address_syntax")
+@pytest.mark.parametrize("path", ["a@example.com", "<a@example.com", "a@example.com>", "<<a@example.com>>", "<a b@example.com>", "<a@@example.com>",
+                                  "<@example.com>", "<a@>", "<a@example.com>x", "Name <a@example.com>", "<a@exa mple.com>", "<.a@example.com>",
+                                  "<a@-example.com>", "<a@example..com>"])
+def test_badly_written_addresses_are_501_and_the_session_goes_on(c, path):
+    assert c.code("EHLO x") == 250
+    assert c.code("MAIL FROM:" + path) == 501, path
+    assert c.code("MAIL FROM:<a@example.com>") == 250, "a refused MAIL opens no transaction"
+    assert c.code("RCPT TO:" + path) == 501, path
+    assert c.code("RCPT TO:<b@host.test>") == 250
+    assert c.code("RSET") == 250
+
+
+@pytest.mark.covers("RFC5321.syntax_errors", "RFC5322.address_syntax", "RFC5321.null_sender")
+@pytest.mark.parametrize("path", ["<user+tag@example.com>", "<\"john doe\"@example.com>", "<root@localhost>", "<a@[127.0.0.1]>", "<@relay.test:a@example.com>",
+                                  " <a@example.com>", "<o'brien@example.com>"])
+def test_correct_and_common_addresses_are_accepted(c, path):
+    assert c.code("EHLO x") == 250
+    assert c.code("MAIL FROM:" + path) == 250, path
+    assert c.code("RCPT TO:" + path) == 250, path

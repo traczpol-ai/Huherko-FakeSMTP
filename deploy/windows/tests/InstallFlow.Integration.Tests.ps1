@@ -33,7 +33,7 @@ Describe 'install-service.ps1 (Linux, atrapy poleceń Windows)' -Skip:$skip {
         $script:dataDir = Join-Path $TestDrive 'ProgramData/HuherkoFakeSMTP'
         $script:exe = Join-Path $installDir 'Huherko.FakeSmtp.exe'
         $script:password = 'Fl0w-Test-Passw0rd!'
-        $script:cred = [pscredential]::new('flowadmin', (ConvertTo-SecureString $password -AsPlainText -Force))
+        $script:cred = [pscredential]::new('admin', (ConvertTo-SecureString $password -AsPlainText -Force))
         $script:installScript = Join-Path $deployDir 'install-service.ps1'
         $script:updateScript = Join-Path $deployDir 'update-firewall-rules.ps1'
         $script:sourceDir = $source
@@ -88,7 +88,7 @@ Describe 'install-service.ps1 (Linux, atrapy poleceń Windows)' -Skip:$skip {
         Set-WindowsMock
         $err = Invoke-WithStdErr { & $installScript -SourcePath $sourceDir -InstallDir $installDir -DataDir $dataDir -AdminCredential $cred -FirewallRemoteAddress Any -NoStart }
         $LASTEXITCODE | Should -Be 10
-        $err | Should -BeLike '*BŁĄD (10)*Any*'
+        $err | Should -BeLike '*ERROR (10)*Any*'
         Should -Invoke Set-FakeSmtpService -Times 0
         Test-Path -LiteralPath $installDir | Should -BeFalse
     }
@@ -172,7 +172,7 @@ Describe 'install-service.ps1 (Linux, atrapy poleceń Windows)' -Skip:$skip {
         $wrong = ConvertTo-SecureString 'Zle-Haslo-PFX-5' -AsPlainText -Force
         $err = Invoke-WithStdErr { & $installScript -SourcePath $sourceDir -InstallDir $installDir -DataDir $dataDir -TlsCertificatePath $pfx.Path -TlsCertificatePassword $wrong -NoStart }
         $LASTEXITCODE | Should -Be 10
-        $err | Should -BeLike '*BŁĄD (10)*nieprawidłowe hasło*'
+        $err | Should -BeLike '*ERROR (10)*wrong password*'
         $err | Should -Not -Match 'Zle-Haslo-PFX-5'
         Should -Invoke Import-FakeSmtpPfxCertificate -Times 0
         Should -Invoke Set-FakeSmtpService -Times 0

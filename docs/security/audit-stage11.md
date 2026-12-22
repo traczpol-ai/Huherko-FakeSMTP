@@ -64,11 +64,11 @@ Where to find the results: the workflow `audit-stage11` waits for the other work
 
 ## Open points and recommendations
 
-| Severity | Point | Recommendation |
+| Severity | Point | Result |
 |---|---|---|
-| Low | `MAIL` before `EHLO` and loosely written addresses are accepted. | Kept on purpose: scripts and old devices depend on it. Do not use the server as a mail gateway. |
-| Info | The raw source shows a `Bcc:` header that the sender put there. | Kept on purpose: the stored source has to equal the sent one. Only accounts that may see all recipients should get access to such mail. |
-| Info | The installer (MSI texts, PowerShell scripts) and the descriptions of the two roles in the database are Polish. | Translate with the next change of the installer; the role descriptions need a database migration. |
+| Low | `MAIL` before `EHLO` and loosely written addresses were accepted. | Fixed after the audit (ADR-092): `503` without a greeting, `501` for a badly written address. |
+| Info | The raw source showed a `Bcc:` header that the sender put there. | Fixed after the audit (ADR-091): the header is shown only with the permission \"Can see all recipients\", which the administrator grants. |
+| Info | The installer (MSI texts, PowerShell scripts) and the descriptions of the two roles in the database were Polish. | Fixed after the audit (ADR-092): all of them are in English. |
 
 ## Not tested, not read
 

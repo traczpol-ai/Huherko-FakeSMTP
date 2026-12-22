@@ -183,7 +183,7 @@ jobs:
           "version=$v" >> $env:GITHUB_OUTPUT
           # MSI: trzy liczby (major<=255, minor<=255, build<=65535). Poza tagiem 0.0.<numer przebiegu>.
           if ($tag -match '^fork-v(\d+)\.(\d+)\.(\d+)$') { $m = "$($Matches[1]).$($Matches[2]).$($Matches[3])"; $u = "$($Matches[1]).$($Matches[2]).$([int] $Matches[3] + 1)" }
-          else { $m = "0.0.$($env:RUN_NUMBER)"; $u = "0.0.$([int] $env:RUN_NUMBER + 1)" }
+          else { $m = "0.0.$($env:RUN_NUMBER)"; $u = "200.0.$([int] $env:RUN_NUMBER + 1)" }  # 200.*: also newer than a published release
           "msiversion=$m" >> $env:GITHUB_OUTPUT
           "msiupgradeversion=$u" >> $env:GITHUB_OUTPUT
 
@@ -601,17 +601,29 @@ jobs:
           name: msi-upgrade-test
           path: msi-upgrade
 
+      # Releases up to 1.0.26 have a Polish installer (another ProductLanguage): the update must replace them.
+      - name: Published release for the update test
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download fork-v1.0.25 --repo $env:GITHUB_REPOSITORY --pattern '*.msi' --pattern '*.msi.sha256' --dir msi-released
+          if ($LASTEXITCODE -ne 0) { throw 'gh release download' }
+          $released = Get-ChildItem msi-released/*.msi | Select-Object -First 1
+          $expected = (Get-Content "$($released.FullName).sha256").Split(' ')[0]
+          if ((Get-FileHash $released.FullName -Algorithm SHA256).Hash.ToLowerInvariant() -ne $expected) { throw 'SHA256 of the published MSI' }
+
       - name: Suma SHA256 i test instalatora
         id: msitest
         shell: pwsh
         # Limit kroku: przy zawieszeniu krok konczy sie bledem, a logi MSI i dziennik zdarzen nizej i tak sa zbierane.
-        timeout-minutes: 12
+        timeout-minutes: 16
         run: |
           $msi = Get-ChildItem msi/*.msi | Select-Object -First 1
           $expected = (Get-Content "$($msi.FullName).sha256").Split(' ')[0]
           if ((Get-FileHash $msi.FullName -Algorithm SHA256).Hash.ToLowerInvariant() -ne $expected) { throw 'Zla suma SHA256 MSI' }
           pwsh -Version
-          ./deploy/windows/msi/tests/Invoke-MsiSmokeTest.ps1 -MsiPath $msi.FullName -UpgradeMsiPath (Get-ChildItem msi-upgrade/*.msi | Select-Object -First 1).FullName -LogDir msi-logs
+          ./deploy/windows/msi/tests/Invoke-MsiSmokeTest.ps1 -MsiPath $msi.FullName -UpgradeMsiPath (Get-ChildItem msi-upgrade/*.msi | Select-Object -First 1).FullName -ReleasedMsiPath (Get-ChildItem msi-released/*.msi | Select-Object -First 1).FullName -LogDir msi-logs
 
       # Tylko gdy test MSI ruszyl (katalog msi-logs tworzy skrypt testu).
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -671,9 +683,9 @@ jobs:
           cat > notes.md <<NOTES
           Huherko FakeSMTP ${TAG#fork-v}: a multi-user mail trap server with access control (ACL), based on smtp4dev (BSD 3-Clause license, full text in LICENSE.md in the package).
 
-          Server requirements (the installer does not install them, it only checks): Windows 10 1809 / Server 2019 or newer, x64, ASP.NET Core Runtime 11 (x64) with .NET Runtime 11, PowerShell 7.4+.
+          Server requirements (the installer does not install them, it only checks): Windows 10 1809 / Server 2019 or newer, x64, PowerShell 7.4+. The program is self-contained, no .NET runtime is needed.
 
-          Instalator MSI (\`HuherkoFakeSMTP-*-x64.msi\`): a step-by-step wizard or a silent installation, for example \`msiexec /i HuherkoFakeSMTP-<wersja>-x64.msi /qn ADMIN_PASSWORD=... FIREWALL_REMOTE_ADDRESSES=10.0.0.0/8\` (Intune, GPO, SCCM). Properties and error codes: docs/msi-installer.md.
+          MSI installer (\`HuherkoFakeSMTP-*-x64.msi\`): a step-by-step wizard or a silent installation, for example \`msiexec /i HuherkoFakeSMTP-<version>-x64.msi /qn ADMIN_PASSWORD=... FIREWALL_REMOTE_ADDRESSES=10.0.0.0/8\` (Intune, GPO, SCCM). Properties and error codes: docs/msi-installer.md.
 
           Zip package: extract it and run, in PowerShell 7 as administrator, \`.\install-service.ps1\`. IMAP and POP3 are off by default (\`-EnableImap\`, \`-EnablePop3\`).
 

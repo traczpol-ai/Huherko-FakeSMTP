@@ -636,6 +636,9 @@ namespace Huherko.FakeSmtp.Migrations
                     b.Property<string>("HeaderRecipients")
                         .HasColumnType("TEXT");
 
+                    b.Property<int?>("HiddenHeaderLength")
+                        .HasColumnType("INTEGER");
+
                     b.Property<long>("ImapUid")
                         .HasColumnType("INTEGER");
 
@@ -845,7 +848,7 @@ namespace Huherko.FakeSmtp.Migrations
                         new
                         {
                             Id = 1,
-                            Description = "Pełny dostęp do wszystkich wiadomości i konfiguracji",
+                            Description = "Full access to all messages and the configuration",
                             IsSystem = true,
                             Name = "Administrator",
                             NormalizedName = "ADMINISTRATOR"
@@ -853,7 +856,7 @@ namespace Huherko.FakeSmtp.Migrations
                         new
                         {
                             Id = 2,
-                            Description = "Dostęp tylko do wiadomości w zakresie reguł ACL",
+                            Description = "Access only to messages within the scope of the ACL rules",
                             IsSystem = true,
                             Name = "User",
                             NormalizedName = "USER"

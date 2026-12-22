@@ -92,14 +92,14 @@ namespace Huherko.FakeSmtp.MsiActions
             }
         }
 
-        /// <summary>Komunikat "BŁĄD (kod): ..." z install-service.ps1, a gdy go nie ma, ostatnie linie stderr.</summary>
+        /// <summary>Komunikat "ERROR (kod): ..." z install-service.ps1, a gdy go nie ma, ostatnie linie stderr.</summary>
         public static string ExtractMessage(string stderr)
         {
             if (string.IsNullOrWhiteSpace(stderr)) return string.Empty;
             string[] lines = stderr.Replace("\r", string.Empty).Split(new[] { '\n' }, StringSplitOptions.RemoveEmptyEntries);
             for (int i = lines.Length - 1; i >= 0; i--)
             {
-                if (lines[i].StartsWith("BŁĄD (", StringComparison.Ordinal)) return lines[i];
+                if (lines[i].StartsWith("ERROR (", StringComparison.Ordinal)) return lines[i];
             }
 
             int take = Math.Min(3, lines.Length);

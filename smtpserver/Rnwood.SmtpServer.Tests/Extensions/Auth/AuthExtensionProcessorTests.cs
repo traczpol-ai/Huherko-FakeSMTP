@@ -14,6 +14,7 @@ public class AuthExtensionProcessorTests
     public async Task GetEHLOKeywords_ReturnsIdentifiers()
     {
         TestMocks mocks = new TestMocks();
+        mocks.Session.Object.ClientName = "client.example.com";
         mocks.Connection.Setup(c => c.MailVerb).Returns(new MailVerb());
         mocks.ServerOptions.Setup(sb => sb.IsAuthMechanismEnabled(
             It.IsAny<IConnection>(),
@@ -40,6 +41,7 @@ public class AuthExtensionProcessorTests
     public async Task MailFrom_AllowsAuthParameterWithValue()
     {
         TestMocks mocks = new TestMocks();
+        mocks.Session.Object.ClientName = "client.example.com";
         mocks.Connection.Setup(c => c.MailVerb).Returns(new MailVerb());
         mocks.Connection.Setup(c => c.NewMessage()).ReturnsAsync(() => {
             var message = new MemoryMessageBuilder();
@@ -58,6 +60,7 @@ public class AuthExtensionProcessorTests
     public async Task MailFrom_AllowsAuthParameterWithEmptyPlaceholderValue()
     {
         TestMocks mocks = new TestMocks();
+        mocks.Session.Object.ClientName = "client.example.com";
         mocks.Connection.Setup(c => c.MailVerb).Returns(new MailVerb());
         mocks.Connection.Setup(c => c.NewMessage()).ReturnsAsync(() => {
             var message = new MemoryMessageBuilder();
@@ -76,6 +79,7 @@ public class AuthExtensionProcessorTests
     public async Task MailFrom_DoesNotAllowAuthParameterWithEmptyValue()
     {
         TestMocks mocks = new TestMocks();
+        mocks.Session.Object.ClientName = "client.example.com";
         mocks.Connection.Setup(c => c.MailVerb).Returns(new MailVerb());
         mocks.Connection.Setup(c => c.NewMessage()).ReturnsAsync(() => {
             var message = new MemoryMessageBuilder();

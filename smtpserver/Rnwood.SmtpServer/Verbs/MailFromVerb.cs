@@ -3,9 +3,6 @@
 // Licensed under the BSD license. See LICENSE.md file in the project root for full license information.
 // </copyright>
 
-using System;
-using System.Collections.Generic;
-using System.Linq;
 using System.Threading.Tasks;
 
 namespace Rnwood.SmtpServer.Verbs;
@@ -46,6 +43,15 @@ public class MailFromVerb : IVerb
     /// <inheritdoc />
     public async Task Process(IConnection connection, SmtpCommand command)
     {
+        // RFC 5321, 4.1.1.1 and 4.1.4: a transaction needs EHLO or HELO first (again after STARTTLS, RFC 3207, 4.2).
+        if (connection.Session.ClientName == null)
+        {
+            await connection.WriteResponse(new SmtpResponse(
+                StandardSmtpResponseCode.BadSequenceOfCommands,
+                "Send EHLO or HELO first")).ConfigureAwait(false);
+            return;
+        }
+
         if (connection.CurrentMessage != null)
         {
             await connection.WriteResponse(new SmtpResponse(
@@ -54,32 +60,24 @@ public class MailFromVerb : IVerb
             return;
         }
 
-        if (command.ArgumentsText.Length == 0)
+        // RFC 5321, 3.3 and 4.1.1.2: "MAIL FROM:", an address in angle brackets (or <> for a bounce), then parameters.
+        if (!SmtpPath.TryParse(command, out string from, out string[] parameters))
         {
             await connection.WriteResponse(
                 new SmtpResponse(
                     StandardSmtpResponseCode.SyntaxErrorInCommandArguments,
-                    "Must specify from address or <>")).ConfigureAwait(false);
+                    "Must specify from address as MAIL FROM:<address> or MAIL FROM:<>")).ConfigureAwait(false);
             return;
         }
 
-        ArgumentsParser argumentsParser = new ArgumentsParser(command.ArgumentsText);
-        IReadOnlyCollection<string> arguments = argumentsParser.Arguments;
-
-        string from = arguments.First();
-
-        // RFC 5321 Section 4.1.1.2 - Address must be enclosed in angle brackets
-        if (!from.StartsWith("<", StringComparison.Ordinal) ||
-            !from.EndsWith(">", StringComparison.Ordinal))
+        if (from.Length > 0 && !SmtpPath.IsMailbox(from))
         {
             await connection.WriteResponse(
                 new SmtpResponse(
                     StandardSmtpResponseCode.SyntaxErrorInCommandArguments,
-                    "Must specify from address <address> or <>")).ConfigureAwait(false);
+                    "The from address must have the form user@domain")).ConfigureAwait(false);
             return;
         }
-
-        from = from.Remove(0, 1).Remove(from.Length - 2);
 
         await connection.Server.Options.OnMessageStart(connection, from).ConfigureAwait(false);
         await connection.NewMessage().ConfigureAwait(false);
@@ -88,7 +86,7 @@ public class MailFromVerb : IVerb
 
         try
         {
-            await ParameterProcessorMap.Process(connection, arguments.Skip(1).ToArray(), true).ConfigureAwait(false);
+            await ParameterProcessorMap.Process(connection, parameters, true).ConfigureAwait(false);
             await connection.WriteResponse(new SmtpResponse(StandardSmtpResponseCode.OK, "New message started"))
                 .ConfigureAwait(false);
         }

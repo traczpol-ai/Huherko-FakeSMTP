@@ -46,26 +46,26 @@ namespace Huherko.FakeSmtp.MsiActions
 
         public static readonly IReadOnlyDictionary<int, string> Titles = new Dictionary<int, string>
         {
-            [MissingPowerShell] = "Brak PowerShell 7.4 lub nowszego",
-            [UnsupportedWindows] = "Nieobsługiwana wersja Windows",
-            [NotElevated] = "Instalacja wymaga uprawnień administratora",
-            [PortInUse] = "Port jest zajęty przez inny program",
-            [ServiceConflict] = "Konflikt z istniejącą usługą HuherkoFakeSMTP",
-            [InvalidProperty] = "Błędna wartość właściwości instalatora",
-            [InvalidAdminAccount] = "Login albo hasło administratora nie spełnia wymagań",
-            [MissingAdminPassword] = "Podano ADMIN_USER bez ADMIN_PASSWORD",
-            [InvalidTlsCertificate] = "Plik PFX z certyfikatem TLS nie nadaje się do użycia",
-            [ScriptInvalidParameters] = "Skrypt instalacji odrzucił parametry",
-            [ScriptAdminNotCreated] = "Nie utworzono administratora",
-            [ScriptVerifyFailed] = "Weryfikacja po instalacji wykryła błędy",
-            [ScriptFailed] = "Błąd skryptu instalacji usługi",
-            [ScriptTimeout] = "Skrypt instalacji nie zakończył się w wyznaczonym czasie",
-            [UninstallIncomplete] = "Odinstalowanie nie usunęło wszystkiego",
+            [MissingPowerShell] = "PowerShell 7.4 or later is missing",
+            [UnsupportedWindows] = "Unsupported Windows version",
+            [NotElevated] = "The installation requires administrator rights",
+            [PortInUse] = "The port is used by another program",
+            [ServiceConflict] = "Conflict with the existing HuherkoFakeSMTP service",
+            [InvalidProperty] = "Invalid value of an installer property",
+            [InvalidAdminAccount] = "The administrator login or password does not meet the requirements",
+            [MissingAdminPassword] = "ADMIN_USER was given without ADMIN_PASSWORD",
+            [InvalidTlsCertificate] = "The PFX file with the TLS certificate cannot be used",
+            [ScriptInvalidParameters] = "The installation script rejected the parameters",
+            [ScriptAdminNotCreated] = "The administrator was not created",
+            [ScriptVerifyFailed] = "The check after the installation found errors",
+            [ScriptFailed] = "The service installation script failed",
+            [ScriptTimeout] = "The installation script did not finish in time",
+            [UninstallIncomplete] = "The removal did not delete everything",
         };
 
         public static string Format(int code, string detail)
         {
-            string title = Titles.TryGetValue(code, out var t) ? t : "Błąd";
+            string title = Titles.TryGetValue(code, out var t) ? t : "Error";
             return string.IsNullOrWhiteSpace(detail) ? $"FAKESMTP-{code}: {title}." : $"FAKESMTP-{code}: {title}. {detail}";
         }
     }

@@ -49,6 +49,7 @@ FEATURES = [
     ("ACL.groups_and_objects", "Access control", "User groups, object groups, expressions", "Server/Acl", ["Identity.UserGroup", "Acl.AclObjectGroup", "Acl.GroupAccessRules"]),
     ("ACL.shares_and_transfer", "Access control", "Message sharing and transfer", "Controllers/MessageSharesController.cs", ["Acl.MessageShare", "Acl.MessageTransfer"]),
     ("ACL.read_state_and_folders", "Access control", "Per-user read state and folders", "Server/MailAccess", ["Acl.UserFolder", "Acl.UserReadState"]),
+    ("ACL.bcc_header", "Access control", "Bcc header only with the permission to see all recipients", "Server/Acl/HiddenRecipientHeaders.cs", ["Acl.BccHeaderVisibility"]),
     ("ACL.migrations", "Access control", "Database migrations keep data", "Migrations", ["DBMigrations.", "Acl.MessageAclMigration", "Acl.UpgradeCompatibility", "Acl.GroupAccessRulesMigration"]),
     # ---- accounts ----------------------------------------------------------------------------------------------
     ("AUTH.accounts_passwords", "Accounts", "Local accounts, password policy, lockout", "Server/Identity", ["Identity.AccountService", "Identity.PasswordPolicy", "Identity.AppPasswordHasher", "Identity.UserAdministration", "Identity.WebSession", "Identity.WebAuthorization"]),

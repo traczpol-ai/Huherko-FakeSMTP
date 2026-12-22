@@ -21,7 +21,7 @@ namespace Huherko.FakeSmtp.Data
                         Id = Role.AdministratorId,
                         Name = Role.AdministratorName,
                         NormalizedName = Role.AdministratorName.ToUpperInvariant(),
-                        Description = "Pełny dostęp do wszystkich wiadomości i konfiguracji",
+                        Description = "Full access to all messages and the configuration",
                         IsSystem = true,
                     },
                     new Role
@@ -29,7 +29,7 @@ namespace Huherko.FakeSmtp.Data
                         Id = Role.UserId,
                         Name = Role.UserName,
                         NormalizedName = Role.UserName.ToUpperInvariant(),
-                        Description = "Dostęp tylko do wiadomości w zakresie reguł ACL",
+                        Description = "Access only to messages within the scope of the ACL rules",
                         IsSystem = true,
                     });
             });

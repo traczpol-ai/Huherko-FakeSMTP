@@ -73,7 +73,7 @@ The Messages tab shows the messages you are allowed to see. What you see is deci
 
 Columns: received date, sender, recipients ("To" or "Delivered to"), subject, attachment indicator and relay indicator. Click a column header to sort (ascending or descending). Unread messages are shown in bold. The paging control below the list moves between pages; the page size is set in Settings (User Settings) by administrators and defaults to the server's client option.
 
-Details about recipients: from the SMTP envelope you see only addresses that appear in the To or Cc headers of the message plus your own addresses, unless an administrator gave you the permission "Can see all recipients (incl. BCC)". Hidden recipients are also invisible in search and sorting.
+Details about recipients: from the SMTP envelope you see only addresses that appear in the To or Cc headers of the message plus your own addresses, unless an administrator gave you the permission "Can see all recipients (incl. BCC)". Hidden recipients are also invisible in search and sorting, and a `Bcc` header is left out of the source, the download, the exports and your mail client. If an administrator changes this permission, your mail client downloads the messages again.
 
 ### Toolbar of the list
 

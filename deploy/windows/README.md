@@ -66,9 +66,9 @@ $cred = Get-Credential admin          # or a PSCredential from SecretManagement
 From automation tools (the MSI installer does this) the password can be given as one line on standard input:
 `-AdminPasswordFromStdin`.
 
-`install-service.ps1` exit codes: `0` success, `10` invalid parameters or ASP.NET Core Runtime 11 missing (before
+`install-service.ps1` exit codes: `0` success, `10` invalid parameters (before
 any change), `11` the administrator was not created, `12` post-install verification found an error, others = unexpected
-error. The cause is in the `BŁĄD (<code>): ...` (the script's messages are currently in Polish) line on stderr.
+error. The cause is in the `ERROR (<code>): ...` line on stderr.
 
 Update: run `install-service.ps1` from the new package. Parameters not given (`-DataDir`, `-ServiceAccount`,
 `-FirewallRemoteAddress`, `-FirewallProfile`, `-SkipFirewall`) are taken from the previous installation (`deployment.json`),

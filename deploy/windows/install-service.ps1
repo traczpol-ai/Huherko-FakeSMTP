@@ -2,107 +2,108 @@
 #Requires -RunAsAdministrator
 <#
 .SYNOPSIS
-    Instaluje albo aktualizuje Huherko FakeSMTP jako usługę Windows (etap 12, ADR-032).
+    Installs or updates Huherko FakeSMTP as a Windows service (ADR-032).
 
 .DESCRIPTION
-    Kroki:
-      1. kopiuje program (self-contained win-x64) do -InstallDir i zabezpiecza ACL katalogu programu,
-      2. tworzy albo aktualizuje usługę (domyślnie konto wirtualne NT SERVICE\<usługa>, start automatyczny,
-         restart po awarii), wiersz poleceń: "<exe>" --service "--baseappdatapath=<DataDir>",
-         i rejestruje źródło "HuherkoFakeSMTP" w dzienniku zdarzeń Application (konto usługi nie może zrobić tego samo),
-      3. tworzy -DataDir z ACL bez dziedziczenia (SYSTEM, Administrators, konto usługi),
-      3a. opcjonalnie importuje certyfikat TLS z pliku PFX (-TlsCertificatePath) do magazynu LocalMachine\My
-         (klucz nieeksportowalny, odczyt tylko dla konta usługi); program używa go po odcisku, hasło PFX nie jest zapisywane,
-      4. zapisuje podane porty/adresy do <DataDir>\appsettings.json (tylko jawnie podane parametry);
-         IMAP i POP3 są domyślnie WYŁĄCZONE (pierwsza instalacja zapisuje ImapPort/Pop3Port = null); włącz je
-         świadomie: -EnableImap / -EnablePop3 (porty 143 / 110) albo -ImapPort / -Pop3Port,
-      5. tworzy pierwszego administratora, jeśli jeszcze go nie ma: hasło z Read-Host -AsSecureString
-         (albo z -AdminCredential) trafia do Huherko FakeSMTP wyłącznie przez stdin,
-      6. synchronizuje reguły zapory (grupa "HuherkoFakeSMTP", tylko TCP, tylko program Huherko FakeSMTP, tylko -FirewallRemoteAddress),
-      7. uruchamia usługę i wywołuje verify-installation.ps1.
+    Steps:
+      1. copies the program (self-contained win-x64) to -InstallDir and secures the ACL of the program directory,
+      2. creates or updates the service (by default the virtual account NT SERVICE\<service>, automatic start,
+         restart after a failure), command line: "<exe>" --service "--baseappdatapath=<DataDir>",
+         and registers the source "HuherkoFakeSMTP" in the Application event log (the service account cannot do this itself),
+      3. creates -DataDir with an ACL without inheritance (SYSTEM, Administrators, the service account),
+      3a. optionally imports a TLS certificate from a PFX file (-TlsCertificatePath) to the LocalMachine\My store
+         (non-exportable key, readable only by the service account); the program uses it by thumbprint, the PFX password is not saved,
+      4. writes the given ports/addresses to <DataDir>\appsettings.json (only parameters given explicitly);
+         IMAP and POP3 are OFF by default (the first installation writes ImapPort/Pop3Port = null); enable them
+         deliberately: -EnableImap / -EnablePop3 (ports 143 / 110) or -ImapPort / -Pop3Port,
+      5. creates the first administrator if there is none yet: the password from Read-Host -AsSecureString
+         (or from -AdminCredential) reaches Huherko FakeSMTP only through stdin,
+      6. synchronises the firewall rules (group "HuherkoFakeSMTP", TCP only, only the Huherko FakeSMTP program, only -FirewallRemoteAddress),
+      7. starts the service and runs verify-installation.ps1.
 
-    Ponowne uruchomienie aktualizuje instalację (program, konfigurację usługi, reguły zapory), dane zostają.
-    Parametry niepodane przy ponownym uruchomieniu (-DataDir, -ServiceAccount, -FirewallRemoteAddress, -FirewallProfile,
-    -SkipFirewall) są brane z poprzedniej instalacji (<InstallDir>\deployment.json), a dopiero potem z wartości domyślnych.
-    Tak samo działa instalator MSI (deploy/windows/msi), który wywołuje ten skrypt.
+    Running the script again updates the installation (program, service configuration, firewall rules); the data is kept.
+    Parameters not given on a later run (-DataDir, -ServiceAccount, -FirewallRemoteAddress, -FirewallProfile,
+    -SkipFirewall) are taken from the previous installation (<InstallDir>\deployment.json) and only then from the defaults.
+    The MSI installer (deploy/windows/msi) works the same way, because it runs this script.
 
-    Program jest self-contained: nie wymaga zainstalowanego środowiska .NET.
+    The program is self-contained: it does not need an installed .NET runtime.
 
-    Kody wyjścia: 0 sukces, 10 błędne parametry (nic nie zmieniono), 11 nie utworzono administratora,
-    12 weryfikacja po instalacji wykryła błąd (FAIL), 1 inny błąd.
+    Exit codes: 0 success, 10 invalid parameters (nothing was changed), 11 the administrator was not created,
+    12 the check after the installation found an error (FAIL), 1 another error.
 
 .PARAMETER SourcePath
-    Katalog z opublikowanym programem (Huherko.FakeSmtp.exe + wwwroot). Domyślnie .\app obok skryptu (układ paczki z CI).
+    Directory with the published program (Huherko.FakeSmtp.exe + wwwroot). Default: .\app next to the script (the layout of the CI package).
 
 .PARAMETER ServiceAccount
-    Virtual (domyślnie: NT SERVICE\<ServiceName>), LocalService, NetworkService, gMSA (DOMENA\nazwa$) albo konto
-    DOMENA\nazwa z -ServiceCredential (konto musi mieć prawo "Log on as a service"). LocalSystem jest odrzucane.
+    Virtual (default: NT SERVICE\<ServiceName>), LocalService, NetworkService, a gMSA (DOMAIN\name$) or an account
+    DOMAIN\name with -ServiceCredential (the account needs the "Log on as a service" right). LocalSystem is refused.
 
 .PARAMETER AdminUser
-    Przestarzały i ignorowany: login pierwszego administratora jest stały ('admin') i nie można go zmienić. Parametr
-    zostaje tylko po to, by starsze wywołania nie kończyły się błędem; skrypt wypisuje wtedy ostrzeżenie.
+    Obsolete and ignored: the login of the first administrator is fixed ('admin') and cannot be changed. The parameter
+    stays only so that older calls do not fail; the script then writes a warning.
 
 .PARAMETER AdminCredential
-    Do instalacji nienadzorowanej: hasło pierwszego administratora jako PSCredential (login musi być 'admin') (np. z Get-Credential
-    albo z sejfu sekretów). Nigdy nie podawaj hasła jawnym tekstem w wierszu poleceń.
+    For an unattended installation: the password of the first administrator as a PSCredential (the login must be 'admin'), for
+    example from Get-Credential or a secret vault. Never give the password in plain text on the command line.
 
 .PARAMETER AdminPasswordFromStdin
-    Do wywołań z innego programu (instalator MSI): hasło pierwszego administratora jest czytane jako jedna linia ze
-    standardowego wejścia (stdin) skryptu. Login jest stały ('admin'). Hasło nie pojawia się w argumentach ani w logach.
+    For calls from another program (the MSI installer): the password of the first administrator is read as one line from
+    the standard input (stdin) of the script. The login is fixed ('admin'). The password does not appear in arguments or logs.
 
 .PARAMETER TlsCertificatePath
-    Pełna ścieżka do pliku PFX (PKCS#12) z certyfikatem TLS i kluczem prywatnym. Skrypt sprawdza plik przed jakąkolwiek
-    zmianą (hasło, klucz prywatny, daty ważności, EKU Server Authentication), importuje go do LocalMachine\My i ustawia
-    ServerOptions:TlsCertificateStoreThumbprint. SMTP dostaje -TlsMode (domyślnie StartTls), POP3 - STLS (StartTls).
-    IMAP na porcie domyślnym zostaje bez TLS; dodatkowe listenery IMAP z TLS dodasz w panelu (zakładka Listeners).
-    Bez tego parametru ponowna instalacja nie zmienia certyfikatu.
+    Full path of a PFX (PKCS#12) file with the TLS certificate and its private key. The script checks the file before any
+    change (password, private key, validity dates, EKU Server Authentication), imports it to LocalMachine\My and sets
+    ServerOptions:TlsCertificateStoreThumbprint. SMTP gets -TlsMode (default StartTls), POP3 gets STLS (StartTls).
+    IMAP on the default port stays without TLS; add further IMAP listeners with TLS in the web panel (Listeners tab).
+    Without this parameter a repeated installation does not change the certificate.
 
 .PARAMETER TlsCertificatePassword
-    Hasło pliku PFX jako SecureString (np. Read-Host -AsSecureString). Bez niego i bez -TlsCertificatePasswordFromStdin
-    skrypt zapyta o hasło bez echa (Enter = plik bez hasła). Hasło nie jest nigdzie zapisywane.
+    Password of the PFX file as a SecureString (for example Read-Host -AsSecureString). Without it and without
+    -TlsCertificatePasswordFromStdin the script asks for the password without echo (Enter = file without a password).
+    The password is not saved anywhere.
 
 .PARAMETER TlsCertificatePasswordFromStdin
-    Do wywołań z innego programu (instalator MSI): hasło pliku PFX jest czytane jako jedna linia ze stdin, PO linii
-    z hasłem administratora (gdy jest też -AdminPasswordFromStdin). Pusta linia = plik bez hasła.
+    For calls from another program (the MSI installer): the PFX file password is read as one line from stdin, AFTER the line
+    with the administrator password (when -AdminPasswordFromStdin is also given). An empty line = file without a password.
 
 .PARAMETER TlsMode
-    Tryb TLS dla SMTP: StartTls (domyślnie przy nowym certyfikacie; STARTTLS na zwykłym porcie), ImplicitTls (TLS od
-    pierwszego bajtu, np. port 465) albo None (wyłącza TLS dla SMTP i POP3, certyfikat zostaje w magazynie).
+    TLS mode for SMTP: StartTls (default with a new certificate; STARTTLS on the normal port), ImplicitTls (TLS from
+    the first byte, for example port 465) or None (turns TLS off for SMTP and POP3; the certificate stays in the store).
 
 .PARAMETER WebHttps
-    ADR-052: panel WWW używa certyfikatu TLS serwera (ServerOptions:WebHttps) na adresach https://. Wymaga certyfikatu
-    (-TlsCertificatePath albo zainstalowanego wcześniej); gdy Urls nie ma adresu https://, dopisuje https://<host>:443 (standardowy port HTTPS).
-    Pierwsza instalacja z -TlsCertificatePath włącza https i przekierowanie sama (wyłączysz: -DisableWebHttps);
-    aktualizacja bez tych przełączników nie zmienia ustawień panelu.
+    ADR-052: the web panel uses the TLS certificate of the server (ServerOptions:WebHttps) on https:// addresses. Requires a
+    certificate (-TlsCertificatePath or one installed earlier); when Urls has no https:// address, https://<host>:443 (the standard HTTPS port) is added.
+    The first installation with -TlsCertificatePath turns https and the redirect on by itself (to turn it off: -DisableWebHttps);
+    an update without these switches does not change the settings of the web panel.
 
 .PARAMETER WebHttpsRedirect
-    Włącza przekierowanie http:// na https:// panelu (implikuje -WebHttps). -DisableWebHttpsRedirect je wyłącza.
+    Turns on the redirect from http:// to https:// of the web panel (implies -WebHttps). -DisableWebHttpsRedirect turns it off.
 
 .PARAMETER DisableWebHttps
-    Wyłącza https panelu i przekierowanie (adresy z -WebUrls zostają; panel wraca do adresów http://).
+    Turns off https of the web panel and the redirect (the addresses from -WebUrls stay; the panel goes back to http:// addresses).
 
 .PARAMETER EnableImap
-    Włącza IMAP (domyślnie wyłączony) na porcie 143 albo na porcie już zapisanym w ustawieniach.
-    -ImapPort <port> też włącza IMAP. Ponowna instalacja bez tych parametrów nie zmienia stanu IMAP.
+    Turns IMAP on (off by default) on port 143 or on the port already saved in the settings.
+    -ImapPort <port> also turns IMAP on. A repeated installation without these parameters does not change the state of IMAP.
 
 .PARAMETER EnablePop3
-    Włącza POP3 (domyślnie wyłączony) na porcie 110 albo na porcie już zapisanym w ustawieniach.
-    -Pop3Port <port> też włącza POP3. Ponowna instalacja bez tych parametrów nie zmienia stanu POP3.
+    Turns POP3 on (off by default) on port 110 or on the port already saved in the settings.
+    -Pop3Port <port> also turns POP3 on. A repeated installation without these parameters does not change the state of POP3.
 
 .PARAMETER DisableImap
-    Wyłącza IMAP także wtedy, gdy był włączony (np. w panelu). Analogicznie -DisablePop3.
+    Turns IMAP off also when it was turned on (for example in the web panel). -DisablePop3 works the same way.
 
 .PARAMETER FirewallRemoteAddress
-    Skąd wolno łączyć się z listenerami: LocalSubnet (domyślnie), Intranet, adresy IP, podsieci CIDR, zakresy a-b.
-    Any, Internet i 0.0.0.0/0 są odrzucane.
+    Who can connect to the listeners: LocalSubnet (default), Intranet, IP addresses, CIDR subnets, ranges a-b.
+    Any, Internet and 0.0.0.0/0 are refused.
 
 .EXAMPLE
     .\install-service.ps1
-    Instalacja z domyślnymi ustawieniami; hasło administratora zostanie odczytane bez echa.
+    Installation with the default settings; the administrator password is read without echo.
 
 .EXAMPLE
     .\install-service.ps1 -SmtpPort 25 -EnableImap -FirewallRemoteAddress 10.20.0.0/16 -AdminCredential (Get-Credential)
-    SMTP na porcie 25 i IMAP na 143; POP3 zostaje wyłączony.
+    SMTP on port 25 and IMAP on 143; POP3 stays off.
 #>
 [CmdletBinding()]
 param(
@@ -153,7 +154,7 @@ $script:ExitAdminNotCreated = 11
 $script:ExitVerifyFailed = 12
 
 function Exit-Install([int] $Code, [string] $Message) {
-    [Console]::Error.WriteLine("BŁĄD ($Code): $Message")
+    [Console]::Error.WriteLine("ERROR ($Code): $Message")
     exit $Code
 }
 
@@ -171,27 +172,27 @@ try {
     $SkipFirewall = [switch] $resolved.SkipFirewall
     $account = Resolve-FakeSmtpServiceAccount -ServiceName $ServiceName -Account $ServiceAccount
     if ($account.NeedsPassword -and $null -eq $ServiceCredential) {
-        throw "Konto $($account.StartName) wymaga -ServiceCredential (Get-Credential). Hasło nie jest przyjmowane jawnym tekstem."
+        throw "Account $($account.StartName) requires -ServiceCredential (Get-Credential). A plain text password is not accepted."
     }
     $remote = @()
     if (-not $SkipFirewall) { $remote = Assert-FakeSmtpFirewallRemoteAddress -RemoteAddress $FirewallRemoteAddress }
-    if ($DisableImap -and ($EnableImap -or $PSBoundParameters.ContainsKey('ImapPort'))) { throw 'Podaj -EnableImap/-ImapPort albo -DisableImap, nie oba.' }
-    if ($DisablePop3 -and ($EnablePop3 -or $PSBoundParameters.ContainsKey('Pop3Port'))) { throw 'Podaj -EnablePop3/-Pop3Port albo -DisablePop3, nie oba.' }
+    if ($DisableImap -and ($EnableImap -or $PSBoundParameters.ContainsKey('ImapPort'))) { throw 'Give -EnableImap/-ImapPort or -DisableImap, not both.' }
+    if ($DisablePop3 -and ($EnablePop3 -or $PSBoundParameters.ContainsKey('Pop3Port'))) { throw 'Give -EnablePop3/-Pop3Port or -DisablePop3, not both.' }
     if ($BindAddress) {
         $parsed = $null
-        if (-not [System.Net.IPAddress]::TryParse($BindAddress, [ref] $parsed)) { throw "-BindAddress musi być adresem IP ('$BindAddress')." }
+        if (-not [System.Net.IPAddress]::TryParse($BindAddress, [ref] $parsed)) { throw "-BindAddress must be an IP address ('$BindAddress')." }
     }
     # Login pierwszego administratora jest stały (ADR-067).
     $script:FixedAdminLogin = 'admin'
     if ($PSBoundParameters.ContainsKey('AdminUser')) {
-        Write-Warning "-AdminUser jest ignorowany: login pierwszego administratora jest stały ('$script:FixedAdminLogin')."
+        Write-Warning "-AdminUser is ignored: the login of the first administrator is fixed ('$script:FixedAdminLogin')."
     }
     if ($null -ne $AdminCredential -and $AdminCredential.UserName -ne $script:FixedAdminLogin) {
-        throw "Login w -AdminCredential musi być '$script:FixedAdminLogin' (login pierwszego administratora jest stały)."
+        throw "The login in -AdminCredential must be '$script:FixedAdminLogin' (the login of the first administrator is fixed)."
     }
 
     if ($AdminPasswordFromStdin) {
-        if ($null -ne $AdminCredential) { throw 'Podaj -AdminCredential albo -AdminPasswordFromStdin, nie oba.' }
+        if ($null -ne $AdminCredential) { throw 'Give -AdminCredential or -AdminPasswordFromStdin, not both.' }
         $AdminCredential = Read-FakeSmtpPasswordFromStdin -UserName $script:FixedAdminLogin
     }
 
@@ -201,11 +202,11 @@ try {
     $previousSettingsFile = Join-Path ([System.IO.Path]::GetFullPath($DataDir)) 'appsettings.json'
     if (Test-Path -LiteralPath $previousSettingsFile) { $previousSettings = Get-Content -LiteralPath $previousSettingsFile -Raw }
     $previousThumbprint = Get-FakeSmtpConfiguredTlsThumbprint -Previous $previous -SettingsJson $previousSettings
-    if (($TlsCertificatePasswordFromStdin -or $null -ne $TlsCertificatePassword) -and -not $TlsCertificatePath) { throw 'Hasło pliku PFX podano bez -TlsCertificatePath.' }
-    if ($TlsCertificatePasswordFromStdin -and $null -ne $TlsCertificatePassword) { throw 'Podaj -TlsCertificatePassword albo -TlsCertificatePasswordFromStdin, nie oba.' }
+    if (($TlsCertificatePasswordFromStdin -or $null -ne $TlsCertificatePassword) -and -not $TlsCertificatePath) { throw 'The PFX file password was given without -TlsCertificatePath.' }
+    if ($TlsCertificatePasswordFromStdin -and $null -ne $TlsCertificatePassword) { throw 'Give -TlsCertificatePassword or -TlsCertificatePasswordFromStdin, not both.' }
     if ($TlsCertificatePath) {
-        if ($TlsCertificatePasswordFromStdin) { $TlsCertificatePassword = Read-FakeSmtpSecretFromStdin -Description 'hasło pliku PFX' -AllowEmpty }
-        elseif ($null -eq $TlsCertificatePassword) { $TlsCertificatePassword = Read-Host 'Hasło pliku PFX (Enter = plik bez hasła)' -AsSecureString }
+        if ($TlsCertificatePasswordFromStdin) { $TlsCertificatePassword = Read-FakeSmtpSecretFromStdin -Description 'the PFX file password' -AllowEmpty }
+        elseif ($null -eq $TlsCertificatePassword) { $TlsCertificatePassword = Read-Host 'PFX file password (Enter = file without a password)' -AsSecureString }
         $configuredHostName = ''
         if (-not [string]::IsNullOrWhiteSpace($previousSettings)) {
             try { $ps = $previousSettings | ConvertFrom-Json -ErrorAction Stop; if ($null -ne $ps.ServerOptions -and $null -ne $ps.ServerOptions.PSObject.Properties['HostName']) { $configuredHostName = [string] $ps.ServerOptions.HostName } } catch { $configuredHostName = '' }
@@ -224,14 +225,14 @@ try {
     $SourcePath = [System.IO.Path]::GetFullPath($SourcePath)
     $DataDir = [System.IO.Path]::GetFullPath($DataDir)
     # Instalacja zmienia uprawnienia całego katalogu danych, a odinstalowanie go usuwa (S11-021).
-    if (-not (Test-FakeSmtpSafeDataDirectory -Path $DataDir)) { throw "Katalog danych $DataDir jest katalogiem systemowym albo głównym dysku. Podaj osobny podkatalog (-DataDir)." }
-    if (-not (Test-FakeSmtpSafeDataDirectory -Path $InstallDir)) { throw "Katalog programu $InstallDir jest katalogiem systemowym albo głównym dysku. Podaj osobny podkatalog (-InstallDir)." }
+    if (-not (Test-FakeSmtpSafeDataDirectory -Path $DataDir)) { throw "The data directory $DataDir is a system directory or the root of a drive. Give a separate subdirectory (-DataDir)." }
+    if (-not (Test-FakeSmtpSafeDataDirectory -Path $InstallDir)) { throw "The program directory $InstallDir is a system directory or the root of a drive. Give a separate subdirectory (-InstallDir)." }
     $sourceExe = Join-Path $SourcePath 'Huherko.FakeSmtp.exe'
     if (-not (Test-Path -LiteralPath $sourceExe)) {
-        throw "Nie znaleziono $sourceExe. Podaj -SourcePath z opublikowanym programem (self-contained win-x64)."
+        throw "$sourceExe was not found. Give -SourcePath with the published program (self-contained win-x64)."
     }
     if ($DataDir.TrimEnd('\') -ieq $InstallDir.TrimEnd('\') -or $DataDir.StartsWith($InstallDir.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase)) {
-        throw 'Katalog danych nie może leżeć w katalogu programu (inne uprawnienia i aktualizacje programu).'
+        throw 'The data directory cannot be inside the program directory (different permissions, and program updates).'
     }
 }
 catch {
@@ -242,12 +243,12 @@ $exePath = Join-Path $InstallDir 'Huherko.FakeSmtp.exe'
 # --- 1. Program -----------------------------------------------------------------------------------------
 $existing = Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
 if ($null -ne $existing -and $existing.Status -ne 'Stopped') {
-    Write-Step "Zatrzymanie usługi $ServiceName (aktualizacja)"
+    Write-Step "Stopping service $ServiceName (update)"
     # Czeka także na koniec procesu, żeby kopiowanie nie trafiło na zablokowany Huherko.FakeSmtp.exe.
     Stop-FakeSmtpService -Name $ServiceName -Confirm:$false
 }
 
-Write-Step "Kopiowanie programu do $InstallDir"
+Write-Step "Copying the program to $InstallDir"
 if (-not (Test-Path -LiteralPath $InstallDir)) { New-Item -ItemType Directory -Path $InstallDir | Out-Null }
 Set-FakeSmtpInstallDirAcl -Path $InstallDir
 if ($SourcePath.TrimEnd('\') -ine $InstallDir.TrimEnd('\')) {
@@ -263,35 +264,35 @@ if ($PSScriptRoot.TrimEnd('\') -ine $deployDir.TrimEnd('\')) {
 }
 
 # --- 2. Usługa ------------------------------------------------------------------------------------------
-Write-Step "Usługa $ServiceName jako $($account.StartName)"
+Write-Step "Service $ServiceName as $($account.StartName)"
 $binaryPath = Get-FakeSmtpServiceBinaryPath -ExePath $exePath -DataDir $DataDir
 Set-FakeSmtpService -Name $ServiceName -BinaryPath $binaryPath -Account $account -Credential $ServiceCredential
 Register-FakeSmtpEventSource
 
 # --- 3. Katalog danych ----------------------------------------------------------------------------------
-Write-Step "Katalog danych $DataDir (ACL: SYSTEM, Administrators, $($account.StartName))"
+Write-Step "Data directory $DataDir (ACL: SYSTEM, Administrators, $($account.StartName))"
 Set-FakeSmtpDataDirAcl -Path $DataDir -ServiceIdentity $account.AclIdentity
 
 # --- 3a. Certyfikat TLS ---------------------------------------------------------------------------------
 $tlsThumbprint = $previousThumbprint
 if ($null -ne $pfx) {
-    Write-Step "Certyfikat TLS $($pfx.Subject) (odcisk $($pfx.Thumbprint), ważny do $($pfx.NotAfter.ToString('yyyy-MM-dd'))) do magazynu LocalMachine\My"
+    Write-Step "TLS certificate $($pfx.Subject) (thumbprint $($pfx.Thumbprint), valid until $($pfx.NotAfter.ToString('yyyy-MM-dd'))) to the LocalMachine\My store"
     $import = Import-FakeSmtpPfxCertificate -Path $TlsCertificatePath -Password $TlsCertificatePassword -ServiceIdentity $account.AclIdentity -Confirm:$false
     $TlsCertificatePassword = $null
     if ($previousThumbprint -and $previousThumbprint -ne $import.Thumbprint) {
         # Poprzedni certyfikat usuwamy tylko, jeśli zaimportował go instalator (znacznik w magazynie).
-        if (Remove-FakeSmtpTlsCertificate -Thumbprint $previousThumbprint -Confirm:$false) { Write-Host "    usunięto poprzedni certyfikat $previousThumbprint (zaimportowany przez instalator)" }
+        if (Remove-FakeSmtpTlsCertificate -Thumbprint $previousThumbprint -Confirm:$false) { Write-Host "    deleted the previous certificate $previousThumbprint (imported by the installer)" }
     }
     $tlsThumbprint = $import.Thumbprint
-    if ($pfx.ExpiresSoon) { Write-Host "    Uwaga: certyfikat wygasa $($pfx.NotAfter.ToString('yyyy-MM-dd')); zaplanuj wymianę (ponowna instalacja z nowym plikiem PFX)." }
+    if ($pfx.ExpiresSoon) { Write-Host "    Note: the certificate expires on $($pfx.NotAfter.ToString('yyyy-MM-dd')); plan its replacement (install again with a new PFX file)." }
 }
 elseif ($tlsThumbprint) {
     # Bez nowego pliku: konto usługi mogło się zmienić, więc odczyt klucza nadajemy ponownie.
     $storeCert = Get-FakeSmtpStoreCertificate -Thumbprint $tlsThumbprint
-    if ($null -eq $storeCert) { Write-Host "    Uwaga: certyfikatu TLS $tlsThumbprint nie ma w LocalMachine\My; usługa nie uruchomi TLS. Podaj -TlsCertificatePath z plikiem PFX." }
+    if ($null -eq $storeCert) { Write-Host "    Note: TLS certificate $tlsThumbprint is not in LocalMachine\My; the service will not start TLS. Give -TlsCertificatePath with a PFX file." }
     else {
         try { Grant-FakeSmtpPrivateKeyAccess -Certificate $storeCert -Identity $account.AclIdentity -Confirm:$false }
-        catch { Write-Host "    Uwaga: nie nadano usłudze odczytu klucza certyfikatu ${tlsThumbprint}: $($_.Exception.Message)" }
+        catch { Write-Host "    Note: the service was not given read access to the key of certificate ${tlsThumbprint}: $($_.Exception.Message)" }
     }
 }
 
@@ -311,7 +312,7 @@ if ($PSBoundParameters.ContainsKey('BindAddress')) { $settings['BindAddress'] = 
 foreach ($key in $tlsSettings.Keys) { $settings[$key] = $tlsSettings[$key] }
 foreach ($key in $webHttpsSettings.Keys) { $settings[$key] = $webHttpsSettings[$key] }
 if ($settings.Count -gt 0) {
-    Write-Step "Zapis ustawień ($(($settings.Keys | Sort-Object | ForEach-Object { '{0}={1}' -f $_, $(if ($null -eq $settings[$_]) { 'wyłączony' } else { $settings[$_] }) }) -join ', ')) do $settingsFile"
+    Write-Step "Saving the settings ($(($settings.Keys | Sort-Object | ForEach-Object { '{0}={1}' -f $_, $(if ($null -eq $settings[$_]) { 'off' } else { $settings[$_] }) }) -join ', ')) to $settingsFile"
     $json = Merge-FakeSmtpSettingsJson -ExistingJson $current -ServerOptions $settings
     [System.IO.File]::WriteAllText($settingsFile, $json, (New-Object System.Text.UTF8Encoding($false)))
 }
@@ -319,16 +320,16 @@ if ($settings.Count -gt 0) {
 $info = Get-FakeSmtpDeploymentInfo -ExePath $exePath -DataDir $DataDir
 foreach ($w in @($info.web)) {
     if (-not $w.loopbackOnly -and $w.scheme -eq 'http') {
-        Write-Warning "Panel WWW nasłuchuje zdalnie po HTTP ($($w.url)): hasła i wiadomości idą otwartym tekstem. Użyj https albo reverse proxy z TLS."
+        Write-Warning "The web panel accepts remote connections over HTTP ($($w.url)): passwords and messages travel in clear text. Use https or a reverse proxy with TLS."
     }
 }
-if ($info.relayEnabled) { Write-Warning 'Zewnętrzny relay jest włączony (RelayOptions:Enabled). Domyślnie powinien być wyłączony.' }
+if ($info.relayEnabled) { Write-Warning 'The external relay is on (RelayOptions:Enabled). By default it should be off.' }
 
 # --- 5. Pierwszy administrator --------------------------------------------------------------------------
 if ($info.bootstrapOpen -and -not $SkipBootstrap) {
-    Write-Step 'Tworzenie pierwszego administratora (hasło przez stdin procesu, bez zapisu na dysk)'
+    Write-Step 'Creating the first administrator (the password goes through the process stdin and is not written to disk)'
     $login = $script:FixedAdminLogin
-    Write-Host "Login administratora: $login (stały)"
+    Write-Host "Administrator login: $login (fixed)"
 
     $attempt = 0
     $done = $false
@@ -345,28 +346,28 @@ if ($info.bootstrapOpen -and -not $SkipBootstrap) {
 
         $result = Invoke-FakeSmtpBootstrapAdmin -ExePath $exePath -DataDir $DataDir -AdminUser $login -Password $password -ConfirmPassword $confirm
         switch ($result.ExitCode) {
-            0 { Write-Host "Utworzono administratora '$login'. Bootstrap jest zamknięty na stałe."; $done = $true }
-            2 { Write-Host 'Administrator już istnieje; bootstrap zamknięty, nic nie zmieniono.'; $done = $true }
+            0 { Write-Host "Administrator '$login' was created. The bootstrap is closed for good."; $done = $true }
+            2 { Write-Host 'An administrator already exists; the bootstrap is closed, nothing was changed.'; $done = $true }
             1 {
                 Write-Warning $result.Message
-                if ($null -ne $AdminCredential -or $attempt -ge 3) { Exit-Install $script:ExitAdminNotCreated "Nie utworzono administratora (hasło niezgodne z polityką albo różne hasła): $($result.Message)" }
+                if ($null -ne $AdminCredential -or $attempt -ge 3) { Exit-Install $script:ExitAdminNotCreated "The administrator was not created (the password does not meet the policy or the passwords differ): $($result.Message)" }
             }
-            default { Exit-Install $script:ExitAdminNotCreated "Bootstrap administratora zakończył się kodem $($result.ExitCode): $($result.Message)" }
+            default { Exit-Install $script:ExitAdminNotCreated "The administrator bootstrap exited with code $($result.ExitCode): $($result.Message)" }
         }
     }
 }
 elseif ($info.bootstrapOpen) {
-    Write-Warning "Nie utworzono administratora (-SkipBootstrap). Załóż go lokalnie na http://localhost:<port>/setup albo tokenem z $($info.bootstrapTokenFile) po starcie usługi."
+    Write-Warning "No administrator was created (-SkipBootstrap). Create one locally at http://localhost:<port>/setup or with the token from $($info.bootstrapTokenFile) after the service starts."
 }
 
 # --- 6. Zapora ------------------------------------------------------------------------------------------
 if (-not $SkipFirewall) {
-    Write-Step "Reguły zapory (grupa HuherkoFakeSMTP, z: $($remote -join ', '), profile: $($FirewallProfile -join ','))"
+    Write-Step "Firewall rules (group HuherkoFakeSMTP, from: $($remote -join ', '), profiles: $($FirewallProfile -join ','))"
     $plan = Get-FakeSmtpFirewallPlan -DeploymentInfo $info -ProgramPath $exePath -RemoteAddress $remote -FirewallProfile $FirewallProfile
     $diff = Sync-FakeSmtpFirewallRule -Rule $plan.Rules
-    foreach ($r in $plan.Rules) { Write-Host ("    TCP {0,-5} lokalnie {1,-15} <- {2}  ({3})" -f $r.LocalPort, $r.LocalAddress, ($r.RemoteAddress -join ','), ($r.Sources -join ', ')) }
-    foreach ($s in $plan.Skipped) { Write-Host "    pominięto $($s.Name) port $($s.Port): $($s.Reason)" }
-    Write-Host "    dodano $($diff.ToAdd.Count), usunięto $($diff.ToRemove.Count), bez zmian $($diff.Unchanged.Count)"
+    foreach ($r in $plan.Rules) { Write-Host ("    TCP {0,-5} local {1,-15} <- {2}  ({3})" -f $r.LocalPort, $r.LocalAddress, ($r.RemoteAddress -join ','), ($r.Sources -join ', ')) }
+    foreach ($s in $plan.Skipped) { Write-Host "    skipped $($s.Name) port $($s.Port): $($s.Reason)" }
+    Write-Host "    added $($diff.ToAdd.Count), removed $($diff.ToRemove.Count), unchanged $($diff.Unchanged.Count)"
 }
 
 Save-FakeSmtpInstallConfig -InstallDir $InstallDir -Config @{
@@ -385,11 +386,11 @@ Save-FakeSmtpInstallConfig -InstallDir $InstallDir -Config @{
 
 # --- 7. Start i weryfikacja -----------------------------------------------------------------------------
 if (-not $NoStart) {
-    Write-Step "Start usługi $ServiceName"
+    Write-Step "Starting service $ServiceName"
     # Start-FakeSmtpService zamiast Start-Service: bez ostrzeżeń "Waiting for service ... to start".
     Start-FakeSmtpService -Name $ServiceName -TimeoutSeconds 60 -Confirm:$false
     Start-Sleep -Seconds 3
     & (Join-Path $PSScriptRoot 'verify-installation.ps1') -InstallDir $InstallDir
-    if ($LASTEXITCODE -ne 0) { Exit-Install $script:ExitVerifyFailed 'Weryfikacja po instalacji wykryła błędy (FAIL) - szczegóły powyżej.' }
+    if ($LASTEXITCODE -ne 0) { Exit-Install $script:ExitVerifyFailed 'The check after the installation found errors (FAIL) - see the details above.' }
     exit 0
 }

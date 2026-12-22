@@ -12,7 +12,8 @@ namespace Huherko.FakeSmtp.Server.Acl
     /// widzi z koperty tylko adresy, które i tak są w nagłówkach <c>To</c>/<c>Cc</c> treści, oraz własne adresy
     /// (reguły <c>RECIPIENT_EMAIL</c>). Dotyczy listy (<c>To</c>, <c>DeliveredTo</c>), widoku (<c>Bcc</c>,
     /// <c>DeliveredTo</c>, <c>To</c> przy błędzie MIME) i wyszukiwania (tekst, <c>to</c>, <c>rcptTo</c>, sortowanie).
-    /// IMAP, POP3 i surowe źródło zwracają treść wiadomości, w której koperty nie ma; SignalR wysyła tylko nazwę mailboxa.
+    /// Treść wiadomości (IMAP, POP3, źródło, eksport) nie zawiera koperty, a nagłówki Bcc usuwa z niej
+    /// <see cref="HiddenRecipientHeaders"/> (ADR-091); SignalR wysyła tylko nazwę mailboxa.
     /// </summary>
     public static class RecipientVisibility
     {
@@ -56,6 +57,22 @@ namespace Huherko.FakeSmtp.Server.Acl
                 principal, headerRecipients));
         }
 
+        /// <summary>Shown in place of a relay error that names a recipient hidden from the reader.</summary>
+        public const string HiddenRelayError = "Delivery to at least one recipient failed. An administrator can see the details.";
+
+        /// <summary>ADR-091: a relay error starts with the recipient's address, so it must not reveal a hidden one.</summary>
+        public static string FilterRelayError(string relayError, IEnumerable<string> envelopeAddresses, AccessPrincipal principal, string headerRecipients)
+        {
+            if (string.IsNullOrEmpty(relayError) || principal.CanViewAllRecipients)
+            {
+                return relayError;
+            }
+
+            bool namesHidden = (envelopeAddresses ?? Array.Empty<string>()).Any(a => !string.IsNullOrWhiteSpace(a)
+                && !IsVisible(a, principal, headerRecipients) && relayError.Contains(a.Trim(), StringComparison.OrdinalIgnoreCase));
+            return namesHidden ? HiddenRelayError : relayError;
+        }
+
         /// <summary>Ukrywa niewidoczne adresy koperty w podsumowaniu wiadomości (lista).</summary>
         public static ApiModel.MessageSummary Apply(ApiModel.MessageSummary summary, AccessPrincipal principal, string headerRecipients)
         {
@@ -77,6 +94,7 @@ namespace Huherko.FakeSmtp.Server.Acl
                 return message;
             }
 
+            message.RelayError = FilterRelayError(message.RelayError, message.Bcc.Concat(message.DeliveredTo).Concat(message.To), principal, headerRecipients);
             message.Bcc = Filter(message.Bcc, principal, headerRecipients);
             message.DeliveredTo = Filter(message.DeliveredTo, principal, headerRecipients);
             if (message.MimeParseError != null)

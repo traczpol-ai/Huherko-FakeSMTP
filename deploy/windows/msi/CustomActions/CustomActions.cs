@@ -43,9 +43,9 @@ namespace Huherko.FakeSmtp.MsiActions
             session["FAKESMTP_PRQ_TEXT"] = Prerequisites.ToText(results);
             session["FAKESMTP_PRQ_OK"] = ok ? "1" : "0";
             session["FAKESMTP_PRQ_SUMMARY"] = ok
-                ? "Wszystkie wymagane komponenty są zainstalowane. Kliknij Dalej."
-                : "Brakuje wymaganych komponentów. Zainstaluj je (linki poniżej) i kliknij Sprawdź ponownie. Instalator niczego nie doinstalowuje.";
-            session.Log("Wymagania (kreator): " + (ok ? "OK" : "BRAKI") + Environment.NewLine + session["FAKESMTP_PRQ_TEXT"]);
+                ? "All required components are installed. Click Next."
+                : "Required components are missing. Install them (link below) and click Check again. Setup does not install them for you.";
+            session.Log("Requirements (wizard): " + (ok ? "OK" : "MISSING") + Environment.NewLine + session["FAKESMTP_PRQ_TEXT"]);
             return ActionResult.Success;
         }
 
@@ -69,7 +69,7 @@ namespace Huherko.FakeSmtp.MsiActions
                 case "tls":
                     if (session["TLS_CHECK"] == "1" && config.TlsPfxFile.Length == 0)
                     {
-                        relevant = new[] { new InstallerError(InstallerErrors.InvalidTlsCertificate, "Wskaż plik PFX z certyfikatem (pełna ścieżka) albo odznacz użycie certyfikatu.") };
+                        relevant = new[] { new InstallerError(InstallerErrors.InvalidTlsCertificate, "Choose the PFX file with the certificate (full path) or clear the use of a certificate.") };
                         break;
                     }
 
@@ -82,12 +82,12 @@ namespace Huherko.FakeSmtp.MsiActions
                     {
                         if (string.IsNullOrEmpty(session["ADMIN_PASSWORD"]))
                         {
-                            relevant = relevant.Concat(new[] { new InstallerError(InstallerErrors.MissingAdminPassword, "Podaj hasło administratora.") });
+                            relevant = relevant.Concat(new[] { new InstallerError(InstallerErrors.MissingAdminPassword, "Enter the administrator password.") });
                         }
 
                         if (session["ADMIN_PASSWORD"] != session["ADMIN_PASSWORD_CONFIRM"])
                         {
-                            relevant = relevant.Concat(new[] { new InstallerError(InstallerErrors.InvalidAdminAccount, "Hasło i potwierdzenie hasła się różnią.") });
+                            relevant = relevant.Concat(new[] { new InstallerError(InstallerErrors.InvalidAdminAccount, "The password and its confirmation differ.") });
                         }
                     }
 
@@ -116,8 +116,8 @@ namespace Huherko.FakeSmtp.MsiActions
             {
                 using (var dialog = new OpenFileDialog
                 {
-                    Title = "Wybierz plik PFX z certyfikatem TLS",
-                    Filter = "Certyfikat z kluczem (*.pfx;*.p12)|*.pfx;*.p12|Wszystkie pliki (*.*)|*.*",
+                    Title = "Choose the PFX file with the TLS certificate",
+                    Filter = "Certificate with key (*.pfx;*.p12)|*.pfx;*.p12|All files (*.*)|*.*",
                     CheckFileExists = true,
                     RestoreDirectory = true,
                 })
@@ -167,12 +167,12 @@ namespace Huherko.FakeSmtp.MsiActions
             var config = InstallerConfig.Parse(name => session[name], errors);
             bool upgrade = IsUpgradeOrMaintenance(session);
             var results = Prerequisites.Check(new WindowsProbe(session.Log), config, session["Privileged"] == "1", adminBlocking: true, upgrade);
-            session.Log("Wymagania:" + Environment.NewLine + Prerequisites.ToText(results));
+            session.Log("Requirements:" + Environment.NewLine + Prerequisites.ToText(results));
             session.Log("Konfiguracja: " + config.Describe(!upgrade));
             errors.AddRange(PfxCertificateCheck.Validate(config.TlsPfxFile, config.TlsPfxPassword, DateTime.UtcNow, out var pfx));
             if (pfx != null)
             {
-                session.Log($"Certyfikat TLS: {pfx.Subject}, odcisk {pfx.Thumbprint}, ważny do {pfx.NotAfter:yyyy-MM-dd}{(pfx.ExpiresSoon ? " (wygasa w ciągu 30 dni)" : string.Empty)}.");
+                session.Log($"TLS certificate: {pfx.Subject}, thumbprint {pfx.Thumbprint}, valid until {pfx.NotAfter:yyyy-MM-dd}{(pfx.ExpiresSoon ? " (expires within 30 days)" : string.Empty)}.");
             }
 
             var all = results.Where(r => !r.Ok && r.Blocking).Select(r => new InstallerError(r.ErrorCode, r.Name + ": " + r.Detail)).Concat(errors).ToList();
@@ -209,7 +209,7 @@ namespace Huherko.FakeSmtp.MsiActions
                 ["FreshInstall"] = fresh ? "1" : "0",
             };
             session["FakeSmtpInstallRollback"] = rollback.ToString();
-            session.Log($"Przygotowano instalację usługi (pwsh: {pwsh?.Path ?? "brak"}, nowa usługa: {(fresh ? "tak" : "nie")}).");
+            session.Log($"The service installation is prepared (pwsh: {pwsh?.Path ?? "missing"}, new service: {(fresh ? "yes" : "no")}).");
             return ActionResult.Success;
         }
 
@@ -220,7 +220,7 @@ namespace Huherko.FakeSmtp.MsiActions
             var data = session.CustomActionData;
             string pwsh = data["Pwsh"];
             string stdin = data["HasStdin"] == "1" ? data["Stdin"] : null;
-            session.Log("Uruchamiam deploy\\install-service.ps1 (pwsh: " + pwsh + ").");
+            session.Log("Running deploy\\install-service.ps1 (pwsh: " + pwsh + ").");
 
             var result = ScriptRunner.Run(pwsh, data["Command"], stdin, InstallTimeout,
                 line => session.Log("  " + line),
@@ -235,11 +235,11 @@ namespace Huherko.FakeSmtp.MsiActions
             if (result.ExitCode != 0)
             {
                 int code = InstallerErrors.FromInstallScriptExitCode(result.ExitCode);
-                ReportErrors(session, new[] { new InstallerError(code, $"Kod wyjścia skryptu {result.ExitCode}. {result.LastError}") });
+                ReportErrors(session, new[] { new InstallerError(code, $"Script exit code {result.ExitCode}. {result.LastError}") });
                 return ActionResult.Failure;
             }
 
-            session.Log("install-service.ps1 zakończony powodzeniem.");
+            session.Log("install-service.ps1 finished successfully.");
             return ActionResult.Success;
         }
 
@@ -250,7 +250,7 @@ namespace Huherko.FakeSmtp.MsiActions
             var data = session.CustomActionData;
             if (data["FreshInstall"] != "1")
             {
-                session.Log("Wycofanie: aktualizacja istniejącej usługi - usługa zostaje.");
+                session.Log("Rollback: update of an existing service - the service is kept.");
                 return ActionResult.Success;
             }
 
@@ -298,7 +298,7 @@ namespace Huherko.FakeSmtp.MsiActions
                 scripted = !result.TimedOut && result.ExitCode == 0;
                 if (!scripted)
                 {
-                    session.Log(InstallerErrors.Format(InstallerErrors.UninstallIncomplete, $"uninstall-service.ps1: kod {result.ExitCode}. {result.LastError} Próba awaryjna."));
+                    session.Log(InstallerErrors.Format(InstallerErrors.UninstallIncomplete, $"uninstall-service.ps1: code {result.ExitCode}. {result.LastError} Trying the fallback."));
                 }
             }
 
@@ -311,18 +311,18 @@ namespace Huherko.FakeSmtp.MsiActions
                 if (removeData && !string.IsNullOrEmpty(dataDir) && InstallerConfig.IsProtectedDirectory(dataDir))
                 {
                     // S11-021: skrypt odmawia usunięcia takiego katalogu, a próba awaryjna usuwała go mimo to.
-                    session.Log(InstallerErrors.Format(InstallerErrors.UninstallIncomplete, $"Nie usunięto katalogu danych {dataDir}: to katalog systemowy albo główny dysku."));
+                    session.Log(InstallerErrors.Format(InstallerErrors.UninstallIncomplete, $"The data directory {dataDir} was not deleted: it is a system directory or the root of a drive."));
                 }
                 else if (removeData && !string.IsNullOrEmpty(dataDir) && Directory.Exists(dataDir))
                 {
                     try
                     {
                         Directory.Delete(dataDir, true);
-                        session.Log("Usunięto katalog danych " + dataDir);
+                        session.Log("Deleted the data directory " + dataDir);
                     }
                     catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
                     {
-                        session.Log(InstallerErrors.Format(InstallerErrors.UninstallIncomplete, $"Nie usunięto katalogu danych {dataDir}: {ex.Message}"));
+                        session.Log(InstallerErrors.Format(InstallerErrors.UninstallIncomplete, $"The data directory {dataDir} was not deleted: {ex.Message}"));
                     }
                 }
             }
@@ -334,7 +334,7 @@ namespace Huherko.FakeSmtp.MsiActions
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
             {
-                session.Log("Nie usunięto " + config + ": " + ex.Message);
+                session.Log("Not deleted: " + config + ": " + ex.Message);
             }
         }
 
@@ -361,7 +361,7 @@ namespace Huherko.FakeSmtp.MsiActions
                 {
                     string output = p.StandardOutput.ReadToEnd() + p.StandardError.ReadToEnd();
                     p.WaitForExit(60000);
-                    session.Log($"{file} {args.Split(' ')[0]}: kod {(p.HasExited ? p.ExitCode : -1)} {output.Trim()}");
+                    session.Log($"{file} {args.Split(' ')[0]}: code {(p.HasExited ? p.ExitCode : -1)} {output.Trim()}");
                 }
             }
             catch (Exception ex) when (ex is InvalidOperationException || ex is System.ComponentModel.Win32Exception)
