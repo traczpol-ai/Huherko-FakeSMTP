@@ -58,7 +58,7 @@ Upgrading from 1.0.23 is recommended: relaying no longer blocks the SMTP server,
 ### Upgrade notes
 - If a customisation of the panel is blocked by the now enforced policy, set `ContentSecurityPolicyMode` to `ReportOnly` to go back to the previous behaviour (nothing is blocked, violations are only logged as `CSP violation: ...`), or to `Off`.
 - Relay is done in the background after the message is stored and acknowledged, so a message is accepted even if the relay target is slow or down; look at the message's relay error to see a failure.
-- A relay rule whose target is this server's own SMTP listener (for example `example.com` pointing back at this machine and the listener's port) is rejected when the rule is saved.
+- A relay rule whose target is this server's own SMTP listener can still be saved, but its messages are not relayed: the attempt is refused at relay time and the message shows the relay error "Relay target ... is this server's own SMTP listener". Choose another target server in the rule.
 
 ### Fixed
 - A relay rule whose target server did not answer made the sending client time out, and after that the server accepted no more mail. The relay ran inside the single message-processing queue, before the SMTP reply, so a slow or hanging target blocked every later message. Messages are now stored and acknowledged first and relayed in the background; the result (error or relay records) is added to the message afterwards. The relay connection and read timeout is 20 seconds instead of two minutes, and each failure is logged and shown as the message's relay error.
