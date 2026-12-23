@@ -4,6 +4,7 @@ summary: Values for Outlook, Thunderbird and other programs, also with a passkey
 order: 110
 keywords: outlook, thunderbird, mail client, imap settings, smtp settings, konfiguracja programu pocztowego, klient poczty
 related: imap-server, pop3-server, smtp-server, passkeys, api-tokens
+features: IMAP.login_list_fetch, POP3.login_list_retr_dele, SMTP.auth
 where: your mail program
 access: every account
 requires: the IMAP or POP3 server is switched on

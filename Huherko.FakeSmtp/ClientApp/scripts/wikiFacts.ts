@@ -30,6 +30,8 @@ export function parseJsonWithComments(text: string): any {
 export interface Setting { section: string; name: string; type: string; /** Effective default as text; null when the code computes it. */ fallback: string | null; }
 
 /** Read-only and computed properties are no settings. */
+/** Settings whose default is too long for a table. */
+const LONG = ["ServerOptions:HtmlValidateConfig"];
 const NOT_SETTINGS = ["RelayOptions:IsEnabled", "RelayOptions:IsExternalDeliveryAllowed"];
 
 export function settings(): Setting[] {
@@ -42,11 +44,11 @@ export function settings(): Setting[] {
             const [, type, name, initial] = m;
             if (NOT_SETTINGS.includes(`${section}:${name}`)) { continue; }
             const configured = file[section]?.[name];
-            const text = configured !== undefined ? (configured === null ? "" : typeof configured === "object" ? JSON.stringify(configured) : String(configured))
+            const text = configured !== undefined ? (configured === null ? "" : typeof configured === "object" && !Object.keys(configured).length ? "" : typeof configured === "object" ? JSON.stringify(configured) : String(configured))
                 : initial === undefined ? (type === "bool" ? "false" : "")
                     : /^("")|null|\[\]|string\.Empty|System\.Array/.test(initial) ? "" : /^"|^[\d-]|^true|^false/.test(initial) ? initial.replace(/^"|"$/g, "")
                         : /^\w+\.\w+$/.test(initial) ? initial.split(".")[1] : null;
-            out.push({ section, name, type, fallback: text });
+            out.push({ section, name, type, fallback: LONG.includes(`${section}:${name}`) ? null : text });
         }
     }
     return out;
@@ -55,9 +57,9 @@ export function settings(): Setting[] {
 /** Arguments of the program: name and whether a value follows. */
 export function commandLine(): { name: string; value: boolean }[] {
     const source = read("Huherko.FakeSmtp/CommandLineParser.cs");
-    const hidden = ["applicationname"];
+    const hidden = ["applicationName"];
     return [...source.matchAll(/(?:^\s*\{ |options\.Add\(\s*)"([\w|?-]+)(=?)"/gm)]
-        .map(m => ({ name: m[1].split("|").find(n => n.length > 1)!.toLowerCase(), value: m[2] === "=" }))
+        .map(m => ({ name: m[1].split("|").find(n => n.length > 1)!, value: m[2] === "=" }))
         .filter(a => !hidden.includes(a.name));
 }
 

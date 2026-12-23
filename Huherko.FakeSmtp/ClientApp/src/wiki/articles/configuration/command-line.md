@@ -18,7 +18,7 @@ features: CLI.options, AUTH.bootstrap_setup, CONFIG.in_memory_database
 | Switch off | `--name-` | `--allowremoteconnections-` |
 | Empty | `--name=""` | `--imapport=""` switches IMAP off |
 
-An unknown argument stops the program with an explanation. Upper and lower case are the same.
+An unknown argument stops the program with an explanation. The names are case-sensitive: write them exactly as here, `--smtpport` and not `--SMTPPort`.
 
 ## Commands
 
@@ -27,8 +27,8 @@ These do one task and end.
 | Command | Task |
 | --- | --- |
 | `--help` | list of the arguments |
-| `--bootstrap-admin --admin-user=NAME` | creates the [first administrator](wiki:first-start) |
-| `--reset-admin-password --admin-user=NAME` | new password for an administrator who is locked out |
+| `--bootstrap-admin` with `--admin-user=NAME` | creates the [first administrator](wiki:first-start) |
+| `--reset-admin-password` with `--admin-user=NAME` | new password for an administrator who is locked out |
 | `--deployment-info` | listeners, addresses and state as JSON, without secrets |
 | `--install-service`, `--uninstall-service` | registers or removes a simple Windows service; the [scripts](wiki:install-windows-zip) and the [MSI](wiki:install-windows-msi) do more |
 

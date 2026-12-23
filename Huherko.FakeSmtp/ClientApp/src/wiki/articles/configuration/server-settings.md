@@ -38,7 +38,7 @@ All names belong to the section `ServerOptions`. **P** in the last column means 
 | `DisableMessageSanitisation` | `false` | `--disablemessagesanitisation` | shows the original HTML to administrators. **Dangerous** | P |
 | `DisableHtmlValidation` | `false` | none | no HTML validation in [Analysis](wiki:analyse-html) | P |
 | `DisableHtmlCompatibilityCheck` | `false` | none | no compatibility check in Analysis | P |
-| `HtmlValidateConfig` | recommended rules | `--htmlvalidateconfigfile=` | rules of the validation as JSON; the argument takes a file | |
+| `HtmlValidateConfig` | recommended rules | `--HtmlValidateConfigfile=` | rules of the validation as JSON; the argument takes a file | |
 
 `WebHttps` and `WebHttpsRedirect` are switched in the tab [TLS certificate](wiki:tls-certificate).
 
@@ -54,8 +54,8 @@ All names belong to the section `ServerOptions`. **P** in the last column means 
 | `ValidateBareLineFeed` | `false` | none | refuses messages with single line feeds | |
 | `SmtpAllowAnyCredentials` | `true` | `--smtpallowanycredentials` | every login is accepted, see [SMTP authentication](wiki:smtp-authentication) | P |
 | `AuthenticationRequired` | `false` | `--authenticationrequired` | clients have to sign in before they send | P |
-| `SmtpEnabledAuthTypesWhenNotSecureConnection` | `PLAIN,LOGIN,CRAM-MD5,XOAUTH2` | `--smtpauthtypesnotsecure=` | methods without TLS | P |
-| `SmtpEnabledAuthTypesWhenSecureConnection` | `PLAIN,LOGIN,CRAM-MD5,XOAUTH2` | `--smtpauthtypessecure=` | methods with TLS | P |
+| `SmtpEnabledAuthTypesWhenNotSecureConnection` | `PLAIN,LOGIN,CRAM-MD5,XOAUTH2` | `--SmtpAuthTypesNotSecure=` | methods without TLS | P |
+| `SmtpEnabledAuthTypesWhenSecureConnection` | `PLAIN,LOGIN,CRAM-MD5,XOAUTH2` | `--SmtpAuthTypesSecure=` | methods with TLS | P |
 | `OAuth2Authority` | empty | `--oauth2authority=` | address of the identity provider | P |
 | `OAuth2Audience` | empty | `--oauth2audience=` | expected audience | P |
 | `OAuth2Issuer` | empty | `--oauth2issuer=` | expected issuer; empty = from the provider | P |

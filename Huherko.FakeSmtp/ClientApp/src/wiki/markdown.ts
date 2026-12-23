@@ -23,7 +23,7 @@ export function wikiHref(url: string): string | null {
 function safeLink(url: string): string | null {
     if (url.startsWith("wiki:")) { return wikiHref(url); }
     if (/^#\/[\w\-/]*(\?[\w=&-]*)?$/.test(url)) { return url; }
-    if (/^\/api(\/[\w\-./{}]*)?$/.test(url)) { return url; }
+    if (/^\/api(\/[\w\-./{}]*)?$/.test(url) && !url.includes("..")) { return url; }
     if (/^https:\/\/[\w.-]+(\/[\w\-./?=&#%]*)?$/.test(url)) { return url; }
     return null;
 }

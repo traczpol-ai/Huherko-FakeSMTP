@@ -5,6 +5,7 @@ order: 100
 admin: true
 keywords: tui, terminal, console, ssh, konsola, interfejs tekstowy
 related: command-line, sessions
+features: CLI.terminal_ui
 where: command line option --tui
 access: anybody who may start the program on the server
 requires: an interactive terminal of at least 80 x 24 characters

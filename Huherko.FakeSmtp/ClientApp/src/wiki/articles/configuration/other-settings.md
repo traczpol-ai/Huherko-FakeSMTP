@@ -37,9 +37,11 @@ These options belong to old versions. The server is now set in each [relay rule]
 
 ## Desktop app
 
+Section `DesktopOptions`.
+
 | Setting | Default | Meaning |
 | --- | --- | --- |
-| `DesktopOptions:MinimiseToTrayIcon` | `false` | see [Desktop app](wiki:desktop-app) |
+| `MinimiseToTrayIcon` | `false` | see [Desktop app](wiki:desktop-app) |
 
 ## Passkeys
 

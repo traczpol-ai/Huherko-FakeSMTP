@@ -8,7 +8,7 @@ features: UI.login_logout, UI.login_errors, AUTH.accounts_passwords
 where: start page of the panel
 access: every enabled account
 requires: an account created by an administrator
-status: verified
+status: partly-verified
 statusNote: Microsoft sign-in is tested with a simulated identity provider, not with a real tenant.
 ---
 The panel and the API always require sign-in. There is no self-registration: an administrator creates the accounts.

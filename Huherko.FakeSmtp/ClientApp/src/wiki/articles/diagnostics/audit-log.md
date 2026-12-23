@@ -46,6 +46,7 @@ Channels: Web, API, IMAP, POP3, SMTP, CLI, System.
 | Groups and rules | `user_group.created`, `user_group.updated`, `user_group.members_replaced`, `user_group.deleted`, `acl.rules.replaced`, `acl_object.created`, `acl_object.updated`, `acl_object.deleted` |
 | API tokens | `api_token.created`, `api_token.revoked`, `api_token.reset`, `api_token.denied`, `settings.api_tokens.updated` |
 | Messages | `message.trashed`, `message.deleted`, `message.deleted_all`, `message.folder_deleted`, `message.relayed`, `message.imported`, `message.exported`, `message.shared`, `message.share_revoked`, `message.retention_purged`, `message.storage_limit_exceeded` |
+| Mail rules | `mail_rule.created`, `mail_rule.updated`, `mail_rule.deleted`, `mail_rule.run` |
 | Exports | `export.created`, `export.completed`, `export.failed`, `export.cancelled`, `export.downloaded`, `export.deleted`, `export.denied`, `export.permissions_changed`, `export.template_saved`, `export.template_deleted` |
 | Listeners | `listener.created`, `listener.updated`, `listener.deleted` |
 | Settings | `settings.updated`, `settings.relay.enabled_changed`, `settings.relay.rules_replaced`, `settings.tls_certificate.replaced`, `settings.tls_certificate.restored`, `settings.web_https.changed`, `settings.branding.name_changed`, `settings.branding.logo_set`, `settings.branding.logo_removed`, `settings.branding.reset` |

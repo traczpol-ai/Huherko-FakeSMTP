@@ -5,7 +5,7 @@ order: 110
 admin: true
 keywords: stdout, delivertostdout, exitafter, ci, pipeline, standardowe wyjście, automatyczne testy
 related: command-line, api-overview, mailbox-routing
-features: CLI.options
+features: CLI.options, CLI.capture_stdout
 where: command line
 access: whoever starts the program
 requires: nothing

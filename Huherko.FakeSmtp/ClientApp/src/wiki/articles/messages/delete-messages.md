@@ -2,7 +2,7 @@
 title: Delete messages
 summary: Deleted Items, removing from your view, and deleting from the server for everybody.
 order: 70
-keywords: delete, trash, restore, purge, usuwanie, kosz, przywracanie, kasowanie
+keywords: delete, usuń, trash, restore, purge, usuwanie, kosz, przywracanie, kasowanie
 related: folders, retention, users, pop3-server
 features: UI.delete_message, IDEM.delete_message
 where: Delete, Delete from server, Clear

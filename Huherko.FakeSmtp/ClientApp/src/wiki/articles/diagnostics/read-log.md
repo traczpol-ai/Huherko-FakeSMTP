@@ -5,6 +5,7 @@ order: 40
 admin: true
 keywords: read log, access log, privacy, dziennik odczytów, kto czytał, prywatność
 related: audit-log, retention, log-files
+features: OBS.read_log
 where: Monitoring, Read log
 access: Administrator
 requires: nothing

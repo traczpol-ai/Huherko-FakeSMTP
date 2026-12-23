@@ -4,13 +4,13 @@ summary: Search, menu, links from the program and addresses of articles.
 order: 50
 keywords: help, search, documentation, pomoc, wyszukiwanie, dokumentacja
 related: screen-overview, write-wiki, api-browser
-features: UI.api_browser_wiki
+features: UI.api_browser_wiki, UI.wiki_search, UI.wiki_navigation, UI.wiki_responsive, UI.wiki_offline
 ---
 The Wiki is part of the program. It works without internet access, uses the theme of the panel and shows the documentation of exactly the installed version.
 
 ## Find an article
 
-- **Search** at the top of the side menu looks through titles, headings, settings, error messages and the text. Upper and lower case and Polish letters make no difference: `urzadzenie` finds `urządzenie`. Small typing errors are corrected.
+- **Search** at the top of the side menu looks through titles, headings, settings, error messages and the text. Upper and lower case and diacritics make no difference: `Zurich` finds the same as `zürich`. Many Polish words work as well, with or without their special letters. Small typing errors are corrected.
 - Use the arrow keys and Enter to choose a result and Escape to clear the field.
 - The **side menu** lists all articles by category. On a narrow screen it opens with **Contents**.
 - The **start page** (`#/wiki`) shows all categories.
