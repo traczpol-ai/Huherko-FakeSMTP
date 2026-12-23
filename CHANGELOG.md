@@ -6,11 +6,16 @@ This file is maintained with every release (see [docs/releasing.md](docs/releasi
 
 Requirements (unchanged since 1.0.8): Windows 10 1809 / Server 2019+, x64, PowerShell 7.4+. Since 1.0.5 the package and MSI are self-contained.
 
-## [Unreleased]
+## [1.0.28] - 2026-12-23
+
+All logs can also be written to files for Wazuh and other log collectors. No breaking changes and no database migration.
 
 ### Added
 - Log files: the server log, audit log, read log, finished SMTP sessions and CSP violations can also be written to files, so that Wazuh or another log collector can forward them. Off by default; an administrator turns it on in **Settings > Log files**. Formats: JSON (Wazuh, Splunk, Loki, Sentinel), ECS (Elastic, OpenSearch), GELF (Graylog), CEF (ArcSight) and LEEF (QRadar). Files are archived by day and size and deleted by age and disk space. Rules and agent settings for Wazuh 4.x are in `deploy/wazuh`. See [docs/log-files.md](docs/log-files.md).
 - Diagnostics shows the state of the log files and warns when events could not be written.
+
+### Upgrade notes
+- Nothing changes after the update until an administrator turns the log files on.
 
 ## [1.0.27] - 2026-12-23
 
