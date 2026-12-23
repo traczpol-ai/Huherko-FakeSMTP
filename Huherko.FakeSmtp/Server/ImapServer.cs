@@ -46,7 +46,7 @@ namespace Huherko.FakeSmtp.Server
 
         private void OnServerOptionsChanged(ServerOptions serverOptions)
         {
-            if (serverOptions.IsDeepEqual(this.lastStartOptions))
+            if (serverOptions.WithoutFileLog().IsDeepEqual(this.lastStartOptions?.WithoutFileLog()))
             {
                 return;
             }

@@ -117,6 +117,18 @@ namespace Huherko.FakeSmtp.Server.Settings
 
         public int? AuditRetentionDays { get; set; }
 
+        public bool? FileLogEnabled { get; set; }
+
+        public FileLogFormat? FileLogFormat { get; set; }
+
+        public string FileLogDirectory { get; set; }
+
+        public int? FileLogRetentionDays { get; set; }
+
+        public int? FileLogMaxFileSizeMb { get; set; }
+
+        public int? FileLogMaxTotalSizeMb { get; set; }
+
         public int? RetentionCheckIntervalMinutes { get; set; }
 
         public string DeliverToStdout { get; set; }

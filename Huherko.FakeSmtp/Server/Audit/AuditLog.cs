@@ -65,6 +65,7 @@ namespace Huherko.FakeSmtp.Server.Audit
         private readonly DbContextOptions<FakeSmtpDbContext> dbOptions;
         private readonly IHttpContextAccessor httpContextAccessor;
         private readonly TimeProvider timeProvider;
+        private readonly FileLog.IFileLog fileLog;
         private long failureCount;
         private DateTime? lastFailureAt;
 
@@ -74,11 +75,12 @@ namespace Huherko.FakeSmtp.Server.Audit
         public DateTime? LastFailureAt => lastFailureAt;
 
         public AuditLog(DbContextOptions<FakeSmtpDbContext> dbOptions, IHttpContextAccessor httpContextAccessor = null,
-            TimeProvider timeProvider = null)
+            TimeProvider timeProvider = null, FileLog.IFileLog fileLog = null)
         {
             this.dbOptions = dbOptions ?? throw new ArgumentNullException(nameof(dbOptions));
             this.httpContextAccessor = httpContextAccessor;
             this.timeProvider = timeProvider ?? TimeProvider.System;
+            this.fileLog = fileLog;
         }
 
         public async Task RecordAsync(AuditEntry entry, CancellationToken cancellationToken = default)
@@ -91,6 +93,7 @@ namespace Huherko.FakeSmtp.Server.Audit
             try
             {
                 AuditEvent row = await BuildAsync(entry);
+                fileLog?.Write(FileLog.FileLogRecord.FromAudit(row)); // ADR-093: first, so a database failure does not lose the event
                 await using var db = new FakeSmtpDbContext(dbOptions);
                 db.AuditEvents.Add(row);
                 // Bez tokenu anulowania wywołującego: przerwane żądanie HTTP nie może zgubić wpisu audytu.
@@ -132,6 +135,7 @@ namespace Huherko.FakeSmtp.Server.Audit
                     Subject = Cut(entry.Subject, 256),
                     DetailsJson = LimitDetails(entry.Details),
                 };
+                fileLog?.Write(FileLog.FileLogRecord.FromRead(row));
                 await using var db = new FakeSmtpDbContext(dbOptions);
                 db.MessageReadEvents.Add(row);
                 await db.SaveChangesAsync(CancellationToken.None);

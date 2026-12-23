@@ -22,6 +22,10 @@ namespace Huherko.FakeSmtp.Service
         public string Exception { get; set; }
         public string Source { get; set; }
         public string FormattedMessage { get; set; }
+
+        /// <summary>For the log files (ADR-093); not part of the API.</summary>
+        internal DateTime TimestampUtc { get; set; }
+        internal long Sequence { get; set; }
     }
 
     /// <summary>
@@ -37,6 +41,10 @@ namespace Huherko.FakeSmtp.Service
         /// <summary>Entries older than this many days are dropped from the buffer.</summary>
         public const int MaxRetentionDays = 31;
         private readonly object _lock = new object();
+        private long _sequence;
+
+        /// <summary>Held while an entry gets its number and enters the buffer, so a reader of the buffer knows which entries it has seen.</summary>
+        internal object EmitGate { get; } = new object();
 
         public event EventHandler<LogEntry> LogReceived;
 
@@ -62,6 +70,7 @@ namespace Huherko.FakeSmtp.Service
             var logEntry = new LogEntry
             {
                 Timestamp = logEvent.Timestamp.DateTime,
+                TimestampUtc = logEvent.Timestamp.UtcDateTime,
                 Level = logEvent.Level.ToString(),
                 Message = logEvent.RenderMessage(),
                 Exception = logEvent.Exception?.ToString() ?? string.Empty,
@@ -69,7 +78,11 @@ namespace Huherko.FakeSmtp.Service
                 FormattedMessage = formattedMessage
             };
 
-            _logBuffer.Enqueue(logEntry);
+            lock (EmitGate)
+            {
+                logEntry.Sequence = ++_sequence;
+                _logBuffer.Enqueue(logEntry);
+            }
 
             // Trim buffer if it exceeds max size
             while (_logBuffer.Count > _maxLogEntries)

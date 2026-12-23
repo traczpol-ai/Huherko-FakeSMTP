@@ -71,6 +71,15 @@
                 <el-descriptions-item label="Write failures since start">{{ report.audit.writeFailuresSinceStart }}</el-descriptions-item>
             </el-descriptions>
 
+            <el-descriptions v-if="report.fileLog" title="Log files" :column="2" border size="small" class="diag-section" id="diagnostics-filelog">
+                <el-descriptions-item label="State">{{ report.fileLog.enabled ? `on (${report.fileLog.format})` : "off" }}</el-descriptions-item>
+                <el-descriptions-item label="Folder">{{ report.fileLog.directory }}</el-descriptions-item>
+                <el-descriptions-item label="Files">{{ report.fileLog.files }} ({{ formatBytes(report.fileLog.sizeBytes) }})</el-descriptions-item>
+                <el-descriptions-item label="Last write">{{ formatDate(report.fileLog.lastWriteAt) }}</el-descriptions-item>
+                <el-descriptions-item label="Events since start">{{ report.fileLog.eventsWritten }} written, {{ report.fileLog.eventsDropped }} lost</el-descriptions-item>
+                <el-descriptions-item label="Problem">{{ report.fileLog.error || "none" }}</el-descriptions-item>
+            </el-descriptions>
+
             <h4 class="diag-heading">Listeners</h4>
             <el-table :data="report.listeners" size="small" stripe>
                 <el-table-column prop="name" label="Name" min-width="140" />

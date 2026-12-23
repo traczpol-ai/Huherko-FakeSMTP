@@ -61,6 +61,24 @@ namespace Huherko.FakeSmtp.ApiModel
 
         /// <summary>Etap 14: dni przechowywania audit logu, 0 = zawsze, inaczej 30–3650; null w żądaniu = bez zmian.</summary>
         public int? AuditRetentionDays { get; set; }
+
+        /// <summary>ADR-093: write every log also to files; null in a request = no change.</summary>
+        public bool? FileLogEnabled { get; set; }
+
+        /// <summary>ADR-093: <c>Json</c>, <c>Ecs</c>, <c>Gelf</c>, <c>Cef</c> or <c>Leef</c>; null in a request = no change.</summary>
+        public string FileLogFormat { get; set; }
+
+        /// <summary>ADR-093: full path of the folder with the log files, only for an administrator. Read only: it is set in the settings file or on the command line.</summary>
+        public string FileLogDirectory { get; set; }
+
+        /// <summary>ADR-093: days to keep archived log files, 1-3650; null in a request = no change.</summary>
+        public int? FileLogRetentionDays { get; set; }
+
+        /// <summary>ADR-093: size of one log file in MB, 1-1024; null in a request = no change.</summary>
+        public int? FileLogMaxFileSizeMb { get; set; }
+
+        /// <summary>ADR-093: disk space of all log files in MB; null in a request = no change.</summary>
+        public int? FileLogMaxTotalSizeMb { get; set; }
         public UserOptions[] Users { get; set; }
 
         public MailboxOptions[] Mailboxes { get; set; }
