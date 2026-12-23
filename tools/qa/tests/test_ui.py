@@ -55,7 +55,7 @@ def page(browser, ui_server, request):
     pg.on("console", lambda m: pg.errors.append(m.text) if m.type == "error" and not re.search(r"favicon|Failed to load resource", m.text) else None)
     pg.bad_responses = []
     pg.on("response", lambda r: pg.bad_responses.append((r.status, r.url)) if r.status >= 400 and "/api/" in r.url
-          and not (r.status == 401 and re.search(r"/api/(account/me|clientsettings|branding)", r.url, re.I)) else None)
+          and not (r.status == 401 and re.search(r"/api/(account/me|branding)", r.url, re.I)) else None)
     pg.base = srv.base
     yield pg
     if request.node.rep_call.failed if hasattr(request.node, "rep_call") else False:
@@ -80,6 +80,22 @@ def login(pg, user=ADMIN_USER, password=ADMIN_PASSWORD):
 def open_messages(pg):
     login(pg)
     expect(pg.locator(ROWS).first).to_be_visible()
+
+
+@pytest.mark.covers("UI.theme_toggle")
+def test_default_theme_of_the_server_applies_right_after_sign_in(page):
+    requests = []
+    page.on("request", lambda r: requests.append(r.url) if "/api/clientsettings" in r.url.lower() else None)
+
+    page.route(re.compile("/api/clientsettings", re.I), lambda route: route.fulfill(json={
+        "pageSize": 30, "autoViewNewMessages": False, "darkMode": "dark", "invertPreviewInDarkMode": True}))
+    page.goto(page.base + "/#/login")
+    expect(page.locator("#login-submit")).to_be_visible()
+    page.wait_for_load_state("networkidle")
+    assert requests == []   # the sign-in page must not ask for something that needs a session
+    login(page)
+    expect(page.locator("html")).to_have_class(re.compile(r"\bdark\b"))
+    assert page.errors == [] and page.bad_responses == []
 
 
 @pytest.mark.covers("UI.login_logout", "UI.login_errors")

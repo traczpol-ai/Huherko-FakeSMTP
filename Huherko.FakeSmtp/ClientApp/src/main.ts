@@ -9,7 +9,7 @@ import ClientSettingsManager from "@/ApiClient/ClientSettingsManager";
 import { router, setGlobalRouter } from './router';
 import BrandingController from '@/ApiClient/BrandingController';
 import { applyBranding } from '@/branding';
-import { getCachedAccount, setAccount } from './AccountState';
+import { getCachedAccount, onSignedIn, setAccount } from './AccountState';
 
 // Etap 3c: token antiforgery z cookie XSRF-TOKEN trafia do nagłówka X-XSRF-TOKEN (tylko to samo pochodzenie).
 axios.defaults.xsrfCookieName = 'XSRF-TOKEN';
@@ -78,12 +78,14 @@ try {
     console.warn('Failed to read stored client settings for dark mode:', e);
 }
 
-// When the merged server+stored settings become available, apply them
-ClientSettingsManager.getClientSettings().then(s => {
-    if (s && s.darkMode) applyDarkMode(s.darkMode);
-    if (s) applyPreviewInvert(s.invertPreviewInDarkMode);
-    if (s) applyLightTheme(s.lightTheme);
-}).catch(e => console.warn('Failed to load client settings for dark mode:', e));
+// The server defaults need a session, so they are read after the sign-in and then applied together with the stored values.
+onSignedIn(() => {
+    ClientSettingsManager.getClientSettings().then(s => {
+        applyDarkMode(s.darkMode);
+        applyPreviewInvert(s.invertPreviewInDarkMode);
+        applyLightTheme(s.lightTheme);
+    }).catch(e => console.warn('Failed to load client settings for dark mode:', e));
+});
 
 // Listen for live changes to client settings (e.g., via settings dialog save)
 ClientSettingsManager.onSettingsChanged((oldSettings, newSettings) => {

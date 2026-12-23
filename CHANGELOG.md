@@ -23,6 +23,7 @@ A new wiki in the panel and on GitHub, the last Polish texts of the panel and th
 ### Fixed
 - The API browser no longer keeps requests that can contain a password or a token (relay rules, certificates, server settings and others) in its history; entries stored by an older version are removed.
 - Desktop app: the option "Minimise to system notification tray icon" had no effect and was not saved. It works now and is off by default.
+- The default theme that the administrator set is used right after the first sign-in, not only after the page is loaded again. The sign-in page no longer causes a refused request (401).
 - The old wiki described the removal of data by the uninstaller, passkeys, the relay server and several default values wrongly.
 - The installer no longer mixes Polish into its windows: the titles of the removal and update windows, one line of the installation log and the progress texts of Windows Installer itself ("Stopping services"), which Windows showed in the language of the system.
 - The last Polish texts of the web panel are in English: the About window and its link on the sign-in page, the messages after saving a user or a listener, and the note under the access rule preview.
