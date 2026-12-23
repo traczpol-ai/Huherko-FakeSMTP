@@ -1,7 +1,7 @@
 # Stage 7: load, peak, SMTP stress, spike, soak and recovery tests (tools/qa/perf). These are destructive for load
 # (they fill the mailbox of their OWN throw-away instance) and must not run on shared GitHub-hosted runners or
 # against production: the job targets a dedicated, isolated self-hosted runner labelled `perf`, limited to a fixed
-# CPU and memory budget. Manual or weekly.
+# CPU and memory budget. Manual only: without such a runner a scheduled job waits in the queue for a day.
 name: QA - performance tests (dedicated runner)
 
 on:
@@ -19,8 +19,6 @@ on:
       heavy_reliability:
         description: 'Also run resource-exhaustion and recovery reliability tests (true/false)'
         default: 'false'
-  schedule:
-    - cron: '17 3 * * 0'   # weekly, Sunday 03:17 UTC, shorter soak
 
 permissions:
   contents: read
@@ -61,7 +59,7 @@ jobs:
         env:
           FAKESMTP_APP: ${{ github.workspace }}/out/app/Huherko.FakeSmtp.dll
           PHASES: ${{ github.event.inputs.phases || 'normal,peak,smtp,spike,recovery,scale' }}
-          SOAK: ${{ github.event.inputs.soak_minutes || (github.event_name == 'schedule' && '15') || '0' }}
+          SOAK: ${{ github.event.inputs.soak_minutes || '0' }}
         run: |
           limit=""
           if command -v systemd-run >/dev/null 2>&1; then limit="systemd-run --user --scope -q -p CPUQuota=400% -p MemoryMax=8G"; fi

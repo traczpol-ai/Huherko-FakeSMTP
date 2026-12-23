@@ -115,7 +115,7 @@ L += ["", "## E. Measured facts (load, fuzz, integrity, failure injection)"] + [
 if heavy_summary:
     L += ["", "Long fuzz runs (3 seeds x 900 s, run locally on the isolated test container with API rate limits off, NOT on the dedicated runner; 10 720 cases, no crash, hang or leak): " + json.dumps(heavy_summary)]
 else:
-    L += ["", "Heavy fuzz job (isolated runner, several seeds, 15+ minutes each): not part of this run (manual/weekly, needs the `perf` runner) - INCOMPLETE for long-duration fuzzing; the bounded 90 s run per pull request is reported above."]
+    L += ["", "Heavy fuzz job (isolated runner, several seeds, 15+ minutes each): not part of this run (manual only, needs the `perf` runner) - INCOMPLETE for long-duration fuzzing; the bounded 90 s run per pull request is reported above."]
 L += ["", "## F. Regression and other workflows for the same commit (GitHub Actions run ids)", "| Workflow | Run id | Status | Conclusion | Link |", "|---|---|---|---|---|"]
 for w in sib["workflows"]:
     L.append(f"| {w['workflow']} | {w['run_id']} | {w['status']} | {w['conclusion']} | {w['url'] or '-'} |")

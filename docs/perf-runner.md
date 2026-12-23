@@ -15,7 +15,7 @@ run daily on hosted runners (not comparable with the dedicated runner).
 | Network | outbound only to `github.com`, `api.github.com`, `*.actions.githubusercontent.com`, `objects.githubusercontent.com`, `*.blob.core.windows.net` (artifacts), `registry.npmjs.org`, `api.nuget.org`, `pypi.org`, `files.pythonhosted.org`, `builds.dotnet.microsoft.com`; no inbound; no access to private address ranges. The tests talk only to `127.0.0.1` |
 | User | an unprivileged account that owns nothing but the runner directory; no sudo; `systemd-run --user` for the CPU/memory budget (`CPUQuota=400%`, `MemoryMax=8G`) |
 | Registration | ephemeral (`--ephemeral`): one job, then the runner removes itself and the VM is recreated from the image; repository-level runner, restricted to this repository, never exposed to workflows from forks (`Settings > Actions > General > Fork pull request workflows: require approval`) |
-| Workflows | the heavy workflows run only on `workflow_dispatch` and `schedule` (never `pull_request`), so code from a pull request is never executed on the runner |
+| Workflows | the heavy workflows run only on `workflow_dispatch` (never `pull_request`), so code from a pull request is never executed on the runner |
 
 ## Setup (outline)
 
