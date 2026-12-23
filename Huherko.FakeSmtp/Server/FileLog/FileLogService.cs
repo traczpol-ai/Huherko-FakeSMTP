@@ -76,6 +76,7 @@ namespace Huherko.FakeSmtp.Server.FileLog
         private bool enabled;
         private DateTime? switchedOffAt;
         private volatile bool maintenanceDue = true;
+        private volatile TaskCompletionSource settingsChanged = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private volatile string error;
         private long written;
         private long dropped;
@@ -152,9 +153,10 @@ namespace Huherko.FakeSmtp.Server.FileLog
 
         private void OnOptionsChanged()
         {
+            maintenanceDue = true;
+            settingsChanged.TrySetResult(); // the files of a new format are created now, also when nothing is logged
             lock (switchGate)
             {
-                maintenanceDue = true;
                 bool now = options.CurrentValue.FileLogEnabled;
                 if (now == enabled)
                 {
@@ -236,6 +238,11 @@ namespace Huherko.FakeSmtp.Server.FileLog
             var batch = new List<FileLogRecord>(BatchSize);
             while (true)
             {
+                if (settingsChanged.Task.IsCompleted)
+                {
+                    settingsChanged = new(TaskCreationOptions.RunContinuationsAsynchronously); // before the check below: a change is never missed
+                }
+
                 if (maintenanceDue)
                 {
                     maintenanceDue = false;
@@ -243,7 +250,7 @@ namespace Huherko.FakeSmtp.Server.FileLog
                 }
 
                 next ??= queue.Reader.WaitToReadAsync().AsTask();
-                if (await Task.WhenAny(next, Task.Delay(MaintenanceInterval)) != next)
+                if (await Task.WhenAny(next, settingsChanged.Task, Task.Delay(MaintenanceInterval)) != next)
                 {
                     maintenanceDue = true;
                     continue;

@@ -108,6 +108,25 @@ namespace Huherko.FakeSmtp.Tests.FileLog
         }
 
         [Fact]
+        public async Task ANewFormat_GetsItsFilesAtOnce_AlsoWhenNothingIsLogged()
+        {
+            FileLogService service = Create();
+            service.MaintenanceInterval = TimeSpan.FromHours(1);
+            await service.StartAsync(CancellationToken.None);
+            await Eventually(() => File.Exists(Active()), "the files are created at the start");
+            await Task.Delay(200); // the background task waits for events again
+
+            foreach (FileLogFormat format in new[] { FileLogFormat.Leef, FileLogFormat.Cef })
+            {
+                monitor.Set(monitor.CurrentValue with { FileLogFormat = format });
+                await Eventually(() => FileLogNames.All.All(log => File.Exists(Active(log, FileLogFormatter.Extension(format)))),
+                    "a collector needs the files before the first event");
+            }
+
+            await service.StopAsync(CancellationToken.None);
+        }
+
+        [Fact]
         public async Task Events_AreWrittenInOrder_AndNothingIsLostWhenTheApplicationStops()
         {
             FileLogService service = Create();
