@@ -629,6 +629,7 @@ jobs:
         with:
           name: previous-msi
           path: out/previous-msi
+          retention-days: 1 # an old version with known vulnerabilities: only for the test in this run
           if-no-files-found: error
 
   msi-test:
