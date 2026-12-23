@@ -318,6 +318,33 @@ def test_admin_imports_an_eml_in_the_dialog_and_shares_it_with_a_user(page, env,
     assert not page.errors, page.errors
 
 
+@pytest.mark.covers("UI.import_share")
+@pytest.mark.parametrize("width", [1000, 1200, 1300, 1400])
+def test_page_header_does_not_push_the_toolbar_while_live_updates_connect(page, env, width):
+    """The header used to wrap to a second line while "Connecting..." was shown next to the server state; when the connection
+    was ready, the whole page moved up. A mouse press on Import was then released over another button and nothing happened."""
+    page.set_viewport_size({"width": width, "height": 900})
+    held = []
+    page.route("**/hubs/notifications/negotiate*", held.append)
+    login(page)
+    connecting = page.locator(".el-header").get_by_role("button", name="Connecting...")
+    expect(connecting).to_be_visible()
+    expect(page.locator(".el-header")).to_contain_text("SMTP server listening on port")
+    expect(page.locator(".el-header")).to_contain_text("Version: ")
+    page.wait_for_function("/Version: \\S/.test(document.querySelector('.el-header').innerText)")
+    button = page.locator(".importmessagesbutton")
+    before = button.bounding_box()
+    page.mouse.move(before["x"] + before["width"] / 2, before["y"] + before["height"] / 2)
+    page.mouse.down()
+    wait(lambda: held, "the live connection was requested")
+    held.pop().continue_()
+    expect(connecting).to_be_hidden()
+    assert button.bounding_box() == before
+    page.mouse.up()
+    expect(page.locator(".el-dialog", has_text="Import messages")).to_be_visible()
+    assert not page.errors, page.errors
+
+
 # ---- export wizard: every step, then the downloaded file ------------------------------------------------------------------
 @pytest.mark.covers("UI.export_wizard_download", "EXPORT.csv", "EXPORT.xlsx")
 @pytest.mark.parametrize("fmt", ["CSV", "XLSX"])

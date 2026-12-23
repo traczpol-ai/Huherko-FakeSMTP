@@ -1,5 +1,5 @@
 <template>
-  <div>Version: <span v-text="version"></span></div>
+  <div class="versioninfo" :title="`Version: ${version}`">Version: <span v-text="version"></span></div>
 </template>
 
 <script lang="ts">
@@ -23,3 +23,7 @@ class Version extends Vue {
 
     export default toNative(Version)
 </script>
+
+<style scoped>
+    .versioninfo { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+</style>

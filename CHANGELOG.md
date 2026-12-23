@@ -18,6 +18,7 @@ Requirements (unchanged since 1.0.8): Windows 10 1809 / Server 2019+, x64, Power
 - The descriptions of the two roles are in English.
 
 ### Fixed
+- Panel: in windows of about 1300-1400 px the page moved up by one line when "Connecting..." disappeared from the header, so a click made at that moment could be lost. The header now stays on one line and shortens the version text instead.
 - A relay error no longer tells a user without the permission the address of a hidden recipient.
 - Windows installer: an update always writes every program file. Windows Installer skips a file whose installed copy has a higher file version and then deletes that copy together with the old version, so an update with an older library file could end without that file.
 

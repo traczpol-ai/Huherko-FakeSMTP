@@ -10,13 +10,15 @@
                 </a>
             </div>
 
-            <VersionInfo style="flex: 1 1 content; align-self: center;"></VersionInfo>
+            <!-- The version gives way (ellipsis, full text in the tooltip). Otherwise the header wraps while "Connecting..." is shown and
+                 the page jumps when it disappears, under the pointer of a user who is just clicking. -->
+            <VersionInfo style="flex: 1 1 0; min-width: 0; align-self: center;"></VersionInfo>
 
             <UseDark v-slot="{ isDark, toggleDark }">
                 <el-button style="font-size: 1.7em; padding: 6px;" circle :icon="isDark ? 'sunny' : 'moon'" @click="toggleDark()" />
             </UseDark>
 
-            <hubconnstatus style="flex: 1 1 content" :connection="connection"></hubconnstatus>
+            <hubconnstatus style="flex: 0 1 content" :connection="connection"></hubconnstatus>
             <serverstatus style="flex: 0 1 content" :connection="connection" :can-configure="isAdministrator" v-on:showsettings="showSettings(true)">
             </serverstatus>
             <el-dropdown style="flex: 0 0 content;" trigger="click" @command="handleMenuCommand">
