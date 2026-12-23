@@ -16,7 +16,7 @@ related: testing, build, write-wiki
 | `security` and the audit workflows | pull requests, by schedule | scanners and attacks on a test instance |
 | `Quality Gate` | every pull request | collects the results; only green may be merged |
 | `Wiki screenshots` | by hand | new pictures for this Wiki |
-| `Wiki` | changes of the documentation | copies the Wiki to the Wiki tab on GitHub |
+| `Wiki` | every pull request and push to `master` | compares the Wiki with the code and writes the completeness report; after a change on `master` it copies the articles to the Wiki tab on GitHub |
 | `PR Title Check` | every pull request | title of the form `type: text` |
 
 ## Release

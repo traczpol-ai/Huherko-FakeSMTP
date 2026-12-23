@@ -107,7 +107,8 @@ def xunit_file(file):
 
 # Installer and desktop tests run only on Windows (fork-windows-package.yml, audit-stage11.yml). The Pester names are Polish.
 WINDOWS = {"WIN.service_msi": ("deploy/windows/tests/*.Tests.ps1", "deploy/windows/msi/CustomActions.Tests/*.cs"),
-           "WIN.desktop_app": ("Huherko.FakeSmtp.Desktop.Tests/*.cs",)}
+           "WIN.desktop_app": ("Huherko.FakeSmtp.Desktop.Tests/*.cs",),
+           "CLI.diagnostics_export": ("tools/diagnostics/tests/*.Tests.ps1",)}
 PL_NEGATIVE = re.compile(r"odrzuc|odmaw|odmów|błąd|błęd|złe|złym|niepoprawn|uszkodz|nieznan|zgłasza|nie wywołuje|Should -Throw", re.I)
 PL_BOUNDARY = re.compile(r"pust|brak|-ForEach|duplikat|ponown|naraz|domyślny katalog|\$null", re.I)
 PL_REFUSAL = re.compile(r"^\W*(?:\S+\s+)?(?:odrzuca|odmawia|zgłasza)", re.I)

@@ -1,10 +1,14 @@
-# Generator zrzutow ekranu do Wiki (workflow_dispatch). Buduje aplikacje, uruchamia prawdziwy proces z danymi demo
-# (E2ETests_WikiScreenshots) i wystawia PNG jako artefakt "wiki-screenshots". Pliki trzeba skopiowac do
-# Huherko.FakeSmtp/ClientApp/public/wiki (zob. docs/wiki-screenshots.md). Niczego nie commituje.
+# Takes the pictures of the wiki (by hand). Builds the application, starts the real program with invented data
+# (E2ETests_WikiScreenshots) and offers the PNG files as the artifact "wiki-screenshots" and on the branch
+# claude/wiki-screenshots-out. They have to be copied to Huherko.FakeSmtp/ClientApp/public/wiki, see docs/wiki-screenshots.md.
 name: Wiki screenshots
 
 on:
   workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version shown in the header of the pictures'
+        default: '1.1.0'
 
 # The write access is given to the job that needs it, not to the whole workflow.
 permissions: {}
@@ -18,11 +22,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
-      contents: write
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          persist-credentials: true   # this job pushes the review branch
+          persist-credentials: false
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
         with:
           dotnet-version: '11.0.x'
@@ -30,7 +34,9 @@ jobs:
         with:
           node-version: '26'
       - name: Build tests (with the web UI)
-        run: dotnet build Huherko.FakeSmtp.Tests/Huherko.FakeSmtp.Tests.csproj -c Release
+        env:
+          VERSION: ${{ inputs.version }}
+        run: dotnet build Huherko.FakeSmtp.Tests/Huherko.FakeSmtp.Tests.csproj -c Release "-p:VersionPrefix=$VERSION" -p:IncludeSourceRevisionInInformationalVersion=false
       - name: Install Chromium for Playwright
         run: pwsh Huherko.FakeSmtp.Tests/bin/Release/net11.0/playwright.ps1 install --with-deps chromium
       - name: Generate screenshots
@@ -49,17 +55,33 @@ jobs:
           name: wiki-screenshots
           path: out/wiki
           if-no-files-found: warn
-      # PNG trafiaja tez na galaz claude/wiki-screenshots-out (do przegladu bez pobierania artefaktu).
+
+  # Only this job can write, and it runs no code of the project: it puts the pictures on a branch for the review.
+  review-branch:
+    needs: screenshots
+    if: always() && needs.screenshots.result != 'cancelled'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: true   # this job pushes the review branch
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: wiki-screenshots
+          path: ${{ runner.temp }}/wiki
       - name: Publish PNG to review branch
-        if: always()
+        env:
+          PICTURES: ${{ runner.temp }}/wiki
         run: |
           set -e
-          [ -d out/wiki ] || exit 0
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git checkout --orphan wiki-out
           git rm -rf --quiet . || true
-          cp out/wiki/*.png . 2>/dev/null || true
-          git add *.png
-          git commit -qm "Wiki screenshots from ${{ github.sha }}"
+          cp "$PICTURES"/*.png .
+          git add ./*.png
+          git commit -qm "Wiki screenshots from $GITHUB_SHA"
           git push -f origin HEAD:refs/heads/claude/wiki-screenshots-out

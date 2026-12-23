@@ -9,8 +9,7 @@ features: CLI.options, CLI.capture_stdout
 where: command line
 access: whoever starts the program
 requires: nothing
-status: partly-verified
-statusNote: The options are covered by unit tests; the examples were not run as a whole pipeline.
+status: verified
 ---
 The program can print every received message to standard output. All log lines go to standard error, so the output contains only messages.
 

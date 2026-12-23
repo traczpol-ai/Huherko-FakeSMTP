@@ -8,7 +8,15 @@ Requirements (unchanged since 1.0.8): Windows 10 1809 / Server 2019+, x64, Power
 
 ## [Unreleased]
 
+### Added
+- New wiki in the panel: 100 articles about every function, with steps, options and defaults, examples, known problems and limits. Search that ignores accents and case and forgives small typing errors, table of contents, previous and next article, both themes, narrow screens, and it works without an Internet connection. More "?" links lead from the screens to the right article; links to the old wiki pages still work. The same articles are published in the Wiki tab on GitHub.
+
+### Changed
+- The descriptions of the API operations in the API browser and in the API document are in English.
+
 ### Fixed
+- The API browser no longer keeps requests that can contain a password or a token (relay rules, certificates, server settings and others) in its history; entries stored by an older version are removed.
+- The old wiki described the removal of data by the uninstaller, passkeys, the relay server and several default values wrongly.
 - The installer no longer mixes Polish into its windows: the titles of the removal and update windows, one line of the installation log and the progress texts of Windows Installer itself ("Stopping services"), which Windows showed in the language of the system.
 - The last Polish texts of the web panel are in English: the About window and its link on the sign-in page, the messages after saving a user or a listener, and the note under the access rule preview.
 

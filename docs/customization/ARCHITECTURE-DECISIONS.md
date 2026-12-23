@@ -1152,3 +1152,23 @@ Sanitised HTML, sandbox, CSP and the Cream/White theme are unchanged. Tests: `te
 **Not done / limits.** Rules are provided for Wazuh 4.x; Wazuh 5 has another rule engine. Only Wazuh 4.14.9 was tested with the real product. A file that fills up more than once a minute can be missed by the Wazuh agent.
 
 **Tests.** `FileLog/FileLogFormatterTests`, `FileLogServiceTests`, `FileLogSettingsApiTests`; `tools/qa/tests/test_file_logs.py` (running application), `test_wazuh_rules.py` (rules in a real Wazuh manager, Docker), `test_ui_forms.py` (Settings tab).
+
+## ADR-094: The wiki is a set of articles that are checked against the code
+
+**Context.** The wiki (ADR-065) was six long pages. It described some functions wrongly, left others out, and nothing noticed when the code changed. The owner asked for a complete wiki in English that is integrated in the panel, checked automatically, and also shown in the Wiki tab on GitHub (2026-12-23).
+
+**Decision.**
+- One Markdown file per topic with front matter (category, access, requirements, status, functions). No new dependency: the renderer and the search are own code, because the content policy forbids foreign scripts and the CI job of the tests has no packages.
+- Tests read settings, arguments, API operations, audit events, installer properties, tabs and defaults from the source files and compare them with the articles, in both directions. A new function without an article fails the build.
+- The status of an article says what was really tested. `verified` is used only with a test behind it.
+- The search runs in the browser: letters without accents, any case, word beginnings, small typing errors, weight by title, keywords, headings and text.
+- The old addresses keep working through a table of old sections and new articles.
+- The wiki is a separate chunk that is loaded on demand.
+- The repository is the only source. The workflow **Wiki** exports the articles after a change on `master`; only its publishing job may write, and it runs no code of the project.
+- The descriptions of the API operations, which the API browser shows, are translated to English, and a test keeps them so.
+
+**Alternatives.** VitePress or a similar generator (a second application with its own dependencies and scripts, not usable inside the panel); reading the wiki from GitHub (no offline use, a request to a foreign server); editing on GitHub (no review and no checks).
+
+**Limits.** The tests prove that a function is described and that names and defaults agree, not that every sentence is right. Administrator articles are hidden, not secret.
+
+**Tests.** `ClientApp/tests/wiki.test.ts`, `wikiCoverage.test.ts`, `wikiExport.test.ts`; `tools/qa/tests/test_ui_wiki.py`, `test_cli_modes.py`, `test_contract.py`.

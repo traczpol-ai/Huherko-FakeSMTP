@@ -124,3 +124,20 @@ export function codeBlocks(text: string): { language: string; code: string }[] {
 export function tableRows(text: string): string[][] {
     return text.split("\n").filter(l => /^\|/.test(l) && !/^\|[\s:|-]+\|$/.test(l)).map(l => l.slice(1, -1).split(/(?<!\\)\|/).map(c => c.trim()));
 }
+
+/** "`GET /api/x`" in the text or a table row with the method and the path in two cells. */
+export function describedEndpoints(articles: WikiArticle[]): { slug: string; key: string }[] {
+    const out: { slug: string; key: string }[] = [];
+    for (const a of articles.filter(x => x.category === "api")) {
+        for (const span of codeSpans(a.text)) {
+            const m = /^(GET|POST|PUT|DELETE|PATCH) (\/?\S+)$/.exec(span);
+            if (m) { out.push({ slug: a.slug, key: `${m[1]} ${normalPath(m[2].replace(/^\/?/, "/"))}` }); }
+        }
+        for (const cells of tableRows(a.text)) {
+            const methods = (cells[0] ?? "").replace(/`/g, "").split(/,\s*/);
+            const path = codeSpans(cells[1] ?? "")[0];
+            if (methods.every(m => /^(GET|POST|PUT|DELETE|PATCH)$/.test(m)) && path) { methods.forEach(m => out.push({ slug: a.slug, key: `${m} ${normalPath(path.replace(/^\/?/, "/"))}` })); }
+        }
+    }
+    return out;
+}

@@ -9,8 +9,8 @@ features: CLI.terminal_ui
 where: command line option --tui
 access: anybody who may start the program on the server
 requires: an interactive terminal of at least 80 x 24 characters
-status: not-verified
-statusNote: The text interface is not covered by automated tests and was not checked with several accounts.
+status: partly-verified
+statusNote: The start, the message list and F10 are tested automatically. The dialogs, compose and delete were not tested.
 ---
 The option `--tui` shows messages and sessions in the terminal, for example over SSH.
 
@@ -30,7 +30,7 @@ The option `--tui` shows messages and sessions in the terminal, for example over
 | F10 | quit |
 | Tab, arrows, Enter, Esc | move, open, close |
 
-The tab **Messages** shows overview, body, headers and source, with a filter for From, To and Subject, delete and compose. The tab **Sessions** shows the SMTP conversations, with a filter for errors.
+The tab **Messages** shows the list and, for the selected message, Message, Headers, Parts, Attachments and Raw Source, with a filter for From, To and Subject, delete and compose. The tab **Sessions** shows the SMTP conversations, with a filter for errors.
 
 ## Example
 
@@ -42,7 +42,7 @@ Huherko.FakeSmtp --tui --smtpport=2525 --imapport=1143
 
 | Problem | Fix |
 | --- | --- |
-| It does not start | use a real terminal, without redirection of the input or output |
+| Nothing is shown and the program does not end | use a real terminal; without one (redirected input or output, a service, a pipeline) the program waits and has to be ended from outside |
 | The picture is broken | enlarge the window and use a font with Unicode |
 | Changed settings have no effect | restart the program |
 

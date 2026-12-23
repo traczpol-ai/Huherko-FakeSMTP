@@ -155,27 +155,10 @@ test("every command-line argument is documented and no unknown one is used", () 
     none(bad, "unknown arguments");
 });
 
-/** "`GET /api/x`" in the text or a table row with the method and the path in two cells. */
-function describedEndpoints(): { slug: string; key: string }[] {
-    const out: { slug: string; key: string }[] = [];
-    for (const a of articles.filter(x => x.category === "api")) {
-        for (const span of facts.codeSpans(a.text)) {
-            const m = /^(GET|POST|PUT|DELETE|PATCH) (\/?\S+)$/.exec(span);
-            if (m) { out.push({ slug: a.slug, key: `${m[1]} ${facts.normalPath(m[2].replace(/^\/?/, "/"))}` }); }
-        }
-        for (const cells of facts.tableRows(a.text)) {
-            const methods = (cells[0] ?? "").replace(/`/g, "").split(/,\s*/);
-            const path = facts.codeSpans(cells[1] ?? "")[0];
-            if (methods.every(m => /^(GET|POST|PUT|DELETE|PATCH)$/.test(m)) && path) { methods.forEach(m => out.push({ slug: a.slug, key: `${m} ${facts.normalPath(path.replace(/^\/?/, "/"))}` })); }
-        }
-    }
-    return out;
-}
-
 test("every API endpoint is documented and every documented endpoint exists", () => {
     const real = facts.endpoints().map(e => `${e.method} ${facts.normalPath(e.path)}`);
     assert.ok(real.length > 150, String(real.length));
-    const described = describedEndpoints();
+    const described = facts.describedEndpoints(articles);
     none(real.filter(k => !described.some(d => d.key === k)), "endpoints without documentation");
     const others = facts.pages.map(e => `${e.method} ${e.path}`);
     none(described.filter(d => d.key.includes(" /api/") && !real.includes(d.key) && !others.includes(d.key)).map(d => `${d.slug}: ${d.key}`), "unknown endpoints");
