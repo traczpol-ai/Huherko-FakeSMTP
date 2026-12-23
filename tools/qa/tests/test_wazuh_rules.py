@@ -58,10 +58,10 @@ def test_rules_raise_the_expected_alerts_for_real_events(tmp_path):
         for _ in range(9):
             login_attempt(s, "nobody", "x")
         a.create_user("jan")
-        assert a.post("/api/Server", json={"numberOfSessionsToKeep": 77}).status_code == 200
         send(s, make_message(subject="Zażółć"))
         m = a.wait_messages(1)["results"][0]
         a.get(f"/api/Messages/{m['id']}/source")
+        assert a.post("/api/Server", json={"numberOfSessionsToKeep": 77}).status_code == 200      # last: it restarts the listeners
         wait_event(s, "audit", event_action="settings.updated")
         wait_event(s, "read", event_action="message.read.view")
         wait_event(s, "smtp-session", event_action="smtp.session.completed")

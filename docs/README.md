@@ -20,6 +20,7 @@ version and do not endorse it.
 | [Relay and sending](relay.md) | administrator | consent flag, relay rules (sender, recipient, sending server IP and name, target server), how to enable |
 | [Sending through the API, import, multi-select, dark mode](api-send-import-bulk.md) | administrator, user, automation | custom headers and raw EML in the API, import into a folder, bulk delete and relay, preview colours |
 | [Audit, retention and diagnostics](audit.md) | administrator | audit log, message and audit retention, diagnostics |
+| [Log files for Wazuh and other systems](log-files.md) | administrator | writing all logs to files, formats, Wazuh rules, Splunk, Elastic, Graylog, Loki, Sentinel, QRadar |
 | [Windows deployment (PowerShell 7+)](windows-deployment.md) | administrator | service, service account, firewall, verification, update |
 | [MSI installer](msi-installer.md) | administrator, MDM | wizard, silent install (Intune, GPO, SCCM), properties, error codes, update, signing |
 | [Manual test on Windows](windows-manual-test.md) | administrator, tester | steps and expected results on a real Windows (O6) |

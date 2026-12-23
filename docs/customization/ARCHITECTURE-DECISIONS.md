@@ -1132,3 +1132,23 @@ Sanitised HTML, sandbox, CSP and the Cream/White theme are unchanged. Tests: `te
 - Comments and test names in the installer sources stay as they are.
 
 **Tests.** `SmtpPathTests`, `MailFromVerbTests`, `RcptToVerbTests`, `tools/qa/tests/test_protocol_edges.py`; Pester (language, both markers, no Polish text left in the wizard or the scripts); the MSI test on Windows installs the published 1.0.25 and updates it.
+
+## ADR-093: Every log can also be written to files for a log collector
+
+**Context.** The owner wants all logs in files that can be forwarded to Wazuh, switched on by the administrator in Settings, and formats for the other common log systems (2026-12-23). The server log and the SMTP sessions live in memory or are limited in number, the audit log and the read log are in the database; nothing of this reaches a collector.
+
+**Decision.**
+- Five files: server log, audit, read log, finished SMTP sessions, CSP violations. The existing logs do not change; the files are a copy. Off by default.
+- One format at a time: flat JSON (Wazuh, Splunk, Loki, Sentinel), ECS, GELF, CEF, LEEF. JSON is flat because the Azure Monitor Agent does not read nested objects and Wazuh rules are easier to write. Field names avoid the fixed fields of Wazuh; `srcip` is one of them on purpose.
+- The active file has a fixed name and is **renamed** into the folder `archive`. The Wazuh agent on Linux reads a newly found file from its end, but a file that replaced another one under the same name from its start. The empty files are created in advance for the same reason.
+- A queue of 20,000 events and one background writer: logging never waits for the disk. Lost events are counted, reported in Diagnostics and written as `file_log.events_dropped`. Command line tools write directly.
+- Limits by age and by disk space, also while the function is off.
+- The folder can be changed only in the settings file or on the command line: with the panel, a stolen administrator session could make the service write to any folder.
+- Switching off is written to the file (`file_log.disabled`, and `settings.updated` with the login), so that it can raise an alert.
+- No SMTP transcript, because it can contain credentials and message text.
+
+**Alternatives.** Serilog file sinks (no common treatment of audit, read log and sessions, and no control over the rename); sending syslog from the application (needs its own retry, TLS and buffering, which every collector already has); several formats at once (more disk use, no request for it).
+
+**Not done / limits.** Rules are provided for Wazuh 4.x; Wazuh 5 has another rule engine. Only Wazuh 4.14.9 was tested with the real product. A file that fills up more than once a minute can be missed by the Wazuh agent.
+
+**Tests.** `FileLog/FileLogFormatterTests`, `FileLogServiceTests`, `FileLogSettingsApiTests`; `tools/qa/tests/test_file_logs.py` (running application), `test_wazuh_rules.py` (rules in a real Wazuh manager, Docker), `test_ui_forms.py` (Settings tab).

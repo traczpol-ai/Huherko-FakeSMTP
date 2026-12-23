@@ -345,8 +345,8 @@ namespace Huherko.FakeSmtp.Server.FileLog
                         long start = stream.Length;
                         try
                         {
-                            stream.Seek(0, SeekOrigin.End);
-                            long length = start;
+                            EndUnfinishedLine(stream);
+                            long length = stream.Length;
                             int count = 0;
                             bool rotationAllowed = RotationAllowed(path);
                             for (; done + count < records.Count; count++)
@@ -388,6 +388,25 @@ namespace Huherko.FakeSmtp.Server.FileLog
             }
         }
 
+        /// <summary>
+        /// Goes to the end of the file. After a power failure or a killed process the last line can be cut; without a line break the next event
+        /// would join it and a collector would drop both.
+        /// </summary>
+        private static void EndUnfinishedLine(FileStream stream)
+        {
+            if (stream.Length == 0)
+            {
+                return;
+            }
+
+            stream.Seek(-1, SeekOrigin.End);
+            if (stream.ReadByte() != '\n')
+            {
+                stream.WriteByte((byte)'\n');
+                stream.Flush();
+            }
+        }
+
         private static void TryTruncate(FileStream stream, long length)
         {
             try
@@ -403,7 +422,7 @@ namespace Huherko.FakeSmtp.Server.FileLog
         private static FileStream OpenForAppend(string path)
         {
             // One writer at a time (the service and, for example, --reset-admin-password); readers are welcome.
-            var settings = new FileStreamOptions { Mode = FileMode.OpenOrCreate, Access = FileAccess.Write, Share = FileShare.Read, BufferSize = 64 * 1024 };
+            var settings = new FileStreamOptions { Mode = FileMode.OpenOrCreate, Access = FileAccess.ReadWrite, Share = FileShare.Read, BufferSize = 64 * 1024 };
             if (!OperatingSystem.IsWindows())
             {
                 settings.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead;

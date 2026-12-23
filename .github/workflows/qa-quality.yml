@@ -2,7 +2,7 @@
 # build reproducibility and flaky-test detection (tools/qa). All run against throw-away application instances that a test starts
 # itself; nothing here is heavy, so everything runs on GitHub-hosted runners.
 #
-#   pull request : contract-conformance-idempotency, configuration-observability, property-differential (25 examples, fixed seed)
+#   pull request : contract-conformance-idempotency, configuration-observability, log-files-wazuh, property-differential (25 examples, fixed seed)
 #   push (main)  : the same plus reproducible build and the gate self-tests
 #   daily 04:30  : property-differential with 300 random examples (new seed every day), a light load check, flaky detection
 #   manual       : `examples` input
@@ -72,6 +72,7 @@ jobs:
             files: tests/test_configuration_observability.py
           - suite: log-files-wazuh
             files: tests/test_file_logs.py tests/test_wazuh_rules.py
+            wazuh: wazuh/wazuh-manager:4.14.9@sha256:9d07740f780024600101d759ddab9a4413bdcb3412ccb81dccc143b3cdc702a2
           - suite: property-differential
             files: tests/test_property_differential.py
           - suite: soak-script
@@ -94,6 +95,7 @@ jobs:
         env:
           FAKESMTP_APP: ${{ github.workspace }}/out/app/Huherko.FakeSmtp.dll
           QA_RESULTS: ${{ github.workspace }}/out/qa-quality-${{ matrix.suite }}.json
+          QA_WAZUH_IMAGE: ${{ matrix.wazuh }}      # only the log-files-wazuh suite; Docker pulls it by digest
           # pull requests: few examples, fixed seed (a failure is reproducible); daily and manual: many, random seed
           QA_PROPERTY_EXAMPLES: ${{ github.event_name == 'schedule' && '300' || github.event_name == 'workflow_dispatch' && github.event.inputs.examples || '25' }}
           QA_DERANDOMIZE: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '0' || '1' }}

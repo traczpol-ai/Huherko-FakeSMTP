@@ -209,6 +209,16 @@ def test_files_continue_after_restart_and_kill_and_diagnostics_show_them(make):
         assert lines(s, "audit")[:len(first)] == first
         events(s, "server")                     # no broken line
     assert [e for e in events(s, "server") if "Now listening" in e["message"] or "SMTP server" in e["message"]]   # start of the process
+    # A power failure can leave a truncated last line: the next event starts on a line of its own.
+    s.stop()
+    with open(folder(s) / "fakesmtp-audit.json", "a", encoding="utf-8") as f:
+        f.write('{"message":"trunca')
+    s.start()
+    a = Api.login(s, "qaadmin", ADMIN_PASSWORD)
+    a.create_user("after-crash")
+    wait(lambda: any('"target_name":"after-crash"' in x and json.loads(x) for x in lines(s, "audit")), "no event after the cut line")
+    assert '{"message":"trunca' in lines(s, "audit")
+
     status = a.get("/api/admin/diagnostics").json()["fileLog"]
     assert status["enabled"] and status["eventsDropped"] == 0 and status["error"] is None and status["eventsWritten"] > 0
     assert Path(status["directory"]) == folder(s)
@@ -223,6 +233,11 @@ def test_command_line_options_and_a_folder_that_cannot_be_written(make, tmp_path
     if os.name == "posix":
         assert (target / "fakesmtp-audit.cef.log").stat().st_mode & 0o007 == 0      # not readable for everyone
     assert a.get("/api/Server").json()["lockedSettings"].get("fileLogFormat")
+
+    # Values over the limits, which the panel refuses, are clamped instead of stopping the service.
+    extreme = make([f"--filelogdirectory={tmp_path / 'extreme'}", "--filelog", "--filelogretentiondays=0", "--filelogmaxfilesize=99999"])
+    shown = extreme.admin().get("/api/Server").json()
+    assert (shown["fileLogRetentionDays"], shown["fileLogMaxFileSizeMb"]) == (1, 1024)
 
     blocked = tmp_path / "file"
     blocked.write_text("not a folder")
@@ -277,9 +292,14 @@ def test_administrator_recovery_on_the_command_line_is_in_the_file(make):
     a = s.admin()
     enable(a)
     s.stop()
-    done = subprocess.run([*find_app(), "--reset-admin-password", "--admin-user", "rescue", f"--baseappdatapath={s.dir / 'data'}", "--db=qa.db"],
-                          input="Zielone-Haslo-Marker-2026\nZielone-Haslo-Marker-2026\n", capture_output=True, text=True, timeout=90,
-                          cwd=str(Path(find_app()[-1]).parent), env={**os.environ, **FAST})
+
+    def recover(password):
+        return subprocess.run([*find_app(), "--reset-admin-password", "--admin-user", "rescue", f"--baseappdatapath={s.dir / 'data'}", "--db=qa.db"],
+                              input=f"{password}\n{password}\n", capture_output=True, text=True, timeout=90,
+                              cwd=str(Path(find_app()[-1]).parent), env={**os.environ, **FAST})
+    refused = recover("short")
+    assert refused.returncode != 0 and not [e for e in events(s, "audit") if e["event_action"] == "user.admin_recovered"]
+    done = recover("Zielone-Haslo-Marker-2026")
     assert done.returncode == 0, done.stdout + done.stderr
     assert wait_event(s, "audit", event_action="user.admin_recovered", timeout=1)["target_name"] == "rescue"
     assert "Zielone-Haslo-Marker-2026" not in everything(s)

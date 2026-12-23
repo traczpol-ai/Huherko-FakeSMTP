@@ -406,5 +406,19 @@ namespace Huherko.FakeSmtp.Tests.FileLog
             (before with { FileLogEnabled = true, FileLogFormat = FileLogFormat.Cef, FileLogRetentionDays = 5 }).WithoutFileLog().Should().Be(before.WithoutFileLog());
             (before with { FileLogEnabled = true, Port = 26 }).WithoutFileLog().Should().NotBe(before.WithoutFileLog());
         }
+
+        [Fact]
+        public void ALineCutByACrash_DoesNotJoinTheNextEvent()
+        {
+            Directory.CreateDirectory(directory);
+            File.WriteAllText(Active(), "{\"message\":\"whole\"}\n{\"message\":\"cu");
+
+            Create().Write(Event("after the crash")); // not started: written at once
+
+            string[] lines = File.ReadAllLines(Active());
+            lines.Should().HaveCount(3);
+            lines[1].Should().Be("{\"message\":\"cu");
+            JsonDocument.Parse(lines[2]).RootElement.GetProperty("message").GetString().Should().Be("after the crash");
+        }
     }
 }

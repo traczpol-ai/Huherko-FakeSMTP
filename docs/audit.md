@@ -49,6 +49,10 @@ Filters: date range, reader (part of the login), kind, channel, scope (administr
 
 Older installations may have `message.admin_read` entries in the audit log (ADR-082); they stay readable there and are no longer written.
 
+## Copy in files
+
+The audit log, the read log and the other logs can also be written to files for Wazuh or another log collector: see [Log files](log-files.md).
+
 ## Retention
 
 The **Retention** tab in Settings (Administrator), values stored in the settings:
