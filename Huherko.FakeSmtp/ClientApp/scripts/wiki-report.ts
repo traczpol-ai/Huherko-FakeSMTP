@@ -31,7 +31,7 @@ const covered = {
     "MSI properties": [properties.length, properties.filter(p => has(["msi-reference"], x => x === p)).length],
 };
 const undocumented = features.filter(f => !articles.some(a => a.features.includes(f.id)));
-const cell = (text: string) => text.replace(/\|/g, "\\|");
+const cell = (text: string) => text.replace(/[\\|]/g, "\\$&");
 
 const lines = [
     "# Completeness of the Wiki", "",
