@@ -4,6 +4,7 @@
  */
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readdirSync } from "node:fs";
 import * as facts from "../scripts/wikiFacts.ts";
 import { categories } from "../src/wiki/catalog.ts";
 import { renderMarkdown } from "../src/wiki/markdown.ts";
@@ -65,6 +66,7 @@ test("links to screens lead to a route of the panel", () => {
 test("pictures exist and have a description", () => {
     const used = articles.flatMap(a => [...prose(a.text).matchAll(/!\[[^\]]*\]\((wiki\/[\w-]+\.png)\)/g)].map(m => m[1]));
     none(used.filter(p => !facts.exists("Huherko.FakeSmtp/ClientApp/public/" + p)), "missing pictures");
+    none(readdirSync(new URL("../public/wiki/", import.meta.url)).filter(f => !used.includes("wiki/" + f)), "pictures that no article shows");
     none(articles.filter(a => /!\[\s*\]\(/.test(prose(a.text))).map(a => a.slug), "pictures without a description");
 });
 
