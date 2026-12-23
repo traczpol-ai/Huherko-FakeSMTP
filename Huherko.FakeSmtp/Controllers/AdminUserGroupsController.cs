@@ -101,7 +101,10 @@ namespace Huherko.FakeSmtp.Controllers
             public string ExpectedVersion { get; set; }
         }
 
-        /// <summary>ADR-056: reguły dostępu grupy (dotyczą wszystkich członków włączonej grupy, łączone przez OR z ich regułami własnymi).</summary>
+        /// <summary>
+        /// access rules of the group (they apply to all members of an enabled group and are combined by OR with their
+        /// own rules).
+        /// </summary>
         [HttpGet("{id:long}/access-rules")]
         public async Task<ActionResult<AccessRulesView>> GetRules(long id)
         {

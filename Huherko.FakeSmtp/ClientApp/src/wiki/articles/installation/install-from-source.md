@@ -1,0 +1,61 @@
+---
+title: Build and run from source
+summary: Linux, macOS and development computers.
+order: 50
+keywords: linux, macos, source, dotnet, build, uruchomienie, kompilacja
+related: build, system-requirements, data-directory, first-start
+---
+There is no Linux package. Build the program, or use the [Docker image](wiki:install-docker).
+
+## Steps
+
+1. Install the .NET SDK 11 and Node.js.
+2. Get the source code and publish the program. The web panel is built at the same time.
+
+```bash
+git clone https://github.com/traczpol-ai/huherko-fakesmtp.git
+cd huherko-fakesmtp
+dotnet publish Huherko.FakeSmtp -c Release -o published
+```
+
+3. Create the first administrator. The program asks for the password twice.
+
+```bash
+cd published
+dotnet Huherko.FakeSmtp.dll --bootstrap-admin --admin-user admin
+```
+
+4. Start it with ports that need no root rights:
+
+```bash
+dotnet Huherko.FakeSmtp.dll --smtpport=2525 --imapport=1143 --pop3port=1110
+```
+
+Open `http://127.0.0.1:5000`. The data is in `~/.config/HuherkoFakeSMTP`; choose another place with `--baseappdatapath=`.
+
+## Run it as a service on Linux
+
+Create a unit file for systemd with your own paths and an account without special rights. This example is not part of the automated tests.
+
+```ini
+[Unit]
+Description=Huherko FakeSMTP
+After=network.target
+
+[Service]
+User=fakesmtp
+WorkingDirectory=/opt/huherko-fakesmtp
+ExecStart=/usr/bin/dotnet Huherko.FakeSmtp.dll --smtpport=2525 --imapport=1143 --pop3port=1110 --baseappdatapath=/var/lib/huherko-fakesmtp
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
+```
+
+## Problems and fixes
+
+| Problem | Fix |
+| --- | --- |
+| "Permission denied" for port 25, 110 or 143 | use a port above 1024 |
+| The page is empty or answers 404 | start the program from its own folder, so that it finds `wwwroot` |
+| "Address family not supported" | add `--disableipv6` |

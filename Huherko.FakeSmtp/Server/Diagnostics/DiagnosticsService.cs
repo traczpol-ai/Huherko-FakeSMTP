@@ -34,7 +34,7 @@ namespace Huherko.FakeSmtp.Server.Diagnostics
         public IReadOnlyList<ListenerInfo> Listeners { get; init; }
         public RelayInfo Relay { get; init; }
 
-        /// <summary>Wykryte problemy i ryzykowne ustawienia, po jednym zdaniu.</summary>
+        /// <summary>Problems and risky settings that were found, one sentence each.</summary>
         public IReadOnlyList<string> Warnings { get; init; }
     }
 
@@ -55,7 +55,7 @@ namespace Huherko.FakeSmtp.Server.Diagnostics
 
     public sealed class DatabaseInfo
     {
-        /// <summary>Pełna ścieżka pliku albo <c>in-memory</c>.</summary>
+        /// <summary>Full path of the file, or in-memory.</summary>
         public string Location { get; init; }
         public bool InMemory { get; init; }
         public long? FileSizeBytes { get; init; }

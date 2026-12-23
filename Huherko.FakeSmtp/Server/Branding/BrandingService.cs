@@ -27,7 +27,7 @@ namespace Huherko.FakeSmtp.Server.Branding
         public long Version { get; set; }
     }
 
-    /// <summary>Widok brandingu; pola publiczne trafiają też do anonimowego <c>GET api/branding</c> (strona logowania).</summary>
+    /// <summary>Branding data; the public fields are also in the anonymous GET api/branding (sign-in page).</summary>
     public sealed class BrandingView
     {
         public string ProductName { get; init; }
@@ -35,10 +35,13 @@ namespace Huherko.FakeSmtp.Server.Branding
         public bool IsCustomName { get; init; }
         public bool HasLogo { get; init; }
 
-        /// <summary>Względny adres logo (z numerem wersji) albo null.</summary>
+        /// <summary>Relative address of the logo (with a version number) or null.</summary>
         public string LogoUrl { get; init; }
 
-        /// <summary>Czy katalog danych pozwala zapisywać branding (administrator nie zmieni go w trybie tylko do odczytu).</summary>
+        /// <summary>
+        /// Whether the data directory allows the branding to be saved (an administrator cannot change it in read-only
+        /// mode).
+        /// </summary>
         public bool CanEdit { get; init; }
 
         public int MaxLogoBytes { get; init; } = BrandingService.MaxLogoBytes;

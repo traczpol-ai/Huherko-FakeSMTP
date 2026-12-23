@@ -60,41 +60,41 @@ namespace Huherko.FakeSmtp.Server.Relay
         public string Name { get; set; }
         public bool? IsEnabled { get; set; }
 
-        /// <summary><c>FORWARD</c> (domyślnie), <c>REDIRECT</c> albo <c>BLOCK</c>.</summary>
+        /// <summary>FORWARD (default), REDIRECT or BLOCK.</summary>
         public string Action { get; set; }
 
-        /// <summary><c>AUTOMATIC</c> (domyślnie), <c>MANUAL</c> albo <c>BOTH</c>.</summary>
+        /// <summary>AUTOMATIC (default), MANUAL or BOTH.</summary>
         public string Scope { get; set; }
 
-        /// <summary>Adresy docelowe dla <c>REDIRECT</c>.</summary>
+        /// <summary>Target addresses for REDIRECT.</summary>
         public List<string> RedirectTo { get; set; }
 
-        /// <summary>Id istniejącej reguły (z odczytu): pozwala zachować jej hasło, gdy <see cref="TargetPassword"/> jest puste.</summary>
+        /// <summary>Id of an existing rule (from reading): keeps its password when TargetPassword is empty.</summary>
         public long? Id { get; set; }
 
-        /// <summary>Serwer SMTP, do którego wysyła reguła: IP albo nazwa DNS. Wymagany dla FORWARD i REDIRECT (ADR-090).</summary>
+        /// <summary>SMTP server to which the rule sends: IP or DNS name. Required for FORWARD and REDIRECT.</summary>
         public string TargetHost { get; set; }
 
-        /// <summary>Login do serwera docelowego; puste = bez uwierzytelnienia.</summary>
+        /// <summary>Login for the target server; empty = no authentication.</summary>
         public string TargetLogin { get; set; }
 
-        /// <summary>Hasło do serwera docelowego; puste przy niezmienionym loginie = zachowaj dotychczasowe hasło reguły.</summary>
+        /// <summary>Password for the target server; empty with an unchanged login = keep the password of the rule.</summary>
         public string TargetPassword { get; set; }
 
-        /// <summary>Adres nadawcy używany przy wysyłce przez tę regułę; puste = oryginalny nadawca.</summary>
+        /// <summary>Sender address used when this rule sends; empty = original sender.</summary>
         public string SenderAddress { get; set; }
 
-        /// <summary>Port serwera docelowego (domyślnie 25).</summary>
+        /// <summary>Port of the target server (default 25).</summary>
         public int? TargetPort { get; set; }
 
-        /// <summary><c>None</c>, <c>Auto</c> (domyślnie), <c>SslOnConnect</c>, <c>StartTls</c> albo <c>StartTlsWhenAvailable</c>.</summary>
+        /// <summary>None, Auto (default), SslOnConnect, StartTls or StartTlsWhenAvailable.</summary>
         public string TargetTlsMode { get; set; }
 
         public List<RelayRuleConditionInput> Conditions { get; set; }
 
         /// <summary>
-        /// ADR-057: warunki jako wyrażenie z AND, OR i nawiasami (np. <c>SENDER_DOMAIN = a.com AND (SOURCE_IP = 10.0.0.1 OR RECIPIENT_DOMAIN IN partners)</c>).
-        /// Wykluczone z <see cref="Conditions"/>: podaje się jedno albo drugie.
+        /// conditions as an expression with AND, OR and brackets (e.g. SENDER_DOMAIN = a.com AND (SOURCE_IP = 10.0.0.1
+        /// OR RECIPIENT_DOMAIN IN partners)). Give either this or Conditions, not both.
         /// </summary>
         public string Expression { get; set; }
     }
@@ -109,13 +109,13 @@ namespace Huherko.FakeSmtp.Server.Relay
     {
         public string Version { get; init; }
 
-        /// <summary>Zgoda administratora na relay (<c>RelayOptions.Enabled</c>).</summary>
+        /// <summary>Consent of the administrator to relay (RelayOptions.Enabled).</summary>
         public bool RelayEnabled { get; init; }
 
-        /// <summary>Zgoda i skonfigurowany serwer SMTP.</summary>
+        /// <summary>Consent and a configured SMTP server.</summary>
         public bool ExternalDeliveryAllowed { get; init; }
 
-        /// <summary>Dawne <c>AutomaticEmails</c>/<c>AutomaticRelayExpression</c> są ustawione, ale ignorowane.</summary>
+        /// <summary>The old AutomaticEmails/AutomaticRelayExpression are set but ignored.</summary>
         public bool LegacyAutoRelaySettingsIgnored { get; init; }
 
 
@@ -135,16 +135,16 @@ namespace Huherko.FakeSmtp.Server.Relay
         public string TargetTlsMode { get; init; }
         public string TargetLogin { get; init; }
 
-        /// <summary>Czy reguła ma zapisane hasło (samo hasło nigdy nie jest zwracane).</summary>
+        /// <summary>Whether the rule has a saved password (the password itself is never returned).</summary>
         public bool HasTargetPassword { get; init; }
 
         public string SenderAddress { get; init; }
         public IReadOnlyList<RelayRuleConditionView> Conditions { get; init; }
 
-        /// <summary>Kanoniczne wyrażenie warunków (dla reguł zapisanych w dawnym modelu - równoważne).</summary>
+        /// <summary>Canonical expression of the conditions (equivalent for rules saved in the old model).</summary>
         public string Expression { get; init; }
 
-        /// <summary>Ostrzeżenia, np. reguła zasłonięta przez wcześniejszą o tych samych warunkach.</summary>
+        /// <summary>Warnings, e.g. a rule hidden by an earlier one with the same conditions.</summary>
         public IReadOnlyList<string> Warnings { get; init; }
     }
 
@@ -156,7 +156,9 @@ namespace Huherko.FakeSmtp.Server.Relay
 
     public sealed class RelayRuleTestInput
     {
-        /// <summary>Wiadomość z bazy; gdy podana, pola poniżej opisujące wiadomość są ignorowane (poza <see cref="Recipients"/>).</summary>
+        /// <summary>
+        /// Stored message; when given, the fields below that describe the message are ignored (except Recipients).
+        /// </summary>
         public Guid? MessageId { get; set; }
 
         public string Sender { get; set; }
@@ -164,13 +166,13 @@ namespace Huherko.FakeSmtp.Server.Relay
         public string ClientIp { get; set; }
         public string ClientName { get; set; }
 
-        /// <summary>Nagłówki <c>Received</c> do sprawdzenia (surowy tekst, jeden lub więcej nagłówków).</summary>
+        /// <summary>Received headers to check (raw text, one or more headers).</summary>
         public string ReceivedHeaders { get; set; }
 
-        /// <summary><c>AUTOMATIC</c> (domyślnie) albo <c>MANUAL</c>.</summary>
+        /// <summary>AUTOMATIC (default) or MANUAL.</summary>
         public string Mode { get; set; }
 
-        /// <summary>Reguły do sprawdzenia bez zapisu; <c>null</c> = zapisane reguły.</summary>
+        /// <summary>Rules to check without saving; null = saved rules.</summary>
         public List<RelayRuleInput> Rules { get; set; }
     }
 

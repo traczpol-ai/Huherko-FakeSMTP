@@ -1,15 +1,15 @@
 <template>
-    <router-link :to="{ path: '/wiki/' + page, query: section ? { section } : {} }" class="helplink" title="Open the help page for this feature" target="_blank">?</router-link>
+    <router-link :to="{ path: '/wiki/' + article, query: section ? { section } : {} }" class="helplink" title="Open the Wiki article about this function" aria-label="Help" target="_blank">?</router-link>
 </template>
 
 <script lang="ts">
     import { defineComponent } from "vue";
 
-    /** Contextual help: a small link to a section of the built-in wiki. */
+    /** Contextual help: a small link to an article of the built-in wiki. tests/wikiCoverage.test.ts checks that the article exists. */
     export default defineComponent({
         name: "HelpLink",
         props: {
-            page: { type: String, default: "user" },
+            article: { type: String, required: true },
             section: { type: String, default: "" },
         },
     });

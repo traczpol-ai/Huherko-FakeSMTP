@@ -24,10 +24,10 @@ namespace Huherko.FakeSmtp.Server.Audit
         public string Action { get; set; }
         public string Outcome { get; set; }
 
-        /// <summary>Fragment loginu aktora (bez rozróżniania wielkości liter).</summary>
+        /// <summary>Part of the login of the actor (upper and lower case are the same).</summary>
         public string Actor { get; set; }
 
-        /// <summary>Fragment nazwy celu albo dokładny identyfikator celu.</summary>
+        /// <summary>Part of the name of the target, or its exact identifier.</summary>
         public string Target { get; set; }
 
         public string TargetType { get; set; }
@@ -170,7 +170,7 @@ namespace Huherko.FakeSmtp.Server.Audit
         public string TargetId { get; init; }
         public string TargetName { get; init; }
 
-        /// <summary>Szczegóły jako obiekt JSON (null, gdy brak).</summary>
+        /// <summary>Details as a JSON object (null if there are none).</summary>
         public JsonElement? Details { get; init; }
 
         public static AuditEventView From(AuditEvent e) => new()

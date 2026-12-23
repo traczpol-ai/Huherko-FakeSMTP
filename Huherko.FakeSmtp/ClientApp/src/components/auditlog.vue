@@ -18,6 +18,7 @@
             <el-input id="audit-ip" v-model="query.sourceIp" placeholder="IP" clearable size="small" class="audit-input" @change="search(1)" />
             <el-button id="audit-refresh" icon="Refresh" size="small" title="Refresh" :loading="loading" @click="search()" />
             <el-button id="audit-export" icon="Download" size="small" @click="exportCsv">CSV</el-button>
+            <helplink article="audit-log" />
         </div>
 
         <el-alert v-if="error" type="error" show-icon :title="error" class="audit-error" @close="error = ''" />

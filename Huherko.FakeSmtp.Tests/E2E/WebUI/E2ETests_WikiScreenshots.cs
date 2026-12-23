@@ -12,9 +12,10 @@ using Xunit;
 namespace Huherko.FakeSmtp.Tests.E2E.WebUI
 {
     /// <summary>
-    /// Generator zrzutów ekranu do Wiki (Huherko.FakeSmtp/ClientApp/public/wiki). Nie jest testem regresji: uruchamia się
-    /// tylko, gdy ustawiono FAKESMTP_WIKI_SCREENSHOT_DIR (workflow "Wiki screenshots"). Startuje prawdziwy proces z ciemną
-    /// i jasną (kremową) motywacją, zasila go danymi demo (tylko adresy *.example) i robi zrzuty angielskiego UI.
+    /// Takes the pictures of the wiki (Huherko.FakeSmtp/ClientApp/public/wiki). Not a regression test: it runs only when
+    /// FAKESMTP_WIKI_SCREENSHOT_DIR is set (workflow "Wiki screenshots"). It starts the real program with invented data
+    /// (addresses *.example only) and an English browser. The pictures must not contain any Polish text, so the generator
+    /// also reads the text of every screen that it takes.
     /// </summary>
     [Collection("E2ETests")]
     public class E2ETests_WikiScreenshots : E2ETestsWebUIBase
@@ -25,12 +26,12 @@ namespace Huherko.FakeSmtp.Tests.E2E.WebUI
 
         private static readonly (string From, string To, string Subject, string Text)[] DemoMail =
         {
-            ("Anna Kowalska <anna.kowalska@shop.example>", "orders@store.example", "Order #10482 confirmation", "Thank you for your order. It will ship within two business days."),
+            ("Anna Carter <anna.carter@shop.example>", "orders@store.example", "Order #10482 confirmation", "Thank you for your order. It will ship within two business days."),
             ("Billing <billing@payments.example>", "orders@store.example", "Invoice INV-2026-0187", "Your invoice for December is attached. Payment is due in 14 days."),
             ("Security <no-reply@accounts.example>", "j.smith@store.example", "Reset your password", "Use the link below to choose a new password. It expires in one hour."),
             ("Newsletter <news@weekly.example>", "j.smith@store.example", "This week: 5 tips for testing e-mail", "Tip 1: always test with a local mail sink."),
             ("Support <support@helpdesk.example>", "orders@store.example", "Ticket #4471 has been updated", "An agent replied to your ticket. Open the ticket to read the answer."),
-            ("Jan Nowak <jan.nowak@partner.example>", "m.lee@store.example", "Meeting notes, Tuesday", "Attached are the notes from our Tuesday meeting."),
+            ("James Brown <james.brown@partner.example>", "m.lee@store.example", "Meeting notes, Tuesday", "Attached are the notes from our Tuesday meeting."),
             ("Alerts <alerts@monitoring.example>", "ops@store.example", "[ALERT] Disk usage above 85%", "Server app-02 reports disk usage of 87%."),
             ("Carol White <carol.white@client.example>", "orders@store.example", "Question about delivery", "Hello, could you confirm the delivery date for my order?"),
             ("Welcome <welcome@service.example>", "m.lee@store.example", "Welcome to Service", "Your account has been created. Happy to have you on board."),
@@ -43,14 +44,25 @@ namespace Huherko.FakeSmtp.Tests.E2E.WebUI
             string dir = Environment.GetEnvironmentVariable("FAKESMTP_WIKI_SCREENSHOT_DIR");
             if (string.IsNullOrEmpty(dir))
             {
-                return; // zwykły przebieg testów: generator nieaktywny
+                return; // normal test run: the generator does nothing
             }
 
             System.IO.Directory.CreateDirectory(dir);
             RunUITestAsync(nameof(GenerateWikiScreenshots), async (page, baseUrl, smtpPort) =>
             {
                 var failures = new List<string>();
-                await page.SetViewportSizeAsync(1920, 1080);
+                // 1440x810 at 4/3 gives pictures of 1920x1080 (the size that the wiki expects) with readable text.
+                BrowserNewContextOptions Screen(string storage = null) => new()
+                {
+                    ViewportSize = new ViewportSize { Width = 1440, Height = 810 },
+                    DeviceScaleFactor = 4f / 3f,
+                    Locale = "en-GB",
+                    TimezoneId = "Europe/London",
+                    ColorScheme = ColorScheme.Light,
+                    StorageState = storage,
+                };
+                await using var context = await page.Context.Browser!.NewContextAsync(Screen(await page.Context.StorageStateAsync()));
+                page = await context.NewPageAsync();
                 page.SetDefaultTimeout(15000);
                 var seedErrors = new List<string>();
 
@@ -60,20 +72,27 @@ namespace Huherko.FakeSmtp.Tests.E2E.WebUI
                     catch (Exception ex) { failures.Add($"{name}: {ex.Message}"); output.WriteLine($"FAIL {name}: {ex}"); }
                 }
 
-                async Task Shot(string file)
+                async Task ShotOf(IPage p, string file)
                 {
-                    await page.WaitForTimeoutAsync(900); // animacje dialogow i zakonczenie ladowania
-                    await page.ScreenshotAsync(new PageScreenshotOptions { Path = System.IO.Path.Combine(dir, file) });
+                    await p.WaitForTimeoutAsync(900); // animations of dialogs and the end of loading
+                    string text = await p.Locator("body").InnerTextAsync();
+                    Match polish = Regex.Match(text, ".{0,20}[ąćęłńóśźżĄĆĘŁŃÓŚŹŻ].{0,20}");
+                    Assert.False(polish.Success, $"{file} shows Polish text: {polish.Value}");
+                    await p.ScreenshotAsync(new PageScreenshotOptions { Path = System.IO.Path.Combine(dir, file) });
                 }
 
-                async Task Go(string hash, string waitFor)
+                Task Shot(string file) => ShotOf(page, file);
+
+                async Task Go(string hash, string waitFor, bool wide = false)
                 {
+                    // Screens with the message list and long dialogs need more room; the pictures keep the shape 16:9.
+                    await page.SetViewportSizeAsync(wide ? 1920 : 1440, wide ? 1080 : 810);
                     await page.GotoAsync(E2EAuthHelper.Combine(baseUrl, "#" + hash).ToString());
                     await page.ReloadAsync();
                     await page.Locator(waitFor).First.WaitForAsync();
                 }
 
-                // --- dane demo ---
+                // --- demo data ---
                 var request = page.APIRequest;
                 string xsrf = System.Linq.Enumerable.FirstOrDefault(await page.Context.CookiesAsync(), c => c.Name == "XSRF-TOKEN")?.Value ?? "";
                 var xsrfHeaders = new Dictionary<string, string> { ["X-XSRF-TOKEN"] = xsrf };
@@ -110,10 +129,14 @@ namespace Huherko.FakeSmtp.Tests.E2E.WebUI
                     smtp.Disconnect(true);
                 }
 
-                foreach (var (name, display) in new[] { ("anna.kowalska", "Anna Kowalska"), ("john.smith", "John Smith"), ("maria.lee", "Maria Lee") })
+                foreach (var (name, display) in new[] { ("anna.carter", "Anna Carter"), ("john.smith", "John Smith"), ("maria.lee", "Maria Lee") })
                 {
                     await Post("api/admin/users", new { userName = name, displayName = display, role = "User", password = "Demo-Pass-2026-Xy!", confirmPassword = "Demo-Pass-2026-Xy!" });
                 }
+
+                var users = await request.GetAsync(root + "api/admin/users");
+                Match john = Regex.Match(await users.TextAsync(), "\"id\":\"([^\"]+)\"[^{}]*\"userName\":\"john\\.smith\"");
+                await Put($"api/admin/users/{john.Groups[1].Value}/access-rules", new { rules = new[] { new { type = "RECIPIENT_EMAIL", value = "orders@store.example" } } });
 
                 await Post("api/admin/entra/tenants", new
                 {
@@ -130,7 +153,7 @@ namespace Huherko.FakeSmtp.Tests.E2E.WebUI
                     await Post("api/mail/folders", new { name = folder });
                 }
 
-                // Dane demo: poczekaj az wszystkie wiadomosci beda na liscie.
+                // Wait until all messages are in the list.
                 for (int i = 0; i < 50; i++)
                 {
                     var list = await request.GetAsync(root + "api/messages?pageSize=50");
@@ -140,20 +163,22 @@ namespace Huherko.FakeSmtp.Tests.E2E.WebUI
 
                 output.WriteLine("Seed errors: " + (seedErrors.Count == 0 ? "none" : string.Join(" | ", seedErrors)));
 
-                // --- zrzuty ---
+                // --- pictures ---
                 await Step("login", async () =>
                 {
-                    await using var anon = await page.Context.Browser!.NewContextAsync(new BrowserNewContextOptions { ViewportSize = new ViewportSize { Width = 1920, Height = 1080 } });
+                    await using var anon = await page.Context.Browser!.NewContextAsync(Screen());
                     var p = await anon.NewPageAsync();
                     await p.GotoAsync(E2EAuthHelper.Combine(baseUrl, "#/login").ToString());
                     await p.Locator("#login-username").WaitForAsync();
-                    await p.WaitForTimeoutAsync(900);
-                    await p.ScreenshotAsync(new PageScreenshotOptions { Path = System.IO.Path.Combine(dir, "login.png") });
+                    await ShotOf(p, "login.png");
+                    await p.Locator("#login-about-link").ClickAsync();
+                    await p.Locator("#about-dialog-content").WaitForAsync();
+                    await ShotOf(p, "about.png");
                 });
 
                 await Step("messages", async () =>
                 {
-                    await Go("/messages", "#maintabs");
+                    await Go("/messages", "tr.el-table__row:visible", wide: true);
                     await page.Locator("tr.el-table__row:visible").Nth(2).ClickAsync();
                     await page.Locator(".el-loading-mask").First.WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Hidden, Timeout = 5000 }).ContinueWith(_ => { });
                     await page.WaitForTimeoutAsync(1500);
@@ -162,13 +187,13 @@ namespace Huherko.FakeSmtp.Tests.E2E.WebUI
 
                 await Step("folder-tree", async () =>
                 {
-                    await Go("/messages", "#maintabs");
+                    await Go("/messages", "tr.el-table__row:visible", wide: true);
                     await Shot("folder-tree.png");
                 });
 
                 await Step("export", async () =>
                 {
-                    await Go("/messages", "#maintabs");
+                    await Go("/messages", "tr.el-table__row:visible", wide: true);
                     await page.Locator(".exportmessagesbutton").ClickAsync();
                     await page.Locator("#export-format").WaitForAsync();
                     await Shot("export.png");
@@ -182,7 +207,8 @@ namespace Huherko.FakeSmtp.Tests.E2E.WebUI
 
                 await Step("apibrowser", async () =>
                 {
-                    await Go("/api-browser", "#apibrowser-tab");
+                    await Go("/api-browser", ".apib-op");
+                    await page.Locator(".apib-op", new PageLocatorOptions { HasTextRegex = new Regex("^\\s*GET\\s*/api/Messages\\s*$", RegexOptions.IgnoreCase) }).First.ClickAsync();
                     await Shot("apibrowser.png");
                 });
 
@@ -212,7 +238,7 @@ namespace Huherko.FakeSmtp.Tests.E2E.WebUI
 
                 await Step("menu-access", async () =>
                 {
-                    await Go("/messages", "#maintabs");
+                    await Go("/messages", "tr.el-table__row:visible", wide: true);
                     await page.Locator(".group-label", new PageLocatorOptions { HasTextString = "Access" }).HoverAsync();
                     await page.Locator("#menu-users").WaitForAsync();
                     await Shot("menu-access.png");
@@ -220,7 +246,7 @@ namespace Huherko.FakeSmtp.Tests.E2E.WebUI
 
                 await Step("menu-monitoring", async () =>
                 {
-                    await Go("/messages", "#maintabs");
+                    await Go("/messages", "tr.el-table__row:visible", wide: true);
                     await page.Locator(".group-label", new PageLocatorOptions { HasTextString = "Monitoring" }).HoverAsync();
                     await page.Locator("#menu-sessions").WaitForAsync();
                     await Shot("menu-monitoring.png");
@@ -228,7 +254,7 @@ namespace Huherko.FakeSmtp.Tests.E2E.WebUI
 
                 await Step("new-user-entra", async () =>
                 {
-                    await Go("/users", "#useradmin-new");
+                    await Go("/users", "#useradmin-new", wide: true);
                     await page.Locator("#useradmin-new").ClickAsync();
                     await page.Locator("#ua-username").FillAsync("emma.jones");
                     await page.Locator("#ua-displayname").FillAsync("Emma Jones");
@@ -237,6 +263,34 @@ namespace Huherko.FakeSmtp.Tests.E2E.WebUI
                     await page.Locator(".el-select-dropdown__item:visible", new PageLocatorOptions { HasTextString = "Contoso" }).First.ClickAsync();
                     await page.Locator("#ua-entraupn").FillAsync("emma.jones@contoso.example");
                     await Shot("new-user-entra.png");
+                });
+
+                await Step("access-rules", async () =>
+                {
+                    await Go("/users", "#useradmin-new");
+                    var row = page.Locator("tr.el-table__row:visible", new PageLocatorOptions { HasTextString = "john.smith" });
+                    await row.Locator(".useradmin-rules").ClickAsync();
+                    await page.Locator("#acl-preview").ClickAsync();
+                    await page.Locator("#acl-preview-total").WaitForAsync();
+                    await Shot("access-rules.png");
+                });
+
+                await Step("tls-certificate", async () =>
+                {
+                    await Go("/tls-certificate", ".el-dialog");
+                    await Shot("tls-certificate.png");
+                });
+
+                await Step("diagnostics", async () =>
+                {
+                    await Go("/diagnostics", "#diagnostics-warnings");
+                    await Shot("diagnostics.png");
+                });
+
+                await Step("wiki", async () =>
+                {
+                    await Go("/wiki/relay-rules", "article.wiki-article");
+                    await Shot("wiki.png");
                 });
 
                 await Step("branding", async () =>
@@ -248,12 +302,11 @@ namespace Huherko.FakeSmtp.Tests.E2E.WebUI
 
                 await Step("branding-login", async () =>
                 {
-                    await using var anon = await page.Context.Browser!.NewContextAsync(new BrowserNewContextOptions { ViewportSize = new ViewportSize { Width = 1920, Height = 1080 } });
+                    await using var anon = await page.Context.Browser!.NewContextAsync(Screen());
                     var p = await anon.NewPageAsync();
                     await p.GotoAsync(E2EAuthHelper.Combine(baseUrl, "#/login").ToString());
                     await p.Locator("#login-username").WaitForAsync();
-                    await p.WaitForTimeoutAsync(900);
-                    await p.ScreenshotAsync(new PageScreenshotOptions { Path = System.IO.Path.Combine(dir, "branding-login.png") });
+                    await ShotOf(p, "branding-login.png");
                 });
 
                 Assert.True(failures.Count == 0, "Screenshot steps failed:\n" + string.Join("\n", failures) + "\nSeed errors: " + string.Join(" | ", seedErrors));

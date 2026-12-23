@@ -64,10 +64,10 @@ namespace Huherko.FakeSmtp.Server.Identity
 
         public string Name { get; set; }
 
-        /// <summary>Jawny początek tokenu, np. <c>fakesmtp_1a2b3c4d_…</c>.</summary>
+        /// <summary>Visible beginning of the token, e.g. fakesmtp_1a2b3c4d_….</summary>
         public string Display { get; set; }
 
-        /// <summary>Trzy pierwsze i trzy ostatnie znaki tokenu (<c>fak…x9Q</c>) albo null dla tokenów sprzed ADR-077.</summary>
+        /// <summary>First three and last three characters of the token (fak…x9Q), or null for older tokens.</summary>
         public string Hint { get; set; }
 
         public DateTime CreatedAt { get; set; }
@@ -78,11 +78,11 @@ namespace Huherko.FakeSmtp.Server.Identity
 
         public DateTime? RevokedAt { get; set; }
 
-        /// <summary><c>active</c>, <c>expired</c> albo <c>revoked</c>.</summary>
+        /// <summary>active, expired or revoked.</summary>
         public string Status { get; set; }
     }
 
-    /// <summary>Token w zestawieniu administratora: widok tokenu z właścicielem.</summary>
+    /// <summary>Token in the list of the administrator: the token with its owner.</summary>
     public class AdminApiTokenView : ApiTokenView
     {
         public Guid UserId { get; set; }

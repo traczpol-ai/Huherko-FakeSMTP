@@ -168,7 +168,7 @@ namespace Huherko.FakeSmtp.MsiActions
             bool upgrade = IsUpgradeOrMaintenance(session);
             var results = Prerequisites.Check(new WindowsProbe(session.Log), config, session["Privileged"] == "1", adminBlocking: true, upgrade);
             session.Log("Requirements:" + Environment.NewLine + Prerequisites.ToText(results));
-            session.Log("Konfiguracja: " + config.Describe(!upgrade));
+            session.Log("Configuration: " + config.Describe(!upgrade));
             errors.AddRange(PfxCertificateCheck.Validate(config.TlsPfxFile, config.TlsPfxPassword, DateTime.UtcNow, out var pfx));
             if (pfx != null)
             {

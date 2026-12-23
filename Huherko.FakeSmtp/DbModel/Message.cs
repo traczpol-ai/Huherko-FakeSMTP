@@ -50,13 +50,13 @@ namespace Huherko.FakeSmtp.DbModel
 
         public virtual List<MessageRelay> Relays { get; set; } = new List<MessageRelay>();
 
-        /// <summary>ADR-058: indywidualne stany użytkowników (przeczytanie, usunięcie z widoku, flagi).</summary>
+        /// <summary>individual states of the users (read, removed from the view, flags).</summary>
         public virtual List<UserMessageState> UserStates { get; set; } = new List<UserMessageState>();
 
-        /// <summary>ADR-058: umieszczenia w folderach użytkowników (brak = folder domyślny).</summary>
+        /// <summary>places in the folders of the users (none = default folder).</summary>
         public virtual List<UserMessageFolder> UserFolderLinks { get; set; } = new List<UserMessageFolder>();
 
-        /// <summary>ADR-061: jawny dostęp użytkowników i grup nadany przy imporcie.</summary>
+        /// <summary>explicit access of users and groups, given at the import.</summary>
         public virtual List<MessageAccessGrant> AccessGrants { get; set; } = new List<MessageAccessGrant>();
         public string DeliveredTo { get; set; }
 

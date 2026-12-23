@@ -6,8 +6,8 @@ using System.ComponentModel.DataAnnotations.Schema;
 namespace Huherko.FakeSmtp.DbModel
 {
     /// <summary>
-    /// Użytkownik aplikacji przechowywany w bazie (ADR-002). Hasło wyłącznie jako hash
-    /// (<see cref="Huherko.FakeSmtp.Server.Identity.IAppPasswordHasher"/>), nigdy plaintext.
+    /// User of the application, stored in the database. The password only as a hash (IAppPasswordHasher), never as
+    /// plain text.
     /// </summary>
     public class AppUser
     {
@@ -17,14 +17,16 @@ namespace Huherko.FakeSmtp.DbModel
         [Required, MaxLength(256)]
         public string UserName { get; set; }
 
-        /// <summary>Login po <see cref="NormalizeUserName"/>; unikalny indeks.</summary>
+        /// <summary>Login after NormalizeUserName; unique index.</summary>
         [Required, MaxLength(256)]
         public string NormalizedUserName { get; set; }
 
         [MaxLength(256)]
         public string DisplayName { get; set; }
 
-        /// <summary>Hash w formacie ASP.NET Core Identity v3 (PBKDF2). Null = brak hasła, logowanie niemożliwe.</summary>
+        /// <summary>
+        /// Hash in the format of ASP.NET Core Identity v3 (PBKDF2). Null = no password, sign-in impossible.
+        /// </summary>
         [MaxLength(512)]
         public string PasswordHash { get; set; }
 
@@ -37,68 +39,66 @@ namespace Huherko.FakeSmtp.DbModel
         public bool MustChangePassword { get; set; }
 
         /// <summary>
-        /// ADR-076: administrator wymaga passkey (WebAuthn) jako drugiego składnika przy logowaniu hasłem do panelu Web.
-        /// Dotyczy tylko kont lokalnych z rolą User; dla administratora flaga jest ignorowana (<see cref="PasskeyEnforced"/>).
+        /// the administrator requires a passkey (WebAuthn) as the second factor of the password sign-in to the panel.
+        /// Only for local accounts with the role User; ignored for an administrator (PasskeyEnforced).
         /// </summary>
         public bool PasskeyRequired { get; set; }
 
-        /// <summary>ADR-078: globalne wymaganie passkey włączone (nie jest zapisywane; wczytywane razem z kontem).</summary>
+        /// <summary>the global passkey requirement is on (not stored; loaded with the account).</summary>
         [NotMapped]
         public bool GlobalPasskeyRequired { get; set; }
 
-        /// <summary>Faktyczne wymaganie passkey: flaga konta albo globalna, konto lokalne (ma hasło) i nie administrator.</summary>
+        /// <summary>
+        /// Effective passkey requirement: flag of the account or global, local account (with a password) and not an
+        /// administrator.
+        /// </summary>
         [NotMapped]
         public bool PasskeyEnforced => (PasskeyRequired || GlobalPasskeyRequired) && !IsAdministrator && !string.IsNullOrEmpty(PasswordHash);
 
-        /// <summary>Liczba zarejestrowanych passkeys (nie jest zapisywana; wczytywana przez <c>PasskeyService</c>).</summary>
+        /// <summary>Number of registered passkeys (not stored; loaded by PasskeyService).</summary>
         [NotMapped]
         public int PasskeyCount { get; set; }
 
-        /// <summary>Zmieniany przy każdej zmianie hasła/uprawnień; unieważnia sesje (etap 3c).</summary>
+        /// <summary>Changed with every change of the password or permissions; ends the sessions.</summary>
         [Required, MaxLength(64)]
         public string SecurityStamp { get; set; } = NewSecurityStamp();
 
         /// <summary>
-        /// Uprawnienie nadawane przez administratora: oznaczanie wiadomości w zakresie użytkownika
-        /// jako przeczytane/nieprzeczytane. Domyślnie wyłączone (decyzja właściciela 2026-12-03).
+        /// Permission given by an administrator: marking the visible messages as read/unread. Off by default.
         /// </summary>
         public bool CanMarkMessagesRead { get; set; }
 
-        /// <summary>
-        /// Uprawnienie nadawane przez administratora: usuwanie wiadomości w zakresie użytkownika.
-        /// Domyślnie wyłączone (decyzja właściciela 2026-12-03).
-        /// </summary>
+        /// <summary>Permission given by an administrator: deleting the visible messages. Off by default.</summary>
         public bool CanDeleteMessages { get; set; }
 
         /// <summary>
-        /// Uprawnienie nadawane przez administratora (O1, ADR-037): widoczność wszystkich odbiorców z koperty SMTP
-        /// (w tym BCC i adresatów dostarczonych do innych osób) w liście, widoku i wyszukiwaniu. Domyślnie wyłączone:
-        /// User widzi tylko adresy z nagłówków To/Cc i własne adresy z reguł <c>RECIPIENT_EMAIL</c>.
+        /// Permission given by an administrator: all envelope recipients (also Bcc and people to whom the message was
+        /// delivered) are visible in the list, view and search. Off by default: a User sees only the addresses of the
+        /// To/Cc headers and the own addresses from RECIPIENT_EMAIL rules.
         /// </summary>
         public bool CanViewAllRecipients { get; set; }
 
         /// <summary>
-        /// ADR-079: skrzynka (nazwa z Settings &gt; Mailboxes), do której trafia poczta wysłana po SMTP AUTH tym kontem, gdy włączone
-        /// jest "Deliver messages to sending user's default mailbox". Null lub "Default" = skrzynka domyślna.
-        /// Zastępuje pole DefaultMailbox starej listy <c>ServerOptions.Users</c>.
+        /// mailbox (name from Settings &gt; Mailboxes) for mail sent with SMTP AUTH by this account, when "Deliver
+        /// messages to sending user's default mailbox" is on. Null or "Default" = default mailbox. Replaces
+        /// DefaultMailbox of the old list ServerOptions.Users.
         /// </summary>
         [MaxLength(256)]
         public string DefaultMailbox { get; set; }
 
         /// <summary>
-        /// ADR-064: formaty eksportu (flagi <c>ExportFormats</c>) nadane na koncie. Domyślnie EML i MSG, jak przed wprowadzeniem
-        /// uprawnień eksportu, więc dotychczasowe pobieranie nadal działa.
+        /// export formats (ExportFormats flags) granted to the account. EML and MSG by default, as before the export
+        /// permissions existed, so earlier downloads still work.
         /// </summary>
         public int ExportFormats { get; set; } = 3;
 
         /// <summary>
-        /// ADR-053: uprawnienia z grup użytkownika (nie jest zapisywane w bazie; wczytywane razem z kontem przez
-        /// <see cref="Huherko.FakeSmtp.Server.Identity.UserGroupPermissions"/>).
+        /// permissions from the groups of the user (not stored; loaded with the account by UserGroupPermissions).
         /// </summary>
         [NotMapped]
         public GroupGrants GroupGrants { get; set; }
 
-        /// <summary>Uprawnienie efektywne: konto albo dowolna włączona grupa.</summary>
+        /// <summary>Effective permission: the account or any enabled group.</summary>
         public bool EffectiveCanMarkMessagesRead => CanMarkMessagesRead || GroupGrants.CanMarkMessagesRead;
 
         public bool EffectiveCanDeleteMessages => CanDeleteMessages || GroupGrants.CanDeleteMessages;
@@ -130,6 +130,6 @@ namespace Huherko.FakeSmtp.DbModel
         }
     }
 
-    /// <summary>Uprawnienia nadane użytkownikowi przez jego (włączone) grupy.</summary>
+    /// <summary>Permissions that the user gets from the (enabled) groups.</summary>
     public readonly record struct GroupGrants(bool CanMarkMessagesRead, bool CanDeleteMessages, bool CanViewAllRecipients);
 }

@@ -290,3 +290,22 @@ def test_methods_missing_from_the_document_are_refused(admin, doc):
                 answered.append((method, path, code))
     assert not answered, answered
     assert admin.get("/api/no-such-operation").status_code == 404
+
+
+def test_descriptions_in_the_api_document_are_english(doc):
+    """They are shown in Swagger and in the API browser; the source is the /// comments of the controllers and models."""
+    polish = re.compile(r"[ąćęłńóśźżĄĆĘŁŃÓŚŹŻ]|\b(albo|oraz|tylko|jest|nie|dla|przez|bez|konta|panelu|liczba|zgoda|adresy|wynik|opcje|czy)\b", re.I)
+    found = []
+
+    def walk(node, path):
+        if isinstance(node, dict):
+            for key, value in node.items():
+                if key in ("summary", "description") and isinstance(value, str) and polish.search(value):
+                    found.append((path, value[:80]))
+                walk(value, f"{path}/{key}")
+        elif isinstance(node, list):
+            for i, value in enumerate(node):
+                walk(value, f"{path}/{i}")
+
+    walk(doc, "")
+    assert not found, found

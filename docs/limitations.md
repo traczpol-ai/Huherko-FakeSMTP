@@ -13,9 +13,10 @@ State after stage 15 (2026-12-04), with later updates. Items marked **[open]** h
 - **[fixed, O2] API tokens** (owner decision no. 4, ADR-042): `Authorization: Bearer fakesmtp_...`, issued
   in the "API tokens" menu. Limitations: validity of at most 365 days (no indefinite tokens; the administrator can lower the maximum, ADR-077), length 64 to 128 characters set by the administrator, at most 20 active per
   account, no scopes narrower than the account (token = the owner's full scope), a token does not manage accounts, ACL rules,
-  tokens or the password, and does not work in IMAP/POP3/SMTP. A password change does not invalidate tokens (disabling
+  tokens or the password. In IMAP, POP3 and SMTP a token works only through `XOAUTH2`, not as a password. A password change does not invalidate tokens (disabling
   the account, deleting the account or "Revoke" does).
-- `IsUnread` and deletion are global (decision no. 2): deletion by one user removes the message for everyone.
+- Read state, important flag, folder and deletion are individual for every account (ADR-058, replaces decision no. 2). "Delete from
+  server" (permission `DELETE_MESSAGE_FROM_SERVER`) and the retention limits remove the message for everybody.
 - There is no "recipient domain" rule and no wildcards (ADR-006); the UI editor is one OR group (the full model through the API).
 - Messages from `.eml` import and IMAP APPEND have no real envelope or SMTP connection, so envelope, IP and listener
   rules do not see them.
@@ -42,11 +43,11 @@ State after stage 15 (2026-12-04), with later updates. Items marked **[open]** h
   After updating to a version with O8 everyone must sign in again (old cookies have no session identifier).
 - An IMAP session of an account disabled in the meantime stays connected but sees an empty view; POP3 disconnects.
 - An open SignalR connection of a demoted administrator keeps receiving session/log events until it reconnects.
-- The browser cache may contain message content after signing out (responses are `private`, not `no-store`).
 - There is no access recovery when all administrators are lost through the panel alone: bootstrap closes for good. Safeguards:
   the last active administrator cannot be deleted or disabled; keep a second administrator as a spare. A local recovery
   command exists: `--reset-admin-password --admin-user <login>` (ADR-039).
-- No MFA and no SSO.
+- Local accounts can use passkeys (ADR-076, ADR-078) and Entra ID accounts sign in at Microsoft (ADR-073); there are no one-time codes (TOTP, SMS). The second
+  factor protects the panel; API tokens work without it.
 
 ## Audit
 

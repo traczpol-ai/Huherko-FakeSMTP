@@ -47,7 +47,7 @@ namespace Huherko.FakeSmtp.Controllers
         {
             public Guid[] Ids { get; set; }
 
-            /// <summary><c>eml</c> (domyślnie) albo <c>msg</c>.</summary>
+            /// <summary>eml (default) or msg.</summary>
             public string Format { get; set; }
         }
 
@@ -58,14 +58,15 @@ namespace Huherko.FakeSmtp.Controllers
             public int Failed { get; set; }
         }
 
-        /// <summary>Użytkownicy i grupy, którym można nadać dostęp przy imporcie (tylko aktywni, same nazwy).</summary>
+        /// <summary>Users and groups that can get access at an import (only active ones, names only).</summary>
         [HttpGet("import/targets")]
         [SwaggerResponse(System.Net.HttpStatusCode.OK, typeof(ImportTargets), Description = "")]
         public async Task<ImportTargets> Targets() => await importService.GetTargetsAsync(HttpContext.RequestAborted);
 
         /// <summary>
-        /// Importuje jeden lub wiele plików .eml i .msg. Dostęp dostają wskazani użytkownicy i grupy; gdy nikogo nie wskazano,
-        /// wiadomość widzi tylko importujący i administrator. Każdy plik jest walidowany osobno; błąd jednego nie wstrzymuje reszty.
+        /// Imports one or more .eml and .msg files. The given users and groups get access; when none is given, only the
+        /// importing user and administrators see the message. Each file is validated separately; an error in one does
+        /// not stop the others.
         /// </summary>
         [HttpPost("import")]
         [RequestSizeLimit(MaxImportRequestBytes)]
@@ -108,15 +109,13 @@ namespace Huherko.FakeSmtp.Controllers
             return Ok(new ImportResponse { Results = results, Imported = results.Count(r => r.Success), Failed = results.Count(r => !r.Success) });
         }
 
-        /// <summary>Pobiera jedną wiadomość jako plik Outlook .msg.</summary>
+        /// <summary>Downloads one message as an Outlook .msg file.</summary>
         [HttpGet("{id}/msg")]
         [SwaggerResponse(System.Net.HttpStatusCode.OK, typeof(FileStreamResult), Description = "")]
         [SwaggerResponse(System.Net.HttpStatusCode.NotFound, typeof(void), Description = "If the message does not exist or is not available to you")]
         public async Task<IActionResult> DownloadMsg(Guid id) => await ExportAsync(new[] { id }, "msg");
 
-        /// <summary>
-        /// Eksportuje wiadomości z zakresu użytkownika jako .eml albo .msg: jedna wiadomość jako plik, kilka jako archiwum ZIP.
-        /// </summary>
+        /// <summary>Exports messages of the user as .eml or .msg: one message as a file, several as a ZIP archive.</summary>
         [HttpPost("export")]
         [SwaggerResponse(System.Net.HttpStatusCode.OK, typeof(FileStreamResult), Description = "")]
         public async Task<IActionResult> Export([FromBody] ExportRequest request)

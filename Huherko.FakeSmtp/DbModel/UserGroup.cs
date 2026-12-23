@@ -4,9 +4,9 @@ using System.Collections.Generic;
 namespace Huherko.FakeSmtp.DbModel
 {
     /// <summary>
-    /// Grupa użytkowników (etap 3, ADR-053). Grupa nadaje swoim członkom te same uprawnienia co flagi konta
-    /// (<see cref="AppUser.CanMarkMessagesRead"/> itd.). Uprawnienia efektywne użytkownika to suma uprawnień
-    /// bezpośrednich i uprawnień wszystkich włączonych grup, do których należy; wyłączona grupa nie daje niczego.
+    /// User group. A group grants its members the same permissions as the flags of an account (CanMarkMessagesRead
+    /// etc.). The effective permissions of a user are those of the account plus those of all enabled groups; a disabled
+    /// group grants nothing.
     /// </summary>
     public class UserGroup
     {
@@ -14,7 +14,7 @@ namespace Huherko.FakeSmtp.DbModel
 
         public string Name { get; set; }
 
-        /// <summary>Nazwa po <see cref="NormalizeName"/>; unikalny indeks.</summary>
+        /// <summary>Name after NormalizeName; unique index.</summary>
         public string NormalizedName { get; set; }
 
         public string Description { get; set; }
@@ -27,7 +27,9 @@ namespace Huherko.FakeSmtp.DbModel
 
         public bool CanViewAllRecipients { get; set; }
 
-        /// <summary>ADR-064: formaty eksportu nadawane członkom grupy (flagi <c>ExportFormats</c>); wyłączona grupa nie nadaje niczego.</summary>
+        /// <summary>
+        /// export formats granted to the members of the group (ExportFormats flags); a disabled group grants nothing.
+        /// </summary>
         public int ExportFormats { get; set; }
 
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
@@ -39,7 +41,7 @@ namespace Huherko.FakeSmtp.DbModel
         public static string NormalizeName(string name) => name?.Trim().ToUpperInvariant();
     }
 
-    /// <summary>Przynależność użytkownika do grupy (użytkownik może należeć do wielu grup).</summary>
+    /// <summary>Membership of a user in a group (a user can be in several groups).</summary>
     public class UserGroupMember
     {
         public long GroupId { get; set; }

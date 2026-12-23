@@ -148,6 +148,7 @@ npm run lint
 2. Make minimal, focused changes
 3. **Always run validation scenarios** after changes
 4. Test both development and published modes
+5. A new or changed setting, argument, API operation, audit event or function needs its wiki article (`Huherko.FakeSmtp/ClientApp/src/wiki/articles`, see `docs/api-browser-wiki.md`). `cd Huherko.FakeSmtp/ClientApp && node --test tests/*.test.ts` lists what is missing
 
 ### Full Stack Development
 ```bash

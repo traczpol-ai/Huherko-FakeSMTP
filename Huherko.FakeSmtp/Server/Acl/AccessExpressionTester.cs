@@ -9,7 +9,7 @@ using Huherko.FakeSmtp.DbModel;
 
 namespace Huherko.FakeSmtp.Server.Acl
 {
-    /// <summary>Przykładowa wiadomość do testu reguły (nic nie jest zapisywane).</summary>
+    /// <summary>Sample message for the test of the rule (nothing is saved).</summary>
     public sealed class AccessSampleMessage
     {
         public string EnvelopeFrom { get; set; }

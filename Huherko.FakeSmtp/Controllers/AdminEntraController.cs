@@ -84,7 +84,7 @@ namespace Huherko.FakeSmtp.Controllers
             return result.Succeeded ? NoContent() : BadRequest(new { errors = result.Errors });
         }
 
-        /// <summary>Sprawdza, czy dokument OpenID Connect dzierżawcy da się pobrać (nic nie zmienia).</summary>
+        /// <summary>Checks whether the OpenID Connect document of the tenant can be downloaded (changes nothing).</summary>
         [HttpPost("tenants/{id}/test")]
         [SwaggerResponse(System.Net.HttpStatusCode.OK, typeof(EntraTestResult), Description = "")]
         public async Task<IActionResult> Test(Guid id)

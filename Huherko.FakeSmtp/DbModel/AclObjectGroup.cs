@@ -26,7 +26,7 @@ namespace Huherko.FakeSmtp.DbModel
 
         public string Name { get; set; }
 
-        /// <summary>Nazwa po <see cref="NormalizeName"/>; unikalny indeks.</summary>
+        /// <summary>Name after NormalizeName; unique index.</summary>
         public string NormalizedName { get; set; }
 
         public string Description { get; set; }

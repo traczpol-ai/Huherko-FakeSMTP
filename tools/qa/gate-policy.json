@@ -9,6 +9,7 @@
         "fork - Windows package (win-x64)": {"reason": "unit tests, installer, Windows smoke test", "jobs": ["^unit-tests$", "^Build win-x64"]},
         "security-stage8": {"reason": "authorization, isolation, resilience, fuzz (bounded)", "jobs": ["^authz-session$", "^integrity-resilience$", "^mime-fuzz$", "^ui-security$", "^report$"]},
         "audit-stage6": {"reason": "audit regression suite", "jobs": ["^report$"]},
+        "Wiki": {"reason": "documentation agrees with the code", "jobs": ["^Articles against the code$"]},
         "audit-stage11": {"reason": "workflow and test rules, coverage matrix, sanitiser in a real browser, desktop start", "jobs": ["^policy$", "^sanitizer$", "^desktop$"]}
       },
       "optional_workflows": ["QA - reliability tests"]
@@ -22,6 +23,7 @@
         "fork - Windows package (win-x64)": {"reason": "unit tests, installer, Windows smoke test", "jobs": ["^unit-tests$", "^Build win-x64"]},
         "security-stage8": {"reason": "authorization, isolation, resilience, fuzz (bounded)", "jobs": ["^report$"]},
         "audit-stage6": {"reason": "audit regression suite", "jobs": ["^report$"]},
+        "Wiki": {"reason": "documentation agrees with the code", "jobs": ["^Articles against the code$"]},
         "audit-stage11": {"reason": "workflow and test rules, coverage matrix, sanitiser in a real browser, desktop start", "jobs": ["^policy$", "^sanitizer$", "^desktop$"]}
       },
       "optional_workflows": []

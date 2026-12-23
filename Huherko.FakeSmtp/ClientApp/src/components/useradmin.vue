@@ -3,6 +3,7 @@
         <div class="toolbar">
             <el-button id="useradmin-new" type="primary" icon="Plus" @click="openCreate">New user</el-button>
             <el-button icon="Refresh" title="Refresh" @click="refresh" :loading="loading"></el-button>
+            <helplink article="users" />
         </div>
 
         <el-alert v-for="(e, i) in errors" :key="i" type="error" show-icon class="useradmin-error" :title="e" @close="errors = []" />
@@ -349,7 +350,7 @@
                     this.form.password = "";
                     this.form.confirmPassword = "";
                     this.dialogVisible = false;
-                    ElNotification.success({ title: "Saved", message: "Zmiany zapisane." });
+                    ElNotification.success({ title: "Saved", message: "Changes saved." });
                     await this.refresh();
                 } catch (e: any) {
                     this.dialogErrors = getErrorMessages(e, "Failed to save the changes.");

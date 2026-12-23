@@ -112,7 +112,7 @@ def test_login_error_then_success_then_logout(page):
 @pytest.mark.covers("UI.navigation", "UI.api_browser_wiki")
 @pytest.mark.parametrize("route", ["messages", "sessions", "serverlog", "users", "user-groups", "object-groups", "listeners", "tls-certificate",
                                    "relay-rules", "audit", "message-reads", "diagnostics", "branding", "entra", "export-access", "api-tokens",
-                                   "api-browser", "wiki/user", "wiki/admin", "wiki/api", "passkeys"])
+                                   "api-browser", "wiki", "wiki/server-settings", "wiki/user", "passkeys"])
 def test_every_panel_route_renders_without_errors(page, route):
     login(page)
     page.goto(f"{page.base}/#/{route}")

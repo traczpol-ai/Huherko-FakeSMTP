@@ -36,7 +36,9 @@ namespace Huherko.FakeSmtp.Controllers
             this.audit = audit ?? NullAuditLog.Instance;
         }
 
-        /// <summary>Bieżący certyfikat TLS serwera: źródło, temat, wystawca, ważność, odcisk, nazwy DNS, ostrzeżenia.</summary>
+        /// <summary>
+        /// Current TLS certificate of the server: source, subject, issuer, validity, thumbprint, DNS names, warnings.
+        /// </summary>
         [HttpGet]
         public TlsCertificateStatus Get()
         {
@@ -44,7 +46,7 @@ namespace Huherko.FakeSmtp.Controllers
             return certificates.GetStatus();
         }
 
-        /// <summary>Sprawdzenie pliku PFX (pola <c>file</c>, <c>password</c>) bez żadnej zmiany.</summary>
+        /// <summary>Checks a PFX file (fields file, password) without any change.</summary>
         [HttpPost("validate")]
         [RequestSizeLimit(MaxRequestBytes)]
         [RequestFormLimits(MultipartBodyLengthLimit = MaxRequestBytes)]
@@ -68,7 +70,10 @@ namespace Huherko.FakeSmtp.Controllers
             }
         }
 
-        /// <summary>Wgranie PFX i ustawienie go jako certyfikatu serwera (serwery SMTP/IMAP restartują się z nowym certyfikatem).</summary>
+        /// <summary>
+        /// Uploads a PFX and makes it the certificate of the server (the SMTP/IMAP servers restart with the new
+        /// certificate).
+        /// </summary>
         [HttpPost]
         [RequestSizeLimit(MaxRequestBytes)]
         [RequestFormLimits(MultipartBodyLengthLimit = MaxRequestBytes)]
@@ -140,7 +145,10 @@ namespace Huherko.FakeSmtp.Controllers
             }
         }
 
-        /// <summary>Usuwa certyfikat wgrany w panelu; serwer wraca do certyfikatu z instalatora/konfiguracji albo samopodpisanego.</summary>
+        /// <summary>
+        /// Removes the certificate that was uploaded in the panel; the server returns to the certificate of the
+        /// installer/configuration or to a self-signed one.
+        /// </summary>
         [HttpDelete]
         public async Task<ActionResult<TlsCertificateStatus>> Restore()
         {
@@ -167,9 +175,9 @@ namespace Huherko.FakeSmtp.Controllers
         }
 
         /// <summary>
-        /// ADR-052: HTTPS panelu na certyfikacie serwera i przekierowanie http na https. 400 z <c>errors</c>, gdy warunek
-        /// nie jest spełniony (nic nie jest zapisane); <c>restartRequired</c> po dopisaniu adresu https do Urls.
-        /// Wyłączenie (<c>enabled=false</c>) jest zawsze możliwe i wycofuje zmianę.
+        /// HTTPS for the panel with the certificate of the server, and the redirect from http to https. 400 with errors
+        /// when a condition is not met (nothing is saved); restartRequired after an https address was added to Urls.
+        /// Switching off (enabled=false) is always possible and takes the change back.
         /// </summary>
         [HttpPut("web")]
         public async Task<ActionResult<WebHttpsResult>> SetWeb([FromBody] WebHttpsChange change)

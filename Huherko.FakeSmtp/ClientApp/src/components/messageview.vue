@@ -52,6 +52,7 @@
                                title="Invert the colours of the message preview in dark mode. Turn off to see the message as it looks in light mode."
                                @change="onInvertPreviewChanged" />
                 </UseDark>
+                <helplink article="read-messages" />
             </div>
 
             <div class="pad">

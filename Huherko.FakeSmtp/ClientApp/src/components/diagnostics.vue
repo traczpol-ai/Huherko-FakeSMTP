@@ -4,6 +4,7 @@
             <el-button id="diagnostics-refresh" icon="Refresh" :loading="loading" @click="refresh">Refresh</el-button>
             <el-button id="diagnostics-run-retention" :loading="runningRetention" @click="runRetention">Run retention now</el-button>
             <el-button id="diagnostics-integrity" :loading="checking" @click="integrityCheck">Check database</el-button>
+            <helplink article="diagnostics-screen" />
         </div>
 
         <el-alert v-if="error" type="error" show-icon :title="error" class="diag-alert" @close="error = ''" />

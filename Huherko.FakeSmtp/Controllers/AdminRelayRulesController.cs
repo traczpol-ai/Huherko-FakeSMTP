@@ -24,7 +24,7 @@ namespace Huherko.FakeSmtp.Controllers
             this.rules = rules;
         }
 
-        /// <summary>Słowniki do formularzy: typy warunków, akcje i zakresy.</summary>
+        /// <summary>Lists for the forms: types of conditions, actions and scopes.</summary>
         [HttpGet("types")]
         public RelayRuleTypesView Types() => new RelayRuleTypesView
         {
@@ -41,8 +41,8 @@ namespace Huherko.FakeSmtp.Controllers
         }
 
         /// <summary>
-        /// Zastępuje całą listę reguł; kolejność listy = kolejność sprawdzania. Body: <c>{ "rules": [...], "expectedVersion": "..." }</c>.
-        /// Pusta lista usuwa wszystkie reguły (nic nie wychodzi).
+        /// Replaces the whole list of rules; the order of the list = the order of checking. Body: { "rules": [...],
+        /// "expectedVersion": "..." }. An empty list removes all rules (nothing leaves the server).
         /// </summary>
         [HttpPut]
         public async Task<IActionResult> Replace([FromBody] RelayRulesInput input)
@@ -53,7 +53,7 @@ namespace Huherko.FakeSmtp.Controllers
             return result.Succeeded ? Ok(result.Rules) : ToError(result);
         }
 
-        /// <summary>Sprawdzenie bez wysyłki: które reguły pasują do wiadomości z bazy albo do podanych danych.</summary>
+        /// <summary>Check without sending: which rules match a stored message or the given data.</summary>
         [HttpPost("test")]
         public async Task<IActionResult> Test([FromBody] RelayRuleTestInput input)
         {

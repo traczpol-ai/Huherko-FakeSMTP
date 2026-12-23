@@ -39,7 +39,7 @@ namespace Huherko.FakeSmtp.Controllers
             public List<ExportColumnInfo> Columns { get; set; }
         }
 
-        /// <summary>Formaty dozwolone dla wywołującego i słownik kolumn dla CSV i XLSX.</summary>
+        /// <summary>Formats that the caller may use, and the list of columns for CSV and XLSX.</summary>
         [HttpGet("options")]
         [SwaggerResponse(System.Net.HttpStatusCode.OK, typeof(ExportOptionsInfo), Description = "")]
         public async Task<ExportOptionsInfo> Options()
@@ -53,7 +53,7 @@ namespace Huherko.FakeSmtp.Controllers
             };
         }
 
-        /// <summary>Tworzy zadanie eksportu (202). Zakres: selected, folders, search albo all.</summary>
+        /// <summary>Creates an export job (202). Scope: selected, folders, search or all.</summary>
         [HttpPost]
         [SwaggerResponse(System.Net.HttpStatusCode.Accepted, typeof(ExportJobView), Description = "")]
         [SwaggerResponse(System.Net.HttpStatusCode.BadRequest, typeof(void), Description = "Invalid request")]
@@ -64,12 +64,12 @@ namespace Huherko.FakeSmtp.Controllers
             return ToResult(result, view => AcceptedAtAction(nameof(Get), new { id = view.Id }, view));
         }
 
-        /// <summary>Historia własnych eksportów (ostatnie 50).</summary>
+        /// <summary>History of the own exports (the last 50).</summary>
         [HttpGet]
         [SwaggerResponse(System.Net.HttpStatusCode.OK, typeof(IReadOnlyList<ExportJobView>), Description = "")]
         public async Task<IReadOnlyList<ExportJobView>> List() => await exports.ListAsync(CurrentUser(), HttpContext.RequestAborted);
 
-        /// <summary>Status zadania: postęp, liczniki, błędy.</summary>
+        /// <summary>State of the job: progress, counts, errors.</summary>
         [HttpGet("{id}")]
         [SwaggerResponse(System.Net.HttpStatusCode.OK, typeof(ExportJobView), Description = "")]
         public async Task<IActionResult> Get(Guid id)
@@ -78,7 +78,7 @@ namespace Huherko.FakeSmtp.Controllers
             return view == null ? NotFound() : Ok(view);
         }
 
-        /// <summary>Pobiera gotowy plik. Inny użytkownik dostaje 404, tak jak dla nieistniejącego zadania.</summary>
+        /// <summary>Downloads the finished file. Another user gets 404, as for a job that does not exist.</summary>
         [HttpGet("{id}/download")]
         [SwaggerResponse(System.Net.HttpStatusCode.OK, typeof(Microsoft.AspNetCore.Mvc.FileResult), Description = "")]
         public async Task<IActionResult> Download(Guid id)
@@ -94,7 +94,7 @@ namespace Huherko.FakeSmtp.Controllers
             return File(file.Value.Stream, file.Value.ContentType, file.Value.FileName);
         }
 
-        /// <summary>Anuluje zadanie w toku albo usuwa zakończone zadanie wraz z plikiem.</summary>
+        /// <summary>Cancels a running job, or deletes a finished job and its file.</summary>
         [HttpDelete("{id}")]
         [SwaggerResponse(System.Net.HttpStatusCode.OK, typeof(ExportJobView), Description = "")]
         public async Task<IActionResult> Delete(Guid id)
@@ -103,7 +103,7 @@ namespace Huherko.FakeSmtp.Controllers
             return view == null ? NotFound() : Ok(view);
         }
 
-        /// <summary>Szablony użytkownika oraz globalne.</summary>
+        /// <summary>Templates of the user and global ones.</summary>
         [HttpGet("templates")]
         [SwaggerResponse(System.Net.HttpStatusCode.OK, typeof(IReadOnlyList<ExportTemplateView>), Description = "")]
         public async Task<IReadOnlyList<ExportTemplateView>> Templates() => await exports.ListTemplatesAsync(CurrentUser(), HttpContext.RequestAborted);

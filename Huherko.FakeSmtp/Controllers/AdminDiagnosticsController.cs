@@ -29,7 +29,7 @@ namespace Huherko.FakeSmtp.Controllers
             return await diagnostics.GetReportAsync(HttpContext.RequestAborted);
         }
 
-        /// <summary><c>PRAGMA quick_check</c> bazy SQLite.</summary>
+        /// <summary>PRAGMA quick_check of the SQLite database.</summary>
         [HttpPost("integrity-check")]
         public async Task<IntegrityCheckResult> IntegrityCheck()
         {
@@ -37,7 +37,9 @@ namespace Huherko.FakeSmtp.Controllers
             return await diagnostics.QuickCheckAsync(HttpContext.RequestAborted);
         }
 
-        /// <summary>Przebieg retencji teraz (z tymi samymi zasadami co zadanie w tle). Usunięcia trafiają do audytu.</summary>
+        /// <summary>
+        /// Runs the retention now (same rules as the background job). Deletions are recorded in the audit log.
+        /// </summary>
         [HttpPost("retention/run")]
         public async Task<RetentionRunResult> RunRetention()
         {

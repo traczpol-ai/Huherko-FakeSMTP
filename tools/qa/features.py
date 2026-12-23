@@ -232,6 +232,16 @@ FEATURES = [
     ("DOCKER.crash_recovery", "Container", "docker kill (SIGKILL) after acknowledged mail loses nothing", "Dockerfile.linux", []),
     ("DOCKER.configuration", "Container", "ServerOptions__ environment variables configure the instance", "Dockerfile.linux", []),
     ("DOCKER.read_only_root", "Container", "Runs with a read-only root file system", "Dockerfile.linux", []),
+    ("UI.wiki_search", "Wiki", "Search with ranking, typing errors, Polish words and a message without results", "ClientApp/src/wiki/search.ts, wiki.vue", []),
+    ("UI.wiki_navigation", "Wiki", "Menu, table of contents, breadcrumbs, previous/next, old addresses, unknown article, '?' links", "wiki.vue, helplink.vue, wiki/legacy.ts", []),
+    ("UI.wiki_responsive", "Wiki", "Wiki on a phone and a tablet, light and dark theme", "wiki.vue", []),
+    ("UI.wiki_offline", "Wiki", "Wiki loads nothing from other servers and does not disturb the mail server", "ClientApp/src/wiki", []),
+    # ---- found while the documentation was checked against the code ---------------------------------------------
+    ("TLS.panel_https", "TLS", "HTTPS for the panel with the certificate of the server, redirect from HTTP", "Server/Tls/WebHttpsRedirect*.cs", ["Tls.WebHttpsRedirect", "Tls.ManagedTlsCertificateService"]),
+    ("OBS.read_log", "Observability", "Log of read messages: list, filters, CSV, retention", "Server/Audit/MessageReadAudit.cs", ["Acl.MessageReadAudit", "Audit.RetentionAndDiagnostics"]),
+    ("CLI.terminal_ui", "Operations", "Terminal user interface (--tui)", "TUI", []),
+    ("CLI.capture_stdout", "Operations", "Messages written to standard output, exit after N messages", "Server/FakeSmtpServer.cs", []),
+    ("CLI.diagnostics_export", "Operations", "Script that collects anonymised diagnostics", "tools/diagnostics", []),
     # ---- not runnable in the Linux sandbox ----------------------------------------------------------------------
     ("WIN.service_msi", "Windows", "Windows service and MSI installer", "deploy/windows", []),
     ("WIN.desktop_app", "Windows", "Desktop application (tray)", "Huherko.FakeSmtp.Desktop", []),

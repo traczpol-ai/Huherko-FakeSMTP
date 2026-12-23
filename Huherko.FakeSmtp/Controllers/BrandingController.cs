@@ -52,7 +52,7 @@ namespace Huherko.FakeSmtp.Controllers
             };
         }
 
-        /// <summary>Własne logo instancji (404, gdy używane jest logo domyślne).</summary>
+        /// <summary>Own logo of the instance (404 when the default logo is used).</summary>
         [HttpGet("logo")]
         [SwaggerResponse(System.Net.HttpStatusCode.OK, typeof(FileResult), Description = "")]
         public IActionResult GetLogo()
@@ -93,7 +93,7 @@ namespace Huherko.FakeSmtp.Controllers
 
         public sealed class BrandingNameRequest
         {
-            /// <summary>Nowa nazwa instancji; pusta przywraca nazwę domyślną.</summary>
+            /// <summary>New name of the instance; empty restores the default name.</summary>
             public string InstanceName { get; set; }
         }
 
@@ -169,7 +169,7 @@ namespace Huherko.FakeSmtp.Controllers
             return Respond(result);
         }
 
-        /// <summary>Przywraca nazwę i logo domyślne.</summary>
+        /// <summary>Restores the default name and logo.</summary>
         [HttpDelete]
         [SwaggerResponse(System.Net.HttpStatusCode.OK, typeof(BrandingView), Description = "")]
         public async Task<IActionResult> Reset()

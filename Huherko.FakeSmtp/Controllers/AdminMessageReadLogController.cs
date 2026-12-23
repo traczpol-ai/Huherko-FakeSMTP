@@ -27,7 +27,7 @@ namespace Huherko.FakeSmtp.Controllers
             this.audit = audit;
         }
 
-        /// <summary>Odczyty od najnowszych, z filtrami i stronicowaniem.</summary>
+        /// <summary>Reads, newest first, with filters and paging.</summary>
         [HttpGet]
         public async Task<ActionResult<MessageReadLogPage>> Search([FromQuery] MessageReadLogQuery query)
         {
@@ -42,7 +42,7 @@ namespace Huherko.FakeSmtp.Controllers
             return await reader.SearchAsync(query, HttpContext.RequestAborted);
         }
 
-        /// <summary>Wartości filtrów (rodzaje, kanały).</summary>
+        /// <summary>Values of the filters (kinds, channels).</summary>
         [HttpGet("filters")]
         public MessageReadLogFilterOptions Filters()
         {
@@ -50,7 +50,9 @@ namespace Huherko.FakeSmtp.Controllers
             return MessageReadLogReader.FilterOptions;
         }
 
-        /// <summary>Eksport CSV z tymi samymi filtrami (bez stronicowania). Sam eksport jest audytowany w głównym logu.</summary>
+        /// <summary>
+        /// CSV export with the same filters (without paging). The export itself is recorded in the main audit log.
+        /// </summary>
         [HttpGet("export")]
         public async Task<IActionResult> Export([FromQuery] MessageReadLogQuery query)
         {

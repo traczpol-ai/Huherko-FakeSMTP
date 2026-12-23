@@ -34,14 +34,14 @@ namespace Huherko.FakeSmtp.Controllers
             public long[] GroupIds { get; set; }
         }
 
-        /// <summary>Kto ma dostęp do wiadomości (tylko dla właściciela i administratora).</summary>
+        /// <summary>Who has access to the message (only for the owner and administrators).</summary>
         [HttpGet]
         [SwaggerResponse(System.Net.HttpStatusCode.OK, typeof(MessageShareList), Description = "")]
         [SwaggerResponse(System.Net.HttpStatusCode.NotFound, typeof(void), Description = "If the message does not exist or you cannot manage its access")]
         public async Task<IActionResult> List(Guid id) =>
             Map(await shares.ListAsync(await accessService.GetPrincipalAsync(User, HttpContext.RequestAborted), id, HttpContext.RequestAborted));
 
-        /// <summary>Nadaje dostęp wskazanym użytkownikom i grupom (powtórzenie jest ignorowane).</summary>
+        /// <summary>Gives access to the given users and groups (a repetition is ignored).</summary>
         [HttpPost]
         [SwaggerResponse(System.Net.HttpStatusCode.OK, typeof(MessageShareList), Description = "")]
         [SwaggerResponse(System.Net.HttpStatusCode.NotFound, typeof(void), Description = "If the message does not exist or you cannot manage its access")]
@@ -49,7 +49,7 @@ namespace Huherko.FakeSmtp.Controllers
             Map(await shares.AddAsync(await accessService.GetPrincipalAsync(User, HttpContext.RequestAborted), id,
                 (IReadOnlyCollection<Guid>)request?.UserIds ?? Array.Empty<Guid>(), (IReadOnlyCollection<long>)request?.GroupIds ?? Array.Empty<long>(), HttpContext.RequestAborted));
 
-        /// <summary>Cofa dostęp (nie można cofnąć własnego dostępu właściciela).</summary>
+        /// <summary>Revokes the access (the owner cannot revoke the own access).</summary>
         [HttpDelete("{grantId}")]
         [SwaggerResponse(System.Net.HttpStatusCode.OK, typeof(MessageShareList), Description = "")]
         [SwaggerResponse(System.Net.HttpStatusCode.NotFound, typeof(void), Description = "If the message or the grant does not exist, or you cannot manage its access")]

@@ -29,7 +29,7 @@ namespace Huherko.FakeSmtp.Controllers
         {
             public string Name { get; set; }
 
-            /// <summary>Ważność w dniach (1–365, domyślnie 90).</summary>
+            /// <summary>Lifetime in days (1–365, default 90).</summary>
             public int? ExpiresInDays { get; set; }
         }
 
@@ -41,7 +41,7 @@ namespace Huherko.FakeSmtp.Controllers
             public string Value { get; set; }
         }
 
-        /// <summary>ADR-077: długość i ważność ustalone przez administratora (formularz tworzenia pokazuje limity).</summary>
+        /// <summary>length and lifetime set by the administrator (the form shows the limits).</summary>
         [HttpGet("settings")]
         public async Task<ApiTokenSettingsView> GetSettings() => await tokens.GetSettingsAsync(HttpContext.RequestAborted);
 
@@ -133,7 +133,7 @@ namespace Huherko.FakeSmtp.Controllers
             return Ok(await tokens.ListAsync(userId, HttpContext.RequestAborted));
         }
 
-        /// <summary>ADR-077: reset, unieważnia wszystkie aktywne tokeny konta (każdy wpis w audycie osobno plus wpis zbiorczy).</summary>
+        /// <summary>reset, revokes all active tokens of the account (one audit entry for each and one for all).</summary>
         [HttpDelete]
         public async Task<IActionResult> RevokeAll(Guid userId)
         {
