@@ -253,7 +253,7 @@
     .wiki-content :deep(table) { border-collapse: collapse; }
     .wiki-content :deep(th), .wiki-content :deep(td) { border: 1px solid var(--el-border-color); padding: 5px 9px; text-align: left; vertical-align: top; min-width: 70px; }
     .wiki-content :deep(th) { background: var(--el-fill-color-light); }
-    .wiki-content :deep(.wiki-img) { display: block; width: 100%; height: auto; border: 1px solid var(--el-border-color); margin: 10px 0; }
+    .wiki-content :deep(.wiki-img) { display: block; box-sizing: border-box; width: 100%; height: auto; border: 1px solid var(--el-border-color); margin: 10px 0; }
     .wiki-content :deep(.wiki-callout) { border-left: 4px solid var(--el-color-info); background: var(--el-fill-color-light); border-radius: 4px; padding: 8px 14px; margin: 12px 0; }
     .wiki-content :deep(.wiki-callout p) { margin: 4px 0; }
     .wiki-content :deep(.wiki-callout-title) { font-weight: 600; }
