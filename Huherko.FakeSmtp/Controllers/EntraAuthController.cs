@@ -56,7 +56,7 @@ namespace Huherko.FakeSmtp.Controllers
 
             public bool LocalLoginEnabled { get; set; }
 
-            /// <summary>Włączeni dzierżawcy: po jednym przycisku na stronie logowania (ADR-072).</summary>
+            /// <summary>Enabled tenants: one button each on the sign-in page.</summary>
             public System.Collections.Generic.List<EntraTenantChoice> Tenants { get; set; } = new();
         }
 
@@ -76,7 +76,9 @@ namespace Huherko.FakeSmtp.Controllers
             public long ExpiresAt { get; set; }
         }
 
-        /// <summary>Czy strona logowania ma pokazać przycisk Entra ID i formularz hasła. Bez żadnych danych konfiguracji.</summary>
+        /// <summary>
+        /// Whether the sign-in page shows the Entra ID button and the password form. Contains no configuration data.
+        /// </summary>
         [HttpGet("status")]
         [SwaggerResponse(System.Net.HttpStatusCode.OK, typeof(EntraStatus), Description = "")]
         public async Task<EntraStatus> Status()
@@ -88,7 +90,10 @@ namespace Huherko.FakeSmtp.Controllers
             return new EntraStatus { Enabled = tenants.Count > 0, LocalLoginEnabled = s.LocalLoginEnabled || tenants.Count == 0, Tenants = tenants };
         }
 
-        /// <summary>Rozpoczyna logowanie: przekierowanie do Microsoft. <c>tenant</c> to Id dzierżawcy z <c>status</c>; bez niego działa tylko przy jednym włączonym.</summary>
+        /// <summary>
+        /// Starts the sign-in: redirect to Microsoft. tenant is the Id of the tenant from status; without it, it works
+        /// only with exactly one enabled tenant.
+        /// </summary>
         [HttpGet("login")]
         public async Task<IActionResult> Login([FromQuery] Guid? tenant = null)
         {
@@ -140,7 +145,7 @@ namespace Huherko.FakeSmtp.Controllers
             return Redirect(url);
         }
 
-        /// <summary>Powrót z Microsoft. Każdy błąd kończy się tym samym ogólnym komunikatem na stronie logowania.</summary>
+        /// <summary>Return from Microsoft. Every error ends with the same general message on the sign-in page.</summary>
         [HttpGet("callback")]
         public async Task<IActionResult> Callback([FromQuery] string code, [FromQuery] string state, [FromQuery] string error)
         {

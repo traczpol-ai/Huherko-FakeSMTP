@@ -23,6 +23,7 @@
             <el-input id="readlog-ip" v-model="query.sourceIp" placeholder="IP" clearable size="small" class="readlog-input" @change="search(1)" />
             <el-button id="readlog-refresh" icon="Refresh" size="small" title="Refresh" :loading="loading" @click="search()" />
             <el-button id="readlog-export" icon="Download" size="small" @click="exportCsv">CSV</el-button>
+            <helplink article="read-log" />
         </div>
 
         <el-alert v-if="error" type="error" show-icon :title="error" class="readlog-error" @close="error = ''" />

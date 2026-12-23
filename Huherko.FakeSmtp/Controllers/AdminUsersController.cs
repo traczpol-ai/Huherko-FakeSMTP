@@ -38,23 +38,25 @@ namespace Huherko.FakeSmtp.Controllers
             public string DisplayName { get; set; }
             public string Role { get; set; }
 
-            /// <summary>Hasło tymczasowe; użytkownik musi je zmienić przy pierwszym logowaniu.</summary>
+            /// <summary>Temporary password; the user has to change it at the first sign-in.</summary>
             public string Password { get; set; }
             public string ConfirmPassword { get; set; }
             public bool CanMarkMessagesRead { get; set; }
             public bool CanDeleteMessages { get; set; }
             public bool CanViewAllRecipients { get; set; }
 
-            /// <summary>ADR-079: domyślna skrzynka konta (puste = Default).</summary>
+            /// <summary>default mailbox of the account (empty = Default).</summary>
             public string DefaultMailbox { get; set; }
 
-            /// <summary>"Local" (domyślnie) albo "Entra": konto bez hasła, wiązane z Entra ID po e-mailu/UPN (ADR-067).</summary>
+            /// <summary>
+            /// "Local" (default) or "Entra": an account without a password, linked with Entra ID by e-mail/UPN
+            /// </summary>
             public string AuthMethod { get; set; }
 
-            /// <summary>UPN/e-mail Entra; gdy pusty, używany jest login.</summary>
+            /// <summary>Entra UPN/e-mail; when empty, the login is used.</summary>
             public string EntraUpn { get; set; }
 
-            /// <summary>Tenant ID (GUID) skonfigurowanego dzierżawcy Entra ID; pusty = jedyny skonfigurowany (ADR-072).</summary>
+            /// <summary>Tenant ID (GUID) of a configured Entra ID tenant; empty = the only configured one.</summary>
             public string EntraTenantId { get; set; }
         }
 
@@ -69,10 +71,10 @@ namespace Huherko.FakeSmtp.Controllers
             public bool? CanDeleteMessages { get; set; }
             public bool? CanViewAllRecipients { get; set; }
 
-            /// <summary>ADR-079: domyślna skrzynka; null = bez zmiany, pusty = Default.</summary>
+            /// <summary>default mailbox; null = no change, empty = Default.</summary>
             public string DefaultMailbox { get; set; }
 
-            /// <summary>ADR-076: wymaganie passkey (konta lokalne z rolą User).</summary>
+            /// <summary>passkey requirement (local accounts with the role User).</summary>
             public bool? PasskeyRequired { get; set; }
         }
 
@@ -158,7 +160,10 @@ namespace Huherko.FakeSmtp.Controllers
             return result.Succeeded ? Ok(result.User) : ToError(result);
         }
 
-        /// <summary>ADR-076: odzyskanie dostępu: usuwa wszystkie passkeys konta (użytkownik rejestruje nowy po zalogowaniu hasłem).</summary>
+        /// <summary>
+        /// recovery of access: removes all passkeys of the account (the user registers a new one after the password
+        /// sign-in).
+        /// </summary>
         [HttpDelete("{id:guid}/passkeys")]
         public async Task<IActionResult> ResetPasskeys(Guid id, [FromServices] Server.Identity.IPasskeyService passkeys)
         {

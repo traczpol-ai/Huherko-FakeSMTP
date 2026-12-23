@@ -92,7 +92,7 @@ namespace Huherko.FakeSmtp.Server.Listeners
         IRunningListener Start(ListenerSpec spec);
     }
 
-    /// <summary>Widok listenera dla API: konfiguracja + stan w procesie.</summary>
+    /// <summary>Listener as the API shows it: configuration and state in the process.</summary>
     public sealed class ListenerState
     {
         public Guid Id { get; init; }
@@ -103,7 +103,7 @@ namespace Huherko.FakeSmtp.Server.Listeners
         public string TlsMode { get; init; }
         public bool Enabled { get; init; }
         public bool IsDefault { get; init; }
-        /// <summary>Listener domyślny zmienia się w Settings (ServerOptions), nie przez API listenerów.</summary>
+        /// <summary>The default listener is changed in Settings (ServerOptions), not with the listener API.</summary>
         public bool ManagedBySettings { get; init; }
         public int Version { get; init; }
         public string Status { get; init; }
@@ -112,7 +112,7 @@ namespace Huherko.FakeSmtp.Server.Listeners
         public string[] ListeningEndpoints { get; init; } = Array.Empty<string>();
     }
 
-    /// <summary>Body POST/PUT/validate.</summary>
+    /// <summary>Body of POST, PUT and validate.</summary>
     public sealed class ListenerInput
     {
         public string Name { get; set; }
@@ -121,7 +121,7 @@ namespace Huherko.FakeSmtp.Server.Listeners
         public int? Port { get; set; }
         public bool? Enabled { get; set; }
         public string TlsMode { get; set; }
-        /// <summary>Wersja z odczytu (PUT/DELETE); inna niż bieżąca = 409.</summary>
+        /// <summary>Version from reading (PUT/DELETE); different from the current one = 409.</summary>
         public int? ExpectedVersion { get; set; }
     }
 

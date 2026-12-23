@@ -6,6 +6,7 @@
         :close-on-click-modal="false" 
         :destroy-on-close="true"
         class="expression-editor-dialog">
+        <template #header="{ titleId, titleClass }"><span :id="titleId" :class="titleClass">JavaScript Expression Editor</span><helplink article="smtp-expressions" /></template>
         
         <div class="expression-editor">
             <div class="editor-header">

@@ -1,5 +1,6 @@
 <template>
     <el-dialog v-model="visible" title="Who can see this message" width="560px" append-to-body align-center destroy-on-close @closed="$emit('closed')">
+        <template #header="{ titleId, titleClass }"><span :id="titleId" :class="titleClass">Who can see this message</span><helplink article="share-messages" /></template>
         <div class="messageshare">
             <el-alert v-if="error" type="error" :title="error" show-icon :closable="false" />
             <template v-if="!notManageable">

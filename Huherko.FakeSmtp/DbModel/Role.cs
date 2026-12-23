@@ -4,8 +4,8 @@ using System.ComponentModel.DataAnnotations;
 namespace Huherko.FakeSmtp.DbModel
 {
     /// <summary>
-    /// Rola użytkownika aplikacji (ADR-002). Role systemowe są seedowane migracją
-    /// i mają stałe identyfikatory, aby kod mógł się do nich odwoływać bez zapytań.
+    /// Role of a user. System roles are created by the migration and have fixed identifiers, so the code can refer to
+    /// them without queries.
     /// </summary>
     public class Role
     {
@@ -27,7 +27,7 @@ namespace Huherko.FakeSmtp.DbModel
         [MaxLength(256)]
         public string Description { get; set; }
 
-        /// <summary>Rola wbudowana, której nie wolno usuwać ani zmieniać jej nazwy.</summary>
+        /// <summary>Built-in role that must not be deleted or renamed.</summary>
         public bool IsSystem { get; set; }
 
         public virtual ICollection<AppUser> Users { get; set; } = new List<AppUser>();

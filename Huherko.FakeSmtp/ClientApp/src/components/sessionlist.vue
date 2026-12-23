@@ -18,6 +18,7 @@
             <span style="font-size: 12px; margin-left: 4px;">days</span>
             <el-date-picker v-model="range" type="datetimerange" size="small" range-separator="–" start-placeholder="From" end-placeholder="To"
                             clearable style="margin-left: 10px;" @change="onTimeChange" />
+            <helplink article="sessions" />
         </div>
 
         <el-alert v-if="error" type="error" title="Error" show-icon>

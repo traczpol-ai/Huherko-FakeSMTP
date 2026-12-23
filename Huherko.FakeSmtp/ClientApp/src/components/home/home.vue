@@ -28,8 +28,7 @@
                     <el-dropdown-menu>
                         <el-dropdown-item icon="Connection" command="api">API (Swagger)</el-dropdown-item>
                         <el-dropdown-item icon="Operation" command="apibrowser" id="apibrowser-menuitem">API browser</el-dropdown-item>
-                        <el-dropdown-item icon="Notebook" command="wiki" id="wiki-menuitem">Wiki (user guide)</el-dropdown-item>
-                        <el-dropdown-item v-if="isAdministrator" icon="Notebook" command="wikiadmin" id="wikiadmin-menuitem">Wiki (administrator guide)</el-dropdown-item>
+                        <el-dropdown-item icon="Notebook" command="wiki" id="wiki-menuitem">Wiki</el-dropdown-item>
                         <el-dropdown-item icon="QuestionFilled" command="help">Help</el-dropdown-item>
                         <el-dropdown-item icon="Service" command="issues" id="report-problem-menuitem">Report a problem</el-dropdown-item>
                         <el-dropdown-item icon="InfoFilled" command="about" id="about-menuitem">About</el-dropdown-item>
@@ -226,7 +225,7 @@
     import UserGroups from "@/components/usergroups.vue";
     import AclObjects from "@/components/aclobjects.vue";
     import BrandLogo from "@/components/brandlogo.vue";
-    import WikiPage from "@/components/wiki.vue";
+    import WikiLoadError from "@/components/wikiloaderror.vue";
     import ApiBrowser from "@/components/apibrowser.vue";
     import VersionInfo from "@/components/versionInfo.vue";
     import HubConnectionManager from "@/HubConnectionManager";
@@ -242,8 +241,12 @@
     import { Splitpanes, Pane } from 'splitpanes';
     import 'splitpanes/dist/splitpanes.css';
     import { ElIcon } from "element-plus";
+    import { defineAsyncComponent } from "vue";
     import { Watch } from "vue-facing-decorator";
     import { tabGroups, tabGroupOf, tabLabels, settingsPanelRoutes } from "@/components/utils/tabGroups";
+
+    // The wiki (about half a megabyte of text) is loaded when it is opened for the first time.
+    const WikiPage = defineAsyncComponent({ loader: () => import("@/components/wiki.vue"), errorComponent: WikiLoadError });
 
     @Component({
         components: {
@@ -370,10 +373,7 @@
                     this.$router.push("/api-browser");
                     break;
                 case "wiki":
-                    this.$router.push("/wiki/user");
-                    break;
-                case "wikiadmin":
-                    this.$router.push("/wiki/admin");
+                    this.$router.push("/wiki");
                     break;
                 case "help":
                     window.open(branding.helpUrl);
@@ -461,8 +461,8 @@
                         this.$router.push({ path: '/diagnostics' });
                         break;
                     case 'wiki':
-                        if (!this.$route.path.startsWith('/wiki/')) {
-                            this.$router.push({ path: '/wiki/user' });
+                        if (!this.$route.path.startsWith('/wiki')) {
+                            this.$router.push({ path: '/wiki' });
                         }
                         break;
                     case 'apibrowser':
@@ -500,7 +500,7 @@
                 // Former "Server settings" tabs: the deep link opens the top-right Settings on that panel.
                 this.settingsTab = settingsPanelRoutes[path];
                 this.settingsVisible = true;
-            } else if (path.startsWith('/wiki/')) {
+            } else if (path.startsWith('/wiki')) {
                 this.activeTabId = 'wiki';
             } else if (path.startsWith('/api-browser')) {
                 this.activeTabId = 'apibrowser';

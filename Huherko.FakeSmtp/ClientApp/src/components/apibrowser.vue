@@ -3,7 +3,7 @@
         <div class="apib-left">
             <div class="apib-head">
                 <strong>API browser</strong>
-                <helplink page="api" section="api-browser" />
+                <helplink article="api-browser" />
             </div>
             <el-input v-model="filter" size="small" placeholder="Filter by path, method or summary" clearable id="apib-filter" />
             <el-alert v-if="loadError" type="error" show-icon :closable="false" :title="loadError" />
@@ -73,7 +73,7 @@
                         <span class="apib-method" :class="h.method">{{ h.method.toUpperCase() }}</span> {{ h.url }}
                         <span class="apib-hs">{{ h.status }} &middot; {{ new Date(h.at).toLocaleString() }}</span>
                     </div>
-                    <div v-if="history.length === 0" class="apib-hint">No requests yet. History is kept only in this browser for your account; bodies of sensitive endpoints are not stored.</div>
+                    <div v-if="history.length === 0" class="apib-hint">No requests yet. History is kept only in this browser for your account; bodies with passwords, tokens or other secrets are not stored.</div>
                 </el-tab-pane>
                 <el-tab-pane label="Saved requests" name="saved">
                     <div v-for="s in saved" :key="s.id" class="apib-hist">
@@ -88,12 +88,11 @@
 </template>
 
 <script lang="ts">
-    import { buildRelativeUrl, isSensitivePath, buildSnippet, snippetLanguages, TOKEN_PLACEHOLDER, SnippetLanguage } from "../wiki/apiRules";
+    import { buildRelativeUrl, mayKeepBody, buildSnippet, snippetLanguages, TOKEN_PLACEHOLDER, SnippetLanguage } from "../wiki/apiRules";
     import { defineComponent } from "vue";
     import axios from "axios";
     import { ElNotification } from "element-plus";
     import { getAccount } from "@/AccountState";
-    import helplink from "@/components/helplink.vue";
 
     interface Param { name: string; required: boolean; description: string; type: string; }
     interface Operation { id: string; method: string; path: string; tag: string; summary: string; pathParams: Param[]; queryParams: Param[]; hasBody: boolean; multipart: boolean; bodyExample: string; }
@@ -130,7 +129,6 @@
     /** Browser for the server's own OpenAPI description. Sends same-origin requests with the current session; keeps private history and saved requests in this browser. */
     export default defineComponent({
         name: "ApiBrowser",
-        components: { helplink },
         data() {
             return {
                 loading: false, loadError: "", operations: [] as Operation[], filter: "", selected: null as Operation | null,
@@ -190,8 +188,15 @@
                     ElNotification.warning({ title: "Copy", message: "Copying is not allowed here; select the text and copy it." });
                 }
             },
-            read(kind: string): any[] {
-                try { return JSON.parse(localStorage.getItem(this.userKey + "." + kind) ?? "[]"); } catch { return []; }
+            /** Entries of earlier versions may hold bodies that are no longer kept: they are removed from the storage as well. */
+            read(kind: "history" | "saved"): any[] {
+                try {
+                    const items: any[] = JSON.parse(localStorage.getItem(this.userKey + "." + kind) ?? "[]");
+                    const unsafe = items.filter(i => !mayKeepBody(i.path, i.body));
+                    unsafe.forEach(i => { i.body = kind === "history" ? null : ""; });
+                    if (unsafe.length) { this.write(kind, items); }
+                    return items;
+                } catch { return []; }
             },
             write(kind: string, value: unknown) {
                 localStorage.setItem(this.userKey + "." + kind, JSON.stringify(value));
@@ -270,7 +275,7 @@
                 }
             },
             remember(op: Operation, url: string, status: number) {
-                const keepBody = !isSensitivePath(op.path);
+                const keepBody = mayKeepBody(op.path, this.body);
                 const entry: HistoryEntry = {
                     id: crypto.randomUUID(), at: Date.now(), method: op.method, url, path: op.path, status,
                     pathValues: { ...this.pathValues }, queryValues: { ...this.queryValues }, body: keepBody && op.hasBody ? this.body : null,
@@ -290,7 +295,7 @@
             saveRequest() {
                 const op = this.selected;
                 if (!op || !this.saveName) { return; }
-                const keepBody = !isSensitivePath(op.path);
+                const keepBody = mayKeepBody(op.path, this.body);
                 const item: SavedRequest = { id: crypto.randomUUID(), name: this.saveName, method: op.method, path: op.path, pathValues: { ...this.pathValues }, queryValues: { ...this.queryValues }, body: keepBody ? this.body : "" };
                 this.saved = [item, ...this.saved];
                 this.write("saved", this.saved);

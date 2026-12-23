@@ -27,7 +27,7 @@ namespace Huherko.FakeSmtp.Server.Acl
         public string Description { get; init; }
         public string Kind { get; init; }
         public int EntryCount { get; init; }
-        /// <summary>Liczba reguł dostępu odwołujących się do grupy.</summary>
+        /// <summary>Number of access rules that refer to the group.</summary>
         public int UsedByRules { get; init; }
         public IReadOnlyList<string> Entries { get; init; } = Array.Empty<string>();
         public DateTime CreatedAt { get; init; }

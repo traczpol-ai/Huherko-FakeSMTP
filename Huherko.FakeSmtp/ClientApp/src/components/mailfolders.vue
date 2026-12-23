@@ -1,5 +1,6 @@
 <template>
     <el-dialog v-model="visible" title="Mail folders" width="520px" append-to-body align-center destroy-on-close @closed="$emit('closed')">
+        <template #header="{ titleId, titleClass }"><span :id="titleId" :class="titleClass">Mail folders</span><helplink article="folders" /></template>
         <div class="mailfolders">
             <p class="hint">
                 Folders are yours alone. Moving or deleting a message here never changes what other users see.

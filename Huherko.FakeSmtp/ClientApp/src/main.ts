@@ -4,6 +4,7 @@ import Element from 'element-plus';
 import axios from "axios";
 import App from '@/components/app/app.vue';
 import useIcons from './icons';
+import HelpLink from '@/components/helplink.vue';
 import ClientSettingsManager from "@/ApiClient/ClientSettingsManager";
 import { router, setGlobalRouter } from './router';
 import BrandingController from '@/ApiClient/BrandingController';
@@ -110,6 +111,7 @@ if (!supportedBrowser) {
 
     const app = createApp(App);
     app.use(Element);
+    app.component('helplink', HelpLink);
     useIcons(app);
     app.use(router);
     

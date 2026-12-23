@@ -44,7 +44,7 @@ namespace Huherko.FakeSmtp.Controllers
         [HttpDelete("{id}")]
         public async Task<IActionResult> Delete(Guid id) => ToResult(await rules.DeleteAsync(CurrentUser(), id, HttpContext.RequestAborted));
 
-        /// <summary>Próba na sucho: pokazuje, które z ostatnich wiadomości użytkownika pasują do reguły (nic nie zmienia).</summary>
+        /// <summary>Dry run: shows which of the latest messages of the user match the rule (changes nothing).</summary>
         [HttpPost("test")]
         [SwaggerResponse(System.Net.HttpStatusCode.OK, typeof(MailRuleTestResult), Description = "")]
         public async Task<IActionResult> Test([FromBody] MailRuleInput input)
@@ -53,7 +53,7 @@ namespace Huherko.FakeSmtp.Controllers
             return result.Outcome == MailRuleOutcome.Succeeded ? Ok(result) : BadRequest(new ProblemDetails { Title = string.Join(" ", result.Errors), Status = 400 });
         }
 
-        /// <summary>Wykonuje zapisaną regułę na ostatnich wiadomościach użytkownika (zmienia jego widok).</summary>
+        /// <summary>Runs a saved rule on the latest messages of the user (changes the own view).</summary>
         [HttpPost("{id}/run")]
         [SwaggerResponse(System.Net.HttpStatusCode.OK, typeof(MailRuleRunResult), Description = "")]
         public async Task<IActionResult> Run(Guid id)
@@ -62,7 +62,10 @@ namespace Huherko.FakeSmtp.Controllers
             return result.Outcome == MailRuleOutcome.Succeeded ? Ok(result) : NotFound(new ProblemDetails { Title = string.Join(" ", result.Errors), Status = 404 });
         }
 
-        /// <summary>Wartości wiadomości do utworzenia reguły (nadawca, domena, temat, odbiorcy); 404, gdy wiadomości nie widać.</summary>
+        /// <summary>
+        /// Values of a message for a new rule (sender, domain, subject, recipients); 404 when the message is not
+        /// visible.
+        /// </summary>
         [HttpGet("from-message/{messageId}")]
         [SwaggerResponse(System.Net.HttpStatusCode.OK, typeof(MailRuleDraft), Description = "")]
         public async Task<IActionResult> FromMessage(Guid messageId)

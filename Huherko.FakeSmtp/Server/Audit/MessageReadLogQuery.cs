@@ -23,26 +23,26 @@ namespace Huherko.FakeSmtp.Server.Audit
         public DateTime? From { get; set; }
         public DateTime? To { get; set; }
 
-        /// <summary>Fragment loginu czytającego (bez rozróżniania wielkości liter).</summary>
+        /// <summary>Part of the login of the reader (upper and lower case are the same).</summary>
         public string Actor { get; set; }
 
         public string Kind { get; set; }
         public string Channel { get; set; }
         public string SourceIp { get; set; }
 
-        /// <summary>Tylko odczyty administratora spoza jego zakresu (true) albo bez nich (false).</summary>
+        /// <summary>Only reads of an administrator outside of the own scope (true) or without them (false).</summary>
         public bool? AdminOnly { get; set; }
 
         public string Mailbox { get; set; }
         public string Folder { get; set; }
 
-        /// <summary>Dokładny identyfikator wiadomości.</summary>
+        /// <summary>Exact identifier of the message.</summary>
         public string MessageId { get; set; }
 
-        /// <summary>Fragment tematu albo nadawcy.</summary>
+        /// <summary>Part of the subject or the sender.</summary>
         public string Text { get; set; }
 
-        /// <summary>Fragment adresu odbiorcy (z koperty); dotyczy wpisów zapisanych po dodaniu tego pola.</summary>
+        /// <summary>Part of a recipient address (envelope); only entries written since this field exists.</summary>
         public string Recipient { get; set; }
 
         public int Page { get; set; } = 1;

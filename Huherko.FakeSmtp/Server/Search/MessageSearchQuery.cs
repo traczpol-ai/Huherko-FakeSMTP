@@ -9,10 +9,10 @@ using Huherko.FakeSmtp.Server.Acl;
 namespace Huherko.FakeSmtp.Server.Search
 {
     /// <summary>
-    /// Strukturalne wyszukiwanie wiadomości (etap 7, ADR-024). Parametry zapytania <c>GET /api/messages</c>;
-    /// wszystkie opcjonalne, łączone przez AND. Filtr jest tłumaczony w całości na SQL i nakładany <b>po</b> zakresie
-    /// ACL oraz mailboxie/folderze, więc przeszukuje wyłącznie wiadomości, które użytkownik i tak może zobaczyć.
-    /// Pola tekstowe dopasowują podciąg bez rozróżniania wielkości liter (znaki <c>%</c> i <c>_</c> są zwykłymi znakami).
+    /// Structured search for messages. Query parameters of GET /api/messages; all are optional and combined by AND. The
+    /// filter runs in SQL after the access rules and the mailbox/folder, so it searches only messages that the user may
+    /// see anyway. Text fields match a part of the text, upper and lower case are the same (% and _ are ordinary
+    /// characters).
     /// </summary>
     public class MessageSearchQuery
     {
@@ -21,51 +21,51 @@ namespace Huherko.FakeSmtp.Server.Search
 
         // --- Basic Search ---
 
-        /// <summary>Podciąg nadawcy: kolumny From z listy (upstream: MAIL FROM) albo adresu z nagłówka From.</summary>
+        /// <summary>Part of the sender: the From column of the list (MAIL FROM) or the address of the From header.</summary>
         public string From { get; set; }
 
-        /// <summary>Podciąg kolumny To z listy (upstream: wszyscy odbiorcy z koperty tej wiadomości).</summary>
+        /// <summary>Part of the To column of the list (all envelope recipients of the message).</summary>
         public string To { get; set; }
 
-        /// <summary>Podciąg tematu.</summary>
+        /// <summary>Part of the subject.</summary>
         public string Subject { get; set; }
 
-        /// <summary>Nagłówek Message-ID, dopasowanie dokładne (nawiasy kątowe są pomijane).</summary>
+        /// <summary>Message-ID header, exact match (angle brackets are ignored).</summary>
         public string MessageId { get; set; }
 
         // --- Advanced Search ---
 
-        /// <summary>Podciąg nagłówka Cc (nazwa lub adres).</summary>
+        /// <summary>Part of the Cc header (name or address).</summary>
         public string Cc { get; set; }
 
-        /// <summary>Odebrane nie wcześniej niż (włącznie). Bez strefy czasowej = czas lokalny serwera.</summary>
+        /// <summary>Received not earlier than (inclusive). Without a time zone = local time of the server.</summary>
         public DateTimeOffset? ReceivedFrom { get; set; }
 
-        /// <summary>Odebrane nie później niż (włącznie). Bez strefy czasowej = czas lokalny serwera.</summary>
+        /// <summary>Received not later than (inclusive). Without a time zone = local time of the server.</summary>
         public DateTimeOffset? ReceivedTo { get; set; }
 
-        /// <summary>Adres IP klienta SMTP (dokładnie) albo podsieć CIDR (np. <c>10.0.0.0/8</c>).</summary>
+        /// <summary>IP address of the SMTP client (exact) or a CIDR subnet (e.g. 10.0.0.0/8).</summary>
         public string SourceIp { get; set; }
 
-        /// <summary>Listener SMTP: <c>port</c> albo <c>adres:port</c> / <c>[IPv6]:port</c>.</summary>
+        /// <summary>SMTP listener: port or address:port / [IPv6]:port.</summary>
         public string Listener { get; set; }
 
-        /// <summary><c>true</c> = tylko z załącznikami, <c>false</c> = tylko bez załączników.</summary>
+        /// <summary>true = only with attachments, false = only without attachments.</summary>
         public bool? HasAttachments { get; set; }
 
         /// <summary>
-        /// <c>true</c> = tylko nieprzeczytane, <c>false</c> = tylko przeczytane, według indywidualnego stanu zalogowanego
-        /// użytkownika (ADR-058); bez użytkownika (np. widok mailboxa) według stanu początkowego wiadomości.
+        /// true = only unread, false = only read, by the individual state of the signed-in user; without a user (e.g.
+        /// mailbox view) by the initial state of the message.
         /// </summary>
         public bool? Unread { get; set; }
 
-        /// <summary>Podciąg nadawcy z koperty SMTP (MAIL FROM).</summary>
+        /// <summary>Part of the envelope sender (MAIL FROM).</summary>
         public string MailFrom { get; set; }
 
-        /// <summary>Podciąg odbiorcy z koperty SMTP (RCPT TO) dostarczonego do tej kopii wiadomości.</summary>
+        /// <summary>Part of an envelope recipient (RCPT TO) delivered to this copy of the message.</summary>
         public string RcptTo { get; set; }
 
-        /// <summary>Czy ustawiono jakiekolwiek kryterium.</summary>
+        /// <summary>Whether any criterion is set.</summary>
         public bool IsEmpty =>
             IsBlank(From) && IsBlank(To) && IsBlank(Subject) && IsBlank(MessageId) && IsBlank(Cc)
             && ReceivedFrom == null && ReceivedTo == null && IsBlank(SourceIp) && IsBlank(Listener)

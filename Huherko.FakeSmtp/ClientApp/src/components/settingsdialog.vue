@@ -1,5 +1,9 @@
 <template>
     <el-dialog title="Settings" :visible="visible" width="min(96vw, max(80vw, 720px))" class="settings-dialog" top="4vh" :close-on-click-modal="false" @open="refresh" :before-close="handleClose">
+        <template #header="{ titleId, titleClass }">
+            <span :id="titleId" :class="titleClass">Settings</span>
+            <helplink :article="settingsHelpArticles[activeTab].article" :section="settingsHelpArticles[activeTab].section" />
+        </template>
         <div v-loading="loading">
             <el-alert v-if="error" type="error" title="Error" show-icon>
                 {{error.message}}
@@ -599,6 +603,7 @@
     import ApiTokenAdmin from "./apitokenadmin.vue";
     import PasskeySettingsPanel from "./passkeysettings.vue";
     import { settingsPanelTabs, settingsNavGroups, settingsTabLabels } from "./utils/tabGroups";
+    import { settingsHelpArticles } from "./utils/helpArticles";
 
     @Component({
         components: {
@@ -625,6 +630,7 @@
         activeTab: string = "general";
 
         settingsTabLabels = settingsTabLabels;
+        settingsHelpArticles = settingsHelpArticles;
 
         /** Navigation groups without the sections that are not available (Desktop outside the desktop app, User Settings without client settings). */
         get visibleNavGroups() {

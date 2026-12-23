@@ -48,7 +48,7 @@ namespace Huherko.FakeSmtp.Controllers
             return state == null ? NotFound(Problem404()) : state;
         }
 
-        /// <summary>Walidacja i próbny bind bez żadnej zmiany (<c>id</c> opcjonalnie: edytowany listener).</summary>
+        /// <summary>Validation and a trial bind without any change (id is optional: the listener that is edited).</summary>
         [HttpPost("validate")]
         public async Task<IActionResult> Validate([FromBody] ListenerInput input, [FromQuery] Guid? id = null)
         {

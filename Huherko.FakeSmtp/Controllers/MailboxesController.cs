@@ -26,9 +26,8 @@ namespace Huherko.FakeSmtp.Controllers
         }
 
         /// <summary>
-        /// Gets list of mailboxes.
-        /// Etap 6 (ADR-023): administrator dostaje wszystkie mailboxy, User tylko te, w których ma co najmniej
-        /// jedną wiadomość w swoim zakresie ACL (nazwy innych mailboxów nie są ujawniane).
+        /// Gets list of mailboxes. An administrator gets all mailboxes, a User only those with at least one message
+        /// inside the own access rules (the names of the others are not revealed).
         /// </summary>
         /// <returns></returns>
         [HttpGet]

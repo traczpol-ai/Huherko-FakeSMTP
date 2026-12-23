@@ -51,17 +51,17 @@ namespace Huherko.FakeSmtp.Server.Entra
         public bool Succeeded => Outcome == EntraSignInOutcome.Succeeded;
     }
 
-    /// <summary>Ustawienia wspólne dla wszystkich dzierżawców (ADR-072).</summary>
+    /// <summary>Settings that are common to all tenants.</summary>
     public sealed class EntraSettingsView
     {
-        /// <summary>Czy co najmniej jeden dzierżawca jest włączony (strona logowania pokazuje wtedy przyciski).</summary>
+        /// <summary>Whether at least one tenant is enabled (the sign-in page then shows the buttons).</summary>
         public bool IsEnabled { get; set; }
 
         public bool LocalLoginEnabled { get; set; }
 
         public int TenantCount { get; set; }
 
-        /// <summary>Adres, który trzeba zarejestrować w Entra ID jako Redirect URI, gdy nie ustawiono go jawnie.</summary>
+        /// <summary>Address to register in Entra ID as the redirect URI when none is set explicitly.</summary>
         public string CallbackPath { get; set; } = "api/account/entra/callback";
     }
 
@@ -86,10 +86,12 @@ namespace Huherko.FakeSmtp.Server.Entra
 
         public bool IsEnabled { get; set; }
 
-        /// <summary>Czy w konfiguracji serwera jest sekret klienta tego dzierżawcy (wartość nigdy nie jest zwracana).</summary>
+        /// <summary>
+        /// Whether the server configuration has the client secret of this tenant (the value is never returned).
+        /// </summary>
         public bool ClientSecretConfigured { get; set; }
 
-        /// <summary>Liczba kont powiązanych z tym dzierżawcą (także oczekujących).</summary>
+        /// <summary>Number of accounts linked with this tenant (also pending ones).</summary>
         public int LinkedAccounts { get; set; }
     }
 
@@ -108,7 +110,7 @@ namespace Huherko.FakeSmtp.Server.Entra
         public bool IsEnabled { get; set; }
     }
 
-    /// <summary>Dzierżawca widoczny na stronie logowania (bez żadnych danych konfiguracji poza nazwą).</summary>
+    /// <summary>Tenant that the sign-in page shows (no configuration data except the name).</summary>
     public sealed class EntraTenantChoice
     {
         public Guid Id { get; set; }
@@ -124,7 +126,7 @@ namespace Huherko.FakeSmtp.Server.Entra
 
         public string TenantId { get; set; }
 
-        /// <summary>Nazwa skonfigurowanego dzierżawcy (null, jeśli jego konfigurację usunięto).</summary>
+        /// <summary>Name of the configured tenant (null when its configuration was deleted).</summary>
         public string TenantName { get; set; }
 
         public string ObjectId { get; set; }
@@ -142,13 +144,13 @@ namespace Huherko.FakeSmtp.Server.Entra
 
     public sealed class EntraLinkInput
     {
-        /// <summary>Tenant ID (GUID) skonfigurowanego dzierżawcy. Pusty = jedyny skonfigurowany dzierżawca.</summary>
+        /// <summary>Tenant ID (GUID) of a configured tenant. Empty = the only configured tenant.</summary>
         public string TenantId { get; set; }
 
-        /// <summary>UPN/e-mail użytkownika w Entra ID, dopasowany raz przy pierwszym logowaniu.</summary>
+        /// <summary>UPN/e-mail of the user in Entra ID, matched once at the first sign-in.</summary>
         public string ExpectedUpn { get; set; }
 
-        /// <summary>Identyfikator obiektu (GUID), jeśli administrator go zna; wtedy liczy się od razu.</summary>
+        /// <summary>Object id (GUID), if the administrator knows it; it then counts at once.</summary>
         public string ObjectId { get; set; }
     }
 

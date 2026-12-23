@@ -1,64 +1,166 @@
-/** Whole-wiki search: splits every page into sections (by heading) and ranks sections by how well they match the query words. */
-import { slug } from "./markdown.ts";
+/**
+ * Full-text search over the wiki, in the browser only (no request leaves the page). Articles are split into sections by
+ * heading; case and diacritics do not matter. Every word must match; when nothing does, words with one typo are tried.
+ */
+import type { WikiArticle } from "./catalog.ts";
+import { createIdAllocator, fold, plainText } from "./text.ts";
 
-export interface WikiPageSource { key: string; title: string; text: string; adminOnly?: boolean; }
-export interface WikiSearchResult { page: string; pageTitle: string; id: string; heading: string; snippet: string; score: number; }
+export interface WikiSearchResult { article: string; title: string; category: string; id: string; heading: string; snippet: string; score: number; }
 
-interface Section { heading: string; id: string; body: string; }
+interface Section { id: string; heading: string; body: string; foldedHeading: string; foldedBody: string; }
+interface Entry { article: WikiArticle; title: string; keywords: string[]; sections: Section[]; }
 
-const cache = new Map<string, Section[]>();
+export type SearchIndex = Entry[];
 
-export function sectionsOf(page: WikiPageSource): Section[] {
-    const cached = cache.get(page.key + ":" + page.text.length);
-    if (cached) { return cached; }
-    const sections: Section[] = [];
-    const used = new Map<string, number>();
-    let current: Section = { heading: page.title, id: "", body: "" };
+const STOP_WORDS = new Set(["a", "an", "the", "how", "to", "do", "is", "of", "in", "on", "for", "and", "or", "can", "what"]);
+
+/** Body text for matching and snippets: no table rules, no image or link targets. */
+function clean(lines: string[]): string {
+    return lines
+        .filter(l => !/^\|[\s:|-]+\|$/.test(l) && !/^```/.test(l) && !/^>\s*\[!/.test(l))
+        .map(l => plainText(l).replace(/^\s*(>|[-*]|\d+\.)\s+/, "").replace(/\s*\|\s*/g, " · ").replace(/^ · | · $/g, ""))
+        .join(" ").replace(/\s+/g, " ").trim();
+}
+
+export function sectionsOf(article: Pick<WikiArticle, "title" | "text">): Section[] {
+    const allocateId = createIdAllocator();
+    const sections: { id: string; heading: string; lines: string[] }[] = [{ id: "", heading: article.title, lines: [] }];
     let inCode = false;
-    for (const line of page.text.replace(/\r\n/g, "\n").split("\n")) {
-        if (line.startsWith("```")) { inCode = !inCode; }
-        const m = !inCode ? /^(#{1,3})\s+(.*)$/.exec(line) : null;
+    for (const line of article.text.replace(/\r\n/g, "\n").split("\n")) {
+        if (/^\s*```/.test(line)) { inCode = !inCode; }
+        const m = inCode ? null : /^(#{1,4})\s+(.*)$/.exec(line);
         if (m) {
-            sections.push(current);
-            const base = slug(m[2]) || "section";
-            const seen = used.get(base) ?? 0;
-            used.set(base, seen + 1);
-            current = { heading: m[2], id: seen === 0 ? base : `${base}-${seen + 1}`, body: "" };
+            const heading = plainText(m[2]);
+            sections.push({ id: allocateId(heading), heading, lines: [] });
         } else {
-            current.body += line + "\n";
+            sections[sections.length - 1].lines.push(line);
         }
     }
-    sections.push(current);
-    cache.set(page.key + ":" + page.text.length, sections);
-    return sections;
+    return sections.map(s => {
+        const body = clean(s.lines);
+        return { id: s.id, heading: s.heading, body, foldedHeading: fold(s.heading), foldedBody: fold(body) };
+    });
 }
 
-function plain(text: string): string {
-    return text.replace(/[`*|#]/g, " ").replace(/\[([^\]]+)\]\([^)]*\)/g, "$1").replace(/\s+/g, " ").trim();
+export function buildIndex(articles: WikiArticle[]): SearchIndex {
+    return articles.map(article => {
+        const sections = sectionsOf(article);
+        const lead = [article.summary, article.where, article.requires].filter(Boolean).join(" ");
+        sections[0].body = (lead + " " + sections[0].body).trim();
+        sections[0].foldedBody = fold(sections[0].body);
+        return { article, title: fold(article.title), keywords: article.keywords.map(fold), sections };
+    });
 }
 
-export function searchWiki(pages: WikiPageSource[], query: string, limit = 25): WikiSearchResult[] {
-    const words = query.toLowerCase().split(/\s+/).filter(w => w.length >= 2);
-    if (words.length === 0) { return []; }
+export function queryWords(query: string): string[] {
+    const words = fold(query).split(/[\s"„”()]+/).map(w => w.replace(/^[.,;:!?]+|[.,;:!?]+$/g, "")).filter(w => w.length >= 2);
+    const meaningful = words.filter(w => !STOP_WORDS.has(w));
+    return [...new Set(meaningful.length ? meaningful : words)].slice(0, 8);
+}
+
+function startsWord(text: string, word: string): boolean {
+    for (let at = text.indexOf(word); at >= 0; at = text.indexOf(word, at + 1)) {
+        if (at === 0 || !/[a-z0-9]/.test(text[at - 1])) { return true; }
+    }
+    return false;
+}
+
+function scoreSection(entry: Entry, section: Section, words: string[]): number {
+    const lead = section.id === "";
+    let score = 0;
+    for (const w of words) {
+        const inTitle = entry.title.includes(w);
+        const inKeywords = entry.keywords.some(k => k.includes(w));
+        const inHeading = !lead && section.foldedHeading.includes(w);
+        const inBody = section.foldedBody.includes(w);
+        // Title and keywords describe the whole article: they let any section match, but only its beginning profits fully.
+        if (!inTitle && !inKeywords && !inHeading && !inBody) { return 0; }
+        if (inTitle) { score += lead ? (startsWord(entry.title, w) ? 40 : 25) : 3; }
+        if (inKeywords) { score += lead ? (entry.keywords.includes(w) ? 30 : 15) : 1; }
+        if (inHeading) { score += startsWord(section.foldedHeading, w) ? 22 : 14; }
+        if (inBody) { score += (startsWord(section.foldedBody, w) ? 4 : 1) + Math.min(3, section.foldedBody.split(w).length - 2); }
+        if (!inBody && !inHeading && !lead) { score -= 3; }
+    }
+    if (words.length > 1) {
+        const phrase = words.join(" ");
+        if (section.foldedHeading.includes(phrase)) { score += 20; }
+        if (section.foldedBody.includes(phrase)) { score += 8; }
+    }
+    return Math.max(score, 0);
+}
+
+function snippetOf(section: Section, words: string[]): string {
+    const hits = words.map(w => section.foldedBody.indexOf(w)).filter(i => i >= 0);
+    // fold() may change the length of a text (ß), so the position is only approximate; it is good enough for a snippet.
+    let start = Math.max(0, (hits.length ? Math.min(...hits) : 0) - 50);
+    if (start > 0) { start = section.body.indexOf(" ", start) + 1; }
+    const text = section.body.slice(start, start + 170);
+    return (start > 0 ? "…" : "") + text + (start + 170 < section.body.length ? "…" : "");
+}
+
+/** Reference texts for few readers: they mention everything, so the articles about the functions go first. */
+const SPECIAL = new Set(["api", "developer", "changes"]);
+
+function run(index: SearchIndex, words: string[]): WikiSearchResult[] {
     const out: WikiSearchResult[] = [];
-    for (const page of pages) {
-        for (const s of sectionsOf(page)) {
-            const heading = s.heading.toLowerCase();
-            const body = plain(s.body);
-            const lower = body.toLowerCase();
-            let score = 0;
-            let all = true;
-            for (const w of words) {
-                const inHeading = heading.includes(w);
-                const inBody = lower.includes(w);
-                if (!inHeading && !inBody) { all = false; break; }
-                score += (inHeading ? 10 : 0) + (inBody ? 1 : 0);
+    for (const entry of index) {
+        for (const section of entry.sections) {
+            const score = scoreSection(entry, section, words) * (SPECIAL.has(entry.article.category) ? 0.6 : 1);
+            if (score > 0) {
+                out.push({
+                    article: entry.article.slug, title: entry.article.title, category: entry.article.category,
+                    id: section.id, heading: section.id ? section.heading : "", snippet: snippetOf(section, words), score,
+                });
             }
-            if (!all || !s.id && !body) { continue; }
-            const at = Math.max(0, lower.indexOf(words.find(w => lower.includes(w)) ?? words[0]));
-            const start = Math.max(0, at - 40);
-            out.push({ page: page.key, pageTitle: page.title, id: s.id, heading: s.heading, snippet: (start > 0 ? "…" : "") + body.substring(start, start + 110), score });
         }
     }
-    return out.sort((a, b) => b.score - a.score).slice(0, limit);
+    return out.sort((a, b) => b.score - a.score);
+}
+
+/** True when the words differ by at most one inserted, missing, replaced or swapped letter. */
+export function nearlyEqual(a: string, b: string): boolean {
+    if (Math.abs(a.length - b.length) > 1) { return false; }
+    let i = 0;
+    while (i < a.length && a[i] === b[i]) { i++; }
+    let j = 0;
+    while (j < a.length - i && j < b.length - i && a[a.length - 1 - j] === b[b.length - 1 - j]) { j++; }
+    const restA = a.length - i - j;
+    const restB = b.length - i - j;
+    return (restA <= 1 && restB <= 1) || (restA === 2 && restB === 2 && a[i] === b[i + 1] && a[i + 1] === b[i]);
+}
+
+function correct(index: SearchIndex, word: string): string | null {
+    const known = (text: string) => text.includes(word);
+    if (word.length < 4 || index.some(e => known(e.title) || e.keywords.some(known) || e.sections.some(s => known(s.foldedHeading) || known(s.foldedBody)))) { return word; }
+    const counts = new Map<string, number>();
+    for (const e of index) {
+        for (const text of [e.title, ...e.keywords, ...e.sections.flatMap(s => [s.foldedHeading, s.foldedBody])]) {
+            for (const w of text.match(/[a-z0-9]{3,}/g) ?? []) {
+                if (nearlyEqual(w, word)) { counts.set(w, (counts.get(w) ?? 0) + 1); }
+            }
+        }
+    }
+    return [...counts].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+}
+
+/** At most `perArticle` hits of one article, so that one long article cannot fill the list. */
+export function searchWiki(index: SearchIndex, query: string, limit = 30, perArticle = 4): { results: WikiSearchResult[]; corrected: string } {
+    const words = queryWords(query);
+    if (words.length === 0) { return { results: [], corrected: "" }; }
+    let results = run(index, words);
+    let corrected = "";
+    if (results.length === 0) {
+        const fixed = words.map(w => correct(index, w));
+        if (fixed.every(w => w !== null) && fixed.some((w, i) => w !== words[i])) {
+            results = run(index, fixed as string[]);
+            corrected = results.length ? fixed.join(" ") : "";
+        }
+    }
+    const count = new Map<string, number>();
+    results = results.filter(r => {
+        const n = (count.get(r.article) ?? 0) + 1;
+        count.set(r.article, n);
+        return n <= perArticle;
+    });
+    return { results: results.slice(0, limit), corrected };
 }

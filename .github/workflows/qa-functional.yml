@@ -141,9 +141,9 @@ jobs:
           - layer: smtp
             files: tests/test_smtp_flow.py tests/test_imap_pop3.py tests/test_bcc_permission.py
           - layer: ui
-            files: tests/test_ui.py tests/test_ui_forms.py tests/test_ui_relay_rules.py tests/test_ui_csp.py tests/test_ui_edges.py tests/test_ui_passkeys.py
+            files: tests/test_ui.py tests/test_ui_forms.py tests/test_ui_relay_rules.py tests/test_ui_csp.py tests/test_ui_edges.py tests/test_ui_passkeys.py tests/test_ui_wiki.py
           - layer: regression-recovery
-            files: tests/test_regressions.py tests/test_recovery.py tests/test_scale_regression.py
+            files: tests/test_regressions.py tests/test_recovery.py tests/test_scale_regression.py tests/test_cli_modes.py
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -227,7 +227,7 @@ jobs:
           QA_SHOTS: ${{ github.workspace }}/out/screenshots
           QA_BROWSER: ${{ matrix.browser }}
           CHROMIUM_PATH: ''
-        run: python3 -m pytest tests/test_ui.py tests/test_ui_forms.py tests/test_ui_relay_rules.py tests/test_ui_csp.py -q --junitxml=${{ github.workspace }}/out/qa-ui-${{ matrix.browser }}.xml
+        run: python3 -m pytest tests/test_ui.py tests/test_ui_forms.py tests/test_ui_relay_rules.py tests/test_ui_csp.py tests/test_ui_wiki.py -q --junitxml=${{ github.workspace }}/out/qa-ui-${{ matrix.browser }}.xml
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
         with:

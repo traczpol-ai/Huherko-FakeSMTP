@@ -1,6 +1,7 @@
 <template>
     <el-dialog :model-value="modelValue" @update:model-value="$emit('update:modelValue', $event)" :title="title" width="820px"
                append-to-body destroy-on-close class="acl-dialog" id="acl-dialog" @open="load">
+        <template #header="{ titleId, titleClass }"><span :id="titleId" :class="titleClass">{{ title }}</span><helplink article="access-rules" /></template>
         <div v-loading="loading">
             <el-alert v-for="(e, i) in errors" :key="'e' + i" type="error" show-icon :closable="false" class="acl-alert acl-error" :title="e" />
             <el-alert v-if="conflict" type="warning" show-icon :closable="false" class="acl-alert"

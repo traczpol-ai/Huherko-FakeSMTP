@@ -16,7 +16,7 @@ namespace Huherko.FakeSmtp.Server.Mail
         public Guid? ParentId { get; init; }
         public string Name { get; init; }
 
-        /// <summary>Ścieżka z separatorem <c>/</c> (np. <c>Projekty/Alfa</c>); to jej używa <c>folderName</c> w API.</summary>
+        /// <summary>Path with the separator / (e.g. Projects/Alpha); folderName in the API uses it.</summary>
         public string Path { get; init; }
         public string Kind { get; init; }
         public int Depth { get; init; }

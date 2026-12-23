@@ -35,7 +35,7 @@ namespace Huherko.FakeSmtp.ApiModel
         public string Pop3TlsMode { get; set; }
         public bool Pop3SecureConnectionRequired { get; set; }
 
-        /// <summary>R5-006: IMAP odrzuca logowanie, dopóki połączenie nie jest szyfrowane.</summary>
+        /// <summary>IMAP refuses sign-in until the connection is encrypted.</summary>
         public bool ImapSecureConnectionRequired { get; set; }
 
         public bool DisableMessageSanitisation { get; set; }
@@ -47,19 +47,19 @@ namespace Huherko.FakeSmtp.ApiModel
         public string MessageValidationExpression { get; set; }
 		public bool DisableIPv6 { get; set; }
 
-        /// <summary>Etap 10b (ADR-028): maksymalny rozmiar wiadomości SMTP w bajtach; 0 albo null = bez limitu.</summary>
+        /// <summary>maximum size of an SMTP message in bytes; 0 or null = no limit.</summary>
         public long? MaxMessageSize { get; set; }
 
-        /// <summary>Etap 14 (ADR-034): dni przechowywania wiadomości, 0 = bez limitu; null w żądaniu = bez zmian.</summary>
+        /// <summary>days to keep messages, 0 = no limit; null in a request = no change.</summary>
         public int? MessageRetentionDays { get; set; }
 
-        /// <summary>Etap 14: limit miejsca na wiadomości w MB, 0 = bez limitu; null w żądaniu = bez zmian.</summary>
+        /// <summary>disk space for messages in MB, 0 = no limit; null in a request = no change.</summary>
         public int? MessageRetentionMaxStorageMb { get; set; }
 
-        /// <summary>Etap 14: <c>WarnOnly</c> albo <c>DeleteOldest</c>; null w żądaniu = bez zmian.</summary>
+        /// <summary>WarnOnly or DeleteOldest; null in a request = no change.</summary>
         public string MessageRetentionOverflowAction { get; set; }
 
-        /// <summary>Etap 14: dni przechowywania audit logu, 0 = zawsze, inaczej 30–3650; null w żądaniu = bez zmian.</summary>
+        /// <summary>days to keep the audit log, 0 = always, otherwise 30–3650; null in a request = no change.</summary>
         public int? AuditRetentionDays { get; set; }
 
         /// <summary>ADR-093: write every log also to files; null in a request = no change.</summary>
@@ -83,13 +83,12 @@ namespace Huherko.FakeSmtp.ApiModel
 
         public MailboxOptions[] Mailboxes { get; set; }
 
-        /// <summary>
-        /// Etap 10b (ADR-012, ADR-028): zgoda administratora na zewnętrzny relay i dostarczanie. Domyślnie false.
-        /// </summary>
+        /// <summary>consent of the administrator to external relay and delivery. Default false.</summary>
         public bool RelayEnabled { get; set; }
 
         /// <summary>
-        /// Etap 10b (ADR-028): czy wiadomość może teraz wyjść na zewnątrz (zgoda administratora; serwer SMTP wskazuje każda reguła, ADR-090). Tylko do odczytu.
+        /// whether a message can leave the server now (consent of the administrator; the SMTP server is part of each
+        /// rule). Read only.
         /// </summary>
         public bool RelayExternalDeliveryAllowed { get; internal set; }
 

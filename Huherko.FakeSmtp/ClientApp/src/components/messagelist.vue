@@ -2,6 +2,7 @@
     <div class="messagelist" @click="closeContextMenu" @keydown.esc="closeContextMenu">
 
         <el-dialog v-model="composeDialogVisible" title="Send" destroy-on-close append-to-body align-center width="80%">
+        <template #header="{ titleId, titleClass }"><span :id="titleId" :class="titleClass">Send</span><helplink article="compose-and-reply" /></template>
             <messagecompose @closed="() => composeDialogVisible=false" />
         </el-dialog>
 
@@ -191,6 +192,7 @@
                            @click="showAdvancedSearch = !showAdvancedSearch"
                            title="Search by fields">Filters</el-button>
             </el-badge>
+            <helplink article="message-list" />
 
         </div>
 

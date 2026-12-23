@@ -39,13 +39,13 @@ namespace Huherko.FakeSmtp.Controllers
             public bool Valid { get; init; }
             public IReadOnlyList<AccessExpressionError> Errors { get; init; } = Array.Empty<AccessExpressionError>();
 
-            /// <summary>Wyrażenie w postaci kanonicznej (znormalizowane wartości, jawne nawiasy).</summary>
+            /// <summary>Expression in canonical form (normalised values, explicit brackets).</summary>
             public string Normalized { get; init; }
 
             public IReadOnlyList<bool> Matches { get; init; } = Array.Empty<bool>();
         }
 
-        /// <summary>Sprawdza wyrażenie i opcjonalnie wskazuje, które z przykładowych wiadomości by dopasowało.</summary>
+        /// <summary>Checks an expression and optionally shows which of the sample messages would match.</summary>
         [HttpPost("test")]
         public async Task<ActionResult<ExpressionResponse>> Test([FromBody] ExpressionRequest request)
         {

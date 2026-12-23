@@ -1,0 +1,89 @@
+# The wiki of the program (Huherko.FakeSmtp/ClientApp/src/wiki/articles).
+#
+#   check    pull requests and master: the articles compared with the code (settings, arguments, API operations, audit events,
+#            screens, functions), links, pictures, search and rendering; writes the completeness report
+#   publish  master only: copies the same articles to the Wiki tab of this repository
+#
+# The browser tests of the wiki (tools/qa/tests/test_ui_wiki.py) run in "QA - functional tests".
+name: Wiki
+
+on:
+  pull_request:
+  push:
+    branches:
+      - master
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: wiki-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Articles against the code
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '26'
+      # No npm ci: the checks use nothing but Node, so nothing from outside runs next to the text that is published.
+      - name: Structure, links, search, rendering, completeness
+        working-directory: Huherko.FakeSmtp/ClientApp
+        run: node --test tests/wiki.test.ts tests/wikiCoverage.test.ts tests/wikiExport.test.ts
+      - name: Completeness report
+        if: always()
+        working-directory: Huherko.FakeSmtp/ClientApp
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/out/github-wiki"
+          node scripts/wiki-report.ts "$GITHUB_WORKSPACE/out/wiki-report.md"
+          sed '/^## Functions/,$d' "$GITHUB_WORKSPACE/out/wiki-report.md" >> "$GITHUB_STEP_SUMMARY"
+      - name: Pages for GitHub
+        working-directory: Huherko.FakeSmtp/ClientApp
+        run: node scripts/wiki-export.ts "$GITHUB_WORKSPACE/out/github-wiki"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: wiki
+          path: out
+          retention-days: 30
+
+  publish:
+    name: Publish in the Wiki tab
+    needs: check
+    if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write   # the Wiki is a git repository that belongs to this one
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: wiki
+          path: out
+      - name: Copy the pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          # The token goes only into the header of these two requests, never into an address, a file or the log.
+          auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          echo "::add-mask::${auth##* }"
+          wiki="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.wiki.git"
+          git -c "http.extraheader=$auth" clone --quiet --depth 1 "$wiki" wiki
+          test -s out/github-wiki/Home.md
+          cd wiki
+          git rm -r --quiet --ignore-unmatch .
+          cp -r ../out/github-wiki/. .
+          git add -A
+          if git diff --cached --quiet; then echo "The Wiki is up to date."; exit 0; fi
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit --quiet -m "Wiki of $GITHUB_REPOSITORY@$GITHUB_SHA"
+          git -c "http.extraheader=$auth" push --quiet origin HEAD
+          echo "Published: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/wiki"

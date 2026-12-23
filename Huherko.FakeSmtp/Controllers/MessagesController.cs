@@ -113,12 +113,11 @@ namespace Huherko.FakeSmtp.Controllers
         public const int MaxPageSize = 1000;
 
         /// <summary>
-        /// Returns a list of message summaries including basic details but not the content.
-        /// Etap 7 (ADR-024): opcjonalne kryteria strukturalne (Basic: from, to, subject, messageId; Advanced: cc,
-        /// receivedFrom, receivedTo, sourceIp, listener, hasAttachments, mailFrom, rcptTo) łączone przez AND z
-        /// <paramref name="searchTerms"/>. Kolejność: zakres ACL → mailbox/folder → filtry → sortowanie → stronicowanie;
-        /// <c>RowCount</c> i <c>PageCount</c> obejmują wyłącznie wiadomości w zakresie użytkownika.
-        /// Niepoprawne kryterium, kolumna sortowania albo stronicowanie = 400 z listą pól.
+        /// Returns a list of message summaries including basic details but not the content. Optional structured
+        /// criteria (Basic: from, to, subject, messageId; Advanced: cc, receivedFrom, receivedTo, sourceIp, listener,
+        /// hasAttachments, mailFrom, rcptTo) are combined by AND with searchTerms. Order: access rules → mailbox/folder
+        /// → filters → sorting → paging; RowCount and PageCount count only messages that the user may see. A wrong
+        /// criterion, sort column or paging = 400 with the list of fields.
         /// </summary>
         /// <param name="searchTerms">Case insensitive term to search for in subject, from, to, cc, body content, and attachment filenames</param>
         /// <param name="mailboxName">Mailbox name. If not specified, defaults to the mailboxName with name 'Default'</param>
@@ -239,9 +238,9 @@ namespace Huherko.FakeSmtp.Controllers
                 Huherko.FakeSmtp.Server.Audit.MessageReadAudit.Kinds.List, $"{mailboxName}|{folderName}");
 
         /// <summary>
-        /// Liczniki wiadomości (wszystkie i nieprzeczytane) per mailbox i folder, liczone wyłącznie w zakresie ACL
-        /// zalogowanego użytkownika (etap 7, ADR-024). Zawiera tylko mailboxy i foldery, które użytkownik widzi
-        /// w <c>GET /api/mailboxes</c> i <c>GET /api/messages/folders</c>.
+        /// Counts of messages (all and unread) for each mailbox and folder, only inside the access rules of the
+        /// signed-in user. Contains only the mailboxes and folders that the user sees in GET /api/mailboxes and GET
+        /// /api/messages/folders.
         /// </summary>
         [HttpGet("counts")]
         [SwaggerResponse(System.Net.HttpStatusCode.OK, typeof(DbModel.Projections.MailboxCountsProjection[]), Description = "")]
@@ -624,9 +623,9 @@ namespace Huherko.FakeSmtp.Controllers
         }
 
         /// <summary>
-        /// Oznacza jako przeczytane (albo nieprzeczytane) wyłącznie wskazane wiadomości. Każda wiadomość jest sprawdzana
-        /// względem zakresu użytkownika po stronie serwera; wiadomości spoza zakresu trafiają do <c>notFound</c>
-        /// i nie są zmieniane. Wymaga uprawnienia do oznaczania wiadomości.
+        /// Marks only the given messages as read (or unread). The server checks each message against the access of the
+        /// user; messages outside of it are listed in notFound and are not changed. Needs the permission to mark
+        /// messages.
         /// </summary>
         [HttpPost("bulk/markRead")]
         [Microsoft.AspNetCore.Authorization.Authorize(Policy = Huherko.FakeSmtp.Server.Identity.AppAuth.CanMarkMessagesReadPolicy)]
@@ -659,14 +658,14 @@ namespace Huherko.FakeSmtp.Controllers
         }
 
         /// <summary>
-        /// ADR-058: przenosi wskazane wiadomości do folderu zalogowanego użytkownika. Dotyczy wyłącznie jego widoku:
-        /// pozostali użytkownicy dalej widzą wiadomość tam, gdzie ją mieli. Wiadomości spoza zakresu trafiają do <c>notFound</c>.
+        /// moves the given messages to a folder of the signed-in user. Only the view of this user changes: other users
+        /// still see the message where they had it. Messages outside of the scope are listed in notFound.
         /// </summary>
         [HttpPost("bulk/move")]
         [SwaggerResponse(System.Net.HttpStatusCode.OK, typeof(BulkMailResult), Description = "")]
         public Task<ActionResult<BulkMailResult>> BulkMove([FromBody] BulkMoveRequest request) => MoveOrCopy(request, copy: false);
 
-        /// <summary>ADR-058: dodaje wiadomości do drugiego folderu użytkownika bez tworzenia fizycznej kopii.</summary>
+        /// <summary>adds the messages to a second folder of the user without a physical copy.</summary>
         [HttpPost("bulk/copy")]
         [SwaggerResponse(System.Net.HttpStatusCode.OK, typeof(BulkMailResult), Description = "")]
         public Task<ActionResult<BulkMailResult>> BulkCopy([FromBody] BulkMoveRequest request) => MoveOrCopy(request, copy: true);
@@ -695,9 +694,10 @@ namespace Huherko.FakeSmtp.Controllers
         }
 
         /// <summary>
-        /// ADR-058: indywidualne usunięcie z własnej skrzynki. Pierwsze usunięcie przenosi wiadomość do Elementów usuniętych,
-        /// drugie (z Elementów usuniętych) odbiera ją temu użytkownikowi. Fizyczny obiekt zostaje, a pozostali
-        /// uprawnieni nadal ją widzą. Fizyczne usunięcie z serwera to osobna operacja z uprawnieniem DELETE_MESSAGE_FROM_SERVER.
+        /// individual deletion from the own mailbox. The first deletion moves the message to Deleted Items, the second
+        /// one (from Deleted Items) takes it away from this user. The stored message stays and the other people with
+        /// access still see it. Physical deletion from the server is a separate operation with the permission
+        /// DELETE_MESSAGE_FROM_SERVER.
         /// </summary>
         [HttpPost("bulk/trash")]
         [SwaggerResponse(System.Net.HttpStatusCode.OK, typeof(BulkMailResult), Description = "")]
@@ -846,8 +846,8 @@ namespace Huherko.FakeSmtp.Controllers
         }
 
         /// <summary>
-        /// Usuwa wiele zaznaczonych wiadomości (ADR-049). Wymaga tego samego uprawnienia co usuwanie jednej
-        /// wiadomości (nadaje je administrator). Wiadomości spoza zakresu użytkownika trafiają do <c>notFound</c>.
+        /// Deletes several selected messages. Needs the same permission as deleting one message (given by an
+        /// administrator). Messages outside of the access of the user are listed in notFound.
         /// </summary>
         [HttpPost("bulk/delete")]
         [Microsoft.AspNetCore.Authorization.Authorize(Policy = Huherko.FakeSmtp.Server.Identity.AppAuth.CanDeleteMessagesPolicy)]
@@ -881,9 +881,8 @@ namespace Huherko.FakeSmtp.Controllers
         }
 
         /// <summary>
-        /// Przekazuje (relay) wiele zaznaczonych wiadomości (ADR-049). Tylko administrator; każda wiadomość przechodzi
-        /// przez reguły relay administratora (ADR-048) tak samo jak przy relay pojedynczej wiadomości.
-        /// Zwraca wynik dla każdej wiadomości (częściowy sukces jest możliwy).
+        /// Relays several selected messages. Only for administrators; each message goes through the relay rules like
+        /// the relay of a single message. Returns the result of each message (partial success is possible).
         /// </summary>
         [HttpPost("bulk/relay")]
         [Microsoft.AspNetCore.Authorization.Authorize(Policy = Huherko.FakeSmtp.Server.Identity.AppAuth.AdminOnlyPolicy)]

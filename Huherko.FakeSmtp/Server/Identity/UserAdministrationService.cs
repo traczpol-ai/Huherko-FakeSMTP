@@ -60,7 +60,7 @@ namespace Huherko.FakeSmtp.Server.Identity
         public bool CanDeleteMessages { get; init; }
         public bool CanViewAllRecipients { get; init; }
 
-        /// <summary>ADR-079: domyślna skrzynka konta dla poczty wysłanej po SMTP AUTH (null = Default).</summary>
+        /// <summary>default mailbox of the account for mail sent with SMTP AUTH (null = Default).</summary>
         public string DefaultMailbox { get; init; }
         public bool IsLockedOut { get; init; }
         public DateTime? LockoutEnd { get; init; }
@@ -68,28 +68,32 @@ namespace Huherko.FakeSmtp.Server.Identity
         public DateTime? UpdatedAt { get; init; }
         public DateTime? LastLoginAt { get; init; }
 
-        /// <summary>"Local" albo "Entra" (konto bez hasła z powiązaniem Entra ID, ADR-067).</summary>
+        /// <summary>"Local" or "Entra" (account without a password, linked with Entra ID)</summary>
         public string AuthMethod { get; init; } = AuthMethods.Local;
 
-        /// <summary>UPN/e-mail oczekujący na pierwsze logowanie lub dopasowany do konta Entra; null dla kont lokalnych.</summary>
+        /// <summary>
+        /// UPN/e-mail that waits for the first sign-in or is matched to the Entra account; null for local accounts.
+        /// </summary>
         public string EntraUpn { get; init; }
 
-        /// <summary>Tenant ID (GUID) dzierżawcy konta Entra (ADR-072); null dla kont lokalnych.</summary>
+        /// <summary>Tenant ID (GUID) of the Entra account; null for local accounts.</summary>
         public string EntraTenantId { get; init; }
 
-        /// <summary>Czy powiązanie Entra ma już stały object-id (po pierwszym logowaniu).</summary>
+        /// <summary>Whether the Entra link already has a permanent object id (after the first sign-in).</summary>
         public bool EntraLinked { get; init; }
 
-        /// <summary>Liczba włączonych reguł ACL we włączonych grupach (etap 10a); dla Administratora bez znaczenia.</summary>
+        /// <summary>Number of enabled access rules in enabled groups; without meaning for an administrator.</summary>
         public int AccessRuleCount { get; init; }
 
-        /// <summary>ADR-076: administrator wymaga passkey na tym koncie (dotyczy tylko kont lokalnych z rolą User).</summary>
+        /// <summary>
+        /// the administrator requires a passkey for this account (only local accounts with the role User).
+        /// </summary>
         public bool PasskeyRequired { get; init; }
 
-        /// <summary>ADR-076: liczba zarejestrowanych passkeys.</summary>
+        /// <summary>number of registered passkeys.</summary>
         public int PasskeyCount { get; init; }
 
-        /// <summary>ADR-078: wymaganie wynika z ustawienia globalnego (nie z flagi konta).</summary>
+        /// <summary>the requirement comes from the global setting (not from the flag of the account).</summary>
         public bool PasskeyRequiredGlobally { get; init; }
     }
 

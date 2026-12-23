@@ -1,5 +1,6 @@
 <template>
     <el-dialog v-model="visible" title="Import messages" width="640px" append-to-body align-center destroy-on-close @closed="$emit('closed')">
+        <template #header="{ titleId, titleClass }"><span :id="titleId" :class="titleClass">Import messages</span><helplink article="import-messages" /></template>
         <div class="messageimport">
             <p class="hint">
                 Import Outlook (.msg) and standard (.eml) files, one or many. By default only you and administrators can see an

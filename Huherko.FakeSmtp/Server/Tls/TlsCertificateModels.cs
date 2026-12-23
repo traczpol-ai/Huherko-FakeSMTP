@@ -19,7 +19,7 @@ namespace Huherko.FakeSmtp.Server.Tls
         public const string SelfSigned = "SelfSigned";
     }
 
-    /// <summary>Publiczne dane certyfikatu (bez klucza i bez hasła).</summary>
+    /// <summary>Public data of the certificate (no key and no password).</summary>
     public sealed record TlsCertificateDetails
     {
         public string Subject { get; init; }
@@ -38,53 +38,70 @@ namespace Huherko.FakeSmtp.Server.Tls
         public bool IsExpired { get; init; }
         public bool ExpiresSoon { get; init; }
 
-        /// <summary>Czy nazwa hosta serwera (<c>ServerOptions:HostName</c>) jest w CN albo SAN certyfikatu.</summary>
+        /// <summary>
+        /// Whether the host name of the server (ServerOptions:HostName) is in the CN or SAN of the certificate.
+        /// </summary>
         public bool MatchesHostName { get; init; }
 
-        /// <summary>Liczba certyfikatów pośrednich (łańcucha) zapisanych razem z certyfikatem.</summary>
+        /// <summary>Number of intermediate certificates (chain) saved with the certificate.</summary>
         public int ChainCertificates { get; init; }
     }
 
-    /// <summary>Stan certyfikatu TLS do panelu administratora (GET api/admin/tls-certificate).</summary>
+    /// <summary>State of the TLS certificate for the panel (GET api/admin/tls-certificate).</summary>
     public sealed record TlsCertificateStatus
     {
-        /// <summary>Źródło certyfikatu, którego serwer używa (lub użyje) przy połączeniach TLS: <see cref="TlsCertificateSources"/>.</summary>
+        /// <summary>
+        /// Source of the certificate that the server uses (or will use) for TLS connections: TlsCertificateSources.
+        /// </summary>
         public string Source { get; init; }
 
         public string HostName { get; init; }
         public string TlsMode { get; init; }
         public string Pop3TlsMode { get; init; }
 
-        /// <summary>Czy ustawienia można zmieniać (zapisywalny appsettings.json w katalogu danych, bez LockSettings).</summary>
+        /// <summary>
+        /// Whether the settings can be changed (writable appsettings.json in the data directory, no LockSettings).
+        /// </summary>
         public bool CanUpload { get; init; }
 
-        /// <summary>Czy po usunięciu wgranego certyfikatu jest do czego wrócić (zawsze: magazyn, plik albo samopodpisany).</summary>
+        /// <summary>
+        /// Whether there is something to return to after the uploaded certificate is removed (always: store, file or
+        /// self-signed).
+        /// </summary>
         public bool CanRestore { get; init; }
 
-        /// <summary>Źródło, na które serwer wróci po „Przywróć” (gdy obecny certyfikat jest wgrany w panelu).</summary>
+        /// <summary>
+        /// Source to which the server returns after "Restore" (when the current certificate was uploaded in the panel).
+        /// </summary>
         public string FallbackSource { get; init; }
 
         public TlsCertificateDetails Certificate { get; init; }
 
-        /// <summary>ADR-052: panel WWW korzysta z tego certyfikatu na adresach https:// (ServerOptions:WebHttps).</summary>
+        /// <summary>the panel uses this certificate for https:// addresses (ServerOptions:WebHttps).</summary>
         public bool WebHttps { get; init; }
 
-        /// <summary>ADR-052: żądania http:// do panelu są przekierowywane na https:// (ServerOptions:WebHttpsRedirect).</summary>
+        /// <summary>http:// requests to the panel are redirected to https:// (ServerOptions:WebHttpsRedirect).</summary>
         public bool WebHttpsRedirect { get; init; }
 
-        /// <summary>Adresy panelu z konfiguracji (ServerOptions:Urls; parametr wiersza poleceń --urls ma pierwszeństwo przy starcie).</summary>
+        /// <summary>
+        /// Addresses of the panel from the configuration (ServerOptions:Urls; the argument --urls has priority at the
+        /// start).
+        /// </summary>
         public string WebUrls { get; init; }
 
-        /// <summary>Czy konfiguracja ma adres https://, na którym panel może słuchać po restarcie usługi.</summary>
+        /// <summary>
+        /// Whether the configuration has an https:// address on which the panel can listen after a restart of the
+        /// service.
+        /// </summary>
         public bool WebHasHttpsUrl { get; init; }
 
-        /// <summary>Błąd wczytania certyfikatu (np. brak w magazynie), bez sekretów.</summary>
+        /// <summary>Error while the certificate was loaded (e.g. missing in the store), without secrets.</summary>
         public string Error { get; init; }
 
         public IReadOnlyList<string> Warnings { get; init; } = Array.Empty<string>();
     }
 
-    /// <summary>Wynik sprawdzenia albo zastosowania pliku PFX.</summary>
+    /// <summary>Result of the check or the use of a PFX file.</summary>
     public sealed record TlsCertificateUploadResult
     {
         public bool Valid { get; init; }
@@ -93,21 +110,29 @@ namespace Huherko.FakeSmtp.Server.Tls
         public IReadOnlyList<string> Warnings { get; init; } = Array.Empty<string>();
         public TlsCertificateDetails Certificate { get; init; }
 
-        /// <summary>Stan po zastosowaniu (ustawienia przeładowują się asynchronicznie, więc GET tuż po zmianie może być nieaktualny).</summary>
+        /// <summary>
+        /// State after the change (settings are reloaded in the background, so a GET right after the change can be out
+        /// of date).
+        /// </summary>
         public TlsCertificateStatus Status { get; init; }
     }
 
-    /// <summary>Żądanie zmiany HTTPS panelu (PUT api/admin/tls-certificate/web). Pola puste = bez zmiany.</summary>
+    /// <summary>
+    /// Request to change HTTPS for the panel (PUT api/admin/tls-certificate/web). Empty fields = no change.
+    /// </summary>
     public sealed record WebHttpsChange
     {
         public bool? Enabled { get; init; }
         public bool? Redirect { get; init; }
 
-        /// <summary>Adres https:// do dopisania do Urls, gdy konfiguracja jeszcze go nie ma (np. https://*:443). Wymaga restartu usługi.</summary>
+        /// <summary>
+        /// https:// address to add to Urls when the configuration has none yet (e.g. https://*:443). Needs a restart of
+        /// the service.
+        /// </summary>
         public string HttpsUrl { get; init; }
     }
 
-    /// <summary>Wynik zmiany HTTPS panelu.</summary>
+    /// <summary>Result of the change of HTTPS for the panel.</summary>
     public sealed record WebHttpsResult
     {
         public bool Applied { get; init; }

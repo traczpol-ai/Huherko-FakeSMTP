@@ -21,8 +21,8 @@ SHOTS = Path(os.environ.get("QA_SHOTS", "/tmp/qa-shots")); SHOTS.mkdir(parents=T
 expect.set_options(timeout=8000)
 ROWS = "#pane-messages .el-table__row"
 ROUTES = ["messages", "sessions", "serverlog", "users", "user-groups", "object-groups", "listeners", "tls-certificate", "relay-rules", "audit",
-          "message-reads", "diagnostics", "branding", "entra", "export-access", "api-tokens", "api-browser", "wiki/user", "wiki/admin",
-          "wiki/clients", "wiki/install", "wiki/api", "wiki/reference", "passkeys"]
+          "message-reads", "diagnostics", "branding", "entra", "export-access", "api-tokens", "api-browser", "wiki", "wiki/screen-overview",
+          "wiki/server-settings", "wiki/api-overview", "wiki/changelog", "wiki/user", "passkeys"]
 # Listens for violations before any page script runs, in every frame (the preview frame included).
 LISTENER = "window.__csp = window.__csp || []; document.addEventListener('securitypolicyviolation', e => window.__csp.push(e.effectiveDirective + ' ' + e.blockedURI + ' ' + e.sourceFile));"
 
