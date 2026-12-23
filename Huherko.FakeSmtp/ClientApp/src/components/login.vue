@@ -89,7 +89,7 @@
 
             <div class="login-footer" id="login-attribution">
                 Based on {{ branding.upstreamName }} ({{ branding.upstreamLicense }}).
-                <el-link id="login-about-link" type="info" @click="aboutVisible = true">O programie i licencja</el-link>
+                <el-link id="login-about-link" type="info" @click="aboutVisible = true">About and licence</el-link>
             </div>
         </el-card>
         <aboutdialog v-model="aboutVisible" />

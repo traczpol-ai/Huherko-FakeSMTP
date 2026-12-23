@@ -1130,6 +1130,21 @@ Describe 'Instalator po angielsku: zgodność z wersjami do 1.0.26 (po polsku)' 
         $package.SelectSingleNode('//w:Package', $ns).GetAttribute('Language') | Should -Be '1033'
         $package.SelectSingleNode('//w:MajorUpgrade', $ns).GetAttribute('IgnoreLanguage') | Should -Be 'yes'
     }
+    It 'pasek postępu i błędy Windows Installera mają teksty z MSI, a nie w języku systemu' {
+        # Bez WixUI_ErrorProgressText Windows pokazuje np. "Zatrzymywanie usług" na polskim systemie.
+        $ui = [xml]::new()
+        $ui.Load((Join-Path (Split-Path -Path $PSScriptRoot -Parent) 'msi/Ui.wxs'))
+        $ns = [System.Xml.XmlNamespaceManager]::new($ui.NameTable)
+        $ns.AddNamespace('w', 'http://wixtoolset.org/schemas/v4/wxs')
+        $ui.SelectSingleNode('//w:UIRef[@Id="WixUI_ErrorProgressText"]', $ns) | Should -Not -BeNullOrEmpty
+        # Każda akcja z sekwencji i każda standardowa bez tekstu w WixUI_ErrorProgressText ma własny tekst w Package.wxs.
+        $package = [xml]::new()
+        $package.Load((Join-Path (Split-Path -Path $PSScriptRoot -Parent) 'msi/Package.wxs'))
+        $texts = @($package.SelectNodes('//w:ProgressText', $ns) | ForEach-Object { $_.GetAttribute('Action') })
+        $actions = @($package.SelectNodes('//w:InstallExecuteSequence/w:Custom', $ns) | ForEach-Object { $_.GetAttribute('Action') })
+        $actions.Count | Should -BeGreaterThan 0
+        foreach ($action in ($actions + @('InstallInitialize', 'InstallFinalize', 'ValidateProductID'))) { $texts | Should -Contain $action }
+    }
     It 'rozpoznaje certyfikat zaimportowany przez starszą wersję' {
         InModuleScope FakeSmtpDeployment {
             $script:ImportedCertificateFriendlyNames | Should -Contain $script:ImportedCertificateFriendlyName
@@ -1138,7 +1153,8 @@ Describe 'Instalator po angielsku: zgodność z wersjami do 1.0.26 (po polsku)' 
     }
     It 'okna kreatora i komunikaty skryptów nie mają polskich znaków' {
         $windows = Split-Path -Path $PSScriptRoot -Parent
-        $polish = '[ąćęłńóśźżĄĆĘŁŃÓŚŹŻ]'
+        # Także polskie słowa bez polskich znaków (np. tytuł "- usuwanie").
+        $polish = '[ąćęłńóśźżĄĆĘŁŃÓŚŹŻ]|\b(usuwanie|usuwania|aktualizacja|instalacja|konfiguracja|zainstaluj|anuluj|dalej|wstecz|wymagania|zapora|serwer|baza|danych|jest|nie|brak|oraz|przez(?! instalator))\b'
         foreach ($file in 'msi/Ui.wxs', 'msi/Package.wxs') {
             $doc = [xml]::new()
             $doc.Load((Join-Path $windows $file))

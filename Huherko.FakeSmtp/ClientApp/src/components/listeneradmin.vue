@@ -212,7 +212,7 @@
                         await this.api().create(this.input());
                     }
                     this.dialogVisible = false;
-                    ElNotification.success({ title: "Saved", message: "Listener zapisany i uruchomiony." });
+                    ElNotification.success({ title: "Saved", message: "Listener saved and started." });
                     await this.refresh();
                 } catch (e: any) {
                     this.showError(e, "Failed to save the listener.");

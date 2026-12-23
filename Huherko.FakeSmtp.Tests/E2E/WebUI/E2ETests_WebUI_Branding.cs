@@ -64,7 +64,7 @@ namespace Huherko.FakeSmtp.Tests.E2E.WebUI
         {
             var dialog = page.Locator("#about-dialog");
             await Assertions.Expect(dialog).ToBeVisibleAsync();
-            await Assertions.Expect(dialog).ToContainTextAsync("O programie Huherko FakeSMTP");
+            await Assertions.Expect(dialog).ToContainTextAsync("About Huherko FakeSMTP");
             await Assertions.Expect(page.Locator("#about-attribution")).ToContainTextAsync("smtp4dev");
             await Assertions.Expect(page.Locator("#about-attribution")).ToContainTextAsync("BSD 3-Clause");
             await Assertions.Expect(page.Locator("#about-license")).ToContainTextAsync("Copyright (c) 2009-2018, smtp4dev project contributors");

@@ -343,7 +343,7 @@
       <!-- ================================================================================================= -->
       <!-- Usuwanie: co z danymi (ADR-072)                                                                  -->
       <!-- ================================================================================================= -->
-      <Dialog Id="RemoveOptionsDlg" Width="370" Height="270" Title="[ProductName] - usuwanie">
+      <Dialog Id="RemoveOptionsDlg" Width="370" Height="270" Title="[ProductName] Setup">
         <Control Id="BannerBitmap" Type="Bitmap" X="0" Y="0" Width="370" Height="44" TabSkip="no" Text="WixUI_Bmp_Banner" />
         <Control Id="BannerLine" Type="Line" X="0" Y="44" Width="370" Height="0" />
         <Control Id="Title" Type="Text" X="15" Y="6" Width="290" Height="15" Transparent="yes" NoPrefix="yes" Text="{\WixUI_Font_Title}Program data" />
@@ -370,7 +370,7 @@
       <!-- ================================================================================================= -->
       <!-- Aktualizacja: starsza wersja wykryta, przycisk "Update" zamiast "Zainstaluj"                  -->
       <!-- ================================================================================================= -->
-      <Dialog Id="UpgradeReadyDlg" Width="370" Height="270" Title="[ProductName] - aktualizacja" TrackDiskSpace="yes">
+      <Dialog Id="UpgradeReadyDlg" Width="370" Height="270" Title="[ProductName] Setup" TrackDiskSpace="yes">
         <Control Id="BannerBitmap" Type="Bitmap" X="0" Y="0" Width="370" Height="44" TabSkip="no" Text="WixUI_Bmp_Banner" />
         <Control Id="BannerLine" Type="Line" X="0" Y="44" Width="370" Height="0" />
         <Control Id="Title" Type="Text" X="15" Y="6" Width="290" Height="15" Transparent="yes" NoPrefix="yes" Text="{\WixUI_Font_Title}Ready to update" />
@@ -405,5 +405,8 @@
     </UI>
 
     <UIRef Id="WixUI_Common" />
+    <!-- Teksty paska postępu i błędów Windows Installera po angielsku (tabele ActionText i Error). Bez nich Windows
+         wstawia własne, w języku systemu, np. "Zatrzymywanie usług" przy StopServices. -->
+    <UIRef Id="WixUI_ErrorProgressText" />
   </Fragment>
 </Wix>
