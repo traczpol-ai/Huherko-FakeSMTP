@@ -36,6 +36,12 @@
       "reason": "Same ZAP Luhn false positive as for /api/messages/. Verified on a local instance (stage 10): GET/POST answer 405 with an empty body, PUT/DELETE with the non-numeric id that ZAP sends answer 400 with a ProblemDetails body whose only digit runs are the random traceId; no user data is in the response. The same commit passed in other runs and the finding moves between endpoints."
     },
     {
+      "source": "zap:10062",
+      "title": "PII Disclosure",
+      "location_contains": "/api/mail/folders/id",
+      "reason": "Same ZAP Luhn false positive as for /api/messages/. ZAP sends the text 'id' where the route takes a GUID, so ASP.NET answers 400 with a ProblemDetails body before the controller runs; the only digit runs are in the random traceId (evidence in run 51346195461: 50291190896005, a 400 response). The same commit passed in a parallel run."
+    },
+    {
       "source": "trivy:DS-0002",
       "location_contains": ".devcontainer/",
       "reason": "Development container for contributors; never deployed."
