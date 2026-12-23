@@ -8,7 +8,7 @@ Huherko FakeSMTP is tested on four layers. All of them run against the code in t
 | Process-based integration | `Huherko.FakeSmtp.Tests/E2E` (xUnit) | the real application process over SMTP, IMAP, POP3, HTTP | `QA - functional tests` (xunit-integration) |
 | Panel forms (xUnit, Chromium) | `Huherko.FakeSmtp.Tests/E2E/WebUI` (Playwright for .NET) | access rules, users, API tokens, listeners, TLS, branding, relay rules, import, search | `QA - functional tests` (xunit-webui, job `Panel forms (xUnit, Chromium)`), required by the Quality Gate |
 | Black-box QA suite | `tools/qa` (pytest) | API, SMTP, IMAP/POP3, relay, export, recovery, regression, web panel in Chromium | `QA - functional tests` (qa matrix: api, smtp, ui, regression-recovery) |
-| Performance | `tools/qa/perf` (k6 + SMTP load generator) | normal, peak, SMTP stress, spike, soak, recovery, scaling | `QA - performance tests`, manual or weekly, dedicated runner |
+| Performance | `tools/qa/perf` (k6 + SMTP load generator) | normal, peak, SMTP stress, spike, soak, recovery, scaling | `QA - performance tests`, manual, dedicated runner |
 
 ## Running the black-box suite locally
 

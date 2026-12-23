@@ -3,7 +3,7 @@
 # pentest.py; security-audit-round-5.yml; audit-stage6.yml; qa-functional.yml). The `siblings` job only reads their conclusions for the same commit.
 # New here: authorization under concurrency, session stress, token handling, SHA-256 integrity, failure injection (file size limit = full disk, missing
 # data directory, heap limit, kill during export/delivery), hostile MIME/SMTP corpus with IMAP/POP3 read paths, seeded mutation fuzz, hostile-message UI tests.
-# Pull requests run the bounded set below on GitHub-hosted runners; the long fuzz run goes to the isolated runner (job `heavy`, manual or weekly).
+# Pull requests run the bounded set below on GitHub-hosted runners; the long fuzz run goes to the isolated runner (job `heavy`, manual only).
 # Rules: read-only token, third-party actions pinned to commit SHAs, loopback-only throw-away instances with synthetic data, no secrets, hard time limits.
 name: security-stage8
 
@@ -103,9 +103,10 @@ jobs:
           retention-days: 90
 
   heavy:
-    # Long mutation fuzzing with several seeds. Never on a shared runner: manual or weekly, dedicated runner label `perf` (same as qa-performance.yml).
+    # Long mutation fuzzing with several seeds. Never on a shared runner: dedicated runner label `perf` (same as qa-performance.yml).
+    # Manual only: without a runner with that label a scheduled job waits in the queue for a day and holds back the whole run.
     name: Heavy fuzz (isolated runner)
-    if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
+    if: github.event_name == 'workflow_dispatch'
     runs-on: [self-hosted, linux, x64, perf]
     timeout-minutes: 120
     steps:
