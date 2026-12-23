@@ -25,7 +25,7 @@ export const routes = [
     { path: '/export-access', component: Home },
     { path: '/api-tokens', component: Home },
     { path: '/api-browser', component: Home },
-    { path: '/wiki/:page(user|admin|clients|install|api|reference)', component: Home },
+    { path: '/wiki/:article?', component: Home },
     { path: '/login', component: Login },
     { path: '/change-password', component: Login },
     { path: '/passkey-setup', component: Login },
