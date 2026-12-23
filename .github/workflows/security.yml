@@ -88,7 +88,7 @@ jobs:
         run: |
           mkdir -p out
           python3 -m venv out/venv
-          out/venv/bin/pip install --quiet semgrep==1.189.0
+          out/venv/bin/pip install --quiet semgrep==1.190.0
           out/venv/bin/semgrep scan --config p/security-audit --config p/csharp --config p/typescript --metrics=off --quiet \
             --exclude third_party --exclude node_modules --exclude 'Huherko.FakeSmtp.Tests' --exclude 'smtpserver/*.Tests' --exclude '*.min.js' \
             --json --output out/semgrep.json .
@@ -116,8 +116,8 @@ jobs:
       - name: OSV-Scanner (binary verified by SHA-256)
         run: |
           mkdir -p out
-          curl -sSfL -o out/osv-scanner https://github.com/google/osv-scanner/releases/download/v2.7.1/osv-scanner_linux_amd64
-          echo "fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8  out/osv-scanner" | sha256sum -c -
+          curl -sSfL -o out/osv-scanner https://github.com/google/osv-scanner/releases/download/v2.8.1/osv-scanner_linux_amd64
+          echo "57f5f728d1d2e5fe74c38e9e900d3ce707316b206360cfc3a798eb997d183b1f  out/osv-scanner" | sha256sum -c -
           chmod +x out/osv-scanner
           # exit 0 = clean, 1 = vulnerabilities found (both mean the scan ran); anything else is a scanner failure.
           rc=0; out/osv-scanner scan source -r --format json --output-file out/osv.json . || rc=$?
@@ -228,12 +228,13 @@ jobs:
           echo "pentest exit code: $rc"
           # 1 = vulnerabilities found, 2 = incomplete; both are evaluated by the report job, the artifact must still be uploaded.
           [ -s out/pentest.json ] || { echo "::error::pentest produced no result file"; exit 1; }
+      # -P: a fixed port below the ephemeral range. The random port that ZAP picks by itself can be taken before ZAP opens it.
       - name: OWASP ZAP baseline (passive, unauthenticated surface, official image pinned by digest)
         run: |
           rc=0
           docker run --rm --network host -v "$PWD/out/zap:/zap/wrk:rw" \
-            ghcr.io/zaproxy/zaproxy@sha256:9624669db72f54d86c4b46a7064518bd9bf79d8c61a4c31befa9923489f328af \
-            zap-baseline.py -t http://127.0.0.1:5099 -J zap.json -I -m 3 || rc=$?
+            ghcr.io/zaproxy/zaproxy@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c \
+            zap-baseline.py -P 18090 -t http://127.0.0.1:5099 -J zap.json -I -m 3 || rc=$?
           echo "zap exit code: $rc"
           [ -s out/zap/zap.json ] || { echo "::error::ZAP produced no result file"; exit 1; }
       - name: OWASP ZAP API scan (authenticated as a plain user with an API token, active scan, test instance only)
@@ -246,8 +247,8 @@ jobs:
           cp tools/security/zap_hook.py out/zap/zap_hook.py
           rc=0
           docker run --rm --network host -v "$PWD/out/zap:/zap/wrk:rw" \
-            ghcr.io/zaproxy/zaproxy@sha256:9624669db72f54d86c4b46a7064518bd9bf79d8c61a4c31befa9923489f328af \
-            zap-api-scan.py -t openapi.json -f openapi -O http://127.0.0.1:5099 -J zap-auth.json -I -T 12 --hook=/zap/wrk/zap_hook.py || rc=$?
+            ghcr.io/zaproxy/zaproxy@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c \
+            zap-api-scan.py -P 18091 -t openapi.json -f openapi -O http://127.0.0.1:5099 -J zap-auth.json -I -T 12 --hook=/zap/wrk/zap_hook.py || rc=$?
           echo "zap api scan exit code: $rc"
           rm -f out/zap/zap-token.txt out/zap/zap_hook.py
           [ -s out/zap/zap-auth.json ] || { echo "::error::authenticated ZAP scan produced no result file"; exit 1; }

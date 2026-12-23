@@ -8,6 +8,9 @@ Requirements (unchanged since 1.0.8): Windows 10 1809 / Server 2019+, x64, Power
 
 ## [Unreleased]
 
+### Changed
+- External components updated to the latest stable versions: NuGet Acornima 1.9.6, Html2Markdown 9.0.0.26 (a new major version, used only by the terminal interface), HtmlAgilityPack 1.13.2, System.Linq.Dynamic.Core 1.8.2; npm (panel) axios 1.23.0 and small transitive updates; build and test tools dotnet-ef 11.0.1, Semgrep 1.190.0, OSV-Scanner 2.8.1, OWASP ZAP 2.17.1, k6 2.4.0, Playwright 1.66.1. .NET 11.0.1, WiX 7.0.1, the GitHub Actions and all other packages were already current. TypeScript stays at 6.0.3, because typescript-eslint does not support TypeScript 7 yet.
+
 ### Fixed
 - The installer no longer mixes Polish into its windows: the titles of the removal and update windows, one line of the installation log and the progress texts of Windows Installer itself ("Stopping services"), which Windows showed in the language of the system.
 - The last Polish texts of the web panel are in English: the About window and its link on the sign-in page, the messages after saving a user or a listener, and the note under the access rule preview.

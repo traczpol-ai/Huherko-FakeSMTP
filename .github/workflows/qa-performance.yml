@@ -29,7 +29,7 @@ env:
   # S8-005: this workflow drives the instance with scanners / load far above normal use; the API rate limit is tested by security-stage8 (default values).
   SERVEROPTIONS__APIRATELIMITPERMINUTE: '0'
   SERVEROPTIONS__APIANONYMOUSRATELIMITPERMINUTE: '0'
-  K6_VERSION: 'v1.4.0'
+  K6_VERSION: 'v2.4.0'
 
 jobs:
   perf:
