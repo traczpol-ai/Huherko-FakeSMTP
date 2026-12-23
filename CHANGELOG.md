@@ -12,6 +12,7 @@ Requirements (unchanged since 1.0.8): Windows 10 1809 / Server 2019+, x64, Power
 - New wiki in the panel: 100 articles about every function, with steps, options and defaults, examples, known problems and limits. Search that ignores accents and case and forgives small typing errors, table of contents, previous and next article, both themes, narrow screens, and it works without an Internet connection. More "?" links lead from the screens to the right article; links to the old wiki pages still work. The same articles are published in the Wiki tab on GitHub.
 
 ### Changed
+- External components updated to the latest stable versions: NuGet Acornima 1.9.6, Html2Markdown 9.0.0.26 (a new major version, used only by the terminal interface), HtmlAgilityPack 1.13.2, System.Linq.Dynamic.Core 1.8.2; npm (panel) axios 1.23.0 and small transitive updates; build and test tools dotnet-ef 11.0.1, Semgrep 1.190.0, OSV-Scanner 2.8.1, OWASP ZAP 2.17.1, k6 2.4.0, Playwright 1.66.1. .NET 11.0.1, WiX 7.0.1, the GitHub Actions and all other packages were already current. TypeScript stays at 6.0.3, because typescript-eslint does not support TypeScript 7 yet.
 - The descriptions of the API operations in the API browser and in the API document are in English.
 
 ### Fixed

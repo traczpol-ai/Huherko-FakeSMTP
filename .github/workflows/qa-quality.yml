@@ -165,7 +165,7 @@ jobs:
           path: out/app
       - name: Install k6 and Python dependencies
         env:
-          K6_VERSION: v0.57.0
+          K6_VERSION: v2.4.0
         run: |
           python3 -m pip install -r tools/qa/requirements.txt
           curl -sSL "https://github.com/grafana/k6/releases/download/${K6_VERSION}/k6-${K6_VERSION}-linux-amd64.tar.gz" | tar xz -C "$RUNNER_TEMP"
