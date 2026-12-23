@@ -26,7 +26,7 @@ Section `RelayOptions`.
 | --- | --- | --- | --- |
 | `Enabled` | `false` | `--relayenabled` | main switch for all outgoing mail, see [Relay](wiki:relay) |
 | `CheckCertificateRevocation` | `true` | none | asks whether the certificate of the target server was revoked |
-| `SslCipherSuitesPolicy` | empty | none | allowed TLS cipher suites, separated by commas; not on Windows |
+| `SslCipherSuitesPolicy` | empty | none | list of allowed TLS cipher suites; not on Windows |
 
 These options belong to old versions. The server is now set in each [relay rule](wiki:relay-rules).
 
