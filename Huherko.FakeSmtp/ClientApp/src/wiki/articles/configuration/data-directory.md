@@ -41,7 +41,7 @@ The directory contains messages and private keys. Only the service account and t
 
 1. Stop the program.
 2. Copy the whole directory.
-3. Start it with `--baseappdatapath=` and the new path. With the MSI set the property `DATAFOLDER`, see [MSI properties](wiki:msi-reference).
+3. Start it with `--baseappdatapath=` and the new path. With the MSI set the property `DATADIR`, see [MSI properties](wiki:msi-reference).
 
 > [!WARNING]
 > Do not put the database on a network share. SQLite needs a local disk.
