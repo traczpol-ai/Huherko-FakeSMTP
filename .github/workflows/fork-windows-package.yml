@@ -8,6 +8,7 @@
 #              verify-installation.ps1, poczta SMTP -> IMAP administratora, restart uslugi, aktualizacja zapory, deinstalacja z usunieciem danych.
 #   wix      - WiX Toolset 7 zbudowany z kopii kodu third_party/wix (windows-2022, wynik w cache),
 #   msi      - testy akcji MSI, budowa MSI (WiX z third_party/wix) + SHA256, druga kompilacja z wyzsza wersja do testu aktualizacji,
+#   previous-msi - instalator 1.0.25 zbudowany z jego commita (cache), punkt startu testu aktualizacji,
 #   msi-test - ciche instalacje msiexec /qn z parametrami i bledne parametry, aktualizacja, odinstalowanie (KEEP_DATA=1 oraz domyslne, bez pozostalosci).
 #   release  - tylko dla tagu fork-v* (ubuntu-latest): wydanie GitHub z paczka zip, MSI i plikami .sha256.
 name: fork - Windows package (win-x64)
@@ -565,9 +566,75 @@ jobs:
           path: out/msi-upgrade/*.msi
           if-no-files-found: error
 
+  # Releases up to 1.0.26 have a Polish installer (another ProductLanguage): the update must replace them. The installer of 1.0.25
+  # is built from its own commit and kept in the cache, so the test does not need the published release (a release can be deleted).
+  previous-msi:
+    name: Installer of 1.0.25 for the update test
+    needs: wix
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      PREVIOUS_COMMIT: 9d3d5e2273d56921cb7b9b605006d40b6aa97355 # fork-v1.0.25
+    steps:
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        id: cache
+        with:
+          path: out/previous-msi
+          key: previous-msi-${{ env.PREVIOUS_COMMIT }}
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        if: steps.cache.outputs.cache-hit != 'true'
+        with:
+          persist-credentials: false
+          ref: ${{ env.PREVIOUS_COMMIT }}
+          path: previous
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        if: steps.cache.outputs.cache-hit != 'true'
+        with:
+          dotnet-version: '11.0.x'
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        if: steps.cache.outputs.cache-hit != 'true'
+        with:
+          node-version: '26'
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        if: steps.cache.outputs.cache-hit != 'true'
+        env:
+          NODE_OPTIONS: --disable-warning=DEP0005
+        with:
+          name: wix-feed
+          path: out/wix-feed
+
+      - name: Build the installer of 1.0.25
+        if: steps.cache.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          $feed = (Resolve-Path out/wix-feed).Path
+          $config = Join-Path $env:RUNNER_TEMP 'nuget.wix-feed.config'
+          "<?xml version=`"1.0`" encoding=`"utf-8`"?><configuration><packageSources><clear /><add key=`"wix-source`" value=`"$feed`" /></packageSources></configuration>" | Set-Content $config
+          $wixVersion = (Get-Item "$feed/WixToolset.UI.wixext.*.nupkg" | Select-Object -First 1).BaseName -replace '^WixToolset\.UI\.wixext\.', ''
+          dotnet tool install --global wix --version $wixVersion --configfile $config
+          if ($LASTEXITCODE -ne 0) { throw 'dotnet tool install wix' }
+          dotnet publish previous/Huherko.FakeSmtp/Huherko.FakeSmtp.csproj -c Release -r win-x64 --self-contained true `
+            -p:PublishSingleFile=true -p:version=1.0.25 -o out/previous-app
+          if ($LASTEXITCODE -ne 0) { throw 'dotnet publish failed' }
+          ./previous/deploy/windows/msi/build-msi.ps1 -AppPath out/previous-app -Version 1.0.25 -OutputPath out/previous-build -SkipValidation `
+            -WixPackageSource out/wix-feed -WixExtensionVersion $wixVersion
+          New-Item -ItemType Directory -Path out/previous-msi -Force | Out-Null
+          Copy-Item out/previous-build/*.msi, out/previous-build/*.msi.sha256 out/previous-msi
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: previous-msi
+          path: out/previous-msi
+          retention-days: 1 # an old version with known vulnerabilities: only for the test in this run
+          if-no-files-found: error
+
   msi-test:
     name: Test MSI na Windows (ciche instalacje, aktualizacja, odinstalowanie)
-    needs: msi
+    needs: [msi, previous-msi]
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
@@ -601,17 +668,19 @@ jobs:
           name: msi-upgrade-test
           path: msi-upgrade
 
-      # Releases up to 1.0.26 have a Polish installer (another ProductLanguage): the update must replace them.
-      - name: Published release for the update test
-        shell: pwsh
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         env:
-          GH_TOKEN: ${{ github.token }}
+          NODE_OPTIONS: --disable-warning=DEP0005
+        with:
+          name: previous-msi
+          path: msi-released
+
+      - name: SHA256 of the 1.0.25 installer
+        shell: pwsh
         run: |
-          gh release download fork-v1.0.25 --repo $env:GITHUB_REPOSITORY --pattern '*.msi' --pattern '*.msi.sha256' --dir msi-released
-          if ($LASTEXITCODE -ne 0) { throw 'gh release download' }
           $released = Get-ChildItem msi-released/*.msi | Select-Object -First 1
           $expected = (Get-Content "$($released.FullName).sha256").Split(' ')[0]
-          if ((Get-FileHash $released.FullName -Algorithm SHA256).Hash.ToLowerInvariant() -ne $expected) { throw 'SHA256 of the published MSI' }
+          if ((Get-FileHash $released.FullName -Algorithm SHA256).Hash.ToLowerInvariant() -ne $expected) { throw 'SHA256 of the 1.0.25 installer' }
 
       - name: Suma SHA256 i test instalatora
         id: msitest

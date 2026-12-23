@@ -1131,7 +1131,7 @@ Sanitised HTML, sandbox, CSP and the Cream/White theme are unchanged. Tests: `te
 - The descriptions of the two roles in the database are translated by the migration `AddHiddenHeaderLength`.
 - Comments and test names in the installer sources stay as they are.
 
-**Tests.** `SmtpPathTests`, `MailFromVerbTests`, `RcptToVerbTests`, `tools/qa/tests/test_protocol_edges.py`; Pester (language, both markers, no Polish text left in the wizard or the scripts); the MSI test on Windows installs the published 1.0.25 and updates it.
+**Tests.** `SmtpPathTests`, `MailFromVerbTests`, `RcptToVerbTests`, `tools/qa/tests/test_protocol_edges.py`; Pester (language, both markers, no Polish text left in the wizard or the scripts); the MSI test on Windows installs 1.0.25 (built from its commit, so it does not depend on the published release) and updates it.
 
 ## ADR-093: Every log can also be written to files for a log collector
 
