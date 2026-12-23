@@ -1,0 +1,106 @@
+<!--
+  Huherko FakeSMTP: rules for Wazuh 4.x.
+  Copy to /var/ossec/etc/rules/fakesmtp_rules.xml on the Wazuh manager and restart it. See docs/log-files.md.
+  The rules read the format "JSON" (Settings > Log files). Rule ids 117100-117199; change them if they are taken.
+-->
+<group name="fakesmtp,">
+
+  <!-- Every event. Level 0: no alert by itself, the rules below decide. -->
+  <rule id="117100" level="0">
+    <decoded_as>json</decoded_as>
+    <field name="product">^huherko-fakesmtp$</field>
+    <description>FakeSMTP: event</description>
+  </rule>
+
+  <!-- Sign-in: panel, API, IMAP, POP3 and SMTP -->
+  <rule id="117110" level="3">
+    <if_sid>117100</if_sid>
+    <field name="event_action">^auth.login.succeeded$|^passkey.login.succeeded$</field>
+    <description>FakeSMTP: $(user_name) signed in ($(channel))</description>
+    <group>authentication_success,</group>
+  </rule>
+
+  <rule id="117111" level="5">
+    <if_sid>117100</if_sid>
+    <field name="event_action">^auth.login.failed$|^passkey.login.failed$|^auth.entra.login_denied$|^api_token.denied$</field>
+    <description>FakeSMTP: failed sign-in ($(channel))</description>
+    <group>authentication_failed,</group>
+  </rule>
+
+  <rule id="117112" level="8">
+    <if_sid>117100</if_sid>
+    <field name="event_action">^auth.lockout$|^auth.login.locked$</field>
+    <description>FakeSMTP: account locked after failed sign-ins ($(channel))</description>
+    <group>authentication_failed,</group>
+  </rule>
+
+  <rule id="117113" level="10" frequency="8" timeframe="120" ignore="60">
+    <if_matched_sid>117111</if_matched_sid>
+    <same_srcip />
+    <description>FakeSMTP: many failed sign-ins from one address</description>
+    <mitre>
+      <id>T1110</id>
+    </mitre>
+    <group>authentication_failures,</group>
+  </rule>
+
+  <!-- Accounts, permissions and settings -->
+  <rule id="117120" level="5">
+    <if_sid>117100</if_sid>
+    <field name="log_type">^audit$</field>
+    <field name="event_action">^user.|^user_group.|^acl|^api_token.created$|^api_token.reset$|^passkey.reset$|^export.permissions_changed$</field>
+    <description>FakeSMTP: account or permission change: $(event_action) $(target_name) by $(user_name)</description>
+    <group>account_changed,</group>
+  </rule>
+
+  <rule id="117121" level="10">
+    <if_sid>117120</if_sid>
+    <field name="event_action">^user.admin_recovered$</field>
+    <description>FakeSMTP: administrator access was recovered on the command line: $(target_name)</description>
+  </rule>
+
+  <rule id="117122" level="5">
+    <if_sid>117100</if_sid>
+    <field name="event_action">^settings.|^listener.|^auth.entra.settings_updated$|^auth.entra.tenant</field>
+    <description>FakeSMTP: settings change: $(event_action) by $(user_name)</description>
+    <group>config_changed,</group>
+  </rule>
+
+  <!-- Reading mail -->
+  <rule id="117130" level="4">
+    <if_sid>117100</if_sid>
+    <field name="log_type">^read$</field>
+    <field name="detail_admin_only">^true$</field>
+    <description>FakeSMTP: administrator $(user_name) read messages outside their own scope</description>
+    <group>data_access,</group>
+  </rule>
+
+  <rule id="117131" level="4">
+    <if_sid>117100</if_sid>
+    <field name="event_action">^export.created$|^export.downloaded$|^message.exported$|^audit.exported$|^audit.read_log_exported$</field>
+    <description>FakeSMTP: data export: $(event_action) by $(user_name)</description>
+    <group>data_access,</group>
+  </rule>
+
+  <!-- State of the application -->
+  <rule id="117140" level="5">
+    <if_sid>117100</if_sid>
+    <field name="log_type">^csp$</field>
+    <description>FakeSMTP: Content-Security-Policy violation in the panel</description>
+    <group>web,</group>
+  </rule>
+
+  <rule id="117141" level="7">
+    <if_sid>117100</if_sid>
+    <field name="severity">^error$|^critical$</field>
+    <description>FakeSMTP: error in the server log: $(logger)</description>
+  </rule>
+
+  <rule id="117142" level="8">
+    <if_sid>117100</if_sid>
+    <field name="event_action">^file_log.disabled$|^file_log.events_dropped$</field>
+    <description>FakeSMTP: log files are incomplete: $(event_action)</description>
+    <group>logs_cleared,</group>
+  </rule>
+
+</group>

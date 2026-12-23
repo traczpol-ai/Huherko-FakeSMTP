@@ -313,9 +313,12 @@ namespace Huherko.FakeSmtp.Server.FileLog
             }
 
             long count = total - droppedReported;
-            droppedReported = total;
-            Enqueue(FileLogRecord.Marker("file_log.events_dropped", $"{count} event(s) could not be written to the log files", FileLogSeverity.Error, Now,
-                new KeyValuePair<string, object>("count", count)));
+            // While the queue is still full there is no room for this note either; the next batch tries again.
+            if (queue.Writer.TryWrite(FileLogRecord.Marker("file_log.events_dropped", $"{count} event(s) could not be written to the log files", FileLogSeverity.Error, Now,
+                    new KeyValuePair<string, object>("count", count))))
+            {
+                droppedReported = total;
+            }
         }
 
         private static bool IsDiskProblem(Exception e) => e is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException;
