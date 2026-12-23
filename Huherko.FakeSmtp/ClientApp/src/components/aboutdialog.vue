@@ -1,6 +1,6 @@
 <template>
     <el-dialog :model-value="modelValue" @update:model-value="$emit('update:modelValue', $event)"
-               :title="`O programie ${branding.productName}`" width="640px" append-to-body id="about-dialog">
+               :title="`About ${branding.productName}`" width="640px" append-to-body id="about-dialog">
         <div id="about-dialog-content">
             <p><strong v-text="branding.productName"></strong><span v-if="version"> {{ version }}</span></p>
             <p>

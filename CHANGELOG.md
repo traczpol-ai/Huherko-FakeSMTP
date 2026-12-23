@@ -6,6 +6,12 @@ This file is maintained with every release (see [docs/releasing.md](docs/releasi
 
 Requirements (unchanged since 1.0.8): Windows 10 1809 / Server 2019+, x64, PowerShell 7.4+. Since 1.0.5 the package and MSI are self-contained.
 
+## [Unreleased]
+
+### Fixed
+- The installer no longer mixes Polish into its windows: the titles of the removal and update windows, one line of the installation log and the progress texts of Windows Installer itself ("Stopping services"), which Windows showed in the language of the system.
+- The last Polish texts of the web panel are in English: the About window and its link on the sign-in page, the messages after saving a user or a listener, and the note under the access rule preview.
+
 ## [1.0.29] - 2026-12-23
 
 All logs can also be written to files for Wazuh and other log collectors. No breaking changes and no database migration. This release replaces 1.0.28, which was published without its files.

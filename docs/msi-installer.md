@@ -313,8 +313,8 @@ An application with the deployment type **Windows Installer (*.msi file)**:
 
 ## Troubleshooting
 
-- **Installation log**: always add `/l*v <file>`. Look for `FAKESMTP-` (the cause), `Wymagania:` (the result of the component
-  check), `Konfiguracja:` (properties after validation, without the password) and the install script lines (indented, with `==>`).
+- **Installation log**: always add `/l*v <file>`. Look for `FAKESMTP-` (the cause), `Requirements:` (the result of the component
+  check), `Configuration:` (properties after validation, without the password) and the install script lines (indented, with `==>`).
 - **Event log**: Application, sources `MsiInstaller` (installation result) and `HuherkoFakeSMTP` (service start).
 - **The service does not start after installation**: `deploy\verify-installation.ps1` in the program directory shows the service, ports,
   firewall and ACLs; most often a port taken after installation, or .NET missing after it was uninstalled.

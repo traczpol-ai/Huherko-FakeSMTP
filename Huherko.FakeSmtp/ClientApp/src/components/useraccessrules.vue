@@ -91,7 +91,7 @@
                         <el-table-column prop="subject" label="Subject" min-width="180" show-overflow-tooltip />
                         <el-table-column prop="mailbox" label="Mailbox" width="100" />
                     </el-table>
-                    <p v-if="previewResult.total > previewResult.recent.length" class="acl-hint">Pokazano {{ previewResult.recent.length }} najnowszych.</p>
+                    <p v-if="previewResult.total > previewResult.recent.length" class="acl-hint">Showing the {{ previewResult.recent.length }} newest.</p>
                 </div>
             </template>
         </div>

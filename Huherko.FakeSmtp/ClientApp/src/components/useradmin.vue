@@ -349,7 +349,7 @@
                     this.form.password = "";
                     this.form.confirmPassword = "";
                     this.dialogVisible = false;
-                    ElNotification.success({ title: "Saved", message: "Zmiany zapisane." });
+                    ElNotification.success({ title: "Saved", message: "Changes saved." });
                     await this.refresh();
                 } catch (e: any) {
                     this.dialogErrors = getErrorMessages(e, "Failed to save the changes.");
