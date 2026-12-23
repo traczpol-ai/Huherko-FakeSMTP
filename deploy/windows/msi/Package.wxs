@@ -149,6 +149,16 @@
     <UI>
       <ProgressText Action="FakeSmtpInstall" Message="Configuring the Huherko FakeSMTP service" Template="[1]" />
       <ProgressText Action="FakeSmtpUninstall" Message="Removing the Huherko FakeSMTP service" Template="[1]" />
+      <!-- Akcje bez tekstu w WixUI_ErrorProgressText (Ui.wxs): własny angielski, żeby Windows nie wstawiał swojego. -->
+      <ProgressText Action="FakeSmtpValidate" Message="Checking the requirements and settings" />
+      <ProgressText Action="FakeSmtpPrepareInstall" Message="Preparing the installation" />
+      <ProgressText Action="FakeSmtpInstallRollback" Message="Preparing the rollback" />
+      <ProgressText Action="FakeSmtpPrepareUninstall" Message="Preparing the removal" />
+      <ProgressText Action="ValidateProductID" Message="Validating the product" />
+      <ProgressText Action="InstallInitialize" Message="Starting the installation" />
+      <ProgressText Action="InstallExecute" Message="Applying the changes" />
+      <ProgressText Action="InstallFinalize" Message="Finishing the installation" />
+      <ProgressText Action="ExecuteAction" Message="Running the installation" />
       <!-- Wszystkie błędy akcji: tekst "FAKESMTP-250xx: ..." (log MSI, dziennik zdarzeń, okno w kreatorze). -->
       <Error Id="25000" Message="[2]" />
     </UI>

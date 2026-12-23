@@ -1137,6 +1137,13 @@ Describe 'Instalator po angielsku: zgodność z wersjami do 1.0.26 (po polsku)' 
         $ns = [System.Xml.XmlNamespaceManager]::new($ui.NameTable)
         $ns.AddNamespace('w', 'http://wixtoolset.org/schemas/v4/wxs')
         $ui.SelectSingleNode('//w:UIRef[@Id="WixUI_ErrorProgressText"]', $ns) | Should -Not -BeNullOrEmpty
+        # Każda akcja z sekwencji i każda standardowa bez tekstu w WixUI_ErrorProgressText ma własny tekst w Package.wxs.
+        $package = [xml]::new()
+        $package.Load((Join-Path (Split-Path -Path $PSScriptRoot -Parent) 'msi/Package.wxs'))
+        $texts = @($package.SelectNodes('//w:ProgressText', $ns) | ForEach-Object { $_.GetAttribute('Action') })
+        $actions = @($package.SelectNodes('//w:InstallExecuteSequence/w:Custom', $ns) | ForEach-Object { $_.GetAttribute('Action') })
+        $actions.Count | Should -BeGreaterThan 0
+        foreach ($action in ($actions + @('InstallInitialize', 'InstallFinalize', 'ValidateProductID'))) { $texts | Should -Contain $action }
     }
     It 'rozpoznaje certyfikat zaimportowany przez starszą wersję' {
         InModuleScope FakeSmtpDeployment {
