@@ -131,6 +131,39 @@
                         </el-form-item>
                     </el-tab-pane>
 
+                    <el-tab-pane label="Log files" name="logfiles" id="settings-logfiles-tab">
+                        <p class="retention-hint">
+                            Writes the server log, audit log, read log, finished SMTP sessions and CSP violations also to files, one event per line,
+                            so that a log collector (Wazuh, Splunk, Elastic and others) can send them on. The logs in the panel stay as they are.
+                            The files contain logins, IP addresses, e-mail addresses and subjects, but no message content and no passwords.
+                        </p>
+                        <el-form-item label="Write logs to files" prop="server.fileLogEnabled">
+                            <el-icon v-if="server.lockedSettings.fileLogEnabled" :title="`Locked: ${server.lockedSettings.fileLogEnabled}`"><Lock /></el-icon>
+                            <el-switch id="file-log-enabled" v-model="server.fileLogEnabled" :disabled="server.lockedSettings.fileLogEnabled" />
+                        </el-form-item>
+                        <el-form-item label="Format" prop="server.fileLogFormat">
+                            <el-icon v-if="server.lockedSettings.fileLogFormat" :title="`Locked: ${server.lockedSettings.fileLogFormat}`"><Lock /></el-icon>
+                            <el-select id="file-log-format" v-model="server.fileLogFormat" :disabled="server.lockedSettings.fileLogFormat">
+                                <el-option v-for="f in fileLogFormats" :key="f.value" :value="f.value" :label="f.label" />
+                            </el-select>
+                        </el-form-item>
+                        <el-form-item label="Folder (set in the settings file or with --filelogdirectory)">
+                            <el-input id="file-log-directory" :model-value="server.fileLogDirectory || ''" readonly />
+                        </el-form-item>
+                        <el-form-item label="Delete archived files older than (days)" prop="server.fileLogRetentionDays">
+                            <el-icon v-if="server.lockedSettings.fileLogRetentionDays" :title="`Locked: ${server.lockedSettings.fileLogRetentionDays}`"><Lock /></el-icon>
+                            <el-input-number id="file-log-days" :min="1" :max="3650" controls-position="right" v-model="server.fileLogRetentionDays" :disabled="server.lockedSettings.fileLogRetentionDays" />
+                        </el-form-item>
+                        <el-form-item label="Start a new file at (MB)" prop="server.fileLogMaxFileSizeMb">
+                            <el-icon v-if="server.lockedSettings.fileLogMaxFileSizeMb" :title="`Locked: ${server.lockedSettings.fileLogMaxFileSizeMb}`"><Lock /></el-icon>
+                            <el-input-number id="file-log-file-mb" :min="1" :max="1024" controls-position="right" v-model="server.fileLogMaxFileSizeMb" :disabled="server.lockedSettings.fileLogMaxFileSizeMb" />
+                        </el-form-item>
+                        <el-form-item label="Disk space for all log files (MB; the oldest are deleted first)" prop="server.fileLogMaxTotalSizeMb">
+                            <el-icon v-if="server.lockedSettings.fileLogMaxTotalSizeMb" :title="`Locked: ${server.lockedSettings.fileLogMaxTotalSizeMb}`"><Lock /></el-icon>
+                            <el-input-number id="file-log-total-mb" :min="1" :max="1000000" controls-position="right" v-model="server.fileLogMaxTotalSizeMb" :disabled="server.lockedSettings.fileLogMaxTotalSizeMb" />
+                        </el-form-item>
+                    </el-tab-pane>
+
                     <el-tab-pane label="User Settings" name="usersettings" v-if="clientSettings">
                         <el-form-item label="Page size">
                             <el-input-number v-model="clientSettings.pageSize" :min="1" :max="100" controls-position="right" />
@@ -608,6 +641,14 @@
             this.onTabChange(name);
         }
 
+        readonly fileLogFormats = [
+            { value: "Json", label: "JSON (Wazuh, Splunk, Grafana Loki, Microsoft Sentinel)" },
+            { value: "Ecs", label: "ECS JSON (Elastic, OpenSearch)" },
+            { value: "Gelf", label: "GELF (Graylog)" },
+            { value: "Cef", label: "CEF (ArcSight and other SIEM systems)" },
+            { value: "Leef", label: "LEEF 2.0 (IBM QRadar)" },
+        ];
+
         get isPanelTab(): boolean {
             return settingsPanelTabs.includes(this.activeTab);
         }
@@ -638,6 +679,8 @@
                     numberOfSessionsToKeep: [{ required: true, message: '# of Sessions to Keep is required' }],
                     auditRetentionDays: [{ validator: (rule: any, value: any, callback: any) =>
                         (value === 0 || (value >= 30 && value <= 3650)) ? callback() : callback(new Error("0 (keep forever) or 30-3650 days")) }],
+                    fileLogMaxTotalSizeMb: [{ validator: (rule: any, value: any, callback: any) =>
+                        value >= (this.server?.fileLogMaxFileSizeMb ?? 1) ? callback() : callback(new Error("At least the size of one file")) }],
                 }
             };
 

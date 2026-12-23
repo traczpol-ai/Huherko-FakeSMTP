@@ -86,6 +86,7 @@ namespace Huherko.FakeSmtp.Controllers
                 result.MessageValidationExpression = null;
                 result.CommandValidationExpression = null;
                 result.SettingsAreEditable = false;
+                result.FileLogDirectory = null;
             }
 
             return result;
@@ -185,6 +186,12 @@ namespace Huherko.FakeSmtp.Controllers
                 MessageRetentionMaxStorageMb = serverOptionsCurrentValue.MessageRetentionMaxStorageMb,
                 MessageRetentionOverflowAction = serverOptionsCurrentValue.MessageRetentionOverflowAction.ToString(),
                 AuditRetentionDays = serverOptionsCurrentValue.AuditRetentionDays,
+                FileLogEnabled = serverOptionsCurrentValue.FileLogEnabled,
+                FileLogFormat = serverOptionsCurrentValue.FileLogFormat.ToString(),
+                FileLogDirectory = Huherko.FakeSmtp.Server.FileLog.FileLogSettings.Directory(serverOptionsCurrentValue),
+                FileLogRetentionDays = Huherko.FakeSmtp.Server.FileLog.FileLogSettings.Days(serverOptionsCurrentValue),
+                FileLogMaxFileSizeMb = (int)(Huherko.FakeSmtp.Server.FileLog.FileLogSettings.FileBytes(serverOptionsCurrentValue) / 1024 / 1024),
+                FileLogMaxTotalSizeMb = (int)(Huherko.FakeSmtp.Server.FileLog.FileLogSettings.TotalBytes(serverOptionsCurrentValue) / 1024 / 1024),
                 RelayAutomaticEmails = relayOptionsCurrentValue.AutomaticEmails.Where(s => !string.IsNullOrWhiteSpace(s)).ToArray(),
                 RelayAutomaticRelayExpression = relayOptionsCurrentValue.AutomaticRelayExpression,
                 SettingsAreEditable = hostingEnvironmentHelper.SettingsAreEditable,
@@ -403,6 +410,24 @@ namespace Huherko.FakeSmtp.Controllers
                 return BadRequest(retentionError);
             }
 
+            // ADR-093: like the retention, a missing field changes nothing.
+            serverUpdate.FileLogEnabled ??= currentSettings.FileLogEnabled;
+            serverUpdate.FileLogFormat ??= currentSettings.FileLogFormat;
+            serverUpdate.FileLogDirectory ??= currentSettings.FileLogDirectory;
+            serverUpdate.FileLogRetentionDays ??= currentSettings.FileLogRetentionDays;
+            serverUpdate.FileLogMaxFileSizeMb ??= currentSettings.FileLogMaxFileSizeMb;
+            serverUpdate.FileLogMaxTotalSizeMb ??= currentSettings.FileLogMaxTotalSizeMb;
+            if (serverUpdate.FileLogDirectory != currentSettings.FileLogDirectory)
+            {
+                return BadRequest("fileLogDirectory can be changed only in the settings file or on the command line.");
+            }
+
+            string fileLogError = Huherko.FakeSmtp.Server.FileLog.FileLogSettings.Validate(serverUpdate);
+            if (fileLogError != null)
+            {
+                return BadRequest(fileLogError);
+            }
+
             bool usersOmitted = supplied?.Contains(nameof(ApiModel.Server.Users)) == false;
             if (usersOmitted)
             {
@@ -557,6 +582,13 @@ namespace Huherko.FakeSmtp.Controllers
             var overflow = Enum.Parse<RetentionOverflowAction>(serverUpdate.MessageRetentionOverflowAction, true);
             newSettings.MessageRetentionOverflowAction = overflow != (defaults.MessageRetentionOverflowAction ?? RetentionOverflowAction.WarnOnly) ? overflow : null;
             newSettings.AuditRetentionDays = serverUpdate.AuditRetentionDays != (defaults.AuditRetentionDays ?? 365) ? serverUpdate.AuditRetentionDays : null;
+
+            newSettings.FileLogEnabled = serverUpdate.FileLogEnabled != (defaults.FileLogEnabled ?? false) ? serverUpdate.FileLogEnabled : null;
+            var fileLogFormat = Enum.Parse<FileLogFormat>(serverUpdate.FileLogFormat);
+            newSettings.FileLogFormat = fileLogFormat != (defaults.FileLogFormat ?? FileLogFormat.Json) ? fileLogFormat : null;
+            newSettings.FileLogRetentionDays = serverUpdate.FileLogRetentionDays != (defaults.FileLogRetentionDays ?? 30) ? serverUpdate.FileLogRetentionDays : null;
+            newSettings.FileLogMaxFileSizeMb = serverUpdate.FileLogMaxFileSizeMb != (defaults.FileLogMaxFileSizeMb ?? 50) ? serverUpdate.FileLogMaxFileSizeMb : null;
+            newSettings.FileLogMaxTotalSizeMb = serverUpdate.FileLogMaxTotalSizeMb != (defaults.FileLogMaxTotalSizeMb ?? 1024) ? serverUpdate.FileLogMaxTotalSizeMb : null;
 
             // Etap 10b (ADR-012, ADR-028): zgoda na zewnętrzny relay zapisywana jak inne ustawienia; endpoint jest AdminOnly.
             bool previousRelayEnabled = relayOptions.CurrentValue.Enabled;

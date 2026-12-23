@@ -116,6 +116,14 @@ export default class Server {
     messageRetentionMaxStorageMb: number;
     messageRetentionOverflowAction: "WarnOnly" | "DeleteOldest";
     auditRetentionDays: number;
+    /** ADR-093: every log also in files, for a log collector (Wazuh and others). */
+    fileLogEnabled: boolean;
+    fileLogFormat: "Json" | "Ecs" | "Gelf" | "Cef" | "Leef";
+    /** Read only: set in the settings file or on the command line. */
+    fileLogDirectory: string | null;
+    fileLogRetentionDays: number;
+    fileLogMaxFileSizeMb: number;
+    fileLogMaxTotalSizeMb: number;
     relayAutomaticEmails: string[];
     lockedSettings: { [key: string]: string };
     webAuthenticationRequired: boolean;

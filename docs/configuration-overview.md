@@ -59,6 +59,7 @@ creates rules only for `LocalSubnet` or the given addresses) and from listeners 
 | `ApiAnonymousRateLimitPerMinute` | `--apianonratelimit=` | API requests per minute and address, no identity |
 | `HstsMaxAgeSeconds` | `--hstsmaxage=` | seconds |
 | `NumberOfMessagesToKeep`, `MessageRetentionDays`, `MessageRetentionMaxStorageMb`, `MessageRetentionOverflowAction`, `AuditRetentionDays`, `RetentionCheckIntervalMinutes` | `--messagestokeep=`, `--messageretentiondays=`, `--auditretentiondays=` | see [Audit and retention](audit.md) |
+| `FileLogEnabled`, `FileLogFormat`, `FileLogDirectory`, `FileLogRetentionDays`, `FileLogMaxFileSizeMb`, `FileLogMaxTotalSizeMb` | `--filelog`, `--filelogformat=`, `--filelogdirectory=`, `--filelogretentiondays=`, `--filelogmaxfilesize=`, `--filelogmaxtotalsize=` | see [Log files](log-files.md) |
 | `DisableMessageSanitisation` | `--disablemessagesanitisation` | works only for the Administrator |
 | `RequireApiTokenForExternalClients` | none (`ServerOptions__RequireApiTokenForExternalClients`) | default `true`: outside the web panel the API accepts only API tokens; set `false` only for migrating old scripts that use a session cookie (ADR-083) |
 | `LockSettings` | `--locksettings` | the Settings panel is read-only |

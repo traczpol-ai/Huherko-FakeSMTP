@@ -240,6 +240,10 @@ namespace Huherko.FakeSmtp
             services.AddSingleton<ScriptingHost>();
             services.AddScoped<MimeProcessingService>();
             services.AddSingleton(Program.ServerLogService);
+            // ADR-093: started before the mail servers and stopped after them, so their first and last events are in the files.
+            services.AddSingleton<Huherko.FakeSmtp.Server.FileLog.FileLogService>();
+            services.AddSingleton<Huherko.FakeSmtp.Server.FileLog.IFileLog>(sp => sp.GetRequiredService<Huherko.FakeSmtp.Server.FileLog.FileLogService>());
+            services.AddHostedService(sp => sp.GetRequiredService<Huherko.FakeSmtp.Server.FileLog.FileLogService>());
 
             // Etap 3b: hasła i bootstrap pierwszego administratora (ADR-004).
             services.AddSingleton<IAppPasswordHasher, AppPasswordHasher>();

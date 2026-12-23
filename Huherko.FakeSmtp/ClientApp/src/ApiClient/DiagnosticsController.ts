@@ -34,6 +34,10 @@ export interface DiagnosticsReport {
         pendingCountLimitDeletions: number; lastRun: RetentionRunResult | null;
     };
     audit: { events: number; oldestEvent: string | null; newestEvent: string | null; failedLoginsLast24h: number; writeFailuresSinceStart: number; lastWriteFailureAt: string | null };
+    fileLog: {
+        enabled: boolean; format: string; directory: string | null; files: number; sizeBytes: number; lastWriteAt: string | null;
+        eventsWritten: number; eventsDropped: number; error: string | null;
+    } | null;
     listeners: { name: string; protocol: string; endpoint: string; tlsMode: string; status: string; lastError: string | null }[];
     relay: { enabled: boolean; externalDeliveryAllowed: boolean };
     warnings: string[];

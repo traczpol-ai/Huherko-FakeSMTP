@@ -50,12 +50,15 @@ namespace Huherko.FakeSmtp.Server
         private readonly ILogger log = Log.ForContext<FakeSmtpServer>();
         private readonly OAuth2TokenValidator oauth2TokenValidator;
         private readonly MailboxRouter mailboxRouter;
+        private readonly FileLog.IFileLog fileLog;
 
         public FakeSmtpServer(IServiceScopeFactory serviceScopeFactory, IOptionsMonitor<Settings.ServerOptions> serverOptions,
             IOptionsMonitor<RelayOptions> relayOptions, INotificationsSender notificationsHub, Func<RelayOptions, SmtpClient> relaySmtpClientFactory,
             ITaskQueue taskQueue, ScriptingHost scriptingHost, ListenerManager listenerManager = null,
-            Retention.RetentionStatus retentionStatus = null, Relay.IRelayRuleProvider relayRuleProvider = null)
+            Retention.RetentionStatus retentionStatus = null, Relay.IRelayRuleProvider relayRuleProvider = null,
+            FileLog.IFileLog fileLog = null)
         {
+            this.fileLog = fileLog;
             this.relayRuleProvider = relayRuleProvider ?? new Relay.EfRelayRuleProvider(serviceScopeFactory);
             this.retentionStatus = retentionStatus;
             this.notificationsHub = notificationsHub;
@@ -103,7 +106,7 @@ namespace Huherko.FakeSmtp.Server
 
         private void OnServerOptionsChanged(Settings.ServerOptions arg1)
         {
-            if (arg1.IsDeepEqual(this.lastStartOptions))
+            if (arg1.WithoutFileLog().IsDeepEqual(this.lastStartOptions?.WithoutFileLog()))
             {
                 return;
             }
@@ -586,6 +589,7 @@ namespace Huherko.FakeSmtp.Server
                 : 0;
             log.Information("SMTP session completed. ClientAddress: {clientAddress}, MessageCount: {messageCount}, Duration: {duration}ms", 
                 e.Session.ClientAddress, messageCount, duration);
+            fileLog?.Write(FileLog.SmtpSessionRecord.Create(e.Session, messageCount));
 
 
             await taskQueue.QueueTask(() =>

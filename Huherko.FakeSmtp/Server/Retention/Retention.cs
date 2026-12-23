@@ -138,15 +138,17 @@ namespace Huherko.FakeSmtp.Server.Retention
         private readonly IAuditLog audit;
         private readonly RetentionStatus status;
         private readonly TimeProvider time;
+        private readonly FileLog.IFileLog fileLog;
 
         public RetentionRunner(IServiceScopeFactory scopes, IOptionsMonitor<ServerOptions> options, IAuditLog audit,
-            RetentionStatus status, TimeProvider time = null)
+            RetentionStatus status, TimeProvider time = null, FileLog.IFileLog fileLog = null)
         {
             this.scopes = scopes;
             this.options = options;
             this.audit = audit;
             this.status = status;
             this.time = time ?? TimeProvider.System;
+            this.fileLog = fileLog;
         }
 
         public async Task<RetentionRunResult> RunAsync(string trigger, CancellationToken cancellationToken = default) =>
@@ -337,16 +339,18 @@ namespace Huherko.FakeSmtp.Server.Retention
             int deleted = await db.AuditEvents.Where(e => e.Timestamp < cutoff).ExecuteDeleteAsync(cancellationToken);
             await db.Database.ExecuteSqlRawAsync("UPDATE \"AuditPurgeGate\" SET \"IsOpen\" = 0 WHERE \"Id\" = 1", cancellationToken);
 
-            db.AuditEvents.Add(AuditLog.CreateSystemRow(AuditEntry.System(AuditActions.AuditPurgedByRetention)
+            AuditEvent row = AuditLog.CreateSystemRow(AuditEntry.System(AuditActions.AuditPurgedByRetention)
                 .Target(AuditTargets.AuditLog, "audit", "Audit log")
                 .With("trigger", trigger)
                 .With("requestedBy", requestedBy)
                 .With("deleted", deleted)
                 .With("retentionDays", days)
                 .With("cutoff", cutoff)
-                .With("oldestDeleted", oldest), Now));
+                .With("oldestDeleted", oldest), Now);
+            db.AuditEvents.Add(row);
             await db.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
+            fileLog?.Write(FileLog.FileLogRecord.FromAudit(row));
             return deleted;
         }
 
@@ -368,15 +372,17 @@ namespace Huherko.FakeSmtp.Server.Retention
             }
 
             int deleted = await db.MessageReadEvents.Where(e => e.Timestamp < cutoff).ExecuteDeleteAsync(cancellationToken);
-            db.AuditEvents.Add(AuditLog.CreateSystemRow(AuditEntry.System(AuditActions.ReadLogPurgedByRetention)
+            AuditEvent row = AuditLog.CreateSystemRow(AuditEntry.System(AuditActions.ReadLogPurgedByRetention)
                 .Target(AuditTargets.AuditLog, "message-reads", "Message read log")
                 .With("trigger", trigger)
                 .With("requestedBy", requestedBy)
                 .With("deleted", deleted)
                 .With("retentionDays", days)
                 .With("cutoff", cutoff)
-                .With("oldestDeleted", oldest), Now));
+                .With("oldestDeleted", oldest), Now);
+            db.AuditEvents.Add(row);
             await db.SaveChangesAsync(cancellationToken);
+            fileLog?.Write(FileLog.FileLogRecord.FromAudit(row));
             return deleted;
         }
     }

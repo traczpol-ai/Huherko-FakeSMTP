@@ -13,6 +13,7 @@ using Microsoft.Extensions.Options;
 using Huherko.FakeSmtp.Data;
 using Huherko.FakeSmtp.DbModel;
 using Huherko.FakeSmtp.Server.Audit;
+using Huherko.FakeSmtp.Server.FileLog;
 using Huherko.FakeSmtp.Server.Listeners;
 using Huherko.FakeSmtp.Server.Retention;
 using Huherko.FakeSmtp.Server.Settings;
@@ -27,6 +28,9 @@ namespace Huherko.FakeSmtp.Server.Diagnostics
         public DataInfo Data { get; init; }
         public RetentionInfo Retention { get; init; }
         public AuditInfo Audit { get; init; }
+
+        /// <summary>ADR-093: the log files.</summary>
+        public FileLogStatus FileLog { get; init; }
         public IReadOnlyList<ListenerInfo> Listeners { get; init; }
         public RelayInfo Relay { get; init; }
 
@@ -138,10 +142,11 @@ namespace Huherko.FakeSmtp.Server.Diagnostics
         private readonly ImapServer imap;
         private readonly Pop3.Pop3Server pop3;
         private readonly TimeProvider time;
+        private readonly FileLogService fileLog;
 
         public DiagnosticsService(FakeSmtpDbContext db, IOptionsMonitor<ServerOptions> serverOptions, IOptionsMonitor<RelayOptions> relayOptions,
             RetentionStatus retentionStatus, IAuditLog audit, ListenerManager listeners = null, IFakeSmtpServer smtp = null,
-            ImapServer imap = null, Pop3.Pop3Server pop3 = null, TimeProvider time = null)
+            ImapServer imap = null, Pop3.Pop3Server pop3 = null, TimeProvider time = null, FileLogService fileLog = null)
         {
             this.db = db;
             this.serverOptions = serverOptions;
@@ -153,6 +158,7 @@ namespace Huherko.FakeSmtp.Server.Diagnostics
             this.imap = imap;
             this.pop3 = pop3;
             this.time = time ?? TimeProvider.System;
+            this.fileLog = fileLog;
         }
 
         public async Task<DiagnosticsReport> GetReportAsync(CancellationToken cancellationToken = default)
@@ -254,6 +260,17 @@ namespace Huherko.FakeSmtp.Server.Diagnostics
                 warnings.Add($"{auditInfo.WriteFailuresSinceStart} audit event(s) could not be saved since start (see the server log).");
             }
 
+            FileLogStatus fileLogStatus = fileLog?.GetStatus();
+            if (fileLogStatus?.Error != null)
+            {
+                warnings.Add("Log files cannot be written: " + fileLogStatus.Error);
+            }
+
+            if (fileLogStatus?.EventsDropped > 0)
+            {
+                warnings.Add($"{fileLogStatus.EventsDropped} event(s) since start are missing in the log files, because they could not be written in time.");
+            }
+
             var listenerInfos = new List<ListenerInfo>();
             if (listeners != null)
             {
@@ -317,6 +334,7 @@ namespace Huherko.FakeSmtp.Server.Diagnostics
                 Data = data,
                 Retention = retention,
                 Audit = auditInfo,
+                FileLog = fileLogStatus,
                 Listeners = listenerInfos,
                 Relay = new RelayInfo { Enabled = relay.Enabled, ExternalDeliveryAllowed = relay.IsExternalDeliveryAllowed },
                 Warnings = warnings,

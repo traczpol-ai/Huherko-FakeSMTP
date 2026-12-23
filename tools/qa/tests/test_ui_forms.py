@@ -475,3 +475,37 @@ def test_expression_editor_checks_the_syntax_under_the_content_security_policy(p
         dlg.get_by_role("button", name="Validate").click()
         expect(dlg.locator(".validation-result")).to_contain_text("syntax is valid" if valid else "Syntax error")
     assert not page.errors, page.errors
+
+
+# ---- log files (ADR-093) -------------------------------------------------------------------------------------------------
+def pick(pg, select, text):
+    pg.locator(f".el-select:has({select})").click()
+    pg.locator(".el-select-dropdown__item:visible", has_text=text).first.click()
+
+
+@pytest.mark.covers("UI.file_logs_form")
+def test_log_files_tab_saves_and_diagnostics_shows_the_state(page, env):
+    s, admin, _ = env
+    login(page)
+    page.get_by_role("button", name="Settings", exact=True).click()
+    dialog = page.locator(".el-dialog:visible")
+    dialog.locator(".settings-nav-item", has_text="Log files").click()
+    expect(dialog.locator("#file-log-directory")).to_have_value(re.compile("logs$"))
+    expect(dialog.locator("#file-log-directory")).to_have_attribute("readonly", "")
+    dialog.locator(".el-switch:has(#file-log-enabled)").click()
+    pick(page, "#file-log-format", "ECS")
+    for field, value in (("#file-log-days", "14"), ("#file-log-file-mb", "20"), ("#file-log-total-mb", "200")):
+        box = dialog.locator(f".el-input-number{field} input, input{field}").first
+        box.fill(value)
+        box.press("Tab")
+    page.screenshot(path=str(SHOTS / "log_files_tab.png"))
+    dialog.locator("#settings-save").click()
+    wait(lambda: admin.get("/api/Server").json()["fileLogEnabled"], "log files were not switched on")
+    saved = admin.get("/api/Server").json()
+    assert (saved["fileLogFormat"], saved["fileLogRetentionDays"], saved["fileLogMaxFileSizeMb"], saved["fileLogMaxTotalSizeMb"]) == ("Ecs", 14, 20, 200)
+    wait(lambda: (s.dir / "data" / "logs" / "fakesmtp-audit.ecs.ndjson").exists(), "no log file")
+
+    page.goto(page.base + "/#/diagnostics")
+    expect(page.locator("#diagnostics-filelog")).to_contain_text("on (Ecs)")
+    assert admin.post("/api/Server", json={"fileLogEnabled": False}).status_code == 200
+    assert not page.errors, page.errors

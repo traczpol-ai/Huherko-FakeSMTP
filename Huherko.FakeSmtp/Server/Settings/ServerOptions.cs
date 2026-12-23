@@ -168,6 +168,31 @@ namespace Huherko.FakeSmtp.Server.Settings
         /// <summary>Etap 14 (ADR-033, ADR-034): wpisy audit logu starsze niż tyle dni są usuwane; 0 = przechowuj zawsze, inaczej co najmniej 30.</summary>
         public int AuditRetentionDays { get; set; } = 365;
 
+        /// <summary>ADR-093: write every log also to files, for a log collector. Off by default.</summary>
+        public bool FileLogEnabled { get; set; } = false;
+
+        /// <summary>ADR-093: format of the log files: Json (Wazuh, Splunk, Loki, Sentinel), Ecs (Elastic, OpenSearch), Gelf (Graylog), Cef (ArcSight and others) or Leef (QRadar).</summary>
+        public FileLogFormat FileLogFormat { get; set; } = FileLogFormat.Json;
+
+        /// <summary>ADR-093: folder of the log files; empty = <c>logs</c> in the data directory. Only in the settings file or on the command line, never through the API or the panel.</summary>
+        public string FileLogDirectory { get; set; }
+
+        /// <summary>ADR-093: archived log files older than this many days are deleted.</summary>
+        public int FileLogRetentionDays { get; set; } = 30;
+
+        /// <summary>ADR-093: a log file of this size (MB) moves to the archive and a new one starts.</summary>
+        public int FileLogMaxFileSizeMb { get; set; } = 50;
+
+        /// <summary>ADR-093: disk space (MB) of all log files together; the oldest archived files are deleted first.</summary>
+        public int FileLogMaxTotalSizeMb { get; set; } = 1024;
+
+        /// <summary>The settings that the mail servers use. A change of the log files alone must not restart the servers and close their connections.</summary>
+        internal ServerOptions WithoutFileLog() => this with
+        {
+            FileLogEnabled = false, FileLogFormat = FileLogFormat.Json, FileLogDirectory = null,
+            FileLogRetentionDays = 0, FileLogMaxFileSizeMb = 0, FileLogMaxTotalSizeMb = 0,
+        };
+
         /// <summary>Etap 14 (ADR-034): odstęp między przebiegami zadania retencji w minutach (tylko konfiguracja).</summary>
         public int RetentionCheckIntervalMinutes { get; set; } = 60;
 
@@ -216,6 +241,25 @@ namespace Huherko.FakeSmtp.Server.Settings
 
 namespace Huherko.FakeSmtp.Server.Settings
 {
+    /// <summary>ADR-093: format of the log files.</summary>
+    public enum FileLogFormat
+    {
+        /// <summary>One flat JSON object per line.</summary>
+        Json,
+
+        /// <summary>Elastic Common Schema.</summary>
+        Ecs,
+
+        /// <summary>Graylog Extended Log Format 1.1.</summary>
+        Gelf,
+
+        /// <summary>ArcSight Common Event Format.</summary>
+        Cef,
+
+        /// <summary>IBM QRadar Log Event Extended Format 2.0.</summary>
+        Leef,
+    }
+
     /// <summary>Reakcja na przekroczenie limitu miejsca wiadomości (etap 14, ADR-034).</summary>
     public enum RetentionOverflowAction
     {

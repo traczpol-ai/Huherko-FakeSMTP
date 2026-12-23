@@ -17,10 +17,12 @@ namespace Huherko.FakeSmtp.Server.Html
 
         private readonly IHostingEnvironmentHelper hosting;
         private readonly object gate = new();
+        private readonly FileLog.IFileLog fileLog;
 
-        public CspReportFile(IHostingEnvironmentHelper hosting)
+        public CspReportFile(IHostingEnvironmentHelper hosting, FileLog.IFileLog fileLog = null)
         {
             this.hosting = hosting;
+            this.fileLog = fileLog;
         }
 
         private string Directory
@@ -49,6 +51,7 @@ namespace Huherko.FakeSmtp.Server.Html
                 return;
             }
 
+            fileLog?.Write(FileLog.FileLogRecord.FromCsp(line, DateTime.UtcNow));
             try
             {
                 lock (gate)

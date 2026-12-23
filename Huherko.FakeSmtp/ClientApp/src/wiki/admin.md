@@ -312,6 +312,18 @@ The **Read log** tab (Monitoring group) lists every read of a message by any acc
 
 The **Diagnostics** tab shows a report without secrets: version, uptime, runtime and memory, running servers, database location and size, number of messages, mailboxes, users and sessions, the last migration, relay state, retention state and last run, audit statistics (events, failed sign-ins in 24 hours, write failures), a table of listeners with state and last error, and **warnings** (relay on, anonymous IMAP/POP3, passwords without TLS, no audit retention, storage limit exceeded, plain-text passwords in the deprecated `Users` list). Buttons: **Refresh**, **Run retention now**, **Check database** (SQLite quick check).
 
+## Log files
+
+Settings, tab **Log files**: **Write logs to files** copies the server log, audit log, read log, finished SMTP sessions and CSP violations to files, one event per line, for Wazuh, Splunk, Elastic, Graylog or another log collector. The logs in the panel stay as they are. It is off by default and needs no restart.
+
+- **Format**: JSON (Wazuh, Splunk, Loki, Sentinel), ECS (Elastic, OpenSearch), GELF (Graylog), CEF (ArcSight) or LEEF (QRadar).
+- **Folder**: `logs` in the data directory. It can be changed only in the settings file (`FileLogDirectory`) or with `--filelogdirectory=`.
+- A full file, and every file at the end of the day (UTC), moves to the folder `archive`. Archived files are deleted after the chosen number of days or when all files together need more than the chosen disk space.
+- The files contain logins, IP addresses, e-mail addresses and subjects, but no passwords, tokens or message content.
+- **Diagnostics** shows whether the files can be written and how many events were lost.
+
+Wazuh: choose JSON, then add the files `fakesmtp-*.json` of this folder to the agent as `localfile` with the format `json`. Rules for Wazuh 4.x and settings for the other systems are in the documentation (`docs/log-files.md`, `deploy/wazuh`).
+
 ## Retention
 
 Settings, tab **Retention** (and configuration):
