@@ -245,6 +245,8 @@
     .wiki-content :deep(.wiki-anchor) { opacity: 0; font-weight: 400; }
     .wiki-content :deep(:is(h2, h3, h4):hover .wiki-anchor), .wiki-content :deep(.wiki-anchor:focus) { opacity: 1; }
     .wiki-content :deep(code) { background: var(--el-fill-color-light); padding: 1px 4px; border-radius: 3px; font-size: 0.92em; overflow-wrap: anywhere; }
+    .wiki-content :deep(td code) { overflow-wrap: break-word; }
+    .wiki-content :deep(a) { color: var(--el-color-primary); }
     .wiki-content :deep(.wiki-code) { position: relative; margin: 10px 0; }
     .wiki-content :deep(pre) { background: var(--el-fill-color-light); border: 1px solid var(--el-border-color-lighter); padding: 12px; margin: 0; overflow: auto; border-radius: 6px; line-height: 1.45; }
     .wiki-content :deep(pre code) { padding: 0; background: none; overflow-wrap: normal; }

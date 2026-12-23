@@ -58,10 +58,10 @@ namespace Huherko.FakeSmtp.Controllers
 
         public class PasskeyLoginRequest
         {
-            /// <summary>Wyzwanie otrzymane w odpowiedzi na logowanie hasłem.</summary>
+            /// <summary>Challenge received as the answer to the password sign-in.</summary>
             public string Ticket { get; set; }
 
-            /// <summary>Odpowiedź authenticatora (wynik navigator.credentials.get) w JSON.</summary>
+            /// <summary>Answer of the authenticator (result of navigator.credentials.get) as JSON.</summary>
             public System.Text.Json.JsonElement Credential { get; set; }
         }
 
@@ -91,8 +91,8 @@ namespace Huherko.FakeSmtp.Controllers
             public bool CanDeleteMessages { get; set; }
 
             /// <summary>
-            /// ADR-076: hasło poprawne, ale konto wymaga passkey: sesja jeszcze nie istnieje; klient ma wykonać
-            /// navigator.credentials.get z <see cref="PasskeyOptions"/> i odesłać wynik na /login/passkey z <see cref="PasskeyTicket"/>.
+            /// the password is right, but the account needs a passkey: there is no session yet; the client calls
+            /// navigator.credentials.get with PasskeyOptions and sends the result to /login/passkey with PasskeyTicket.
             /// </summary>
             public bool PasskeyRequired { get; set; }
 
@@ -100,10 +100,10 @@ namespace Huherko.FakeSmtp.Controllers
 
             public System.Text.Json.JsonElement? PasskeyOptions { get; set; }
 
-            /// <summary>Konto wymaga passkey i nie ma żadnego: sesja ograniczona do rejestracji passkey.</summary>
+            /// <summary>The account needs a passkey and has none: the session can only register one.</summary>
             public bool PasskeyEnrollmentRequired { get; set; }
 
-            /// <summary>Brak administratora: pierwsze konto zakłada się na stronie /setup.</summary>
+            /// <summary>There is no administrator yet: the first account is created on the page /setup.</summary>
             public bool SetupRequired { get; set; }
         }
 
@@ -112,7 +112,9 @@ namespace Huherko.FakeSmtp.Controllers
             public IReadOnlyList<string> Errors { get; set; }
         }
 
-        /// <summary>Stan sesji. Dostępne anonimowo; ustawia cookie z tokenem antiforgery dla SPA.</summary>
+        /// <summary>
+        /// State of the session. Available anonymously; sets the cookie with the antiforgery token for the panel.
+        /// </summary>
         [HttpGet("me")]
         [AllowAnonymous]
         public async Task<AccountInfo> Me()
@@ -174,7 +176,7 @@ namespace Huherko.FakeSmtp.Controllers
             return await SignInAsync(result.User);
         }
 
-        /// <summary>ADR-076: drugi krok logowania kont z wymaganym passkey.</summary>
+        /// <summary>second sign-in step of accounts that need a passkey.</summary>
         [HttpPost("login/passkey")]
         [AllowAnonymous]
         public async Task<IActionResult> LoginWithPasskey([FromBody] PasskeyLoginRequest request)

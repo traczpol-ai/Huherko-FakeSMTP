@@ -3,8 +3,8 @@ using System;
 namespace Huherko.FakeSmtp.DbModel
 {
     /// <summary>
-    /// Odbiorca wiadomości z koperty SMTP (RCPT TO), jeden wiersz na znormalizowany adres i kopię wiadomości
-    /// (etap 5a, ADR-007, ADR-021). Indeksy pod reguły ACL <c>RECIPIENT_EMAIL</c> i domeny odbiorcy.
+    /// Envelope recipient (RCPT TO), one row for each normalised address and copy of the message. Indexes for the
+    /// access rules RECIPIENT_EMAIL and recipient domain.
     /// </summary>
     public class MessageRecipient
     {
@@ -14,16 +14,20 @@ namespace Huherko.FakeSmtp.DbModel
 
         public MessageRecipientKind Kind { get; set; } = MessageRecipientKind.EnvelopeRcpt;
 
-        /// <summary>Adres dokładnie tak, jak go podał klient, do wyświetlania.</summary>
+        /// <summary>Address exactly as the client gave it, for display.</summary>
         public string Address { get; set; }
 
-        /// <summary>Adres znormalizowany (małe litery, domena w Unicode), klucz dopasowania ACL.</summary>
+        /// <summary>Normalised address (lower case, domain in Unicode), key for the access rules.</summary>
         public string NormalizedAddress { get; set; }
 
-        /// <summary>Domena adresu (Unicode, małe litery). <c>null</c>, gdy adres nie ma domeny (np. <c>postmaster</c>).</summary>
+        /// <summary>
+        /// Domain of the address (Unicode, lower case). null when the address has no domain (e.g. postmaster).
+        /// </summary>
         public string Domain { get; set; }
 
-        /// <summary>Czy ten odbiorca został dopasowany do mailboxa tej kopii wiadomości (<c>Message.DeliveredTo</c>).</summary>
+        /// <summary>
+        /// Whether this recipient was matched to the mailbox of this copy of the message (Message.DeliveredTo).
+        /// </summary>
         public bool IsDelivered { get; set; }
     }
 
@@ -33,7 +37,7 @@ namespace Huherko.FakeSmtp.DbModel
         EnvelopeRcpt = 0,
     }
 
-    /// <summary>Pochodzenie pól ACL wiadomości.</summary>
+    /// <summary>Origin of the fields for the access rules.</summary>
     public enum MessageAclDataSource
     {
         /// <summary>Wiadomość sprzed etapu 5a, czeka na uzupełnienie przez <c>MessageAclBackfillService</c>.</summary>
@@ -59,9 +63,9 @@ namespace Huherko.FakeSmtp.DbModel
     }
 
     /// <summary>
-    /// Jawne braki danych ACL. Flaga oznacza, że wartości nie ma albo nie pochodzi z rzeczywistej transakcji SMTP,
-    /// więc reguła ACL tego typu nie może jej ufać. Brak flagi przy wartości <c>null</c> oznacza, że wartość
-    /// jest znana i pusta (np. pusty nadawca <c>&lt;&gt;</c>, brak nagłówka From, sesja bez SMTP AUTH).
+    /// Explicit gaps in the data for access rules. A flag means that the value is missing or does not come from a real
+    /// SMTP transaction, so a rule of this type must not trust it. A null value without a flag means that the value is
+    /// known and empty (e.g. empty sender &lt;&gt;, no From header, session without SMTP AUTH).
     /// </summary>
     [Flags]
     public enum MessageAclDataGaps

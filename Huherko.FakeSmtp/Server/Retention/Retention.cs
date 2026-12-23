@@ -65,7 +65,7 @@ namespace Huherko.FakeSmtp.Server.Retention
             TimeSpan.FromMinutes(Math.Clamp(options.RetentionCheckIntervalMinutes, 1, 1440));
     }
 
-    /// <summary>Wynik jednego przebiegu retencji.</summary>
+    /// <summary>Result of one run of the retention.</summary>
     public sealed class RetentionRunResult
     {
         public DateTime StartedAt { get; init; }
@@ -76,7 +76,7 @@ namespace Huherko.FakeSmtp.Server.Retention
         public int MessagesDeletedByCountLimit { get; set; }
         public int AuditEventsDeleted { get; set; }
 
-        /// <summary>ADR-088: wpisy logu odczytów usunięte według <c>AuditRetentionDays</c>.</summary>
+        /// <summary>entries of the read log removed because of AuditRetentionDays.</summary>
         public int MessageReadEventsDeleted { get; set; }
         public long StorageBytes { get; set; }
         public long? StorageLimitBytes { get; set; }

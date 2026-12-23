@@ -2,7 +2,7 @@ using System;
 
 namespace Huherko.FakeSmtp.DbModel
 {
-    /// <summary>Folder systemowy użytkownika w stylu Exchange Online (ADR-058); <see cref="Custom"/> = folder własny.</summary>
+    /// <summary>System folder of the user in the style of Exchange Online; Custom = own folder.</summary>
     public enum UserFolderKind
     {
         Custom = 0,
@@ -15,8 +15,8 @@ namespace Huherko.FakeSmtp.DbModel
     }
 
     /// <summary>
-    /// Folder pocztowy jednego użytkownika (ADR-058). Struktura jest własna dla użytkownika: nie ma kopii wiadomości,
-    /// a przeniesienie u jednego użytkownika nie zmienia niczego u pozostałych.
+    /// Mail folder of one user. The structure belongs to the user: messages are not copied, and moving a message
+    /// changes nothing for the others.
     /// </summary>
     public class UserFolder
     {
@@ -30,7 +30,7 @@ namespace Huherko.FakeSmtp.DbModel
 
         public string Name { get; set; }
 
-        /// <summary>Nazwa po <see cref="NormalizeName"/>; unikalna wśród rodzeństwa (pilnuje usługa).</summary>
+        /// <summary>Name after NormalizeName; unique among the folders of one level (checked by the service).</summary>
         public string NormalizedName { get; set; }
 
         public UserFolderKind Kind { get; set; }
@@ -41,8 +41,8 @@ namespace Huherko.FakeSmtp.DbModel
     }
 
     /// <summary>
-    /// Indywidualny stan wiadomości jednego użytkownika (ADR-058): przeczytanie, ważność, kategorie i usunięcie z jego widoku.
-    /// Brak wiersza = stan domyślny: przeczytanie z <see cref="Message.IsUnread"/> (stan sprzed ADR-058), brak flag.
+    /// State of a message for one user: read, important, categories and removed from the view. No row = initial state:
+    /// read according to IsUnread, no flags.
     /// </summary>
     public class UserMessageState
     {
@@ -52,24 +52,24 @@ namespace Huherko.FakeSmtp.DbModel
         public Guid MessageId { get; set; }
         public Message Message { get; set; }
 
-        /// <summary><c>null</c> = bez własnego stanu (obowiązuje stan początkowy wiadomości).</summary>
+        /// <summary>null = no own state (the initial state of the message applies).</summary>
         public bool? IsRead { get; set; }
 
         public bool IsImportant { get; set; }
 
-        /// <summary>Kategorie oddzielone przecinkami (bez przecinków w nazwach), do 500 znaków.</summary>
+        /// <summary>Categories separated by commas (no commas in the names), up to 500 characters.</summary>
         public string Categories { get; set; }
 
-        /// <summary>Drugie usunięcie: wiadomość znika z widoku tego użytkownika, pozostałym zostaje.</summary>
+        /// <summary>Second deletion: the message disappears from the view of this user, the others keep it.</summary>
         public bool IsRemoved { get; set; }
 
         public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
     }
 
     /// <summary>
-    /// Umieszczenie wiadomości w folderze użytkownika. Brak jakiegokolwiek wiersza dla pary (użytkownik, wiadomość) oznacza
-    /// folder domyślny: Elementy wysłane dla wiadomości z folderu Sent, w pozostałych przypadkach Skrzynka odbiorcza.
-    /// Kopiowanie dodaje wiersz, przenoszenie zastępuje wszystkie wiersze użytkownika dla wiadomości.
+    /// Place of a message in a folder of a user. No row for a pair (user, message) means the default folder: Sent Items
+    /// for messages of the folder Sent, otherwise Inbox. Copying adds a row, moving replaces all rows of the user for
+    /// the message.
     /// </summary>
     public class UserMessageFolder
     {

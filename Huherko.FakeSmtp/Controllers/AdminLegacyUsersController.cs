@@ -40,13 +40,13 @@ namespace Huherko.FakeSmtp.Controllers
 
         public sealed class LegacyUsersStatus
         {
-            /// <summary>Wpisy listy z loginem, których nie ma jeszcze w bazie i które można zaimportować.</summary>
+            /// <summary>Entries of the list with a login that is not in the database yet and can be imported.</summary>
             public string[] Importable { get; set; }
 
-            /// <summary>Wpisy, których login jest już kontem w bazie (lista jest dla nich ignorowana).</summary>
+            /// <summary>Entries whose login is already an account in the database (the list is ignored for them).</summary>
             public string[] AlreadyAccounts { get; set; }
 
-            /// <summary>Wpisy bez hasła (nie da się ich zaimportować).</summary>
+            /// <summary>Entries without a password (they cannot be imported).</summary>
             public string[] WithoutPassword { get; set; }
         }
 

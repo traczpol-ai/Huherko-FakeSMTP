@@ -2,20 +2,18 @@ using System.Collections.Generic;
 
 namespace Huherko.FakeSmtp.DbModel.Projections;
 
-/// <summary>
-/// Liczniki wiadomości jednego mailboxa (etap 7, ADR-024), liczone wyłącznie po zakresie ACL użytkownika.
-/// </summary>
+/// <summary>Counts of messages of one mailbox, only inside the access rules of the user.</summary>
 public class MailboxCountsProjection
 {
     public string Name { get; set; }
 
-    /// <summary>Wiadomości mailboxa w zakresie.</summary>
+    /// <summary>Messages of the mailbox inside the access rules.</summary>
     public int Total { get; set; }
 
-    /// <summary>Nieprzeczytane wiadomości mailboxa w zakresie (<c>IsUnread</c> jest globalne, decyzja nr 2).</summary>
+    /// <summary>Unread messages of the mailbox inside the access rules.</summary>
     public int Unread { get; set; }
 
-    /// <summary>Te same foldery co <c>GET /api/messages/folders</c> dla tego użytkownika.</summary>
+    /// <summary>The same folders as GET /api/messages/folders for this user.</summary>
     public List<FolderCountsProjection> Folders { get; set; } = new List<FolderCountsProjection>();
 }
 

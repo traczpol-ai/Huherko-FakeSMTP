@@ -8,6 +8,8 @@ features: UI.api_browser_wiki, UI.wiki_search, UI.wiki_navigation, UI.wiki_respo
 ---
 The Wiki is part of the program. It works without internet access, uses the theme of the panel and shows the documentation of exactly the installed version.
 
+![An article with the side menu and the table of contents](wiki/wiki.png)
+
 ## Find an article
 
 - **Search** at the top of the side menu looks through titles, headings, settings, error messages and the text. Upper and lower case and diacritics make no difference: `Zurich` finds the same as `zürich`. Many Polish words work as well, with or without their special letters. Small typing errors are corrected.

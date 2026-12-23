@@ -4,9 +4,8 @@ using System.Collections.Generic;
 namespace Huherko.FakeSmtp.ApiModel
 {
     /// <summary>
-    /// ADR-049: operacja na wielu zaznaczonych wiadomościach (pomysł z upstream smtp4dev PR #2114, własna implementacja).
-    /// Każdy identyfikator jest sprawdzany osobno w zakresie ACL użytkownika; wiadomość spoza zakresu
-    /// wygląda tak samo jak nieistniejąca (ADR-005).
+    /// An operation on several selected messages. Each identifier is checked separately against the access rules of the
+    /// user; a message outside of them looks the same as one that does not exist.
     /// </summary>
     public class BulkMessageRequest
     {
@@ -18,11 +17,11 @@ namespace Huherko.FakeSmtp.ApiModel
 
     public class BulkRelayRequest : BulkMessageRequest
     {
-        /// <summary>Puste = pierwotni odbiorcy każdej wiadomości (jak w POST /api/messages/{id}/relay).</summary>
+        /// <summary>Empty = original recipients of each message (as in POST /api/messages/{id}/relay).</summary>
         public string[] OverrideRecipientAddresses { get; set; }
     }
 
-    /// <summary>Oznaczanie wskazanych wiadomości jako przeczytane (<c>read</c> = true, domyślnie) albo nieprzeczytane.</summary>
+    /// <summary>Marks the given messages as read (read = true, default) or unread.</summary>
     public class BulkMarkReadRequest : BulkMessageRequest
     {
         public bool? Read { get; set; }
@@ -32,11 +31,11 @@ namespace Huherko.FakeSmtp.ApiModel
     {
         public List<Guid> Updated { get; set; } = new();
 
-        /// <summary>Nie istnieją albo są poza zakresem użytkownika (nie zostały zmienione).</summary>
+        /// <summary>Do not exist or are outside of the access of the user (they were not changed).</summary>
         public List<Guid> NotFound { get; set; } = new();
     }
 
-    /// <summary>ADR-058: przeniesienie albo kopiowanie wiadomości do folderu użytkownika.</summary>
+    /// <summary>moves or copies messages to a folder of the user.</summary>
     public class BulkMoveRequest : BulkMessageRequest
     {
         public Guid FolderId { get; set; }
@@ -46,10 +45,10 @@ namespace Huherko.FakeSmtp.ApiModel
     {
         public List<Guid> Updated { get; set; } = new();
 
-        /// <summary>Usunięte z indywidualnego widoku (drugie usunięcie z Elementów usuniętych).</summary>
+        /// <summary>Removed from the individual view (second deletion, from Deleted Items).</summary>
         public List<Guid> Removed { get; set; } = new();
 
-        /// <summary>Nie istnieją albo są poza zakresem użytkownika.</summary>
+        /// <summary>Do not exist or are outside of the access of the user.</summary>
         public List<Guid> NotFound { get; set; } = new();
     }
 
@@ -57,7 +56,7 @@ namespace Huherko.FakeSmtp.ApiModel
     {
         public List<Guid> Deleted { get; set; } = new();
 
-        /// <summary>Nie istnieją albo są poza zakresem użytkownika.</summary>
+        /// <summary>Do not exist or are outside of the access of the user.</summary>
         public List<Guid> NotFound { get; set; } = new();
     }
 
@@ -73,7 +72,7 @@ namespace Huherko.FakeSmtp.ApiModel
     {
         public Guid Id { get; set; }
 
-        /// <summary>Jedna z wartości <see cref="BulkRelayStatus"/>.</summary>
+        /// <summary>One of the values of BulkRelayStatus.</summary>
         public string Status { get; set; }
 
         public string Detail { get; set; }

@@ -29,13 +29,13 @@ namespace Huherko.FakeSmtp.Controllers
 
         public class PasskeyList
         {
-            /// <summary>Konto lokalne bez roli Administrator: tylko takie może mieć passkeys.</summary>
+            /// <summary>Local account without the role Administrator: only such an account can have passkeys.</summary>
             public bool Eligible { get; set; }
 
-            /// <summary>Administrator wymaga passkey na tym koncie.</summary>
+            /// <summary>The administrator requires a passkey for this account.</summary>
             public bool Required { get; set; }
 
-            /// <summary>Serwer przyjmuje wyłącznie passkeys związane z urządzeniem (nie synchronizowane).</summary>
+            /// <summary>The server accepts only device-bound passkeys (not synchronised ones).</summary>
             public bool DeviceBoundOnly { get; set; }
 
             public IReadOnlyList<PasskeyView> Passkeys { get; set; }
@@ -45,7 +45,7 @@ namespace Huherko.FakeSmtp.Controllers
         {
             public string Name { get; set; }
 
-            /// <summary>Wynik navigator.credentials.create w JSON.</summary>
+            /// <summary>Result of navigator.credentials.create as JSON.</summary>
             public JsonElement Credential { get; set; }
         }
 

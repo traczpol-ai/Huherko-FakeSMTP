@@ -1,10 +1,11 @@
 /** Text helpers shared by the wiki renderer and the wiki search. No imports, so node:test can load them without packages. */
 
-const LETTERS: Record<string, string> = { "ł": "l", "đ": "d", "ø": "o", "ß": "ss", "æ": "ae", "œ": "oe", "ı": "i" };
+// Letters that Unicode does not take apart: l with stroke, d with stroke, o with stroke, sharp s, ae, oe, dotless i.
+const LETTERS: Record<string, string> = { "\u0142": "l", "\u0111": "d", "\u00f8": "o", "\u00df": "ss", "\u00e6": "ae", "\u0153": "oe", "\u0131": "i" };
 
 /** Lower case without diacritics: "Załączniki" and "zalaczniki" become the same text. */
 export function fold(text: string): string {
-    return text.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[łđøßæœı]/g, c => LETTERS[c]);
+    return text.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[\u0142\u0111\u00f8\u00df\u00e6\u0153\u0131]/g, c => LETTERS[c]);
 }
 
 export function escapeHtml(text: string): string {

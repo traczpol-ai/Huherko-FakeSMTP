@@ -33,7 +33,7 @@ namespace Huherko.FakeSmtp.Server.MailRules
         DeleteFromMyMailbox,
     }
 
-    /// <summary>Warunek w postaci tekstowej, tak jak go widzi API i zapisuje baza.</summary>
+    /// <summary>Condition as text, as the API shows it and the database stores it.</summary>
     public sealed class MailRuleCondition
     {
         public string Field { get; set; }
@@ -41,7 +41,7 @@ namespace Huherko.FakeSmtp.Server.MailRules
         public string Value { get; set; }
     }
 
-    /// <summary>Akcja reguły: <see cref="Folder"/> to ścieżka folderu użytkownika, <see cref="Category"/> nazwa kategorii.</summary>
+    /// <summary>Action of the rule: Folder is the path of a folder of the user, Category the name of a category.</summary>
     public sealed class MailRuleAction
     {
         public string Type { get; set; }

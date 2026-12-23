@@ -31,7 +31,7 @@ namespace Huherko.FakeSmtp.Controllers
             this.notifications = notifications;
         }
 
-        /// <summary>Typy reguł z ADR-006 (do formularzy i automatyzacji).</summary>
+        /// <summary>Types of rules (for forms and automation).</summary>
         [HttpGet("/api/admin/access-rule-types")]
         public IReadOnlyList<string> Types() => AccessRuleAdministrationService.RuleTypeNames;
 
@@ -44,8 +44,8 @@ namespace Huherko.FakeSmtp.Controllers
         }
 
         /// <summary>
-        /// Zastępuje wszystkie grupy i reguły użytkownika. Body: <c>{ "rules": [...] }</c> (jedna grupa OR, model v1)
-        /// albo <c>{ "groups": [...] }</c>; opcjonalnie <c>expectedVersion</c> z odczytu (409 przy cudzej zmianie).
+        /// Replaces all groups and rules of the user. Body: { "rules": [...] } (one OR group) or { "groups": [...] };
+        /// optionally expectedVersion from reading (409 when somebody else changed them).
         /// </summary>
         [HttpPut]
         public async Task<IActionResult> Replace(Guid id, [FromBody] AccessRulesInput input)
@@ -67,7 +67,7 @@ namespace Huherko.FakeSmtp.Controllers
             public string ExpectedVersion { get; set; }
         }
 
-        /// <summary>ADR-054: zapisane reguły jako tekstowe wyrażenie (tylko włączone reguły). Pusty tekst = brak reguł.</summary>
+        /// <summary>the saved rules as a text expression (only enabled rules). Empty text = no rules.</summary>
         [HttpGet("expression")]
         public async Task<ActionResult<object>> GetExpression(Guid id)
         {
@@ -83,8 +83,8 @@ namespace Huherko.FakeSmtp.Controllers
         }
 
         /// <summary>
-        /// ADR-054: zastępuje reguły użytkownika wyrażeniem tekstowym (ta sama walidacja, audyt i zakres co zapis z formularza).
-        /// Niepoprawne wyrażenie nic nie zmienia (400 z pozycją błędu).
+        /// replaces the rules of the user with a text expression (same validation, audit and scope as saving the form).
+        /// A wrong expression changes nothing (400 with the position of the error).
         /// </summary>
         [HttpPut("expression")]
         public async Task<IActionResult> ReplaceFromExpression(Guid id, [FromBody] ExpressionBody body)
@@ -99,7 +99,7 @@ namespace Huherko.FakeSmtp.Controllers
             return await Replace(id, AccessExpressionConverter.ToInput(parsed.Root, body.ExpectedVersion));
         }
 
-        /// <summary>„Co widzi użytkownik” z zapisanymi regułami.</summary>
+        /// <summary>"What the user sees" with the saved rules.</summary>
         [HttpGet("preview")]
         public async Task<IActionResult> Preview(Guid id)
         {
@@ -108,7 +108,7 @@ namespace Huherko.FakeSmtp.Controllers
             return result.Succeeded ? Ok(result.Preview) : ToError(result);
         }
 
-        /// <summary>„Co widziałby użytkownik” z podanymi regułami (bez zapisu).</summary>
+        /// <summary>"What the user would see" with the given rules (without saving).</summary>
         [HttpPost("preview")]
         public async Task<IActionResult> PreviewProposed(Guid id, [FromBody] AccessRulesInput input)
         {

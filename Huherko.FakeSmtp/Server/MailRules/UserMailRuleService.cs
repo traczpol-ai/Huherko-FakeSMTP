@@ -37,7 +37,7 @@ namespace Huherko.FakeSmtp.Server.MailRules
         public IReadOnlyList<MailRuleCondition> Conditions { get; init; }
         public IReadOnlyList<MailRuleAction> Actions { get; init; }
 
-        /// <summary>Akcje wskazujące folder, którego już nie ma, są pomijane; tu ich opis.</summary>
+        /// <summary>Actions with a folder that no longer exists are skipped; they are described here.</summary>
         public IReadOnlyList<string> Warnings { get; init; } = Array.Empty<string>();
     }
 
@@ -70,7 +70,7 @@ namespace Huherko.FakeSmtp.Server.MailRules
         public MailRuleOutcome Outcome { get; init; }
         public string[] Errors { get; init; } = Array.Empty<string>();
 
-        /// <summary>Ile ostatnich wiadomości z zakresu użytkownika sprawdzono.</summary>
+        /// <summary>How many of the latest messages of the user were checked.</summary>
         public int Scanned { get; init; }
         public int Matched { get; init; }
         public IReadOnlyList<MailRuleSample> Samples { get; init; } = Array.Empty<MailRuleSample>();
@@ -84,7 +84,7 @@ namespace Huherko.FakeSmtp.Server.MailRules
         public int Matched { get; init; }
     }
 
-    /// <summary>Podpowiedź do tworzenia reguły z wiadomości (menu kontekstowe): wartości do wyboru przez użytkownika.</summary>
+    /// <summary>Suggestion for a rule from a message (context menu): values from which the user chooses.</summary>
     public sealed class MailRuleDraft
     {
         public Guid MessageId { get; init; }

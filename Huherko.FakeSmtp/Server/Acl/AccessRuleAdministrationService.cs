@@ -64,7 +64,7 @@ namespace Huherko.FakeSmtp.Server.Acl
         public bool Succeeded => Outcome == AccessRulesOutcome.Succeeded;
     }
 
-    /// <summary>Wejście zapisu/podglądu. Albo <see cref="Rules"/> (jedna grupa główna OR, model v1), albo <see cref="Groups"/>.</summary>
+    /// <summary>Input for saving and preview. Either Rules (one main OR group) or Groups.</summary>
     public sealed class AccessRulesInput
     {
         public string ExpectedVersion { get; set; }
@@ -76,7 +76,7 @@ namespace Huherko.FakeSmtp.Server.Acl
 
     public sealed class AccessRuleGroupInput
     {
-        /// <summary><c>OR</c> (domyślnie) albo <c>AND</c>.</summary>
+        /// <summary>OR (default) or AND.</summary>
         public string Operator { get; set; }
 
         public bool? IsEnabled { get; set; }
@@ -88,7 +88,7 @@ namespace Huherko.FakeSmtp.Server.Acl
 
     public sealed class AccessRuleInput
     {
-        /// <summary>Nazwa typu z ADR-006, np. <c>RECIPIENT_EMAIL</c> (bez rozróżniania wielkości liter).</summary>
+        /// <summary>Name of the type, e.g. RECIPIENT_EMAIL (upper and lower case are the same).</summary>
         public string Type { get; set; }
 
         public string Value { get; set; }
@@ -103,16 +103,17 @@ namespace Huherko.FakeSmtp.Server.Acl
         public string Role { get; init; }
         public bool IsEnabled { get; init; }
 
-        /// <summary>Reguły mają znaczenie tylko dla roli User; Administrator widzi wszystko.</summary>
+        /// <summary>The rules matter only for the role User; an administrator sees everything.</summary>
         public bool RulesApply { get; init; }
 
         /// <summary>
-        /// Drzewo mieści się w prostym edytorze v1 (ADR-006): brak grup albo jedna włączona grupa główna OR bez
-        /// grup podrzędnych.
+        /// The tree fits into the simple editor: no groups, or one enabled main OR group without subgroups.
         /// </summary>
         public bool IsSimple { get; init; }
 
-        /// <summary>Skrót zawartości reguł; zapis z <c>expectedVersion</c> odrzuca zmiany nadpisujące cudzą edycję.</summary>
+        /// <summary>
+        /// Hash of the rules; saving with expectedVersion refuses to overwrite the changes of somebody else.
+        /// </summary>
         public string Version { get; init; }
 
         public IReadOnlyList<AccessRuleGroupView> Groups { get; init; }

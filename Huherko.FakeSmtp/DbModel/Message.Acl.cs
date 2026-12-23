@@ -3,40 +3,41 @@ using System.Collections.Generic;
 namespace Huherko.FakeSmtp.DbModel
 {
     /// <summary>
-    /// Pola wiadomości zdenormalizowane pod reguły ACL (etap 5a, ADR-007, ADR-021). Osobny plik częściowej klasy,
-    /// aby zmiana w upstreamowym <c>Message.cs</c> ograniczała się do słowa <c>partial</c> (ADR-001).
-    /// Wartości adresów i domen są znormalizowane przez <see cref="Server.Acl.AclAddressNormalizer"/>.
-    /// Każda kopia wiadomości per mailbox (ADR-008) ma własny komplet tych pól i własne wiersze odbiorców.
+    /// Fields of a message prepared for the access rules. A separate file of the partial class keeps the change in
+    /// Message.cs small. Addresses and domains are normalised by AclAddressNormalizer. Each copy of a message in a
+    /// mailbox has its own set of these fields and its own rows of recipients.
     /// </summary>
     public partial class Message
     {
-        /// <summary>Nadawca z koperty (MAIL FROM), znormalizowany. <c>null</c> dla pustego nadawcy (<c>&lt;&gt;</c>) albo gdy nieznany (patrz <see cref="AclDataGaps"/>).</summary>
+        /// <summary>
+        /// Envelope sender (MAIL FROM), normalised. null for an empty sender (&lt;&gt;) or when unknown (see
+        /// AclDataGaps).
+        /// </summary>
         public string EnvelopeFrom { get; set; }
 
-        /// <summary>Domena nadawcy z koperty (Unicode, małe litery).</summary>
+        /// <summary>Domain of the envelope sender (Unicode, lower case).</summary>
         public string EnvelopeFromDomain { get; set; }
 
-        /// <summary>Pierwszy adres z nagłówka <c>From</c>, znormalizowany.</summary>
+        /// <summary>First address of the From header, normalised.</summary>
         public string HeaderFrom { get; set; }
 
-        /// <summary>Domena z nagłówka <c>From</c> (Unicode, małe litery).</summary>
+        /// <summary>Domain of the From header (Unicode, lower case).</summary>
         public string HeaderFromDomain { get; set; }
 
-        /// <summary>Wartość nagłówka <c>Message-ID</c> bez nawiasów kątowych.</summary>
+        /// <summary>Value of the Message-ID header without angle brackets.</summary>
         public string MessageIdHeader { get; set; }
 
         /// <summary>
-        /// Adresy z nagłówka <c>Cc</c> pod wyszukiwanie zaawansowane (etap 7, ADR-024): <c>nazwa &lt;adres&gt;</c>
-        /// rozdzielone przecinkami, małymi literami. Nie jest polem ACL (żadna reguła go nie używa).
+        /// Addresses of the Cc header for the advanced search: name &lt;address&gt;, separated by commas, in lower
+        /// case. Not used by access rules.
         /// </summary>
         public string HeaderCc { get; set; }
 
         /// <summary>
-        /// O1 (ADR-037): znormalizowane adresy z nagłówków <c>To</c> i <c>Cc</c> w postaci <c>,a@x,b@y,</c> (przecinek na
-        /// początku i końcu pozwala na dokładne dopasowanie w SQL). Adresy koperty, których tu nie ma i które nie są
-        /// własnymi adresami użytkownika, są dla User bez uprawnienia <c>CanViewAllRecipients</c> ukryte (BCC).
-        /// <c>null</c> = jeszcze nie wyliczone (uzupełnia <see cref="Server.Acl.HeaderRecipientsBackfill"/>), pusty
-        /// tekst = nagłówki bez adresów albo nieczytelne.
+        /// normalised addresses of the To and Cc headers in the form ,a@x,b@y, (the comma at both ends allows an exact
+        /// match in SQL). Envelope addresses that are neither here nor own addresses of the user are hidden from a User
+        /// without CanViewAllRecipients (Bcc). null = not computed yet (HeaderRecipientsBackfill fills it), empty text
+        /// = headers without addresses or not readable.
         /// </summary>
         public string HeaderRecipients { get; set; }
 
@@ -47,31 +48,33 @@ namespace Huherko.FakeSmtp.DbModel
         /// </summary>
         public int? HiddenHeaderLength { get; set; }
 
-        /// <summary>Zdalny adres IP połączenia TCP w postaci tekstowej (IPv4-mapped zamienione na IPv4, bez scope id).</summary>
+        /// <summary>
+        /// Remote IP address of the TCP connection as text (IPv4-mapped turned into IPv4, without a scope id).
+        /// </summary>
         public string ClientAddress { get; set; }
 
-        /// <summary>Zdalny adres IP jako 16 bajtów (IPv4 jako IPv4-mapped IPv6), pod zakresy CIDR w SQL (ADR-007).</summary>
+        /// <summary>Remote IP address as 16 bytes (IPv4 as IPv4-mapped IPv6), for CIDR ranges in SQL.</summary>
         public byte[] ClientAddressBytes { get; set; }
 
-        /// <summary>Nazwa klienta z HELO/EHLO (deklarowana przez klienta, niezaufana).</summary>
+        /// <summary>Client name from HELO/EHLO (declared by the client, not trusted).</summary>
         public string ClientName { get; set; }
 
-        /// <summary>Lokalny adres listenera SMTP, na który przyszło połączenie.</summary>
+        /// <summary>Local address of the SMTP listener that took the connection.</summary>
         public string LocalAddress { get; set; }
 
-        /// <summary>Lokalny port listenera SMTP, na który przyszło połączenie.</summary>
+        /// <summary>Local port of the SMTP listener that took the connection.</summary>
         public int? LocalPort { get; set; }
 
-        /// <summary>Login użyty w SMTP AUTH, jeśli sesja była uwierzytelniona.</summary>
+        /// <summary>Login used in SMTP AUTH, if the session was authenticated.</summary>
         public string AuthenticatedUser { get; set; }
 
-        /// <summary>Skąd pochodzą pola ACL. <see cref="MessageAclDataSource.Pending"/> = czeka na uzupełnienie (backfill).</summary>
+        /// <summary>Where the fields for the access rules come from. Pending = waits to be filled (backfill).</summary>
         public MessageAclDataSource AclDataSource { get; set; }
 
-        /// <summary>Jawnie oznaczone braki danych ACL.</summary>
+        /// <summary>Marked gaps in the data for access rules.</summary>
         public MessageAclDataGaps AclDataGaps { get; set; }
 
-        /// <summary>Odbiorcy z koperty (RCPT TO) tej kopii wiadomości.</summary>
+        /// <summary>Envelope recipients (RCPT TO) of this copy of the message.</summary>
         public List<MessageRecipient> Recipients { get; set; } = new List<MessageRecipient>();
     }
 }

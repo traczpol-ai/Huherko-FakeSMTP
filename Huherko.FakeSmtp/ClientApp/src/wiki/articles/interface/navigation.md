@@ -23,6 +23,8 @@ The round button with three dots in the header.
 | API tokens | [your tokens](wiki:api-tokens) |
 | Sign out | ends your session on the server |
 
+![About dialog, here on the sign-in page](wiki/about.png)
+
 ## Administrator menus
 
 Point at **Access** or **Monitoring**, or click it, and choose an entry. The name of the open page is shown next to the menu, for example *Monitoring: Audit*.

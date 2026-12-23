@@ -104,18 +104,18 @@ namespace Huherko.FakeSmtp.Server.Export
         };
     }
 
-    /// <summary>Żądanie utworzenia zadania eksportu (<c>POST api/exports</c>). Nie zawiera treści wiadomości.</summary>
+    /// <summary>Request for an export job (POST api/exports). Contains no message content.</summary>
     public sealed class ExportJobRequest
     {
-        /// <summary>eml, msg, pst, pdf, csv albo xlsx.</summary>
+        /// <summary>eml, msg, pst, pdf, csv or xlsx.</summary>
         public string Format { get; set; }
 
-        /// <summary>selected (MessageIds), folders (Folders), search (SearchTerms/Search) albo all.</summary>
+        /// <summary>selected (MessageIds), folders (Folders), search (SearchTerms/Search) or all.</summary>
         public string Mode { get; set; } = "selected";
 
         public Guid[] MessageIds { get; set; }
 
-        /// <summary>Ścieżki folderów użytkownika, np. <c>Inbox</c> albo <c>Projekty/Alfa</c>.</summary>
+        /// <summary>Paths of folders of the user, e.g. Inbox or Projects/Alpha.</summary>
         public string[] Folders { get; set; }
 
         public bool IncludeSubfolders { get; set; }
@@ -128,16 +128,19 @@ namespace Huherko.FakeSmtp.Server.Export
 
         public DateTime? DateTo { get; set; }
 
-        /// <summary>Eksport zakresu innego użytkownika; wymaga EXPORT_OTHER_USERS.</summary>
+        /// <summary>Export of the messages of another user; needs EXPORT_OTHER_USERS.</summary>
         public Guid? TargetUserId { get; set; }
 
-        /// <summary>Klucze kolumn w kolejności (CSV, XLSX). Puste = zestaw domyślny.</summary>
+        /// <summary>Keys of the columns in order (CSV, XLSX). Empty = default set.</summary>
         public string[] Columns { get; set; }
 
-        /// <summary>Opcje formatu: delimiter (comma|semicolon), bom (true|false), header (true|false), sheetPerFolder (true|false).</summary>
+        /// <summary>
+        /// Options of the format: delimiter (comma|semicolon), bom (true|false), header (true|false), sheetPerFolder
+        /// (true|false).
+        /// </summary>
         public Dictionary<string, string> Options { get; set; }
 
-        /// <summary>Szablon, z którego uzupełniane są puste pola żądania.</summary>
+        /// <summary>Template that fills the empty fields of the request.</summary>
         public Guid? TemplateId { get; set; }
     }
 

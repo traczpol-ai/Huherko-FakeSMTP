@@ -63,7 +63,7 @@ namespace Huherko.FakeSmtp.Server.Identity
         public DateTime CreatedAt { get; init; }
         public DateTime? LastUsedAt { get; init; }
 
-        /// <summary>Passkey może być synchronizowany między urządzeniami (BE). False = związany z jednym urządzeniem.</summary>
+        /// <summary>The passkey can be synchronised between devices (BE). False = bound to one device.</summary>
         public bool Synced { get; init; }
         public string Transports { get; init; }
     }
@@ -106,19 +106,21 @@ namespace Huherko.FakeSmtp.Server.Identity
 
     public sealed class PasskeySettingsView
     {
-        /// <summary>Passkey wymagany od wszystkich kont lokalnych z rolą User (globalnie).</summary>
+        /// <summary>A passkey is required from all local accounts with the role User (globally).</summary>
         public bool RequireForAllLocalUsers { get; init; }
 
-        /// <summary>Tylko do odczytu: serwer przyjmuje wyłącznie passkeys związane z urządzeniem (<c>Passkeys:RequireDeviceBound</c>).</summary>
+        /// <summary>Read only: the server accepts only device-bound passkeys (Passkeys:RequireDeviceBound).</summary>
         public bool DeviceBoundOnly { get; init; }
 
-        /// <summary>Konta lokalne z rolą User (włączone), których dotyczy wymaganie globalne.</summary>
+        /// <summary>Local accounts with the role User (enabled) to which the global requirement applies.</summary>
         public int LocalUsers { get; init; }
 
-        /// <summary>Z nich konta bez żadnego używalnego passkey (zobaczą stronę rejestracji przy następnym logowaniu).</summary>
+        /// <summary>
+        /// Of these, accounts without any usable passkey (they see the registration page at the next sign-in).
+        /// </summary>
         public int UsersWithoutPasskey { get; init; }
 
-        /// <summary>Konta z własną flagą wymagania (niezależnie od globalnej).</summary>
+        /// <summary>Accounts with their own requirement flag (independent of the global one).</summary>
         public int UsersRequiredIndividually { get; init; }
 
         public int SessionsEnded { get; init; }

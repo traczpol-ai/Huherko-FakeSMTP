@@ -98,11 +98,14 @@ function snippetOf(section: Section, words: string[]): string {
     return (start > 0 ? "…" : "") + text + (start + 170 < section.body.length ? "…" : "");
 }
 
+/** Reference texts for few readers: they mention everything, so the articles about the functions go first. */
+const SPECIAL = new Set(["api", "developer", "changes"]);
+
 function run(index: SearchIndex, words: string[]): WikiSearchResult[] {
     const out: WikiSearchResult[] = [];
     for (const entry of index) {
         for (const section of entry.sections) {
-            const score = scoreSection(entry, section, words);
+            const score = scoreSection(entry, section, words) * (SPECIAL.has(entry.article.category) ? 0.6 : 1);
             if (score > 0) {
                 out.push({
                     article: entry.article.slug, title: entry.article.title, category: entry.article.category,

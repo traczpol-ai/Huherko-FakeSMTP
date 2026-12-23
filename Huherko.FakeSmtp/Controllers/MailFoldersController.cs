@@ -29,7 +29,9 @@ namespace Huherko.FakeSmtp.Controllers
         {
             public string Name { get; set; }
 
-            /// <summary>Folder nadrzędny (puste = poziom główny). Przy zmianie folderu: <c>moveToRoot</c> przenosi na poziom główny.</summary>
+            /// <summary>
+            /// Parent folder (empty = top level). When a folder is changed, moveToRoot moves it to the top level.
+            /// </summary>
             public Guid? ParentId { get; set; }
 
             public bool MoveToRoot { get; set; }

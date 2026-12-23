@@ -1,9 +1,9 @@
 namespace Huherko.FakeSmtp.ApiModel
 {
-    /// <summary>Załącznik wiadomości na płaskiej liście (<c>GET api/messages/{id}/attachments</c>).</summary>
+    /// <summary>Attachment of a message in the flat list (GET api/messages/{id}/attachments).</summary>
     public class MessageAttachment
     {
-        /// <summary>Identyfikator części MIME (do <c>api/messages/{id}/part/{partId}/content</c>).</summary>
+        /// <summary>Identifier of the MIME part (for api/messages/{id}/part/{partId}/content).</summary>
         public string PartId { get; set; }
 
         public string FileName { get; set; }
@@ -14,10 +14,10 @@ namespace Huherko.FakeSmtp.ApiModel
 
         public bool IsInline { get; set; }
 
-        /// <summary>Przybliżony rozmiar części w bajtach (w postaci zakodowanej w wiadomości).</summary>
+        /// <summary>Approximate size of the part in bytes (as encoded in the message).</summary>
         public int Size { get; set; }
 
-        /// <summary>Względny adres pobrania (wymaga tego samego uwierzytelnienia co reszta API).</summary>
+        /// <summary>Relative address of the download (needs the same authentication as the rest of the API).</summary>
         public string Url { get; set; }
     }
 }

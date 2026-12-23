@@ -3,9 +3,9 @@ using System;
 namespace Huherko.FakeSmtp.DbModel
 {
     /// <summary>
-    /// Jawny dostęp do jednej wiadomości (ADR-061), niezależny od reguł ACL po odbiorcach: dla użytkownika
-    /// (<see cref="UserId"/>) albo grupy użytkowników (<see cref="UserGroupId"/>), dokładnie jedno z dwóch.
-    /// Nadawany przy imporcie .eml/.msg; ustala widoczność wiadomości, nie zmienia indywidualnych folderów ani stanu.
+    /// Explicit access to one message, independent of the access rules: for a user (UserId) or a user group
+    /// (UserGroupId), exactly one of the two. Given when an .eml/.msg file is imported; it decides who sees the message
+    /// and changes no folders or states.
     /// </summary>
     public class MessageAccessGrant
     {
