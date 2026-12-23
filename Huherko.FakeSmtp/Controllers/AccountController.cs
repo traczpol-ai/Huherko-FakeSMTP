@@ -355,7 +355,8 @@ namespace Huherko.FakeSmtp.Controllers
 
         private void NoStore()
         {
-            Response.Headers.CacheControl = "no-store";
+            // Both directives: the antiforgery service sets the same two and logs a warning when it has to replace a different value.
+            Response.Headers.CacheControl = "no-cache, no-store";
         }
     }
 }

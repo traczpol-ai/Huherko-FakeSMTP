@@ -29,6 +29,10 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
+  # git prints a long hint in every checkout when it is not told the name of the first branch.
+  GIT_CONFIG_COUNT: '1'
+  GIT_CONFIG_KEY_0: init.defaultBranch
+  GIT_CONFIG_VALUE_0: master
   DOTNET_NOLOGO: 'true'
   DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
   # S8-005: this workflow drives the instance with scanners / load far above normal use; the API rate limit is tested by security-stage8 (default values).

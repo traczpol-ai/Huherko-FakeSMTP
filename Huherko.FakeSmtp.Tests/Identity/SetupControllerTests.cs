@@ -89,7 +89,7 @@ namespace Huherko.FakeSmtp.Tests.Identity
             result.Content.Should().Contain("Administrator Login").And.Contain("Confirm Password").And.Contain("req-token");
             result.Content.Should().Contain("<title>Huherko FakeSMTP - setup</title>").And.Contain("Based on smtp4dev (BSD 3-Clause license");
             result.Content.Should().NotContain("name=\"token\"");
-            controller.Response.Headers.CacheControl.ToString().Should().Be("no-store");
+            controller.Response.Headers.CacheControl.ToString().Should().Be("no-cache, no-store");
             controller.Response.Headers.ContentSecurityPolicy.ToString().Should().Contain("frame-ancestors 'none'");
         }
 

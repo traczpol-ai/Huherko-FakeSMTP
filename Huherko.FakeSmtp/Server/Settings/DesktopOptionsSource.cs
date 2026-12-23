@@ -2,6 +2,6 @@
 {
     public record DesktopOptionsSource
     {
-        public bool? MinimiseToTrayIcon;
+        public bool? MinimiseToTrayIcon { get; set; }
     }
 }

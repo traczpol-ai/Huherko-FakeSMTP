@@ -2,20 +2,9 @@
   "note": "Triage of scanner results. A rule hides a finding only with a written reason; the finding stays visible under False positives in the report.",
   "false_positives": [
     {
-      "source": "semgrep:csharp.dotnet.security.use_deprecated_cipher_algorithm.use_deprecated_cipher_algorithm",
-      "location_contains": "AUTH_SASL_Client_Ntlm.cs",
-      "reason": "DES is mandated by the NTLM protocol; the class is an outbound SASL client that nothing in the product references (dead code in the vendored LumiSoft library)."
-    },
-    {
       "source": "osv-scanner",
       "location_contains": "third_party/",
       "reason": "Vendored WiX test data (packages.config of a sample project); not built into or shipped with the product."
-    },
-    {
-      "source": "*",
-      "location_contains": "AUTH_SASL_Client_Ntlm.cs",
-      "reason": "Same dead NTLM client class as above: DES-ECB is part of the NTLM protocol and nothing references the class.",
-      "title": "use_ecb_mode"
     },
     {
       "source": "*",
@@ -42,9 +31,114 @@
       "reason": "Same ZAP Luhn false positive as for /api/messages/. ZAP sends the text 'id' where the route takes a GUID, so ASP.NET answers 400 with a ProblemDetails body before the controller runs; the only digit runs are in the random traceId (evidence in run 51346195461: 50291190896005, a 400 response). The same commit passed in a parallel run."
     },
     {
-      "source": "trivy:DS-0002",
-      "location_contains": ".devcontainer/",
-      "reason": "Development container for contributors; never deployed."
+      "source": "codeql:cs/user-controlled-bypass",
+      "location_contains": "Controllers/AccountController.cs",
+      "reason": "The condition only refuses a request without a passkey answer (400). The sign-in itself is decided afterwards by PasskeyService.CompleteLoginAsync with a one-time ticket and a signature check."
+    },
+    {
+      "source": "codeql:cs/exposure-of-sensitive-information",
+      "location_contains": "Server/Export/TabularWriters.cs",
+      "reason": "This is the export writer: writing message fields into the file that the user asked for is its purpose. Which columns a user may export is checked before the job starts (export permissions, Bcc permission)."
+    },
+    {
+      "source": "codeql:cs/web/unvalidated-url-redirection",
+      "location_contains": "Huherko.FakeSmtp/Startup.cs",
+      "reason": "The target always starts with the fixed ServerOptions:BasePath followed by a slash; only the query string of the same request is appended, so the host cannot be changed."
+    },
+    {
+      "source": "codeql:cs/web/unvalidated-url-redirection",
+      "location_contains": "Controllers/EntraAuthController.cs",
+      "reason": "The target is the sign-in address of Microsoft Entra ID from the discovery document of the tenant that the administrator configured; user input appears only in encoded query values."
+    },
+    {
+      "source": "codeql:cs/cleartext-storage-of-sensitive-information",
+      "location_contains": "Server/Audit/AuditLog.cs",
+      "reason": "The audit log stores who did what. Passwords, tokens and keys are never put into an entry (guarded by the audit tests: changed secrets are recorded by name only)."
+    },
+    {
+      "source": "codeql:js/missing-origin-check",
+      "location_contains": "src/workers/htmlValidationWorker.ts",
+      "reason": "A dedicated web worker gets messages only from the page that created it; event.origin is always empty there. The rule is about window messages."
+    },
+    {
+      "source": "codeql:js/missing-origin-check",
+      "location_contains": "src/workers/htmlCompatibilityWorker.ts",
+      "reason": "A dedicated web worker gets messages only from the page that created it; event.origin is always empty there. The rule is about window messages."
+    },
+    {
+      "source": "zap:10055",
+      "title": "CSP: Wildcard Directive",
+      "classification": "accepted-risk",
+      "reason": "The preview shows remote images, styles and fonts when an administrator switches the HTML sanitiser off for a message, so these three directives allow http(s) hosts. Scripts, frames and connections stay limited to this server."
+    },
+    {
+      "source": "zap:10055",
+      "title": "CSP: style-src unsafe-inline",
+      "classification": "accepted-risk",
+      "reason": "Element Plus and Vue set inline styles. Inline scripts stay blocked."
+    },
+    {
+      "source": "zap:10055",
+      "title": "CSP: Notices",
+      "reason": "The notice says that report-uri is replaced by report-to. report-uri is kept, because not every supported browser sends reports to report-to."
+    },
+    {
+      "source": "zap:90004",
+      "title": "Cross-Origin-Embedder-Policy Header Missing or Invalid",
+      "reason": "Cross-origin isolation is only needed for SharedArrayBuffer, which the panel does not use. require-corp would block the remote images of a message shown without the sanitiser."
+    },
+    {
+      "source": "zap:2",
+      "title": "Private IP Disclosure",
+      "location_contains": "/assets/",
+      "reason": "The addresses are examples in the wiki and in placeholders of the settings (for example 10.0.0.0/8), not addresses of the server."
+    },
+    {
+      "source": "zap:10010",
+      "title": "Cookie No HttpOnly Flag",
+      "description_contains": "XSRF-TOKEN",
+      "reason": "The panel has to read the antiforgery token from this cookie and send it back in a header (double submit). The session cookie is HttpOnly."
+    },
+    {
+      "source": "zap:10027",
+      "title": "Information Disclosure - Suspicious Comments",
+      "location_contains": "/assets/",
+      "reason": "Words such as \"from\" or \"select\" in the minified libraries and in the wiki texts of the panel; no comment about the system."
+    },
+    {
+      "source": "zap:100001",
+      "title": "Unexpected Content-Type was returned",
+      "reason": "The API scan also opens the start page, which is the HTML page of the panel and not an API answer."
+    },
+    {
+      "source": "zap:100000",
+      "title": "A Client Error response code was returned by the server",
+      "reason": "The active scan sends invalid values on purpose; a 4xx answer is the expected refusal."
+    },
+    {
+      "source": "zap:10109",
+      "title": "Modern Web Application",
+      "reason": "Information from ZAP about what it recognised, not a weakness. API answers are sent with no-store; only the static files of the panel may be cached."
+    },
+    {
+      "source": "zap:10049",
+      "title": "Non-Storable Content",
+      "reason": "Information from ZAP about what it recognised, not a weakness. API answers are sent with no-store; only the static files of the panel may be cached."
+    },
+    {
+      "source": "zap:10049",
+      "title": "Storable and Cacheable Content",
+      "reason": "Information from ZAP about what it recognised, not a weakness. API answers are sent with no-store; only the static files of the panel may be cached."
+    },
+    {
+      "source": "zap:10111",
+      "title": "Authentication Request Identified",
+      "reason": "Information from ZAP about what it recognised, not a weakness. API answers are sent with no-store; only the static files of the panel may be cached."
+    },
+    {
+      "source": "zap:10112",
+      "title": "Session Management Response Identified",
+      "reason": "Information from ZAP about what it recognised, not a weakness. API answers are sent with no-store; only the static files of the panel may be cached."
     }
   ]
 }

@@ -6,7 +6,6 @@
 <script lang="ts">
     import { Component, Vue, Prop, Watch, toNative } from 'vue-facing-decorator'
 
-import MessagesController from "../ApiClient/MessagesController";
 import Message from "../ApiClient/Message";
 import AttachmentSummary from "../ApiClient/AttachmentSummary";
 import MessageEntitySummary from "../ApiClient/MessageEntitySummary";
@@ -20,7 +19,7 @@ import MessageEntitySummary from "../ApiClient/MessageEntitySummary";
 
 
     @Watch("message")
-    async onMessageChanged(value: Message | null, oldValue: Message | null) {
+    async onMessageChanged() {
 
         await this.setAttachments();
     }

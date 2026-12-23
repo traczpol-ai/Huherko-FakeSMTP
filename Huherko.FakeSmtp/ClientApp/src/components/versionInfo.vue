@@ -4,7 +4,7 @@
 
 <script lang="ts">
 
-    import { Component, Vue, Prop, toNative } from 'vue-facing-decorator';
+    import { Component, Vue, toNative } from 'vue-facing-decorator';
 import Info from "../ApiClient/VersionInfo";
 import VersionController from "../ApiClient/VersionController";
 

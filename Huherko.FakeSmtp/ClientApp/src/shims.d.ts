@@ -1,8 +1,3 @@
-declare module "srcdoc-polyfill" {
-   
-    export function set(iframe: HTMLIFrameElement, html : string): void;
-}
-
 declare module "vue2-ace-editor" {
     interface AceEditor {
 

@@ -52,7 +52,7 @@ def page(browser, ui_server, request):
     pg.errors = []
     pg.on("pageerror", lambda e: pg.errors.append(str(e)))
     # console errors that are noise: library polyfill warning, resource 401s before login (checked via responses below)
-    pg.on("console", lambda m: pg.errors.append(m.text) if m.type == "error" and not re.search(r"favicon|srcdoc-polyfill|Failed to load resource", m.text) else None)
+    pg.on("console", lambda m: pg.errors.append(m.text) if m.type == "error" and not re.search(r"favicon|Failed to load resource", m.text) else None)
     pg.bad_responses = []
     pg.on("response", lambda r: pg.bad_responses.append((r.status, r.url)) if r.status >= 400 and "/api/" in r.url
           and not (r.status == 401 and re.search(r"/api/(account/me|clientsettings|branding)", r.url, re.I)) else None)

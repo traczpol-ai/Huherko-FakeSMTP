@@ -1406,7 +1406,7 @@ namespace Huherko.FakeSmtp.Server
 
             if (deniedRecipients.Count > 0 || sendDecisions.Count == 0)
             {
-                log.Information("Send blocked by relay rules. Recipients: {recipients}", deniedRecipients);
+                log.Information("Send blocked by relay rules. Recipients: {recipients}", deniedRecipients.Select(LogText.SingleLine).ToArray());
                 throw new Relay.ExternalDeliveryDisabledException(Relay.ExternalDeliveryDisabledException.NotAllowedByRules(deniedRecipients));
             }
 

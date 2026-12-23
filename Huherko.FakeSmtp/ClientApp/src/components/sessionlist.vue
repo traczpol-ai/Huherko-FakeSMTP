@@ -178,8 +178,7 @@
         formatDate(
             row: number,
             column: number,
-            cellValue: Date,
-            index: number
+            cellValue: Date
         ): string {
             return cellValue?.toLocaleString();
         }
@@ -322,7 +321,7 @@
                 this.connection.on("sessionschanged", () => {
                     this.refresh(true);
                 });
-                this.connection.on("sessionupdated", (sessionId: string) => {
+                this.connection.on("sessionupdated", () => {
                     this.refresh(true);
                 });
                 this.connection.addOnConnectedCallback(() => this.refresh(true));

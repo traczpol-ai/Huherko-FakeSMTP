@@ -24,6 +24,33 @@ namespace Huherko.FakeSmtp.Tests.SecurityAudit
             context.Response.Headers["Permissions-Policy"].ToString().Should().Contain("camera=()");
         }
 
+        [Theory]
+        [InlineData("https", "smtp.example.test", true)]
+        [InlineData("http", "localhost", true)]
+        [InlineData("http", "127.0.0.1", true)]
+        [InlineData("http", "[::1]", true)]
+        [InlineData("http", "smtp.example.test", false)]
+        public void CrossOriginHeaders_AreSentWhereBrowsersUseThem(string scheme, string host, bool opener)
+        {
+            var context = new DefaultHttpContext();
+            context.Request.Scheme = scheme;
+            context.Request.Host = new HostString(host);
+
+            BaselineResponsePolicy.ApplyCrossOriginHeaders(context);
+
+            context.Response.Headers["Cross-Origin-Opener-Policy"].ToString().Should().Be(opener ? "same-origin" : "");
+            context.Response.Headers["Cross-Origin-Resource-Policy"].ToString().Should().Be("same-origin");
+        }
+
+        [Fact]
+        public void OnlyTheMalformedFormKey_IsLeftOutOfTheErrorLog()
+        {
+            BaselineResponsePolicy.IsMalformedFormKey(new ArgumentException("The key '[' is invalid JQuery syntax because it is missing a closing bracket.")).Should().BeTrue();
+            BaselineResponsePolicy.IsMalformedFormKey(new ArgumentException("other")).Should().BeFalse();
+            BaselineResponsePolicy.IsMalformedFormKey(new InvalidOperationException("invalid JQuery syntax")).Should().BeFalse();
+            BaselineResponsePolicy.IsMalformedFormKey(null).Should().BeFalse();
+        }
+
         [Fact]
         public void Hsts_IsSentOnlyOnHttps_WithConfiguredMaxAge_AndNoPreload()
         {

@@ -35,7 +35,7 @@ A proxy that adds a script to the pages is a usual reason. Set `ContentSecurityP
 | Cookie sessions only for the panel | on | `ServerOptions:RequireApiTokenForExternalClients` |
 | Cleaning of message HTML | on | `ServerOptions:DisableMessageSanitisation` |
 
-Always active: protection against request forgery for every change, session cookies that scripts cannot read, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, no storing of messages in the browser cache, a sandbox for the message preview.
+Always active: protection against request forgery for every change, session cookies that scripts cannot read, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, `Cross-Origin-Resource-Policy`, `Cross-Origin-Opener-Policy` (over HTTPS and on localhost), no storing of messages in the browser cache, a sandbox for the message preview.
 
 ## Example
 

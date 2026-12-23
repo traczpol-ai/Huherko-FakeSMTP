@@ -16,12 +16,20 @@ A new wiki in the panel and on GitHub, the last Polish texts of the panel and th
 ### Changed
 - External components updated to the latest stable versions: NuGet Acornima 1.9.6, Html2Markdown 9.0.0.26 (a new major version, used only by the terminal interface), HtmlAgilityPack 1.13.2, System.Linq.Dynamic.Core 1.8.2; npm (panel) axios 1.23.0 and small transitive updates; build and test tools dotnet-ef 11.0.1, Semgrep 1.190.0, OSV-Scanner 2.8.1, OWASP ZAP 2.17.1, k6 2.4.0, Playwright 1.66.1. .NET 11.0.1, WiX 7.0.1, the GitHub Actions and all other packages were already current. TypeScript stays at 6.0.3, because typescript-eslint does not support TypeScript 7 yet.
 - The descriptions of the API operations in the API browser and in the API document are in English.
+- When the database file is damaged, the program stops at the start with one message that names the file and says what to do, instead of an error report with a stack trace.
+- Less noise in the server log: normal steps of a database update and broken form requests from outside are no longer logged as warnings or errors.
+- The old library `srcdoc-polyfill` is removed from the panel, and `lodash.isequal`, which is no longer maintained, is replaced by `fast-deep-equal`.
 
 ### Fixed
 - The API browser no longer keeps requests that can contain a password or a token (relay rules, certificates, server settings and others) in its history; entries stored by an older version are removed.
+- Desktop app: the option "Minimise to system notification tray icon" had no effect and was not saved. It works now and is off by default.
 - The old wiki described the removal of data by the uninstaller, passkeys, the relay server and several default values wrongly.
 - The installer no longer mixes Polish into its windows: the titles of the removal and update windows, one line of the installation log and the progress texts of Windows Installer itself ("Stopping services"), which Windows showed in the language of the system.
 - The last Polish texts of the web panel are in English: the About window and its link on the sign-in page, the messages after saving a user or a listener, and the note under the access rule preview.
+
+### Security
+- Every response has the header `Cross-Origin-Resource-Policy: same-origin`, and over HTTPS and on localhost also `Cross-Origin-Opener-Policy: same-origin`, so other websites cannot embed files of the panel or keep a link to its window.
+- Line breaks in values that come from a client cannot add false lines to the server log any more (deleting all messages, blocked relay).
 
 ### Upgrade notes
 - Update directly from an earlier version; no settings have to be changed.

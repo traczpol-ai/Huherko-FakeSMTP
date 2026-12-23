@@ -1336,7 +1336,7 @@ namespace Huherko.FakeSmtp.Controllers
         [SwaggerResponse(System.Net.HttpStatusCode.OK, typeof(void), Description = "")]
         public async Task DeleteAll(string mailboxName = MailboxOptions.DEFAULTNAME)
         {
-            log.Information("Deleting all messages. Mailbox: {mailboxName}", mailboxName);
+            log.Information("Deleting all messages. Mailbox: {mailboxName}", LogText.SingleLine(mailboxName));
             AccessPrincipal principal = await GetAccessPrincipal();
             // S11-030: the number of messages that were really deleted; a count made before differed when mail arrived in between.
             int count = await messagesRepository.DeleteAllMessagesInScope(mailboxName, principal);

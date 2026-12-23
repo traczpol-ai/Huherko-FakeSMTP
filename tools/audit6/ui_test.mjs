@@ -34,7 +34,7 @@ function newContext(opts = {}) {
 }
 function watch(page) {
   page.on('response', r => { if (r.status() >= 500) serverErrors.push(`${r.status()} ${r.url()}`); });
-  page.on('console', m => { if (m.type() === 'error' && !/srcdoc-polyfill|favicon|srcdoc-polyfill|Failed to load resource.*(401|403|404)|violates the following Content Security Policy/.test(m.text())) consoleErrors.push(m.text().slice(0, 200)); });
+  page.on('console', m => { if (m.type() === 'error' && !/favicon|Failed to load resource.*(401|403|404)|violates the following Content Security Policy/.test(m.text())) consoleErrors.push(m.text().slice(0, 200)); });
   page.on('pageerror', e => consoleErrors.push('pageerror: ' + String(e).slice(0, 200)));
 }
 

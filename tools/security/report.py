@@ -245,7 +245,8 @@ def apply_triage(path):
     for f in findings:
         for rule in t.get("false_positives", []):
             if (rule["source"] == f["source"] or rule["source"] == "*") and (not rule.get("location_contains") or rule["location_contains"] in f["location"]) \
-                    and (not rule.get("title") or rule["title"] == f["title"]):
+                    and (not rule.get("title") or rule["title"] == f["title"]) \
+                    and (not rule.get("description_contains") or rule["description_contains"] in f["description"]):
                 f["classification"] = rule.get("classification", "false-positive")
                 f["status"] = ("triaged: " if f["classification"] == "false-positive" else "accepted, owner to confirm: ") + rule["reason"]
 

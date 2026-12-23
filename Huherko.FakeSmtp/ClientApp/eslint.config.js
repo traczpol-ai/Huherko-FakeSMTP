@@ -19,10 +19,10 @@ export default defineConfigWithVueTs(
         },
     },
     {
-        // Jak w @vue/eslint-config-typescript 13: nieużyte zmienne jako ostrzeżenia reguły TS.
+        // Unused variables fail the build, so that warnings cannot pile up.
         rules: {
             "no-unused-vars": "off",
-            "@typescript-eslint/no-unused-vars": "warn",
+            "@typescript-eslint/no-unused-vars": "error",
         },
     },
     {

@@ -27,6 +27,10 @@ concurrency:
   cancel-in-progress: true
 
 env:
+  # git prints a long hint in every checkout when it is not told the name of the first branch.
+  GIT_CONFIG_COUNT: '1'
+  GIT_CONFIG_KEY_0: init.defaultBranch
+  GIT_CONFIG_VALUE_0: master
   DOTNET_NOLOGO: 'true'
   DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
 
@@ -165,6 +169,7 @@ jobs:
       - name: Table of the categories
         env:
           NEEDS: ${{ toJSON(needs) }}
+        shell: bash
         run: |
           rc=0
           python3 tools/audit11/category_report.py write --runs artifacts/audit11-runs/runs.json --matrix artifacts/audit11-policy/matrix.json \

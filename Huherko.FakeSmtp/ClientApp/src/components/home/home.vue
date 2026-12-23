@@ -240,7 +240,6 @@
     import HubConnectionStatus from "@/components/hubconnectionstatus.vue";
     import { Splitpanes, Pane } from 'splitpanes';
     import 'splitpanes/dist/splitpanes.css';
-    import { ElIcon } from "element-plus";
     import { defineAsyncComponent } from "vue";
     import { Watch } from "vue-facing-decorator";
     import { tabGroups, tabGroupOf, tabLabels, settingsPanelRoutes } from "@/components/utils/tabGroups";

@@ -32,9 +32,9 @@ function parseWarning(warning: string, isError: boolean): CompatibilityWarning {
     details.isError = isError;
 
     if (details.feature.endsWith(" element")) {
-      details.url = `https://www.caniemail.com/features/html-${details.feature.replace("<", "").replace("> element", "")}/`;
+      details.url = `https://www.caniemail.com/features/html-${details.feature.replace(/ element$/, "").replace(/[<>]/g, "")}/`;
     } else {
-      details.url = `https://www.caniemail.com/features/css-${details.feature.replace(":", "-")}/`;
+      details.url = `https://www.caniemail.com/features/css-${details.feature.replace(/:/g, "-")}/`;
     }
   } else {
     details.type = warning;

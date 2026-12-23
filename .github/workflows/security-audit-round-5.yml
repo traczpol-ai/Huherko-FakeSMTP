@@ -20,6 +20,10 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
+  # git prints a long hint in every checkout when it is not told the name of the first branch.
+  GIT_CONFIG_COUNT: '1'
+  GIT_CONFIG_KEY_0: init.defaultBranch
+  GIT_CONFIG_VALUE_0: master
   DOTNET_NOLOGO: 'true'
   DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
   # S8-005: this workflow drives the instance with scanners / load far above normal use; the API rate limit is tested by security-stage8 (default values).
@@ -77,7 +81,7 @@ jobs:
             --imaptlsmode=StartTls --pop3tlsmode=ImplicitTls \
             --tlscertificate="$PWD/out/tls/cert.pfx" --tlscertificatepassword=tlstest > out/tls-b.log 2>&1 &
           for port in 5101 5102; do
-            for i in $(seq 1 60); do curl -fsS -o /dev/null "http://127.0.0.1:$port/api/account/me" && break; sleep 2; done
+            for i in $(seq 1 60); do curl -fs -o /dev/null "http://127.0.0.1:$port/api/account/me" && break; sleep 2; done
           done
       - name: TLS tests (tools/security/tls_mail_checks.py)
         run: |

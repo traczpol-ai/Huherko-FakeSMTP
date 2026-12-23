@@ -39,6 +39,7 @@ def test_a_correct_workflow_has_no_problems():
     ("echo ok", "echo ${{ github.event.pull_request.title }}", "event text"),
     ("echo ok", "echo ${{ github.head_ref }}", "event text"),
     ("echo ok", "echo ${{ secrets.DEPLOY_KEY }}", "secret DEPLOY_KEY"),
+    ("echo ok", "python3 check.py | tee out.txt", "without pipefail"),
 ])
 def test_each_rule_finds_its_violation(old, new, expected):
     assert old in GOOD

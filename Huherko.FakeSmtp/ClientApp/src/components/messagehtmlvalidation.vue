@@ -82,7 +82,7 @@
         }
 
         @Watch("message")
-        async onMessageChanged(value: Message | null, oldValue: Message | null) {
+        async onMessageChanged() {
 
             await this.loadMessage();
         }

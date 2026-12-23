@@ -16,6 +16,10 @@ permissions:
   contents: read
 
 env:
+  # git prints a long hint in every checkout when it is not told the name of the first branch.
+  GIT_CONFIG_COUNT: '1'
+  GIT_CONFIG_KEY_0: init.defaultBranch
+  GIT_CONFIG_VALUE_0: master
   DOTNET_NOLOGO: 'true'
   DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
 
@@ -66,6 +70,7 @@ jobs:
           python3 tools/qa/flaky.py run --repeat 3 --seeds 11,22 --out out/flaky
           --suite "tests/test_contract.py tests/test_protocol_conformance.py tests/test_protocol_edges.py tests/test_idempotency.py tests/test_configuration_observability.py tests/test_api_messages.py tests/test_smtp_flow.py tests/test_regressions.py"
       - name: Analyse
+        shell: bash
         run: python3 tools/qa/flaky.py analyze --dir out/flaky --out out/flaky/flaky-report | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
