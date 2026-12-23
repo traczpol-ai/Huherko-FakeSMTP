@@ -70,6 +70,8 @@ jobs:
             files: tests/test_contract.py tests/test_protocol_conformance.py tests/test_protocol_edges.py tests/test_idempotency.py
           - suite: configuration-observability
             files: tests/test_configuration_observability.py
+          - suite: log-files-wazuh
+            files: tests/test_file_logs.py tests/test_wazuh_rules.py
           - suite: property-differential
             files: tests/test_property_differential.py
           - suite: soak-script
