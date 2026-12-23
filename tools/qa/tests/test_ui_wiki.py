@@ -75,6 +75,8 @@ def test_every_article_renders_without_errors(page):  # noqa: F811
             return { length: t.length, raw, wide: c.scrollWidth > c.clientWidth + 1, ids: [...c.querySelectorAll('[id]')].map(e => e.id) }; }""")
         if state["length"] < 300 or state["raw"] or state["wide"] or len(set(state["ids"])) != len(state["ids"]):
             problems.append((slug, state["length"], state["raw"][:2], state["wide"]))
+        if page.context.browser.browser_type.name == "webkit":
+            page.wait_for_timeout(300)  # WebKit allows 100 changes of the address in 10 seconds; no person opens articles that fast
     assert not problems, problems
     assert not page.errors and not page.bad_responses, (page.errors, page.bad_responses)
 
