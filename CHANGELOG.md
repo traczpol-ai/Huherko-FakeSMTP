@@ -6,7 +6,9 @@ This file is maintained with every release (see [docs/releasing.md](docs/releasi
 
 Requirements (unchanged since 1.0.8): Windows 10 1809 / Server 2019+, x64, PowerShell 7.4+. Since 1.0.5 the package and MSI are self-contained.
 
-## [Unreleased]
+## [1.0.27] - 2026-12-23
+
+Stricter SMTP, the `Bcc` header only for users with the permission, and an installer in English. **This release has breaking changes**: read the first section and the upgrade notes before the update. One database migration.
 
 ### Breaking changes
 - SMTP: `MAIL` is refused with `503` until the client sent `EHLO` or `HELO`. After `STARTTLS` the client has to greet again. Mail programs and libraries always do this; a hand-written script may need one more line.
