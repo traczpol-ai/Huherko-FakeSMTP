@@ -22,7 +22,7 @@ status: verified
 
 | Filter | Meaning |
 | --- | --- |
-| days, From, To | by default the last day; up to 31 days or any period |
+| days, From, To | by default the last day; up to 365 days or any period |
 | Category, Event | area or exact name |
 | Outcome | Success, Failure, Denied |
 | Actor, Target | who did it, and to what |

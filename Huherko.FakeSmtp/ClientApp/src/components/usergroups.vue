@@ -3,6 +3,7 @@
         <el-alert v-for="(e, i) in errors" :key="i" type="error" show-icon :closable="false" class="ug-error" :title="e" />
         <div class="ug-toolbar">
             <el-button id="usergroups-new" type="primary" icon="Plus" @click="openEditor(null)">New group</el-button>
+            <helplink article="user-groups" />
         </div>
         <el-table id="usergroups-table" :data="groups" v-loading="loading" stripe empty-text="No groups">
             <el-table-column label="Name" min-width="140">

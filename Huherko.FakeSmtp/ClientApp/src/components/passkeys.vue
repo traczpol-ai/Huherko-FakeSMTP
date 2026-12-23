@@ -1,6 +1,7 @@
 <template>
     <el-dialog :model-value="modelValue" @update:model-value="$emit('update:modelValue', $event)" title="Passkeys" width="720px"
                append-to-body destroy-on-close id="passkeys-dialog" @open="load">
+        <template #header="{ titleId, titleClass }"><span :id="titleId" :class="titleClass">Passkeys</span><helplink article="passkeys" /></template>
         <div v-loading="loading">
             <el-alert v-for="(e, i) in errors" :key="'e' + i" type="error" show-icon :closable="false" class="passkeys-alert passkeys-error" :title="e" />
 

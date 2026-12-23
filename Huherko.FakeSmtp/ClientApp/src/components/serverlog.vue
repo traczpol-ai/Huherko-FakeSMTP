@@ -36,6 +36,7 @@
                     <el-icon><search /></el-icon>
                 </template>
             </el-input>
+            <helplink article="server-log" />
         </div>
 
         <div v-loading.body="loading" class="vfillpanel fill">

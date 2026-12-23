@@ -7,6 +7,7 @@
         <el-alert v-for="(e, i) in errors" :key="i" type="error" show-icon :closable="false" class="ao-error" :title="e" />
         <div class="ao-toolbar">
             <el-button id="aclobjects-new" type="primary" icon="Plus" @click="openEditor(null)">New group</el-button>
+            <helplink article="object-groups" />
         </div>
         <el-table id="aclobjects-table" :data="groups" v-loading="loading" stripe empty-text="No object groups">
             <el-table-column label="Name" min-width="140">

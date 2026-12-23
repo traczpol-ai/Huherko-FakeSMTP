@@ -1,10 +1,29 @@
 /** Pure rules of the API browser, kept apart from the component so that they can be unit-tested. */
 
-/** Bodies of these endpoints can hold passwords or tokens, so they are never written to history or saved requests. */
-export const sensitivePath = /\/(account|password|tokens?|login|entra)\b/i;
+/**
+ * Bodies of these endpoints can hold passwords, tokens or scripts, so they never go to the history, to saved requests or
+ * into the examples: accounts and sign-in, users (temporary passwords), relay rules (password of the target server),
+ * certificates and the server settings.
+ */
+export const sensitivePath = /\/api\/(?:[^/?]+\/)*(account|password|reset-password|tokens?|api-tokens|login|passkeys|entra|users|legacy-users|relay-rules|tls-certificate|server)(?![\w-])/i;
+
+const secretKey = /pass(word|phrase|wd)?|secret|token|credential|private.?key|api.?key|authorization|cookie/i;
 
 export function isSensitivePath(path: string): boolean {
     return sensitivePath.test(path);
+}
+
+function hasSecret(value: unknown): boolean {
+    if (Array.isArray(value)) { return value.some(hasSecret); }
+    if (value === null || typeof value !== "object") { return false; }
+    return Object.entries(value).some(([key, v]) => (secretKey.test(key) && v !== null && v !== "" && typeof v !== "boolean") || hasSecret(v));
+}
+
+/** The second line of defence next to the path: a body with a field that looks like a secret is not kept either. */
+export function mayKeepBody(path: string, body: string | null | undefined): boolean {
+    if (!body?.trim()) { return true; }
+    if (isSensitivePath(path)) { return false; }
+    try { return !hasSecret(JSON.parse(body)); } catch { return false; }
 }
 
 export interface UrlParam { name: string; }
@@ -58,8 +77,7 @@ const csq = (v: string) => "\"" + v.replace(/\\/g, "\\\\").replace(/"/g, "\\\"")
  */
 export function buildSnippet(lang: SnippetLanguage, req: SnippetRequest): string {
     const method = req.method.toUpperCase();
-    const sensitive = isSensitivePath(req.url);
-    const hasBody = !["GET", "HEAD"].includes(method) && !!req.body?.trim() && !sensitive;
+    const hasBody = !["GET", "HEAD"].includes(method) && !!req.body?.trim() && !isSensitivePath(req.url);
     const body = hasBody ? req.body!.trim() : "";
     switch (lang) {
         case "curl":

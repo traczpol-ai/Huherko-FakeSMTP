@@ -22,16 +22,16 @@ related: project-structure, smtp-processing, extend
 | --- | --- |
 | `Acl` | access rules, expressions, object groups; one filter for all channels |
 | `Audit` | audit log and read log |
-| `Auth` | policies and API gate |
+| `Auth` | check of OAuth2 tokens |
 | `Branding` | name and logo |
 | `Deployment` | `--deployment-info` |
-| `Diagnostics` | diagnostics report, server log |
+| `Diagnostics` | diagnostics report |
 | `Entra` | Microsoft sign-in |
 | `Export`, `Transfer` | exports, import and sharing |
 | `FileLog` | log files |
 | `Html` | cleaning of HTML, response headers |
-| `Http` | limits, HTTPS redirect |
-| `Identity` | accounts, passwords, passkeys, tokens |
+| `Http` | limits for requests |
+| `Identity` | accounts, passwords, passkeys, tokens, policies, API gate |
 | `Imap`, `Pop3`, `MailAccess` | IMAP and POP3 with the common view of a mailbox |
 | `Listeners` | ports |
 | `Mail`, `MailRules` | personal folders, marks and rules |
@@ -39,7 +39,7 @@ related: project-structure, smtp-processing, extend
 | `Retention` | deletion of old data |
 | `Search` | list and filters |
 | `Settings` | classes of the options |
-| `SmtpAuth`, `Tls` | sign-in over SMTP, certificates |
+| `SmtpAuth`, `Tls` | sign-in over SMTP, certificates, HTTPS redirect |
 
 ## Rules that must not be broken
 

@@ -1,6 +1,7 @@
 <template>
     <el-dialog :model-value="modelValue" @update:model-value="$emit('update:modelValue', $event)" :title="`Rule expression: ${targetName}`"
                width="760px" append-to-body destroy-on-close id="acl-expression-dialog" @open="load">
+        <template #header="{ titleId, titleClass }"><span :id="titleId" :class="titleClass">Rule expression: {{ targetName }}</span><helplink article="access-expressions" /></template>
         <div v-loading="loading">
             <el-alert v-for="(e, i) in errors" :key="'e' + i" type="error" show-icon :closable="false" class="ae-alert" :title="e" />
             <p class="ae-hint">

@@ -1,0 +1,21 @@
+/** The Wiki article behind the "?" of each Settings tab. tests/wikiCoverage.test.ts checks that no tab is missing. */
+export const settingsHelpArticles: Record<string, { article: string; section?: string }> = {
+    general: { article: "server-settings", section: "general" },
+    usersettings: { article: "appearance" },
+    desktop: { article: "desktop-app" },
+    branding: { article: "branding" },
+    retention: { article: "retention" },
+    logfiles: { article: "log-files" },
+    smtp: { article: "smtp-server" },
+    imap: { article: "imap-server" },
+    pop3: { article: "pop3-server" },
+    listeners: { article: "listeners" },
+    tlscertificate: { article: "tls-certificate" },
+    mailboxes: { article: "mailbox-routing" },
+    relay: { article: "relay" },
+    relayrules: { article: "relay-rules" },
+    passkeys: { article: "passkey-policy" },
+    entra: { article: "entra-id" },
+    apitokens: { article: "token-administration" },
+    exportaccess: { article: "export-permissions" },
+};

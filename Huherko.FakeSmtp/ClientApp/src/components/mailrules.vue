@@ -1,5 +1,6 @@
 <template>
     <el-dialog v-model="visible" title="Mail rules" width="860px" append-to-body align-center destroy-on-close @closed="$emit('closed')">
+        <template #header="{ titleId, titleClass }"><span :id="titleId" :class="titleClass">Mail rules</span><helplink article="mail-rules" /></template>
         <div class="mailrules">
             <p class="hint">
                 Rules are yours alone and only change how you see your mail: folder, read state, importance, category or
