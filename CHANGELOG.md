@@ -6,7 +6,9 @@ This file is maintained with every release (see [docs/releasing.md](docs/releasi
 
 Requirements (unchanged since 1.0.8): Windows 10 1809 / Server 2019+, x64, PowerShell 7.4+. Since 1.0.5 the package and MSI are self-contained.
 
-## [Unreleased]
+## [1.1.0] - 2026-12-24
+
+A new wiki in the panel and on GitHub, the last Polish texts of the panel and the installer in English, and all external components at their latest stable versions. No breaking changes and no database migration.
 
 ### Added
 - New wiki in the panel: 100 articles about every function, with steps, options and defaults, examples, known problems and limits. Search that ignores accents and case and forgives small typing errors, table of contents, previous and next article, both themes, narrow screens, and it works without an Internet connection. More "?" links lead from the screens to the right article; links to the old wiki pages still work. The same articles are published in the Wiki tab on GitHub.
@@ -20,6 +22,10 @@ Requirements (unchanged since 1.0.8): Windows 10 1809 / Server 2019+, x64, Power
 - The old wiki described the removal of data by the uninstaller, passkeys, the relay server and several default values wrongly.
 - The installer no longer mixes Polish into its windows: the titles of the removal and update windows, one line of the installation log and the progress texts of Windows Installer itself ("Stopping services"), which Windows showed in the language of the system.
 - The last Polish texts of the web panel are in English: the About window and its link on the sign-in page, the messages after saving a user or a listener, and the note under the access rule preview.
+
+### Upgrade notes
+- Update directly from an earlier version; no settings have to be changed.
+- From 1.0.26 or older, read the breaking changes and upgrade notes of 1.0.27 first (stricter SMTP, `Bcc` by permission, one database migration).
 
 ## [1.0.29] - 2026-12-23
 
