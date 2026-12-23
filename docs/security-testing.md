@@ -8,7 +8,7 @@ every day at 03:17 UTC and on demand (**Actions > security > Run workflow**). It
 | Job | Tool | What it checks |
 |---|---|---|
 | `codeql` | CodeQL (`security-extended`), C# and JavaScript/TypeScript | static analysis; results also go to the repository's **Security > Code scanning** tab |
-| `semgrep` | Semgrep 1.189.0 (`p/security-audit`, `p/csharp`, `p/typescript`, metrics off) | static analysis; rules are downloaded, the source never leaves the runner |
+| `semgrep` | Semgrep 1.190.0 (`p/security-audit`, `p/csharp`, `p/typescript`, metrics off) | static analysis; rules are downloaded, the source never leaves the runner |
 | `dependencies` | OSV-Scanner, `npm audit`, `dotnet list package --vulnerable` | known vulnerabilities in NuGet and npm packages |
 | `secrets` | Gitleaks (full history, values redacted) | committed secrets; configuration in `.gitleaks.toml` |
 | `trivy` | Trivy `config` | Dockerfile misconfiguration (the image itself is not built) |

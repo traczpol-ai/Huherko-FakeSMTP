@@ -6,6 +6,11 @@ This file is maintained with every release (see [docs/releasing.md](docs/releasi
 
 Requirements (unchanged since 1.0.8): Windows 10 1809 / Server 2019+, x64, PowerShell 7.4+. Since 1.0.5 the package and MSI are self-contained.
 
+## [Unreleased]
+
+### Changed
+- External components updated to the latest stable versions: NuGet Acornima 1.9.6, Html2Markdown 9.0.0.26 (a new major version, used only by the terminal interface), HtmlAgilityPack 1.13.2, System.Linq.Dynamic.Core 1.8.2; npm (panel) axios 1.23.0 and small transitive updates; build and test tools dotnet-ef 11.0.1, Semgrep 1.190.0, OSV-Scanner 2.8.1, OWASP ZAP 2.17.1, k6 2.4.0, Playwright 1.66.1. .NET 11.0.1, WiX 7.0.1, the GitHub Actions and all other packages were already current. TypeScript stays at 6.0.3, because typescript-eslint does not support TypeScript 7 yet.
+
 ## [1.0.29] - 2026-12-23
 
 All logs can also be written to files for Wazuh and other log collectors. No breaking changes and no database migration. This release replaces 1.0.28, which was published without its files.
