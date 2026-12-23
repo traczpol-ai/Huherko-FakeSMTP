@@ -23,7 +23,8 @@ RULES = Path(__file__).resolve().parents[3] / "deploy" / "wazuh" / "fakesmtp_rul
 
 SCRIPT = """
 cd /var/ossec
-[ -d etc/rules ] || cp -a data_tmp/permanent/var/ossec/. .
+# The image keeps the first contents of its volumes in data_tmp; its own start script, which does not run here, copies them.
+[ -f etc/internal_options.conf ] || cp -a data_tmp/permanent/var/ossec/. data_tmp/exclusion/var/ossec/. .
 cp /qa/fakesmtp_rules.xml etc/rules/ && chown wazuh:wazuh etc/rules/fakesmtp_rules.xml
 bin/wazuh-analysisd -t || { echo RULES-REFUSED; exit 3; }
 bin/wazuh-db; bin/wazuh-analysisd
