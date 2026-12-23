@@ -145,7 +145,9 @@ test("every command-line argument is documented and no unknown one is used", () 
     }
     // Examples: every line that starts the program.
     for (const a of articles) {
-        for (const line of facts.codeBlocks(a.text).flatMap(b => b.code.replace(/[\\`]\n\s*/g, " ").split("\n"))) {
+        for (const written of facts.codeBlocks(a.text).flatMap(b => b.code.replace(/[\\`]\n\s*/g, " ").split("\n"))) {
+            // With "dotnet run" the arguments of the program stand after " -- ".
+            const line = /^dotnet /.test(written) ? "Huherko.FakeSmtp " + (written.split(" -- ")[1] ?? "") : written;
             if (!/(?:^|[\s/\\."])Huherko\.FakeSmtp(?:\.exe|\.dll)?"? /.test(line)) { continue; }
             for (const m of line.matchAll(/ --([a-zA-Z][\w-]*?)(?=[-+]?(?:[=\s]|$))/g)) { if (!known.has(m[1])) { bad.push(`${a.slug}: ${line.trim()}`); } }
         }
