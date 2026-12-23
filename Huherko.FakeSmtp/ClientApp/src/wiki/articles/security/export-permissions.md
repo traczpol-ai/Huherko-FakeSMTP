@@ -5,7 +5,7 @@ order: 130
 admin: true
 keywords: export, permissions, EXPORT_PST, EXPORT_PDF, uprawnienia eksportu, eksport
 related: export-messages, export-formats, user-groups
-features: ADMIN.export_access, UI.export_access_form, EXPORT.user_cannot_export_others
+features: EXPORT.permissions, EXPORT.user_cannot_export_others
 where: Settings, Export access
 access: Administrator
 requires: nothing

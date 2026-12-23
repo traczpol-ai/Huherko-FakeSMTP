@@ -5,7 +5,7 @@ order: 40
 admin: true
 keywords: arguments, parameters, switches, cli, help, wiersz poleceń, argumenty, przełączniki
 related: configuration-sources, server-settings, first-start, terminal-ui
-features: CONFIG.cli_parser, CONFIG.secrets_not_in_arguments, CONFIG.password_argument_rejected, AUTH.bootstrap_cli, AUTH.password_recovery, WIN.service
+features: CLI.options, AUTH.bootstrap_setup, CONFIG.in_memory_database
 ---
 `Huherko.FakeSmtp --help` prints the complete list.
 

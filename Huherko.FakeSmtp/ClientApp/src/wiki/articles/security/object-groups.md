@@ -5,7 +5,7 @@ order: 60
 admin: true
 keywords: object group, list, addresses, domains, cidr, grupy obiektów, listy adresów
 related: access-rules, access-expressions, relay-rules
-features: ADMIN.object_groups, UI.object_groups_form
+features: ACL.groups_and_objects
 where: Access, Object groups
 access: Administrator
 requires: nothing

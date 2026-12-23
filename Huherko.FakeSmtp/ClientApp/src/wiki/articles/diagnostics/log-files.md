@@ -5,7 +5,7 @@ order: 50
 admin: true
 keywords: siem, wazuh, splunk, elastic, graylog, loki, sentinel, qradar, cef, leef, gelf, ecs, pliki logów, dzienniki
 related: server-log, audit-log, read-log, server-settings
-features: OBS.file_logs, UI.file_logs_form
+features: CONFIG.file_logs, CONFIG.file_logs_switch, CONFIG.file_logs_formats, CONFIG.file_logs_validation, CONFIG.file_logs_restart, CONFIG.file_logs_cli, CONFIG.file_logs_cli_recovery, CONFIG.file_logs_rotation, CONFIG.wazuh_rules, SEC.file_logs_no_secrets, UI.file_logs_form
 where: Settings, Log files
 access: Administrator
 requires: free disk space and rights to write in the folder

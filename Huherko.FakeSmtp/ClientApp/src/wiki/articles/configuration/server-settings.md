@@ -5,7 +5,7 @@ order: 20
 admin: true
 keywords: ServerOptions, options, defaults, reference, ustawienia serwera, wartości domyślne, opcje
 related: other-settings, configuration-sources, command-line, settings-dialog
-features: CONFIG.option_catalog, CONFIG.max_message_size, CONFIG.recipient_limit, CONFIG.messages_to_keep, CONFIG.sessions_to_keep, CONFIG.lock_settings, CONFIG.no_tls_by_default
+features: CLI.options, CONFIG.invalid_values, CONFIG.max_message_size, CONFIG.recipient_limit, CONFIG.messages_to_keep, CONFIG.sessions_to_keep, CONFIG.no_tls_by_default, CONFIG.api_rate_limit
 ---
 All names belong to the section `ServerOptions`. **P** in the last column means that the setting is also in the [panel](wiki:settings-dialog). How to write them is in [Where settings come from](wiki:configuration-sources).
 

@@ -5,7 +5,7 @@ order: 70
 admin: true
 keywords: mfa, 2fa, passkey, policy, wymagaj, uwierzytelnianie wieloskładnikowe, klucz dostępu
 related: passkeys, users, api-tokens, other-settings
-features: ADMIN.passkey_requirement, UI.passkey_settings_form, AUTH.passkeys
+features: AUTH.passkeys, UI.passkeys_form
 where: Settings, Passkeys; Users, Edit
 access: Administrator
 requires: HTTPS for the panel

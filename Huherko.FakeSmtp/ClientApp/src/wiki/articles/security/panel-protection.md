@@ -5,7 +5,7 @@ order: 110
 admin: true
 keywords: csp, hsts, rate limit, csrf, antiforgery, headers, 429, nagłówki bezpieczeństwa, limit żądań
 related: panel-https, api-authentication, server-settings, security-model
-features: SEC.csp, SEC.csrf_mitigation, SEC.headers_cors_methods, SEC.rate_limits, SEC.rate_limit_memory, SEC.server_injection, SEC.websocket, UI.csp_enforced, ADMIN.csp_reports, API.security_headers, HTML.sanitizer
+features: UI.csp_enforced, CONFIG.api_rate_limit, OBS.csp_report_endpoint, HTML.sanitizer, SEC.html_parser_differences
 where: active automatically; reports in Monitoring, Server Log
 access: Administrator for the settings and reports
 requires: nothing

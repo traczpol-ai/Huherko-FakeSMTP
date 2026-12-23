@@ -5,7 +5,7 @@ order: 30
 admin: true
 keywords: ClientOptions, RelayOptions, DesktopOptions, Passkeys, Entra, page size, ustawienia klienta
 related: server-settings, appearance, relay, passkey-policy, entra-id
-features: CONFIG.option_catalog
+features: CLI.options
 ---
 ## Browser defaults
 

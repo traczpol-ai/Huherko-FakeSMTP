@@ -5,7 +5,7 @@ order: 50
 admin: true
 keywords: expression, and, or, brackets, wyrażenia dostępu, nawiasy, warunki
 related: access-rules, object-groups, user-groups
-features: ACL.expr, UI.access_rules_editor, PROP.acl_expression
+features: ACL.groups_and_objects
 where: Access rules, Expression editor
 access: Administrator
 requires: nothing

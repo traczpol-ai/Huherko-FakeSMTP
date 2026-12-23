@@ -5,7 +5,7 @@ order: 10
 admin: true
 keywords: appsettings.json, environment variables, priority, override, locked, zmienne środowiskowe, plik konfiguracyjny, pierwszeństwo
 related: server-settings, other-settings, command-line, data-directory, settings-dialog
-features: CONFIG.option_catalog, CONFIG.settings_persist, CONFIG.first_run, SEC.config_and_error_injection
+features: CLI.options, CONFIG.appsettings_file, CONFIG.env_equals_cli, CONFIG.invalid_values
 ---
 ## Order
 

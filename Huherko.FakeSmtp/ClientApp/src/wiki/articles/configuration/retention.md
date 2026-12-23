@@ -5,7 +5,7 @@ order: 70
 admin: true
 keywords: retention, cleanup, delete old, storage limit, disk space, retencja, czyszczenie, limit miejsca, kasowanie starych
 related: delete-messages, audit-log, diagnostics-screen, server-settings
-features: OBS.retention, CONFIG.retention, CONFIG.messages_to_keep, IDEM.retention, TASKS.retention_and_backup
+features: RETENTION.message_retention, CONFIG.messages_to_keep
 where: Settings, Retention and General
 access: Administrator
 requires: nothing

@@ -5,7 +5,7 @@ order: 30
 admin: true
 keywords: group, team, members, grupy, zespół, członkowie
 related: users, access-rules, object-groups, export-permissions
-features: ADMIN.user_groups, UI.user_groups_form, IDEM.group_members
+features: ACL.groups_and_objects, UI.user_groups_form
 where: Access, User groups
 access: Administrator
 requires: accounts

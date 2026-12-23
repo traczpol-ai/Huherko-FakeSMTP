@@ -5,7 +5,7 @@ order: 60
 admin: true
 keywords: backup, restore, move, disaster recovery, kopia zapasowa, przywracanie, przenoszenie
 related: data-directory, update, uninstall
-features: RESILIENCE.kill_restart_no_loss, TEST.rollback, TASKS.retention_and_backup
+features: TEST.backup_restore, TEST.rollback, RECOVERY.database_replaced, RECOVERY.corrupt_database
 where: data directory on the server
 access: administrator of the computer
 requires: free disk space of the size of the data directory

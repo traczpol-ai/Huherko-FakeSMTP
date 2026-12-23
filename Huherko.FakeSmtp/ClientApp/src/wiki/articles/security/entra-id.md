@@ -5,7 +5,7 @@ order: 80
 admin: true
 keywords: entra, azure ad, sso, oidc, microsoft, tenant, logowanie microsoft, logowanie jednokrotne
 related: users, sign-in, other-settings, passkey-policy
-features: AUTH.entra, UI.entra_tenants_form
+features: AUTH.entra, AUTH.entra_live_signin, UI.entra_form
 where: Settings, Entra ID
 access: Administrator
 requires: an application in Microsoft Entra ID, and HTTPS for the panel

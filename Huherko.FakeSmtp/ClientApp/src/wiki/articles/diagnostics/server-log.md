@@ -5,7 +5,7 @@ order: 20
 admin: true
 keywords: log, errors, warnings, level, dziennik serwera, logi, błędy
 related: log-files, audit-log, sessions, troubleshooting
-features: ADMIN.server_log, UI.log_screens
+features: OBS.server_log_api, OBS.startup_log, OBS.no_secrets_in_logs, UI.log_screens
 where: Monitoring, Server Log
 access: Administrator
 requires: nothing

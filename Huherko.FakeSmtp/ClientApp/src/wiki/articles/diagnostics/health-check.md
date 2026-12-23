@@ -4,7 +4,7 @@ summary: Address for monitoring systems, load balancers and Docker.
 order: 60
 keywords: health, monitoring, probe, docker, uptime, monitorowanie, sprawdzanie stanu
 related: diagnostics-screen, install-docker, api-overview
-features: OBS.health_endpoint
+features: OBS.health
 where: GET /api/health
 access: everybody, without sign-in
 requires: nothing

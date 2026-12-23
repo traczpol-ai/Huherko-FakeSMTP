@@ -5,7 +5,6 @@ order: 100
 admin: true
 keywords: https, redirect, proxy, nginx, iis, hsts, szyfrowanie panelu, przekierowanie
 related: tls-certificate, panel-protection, install-windows-msi, configuration-sources
-features: TLS.web_https, ADMIN.web_https
 where: Settings, TLS certificate, Web panel HTTPS
 access: Administrator
 requires: a certificate with private key

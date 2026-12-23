@@ -5,7 +5,7 @@ order: 20
 admin: true
 keywords: user, account, password reset, unlock, role, permissions, użytkownicy, konta, reset hasła, odblokowanie, uprawnienia
 related: access-rules, user-groups, passkey-policy, entra-id, sign-in, token-administration
-features: AUTH.login_logout, AUTH.lockout, AUTH.last_admin, AUTH.password_policy, AUTH.password_policy_details, AUTH.password_recovery, AUTH.session_revoked_on_permission_change, ADMIN.legacy_users_import, UI.user_admin, IDEM.user_update, STATE.user_lifecycle
+features: AUTH.accounts_passwords, UI.admin_users_form, UI.user_role_view, IDEM.create_user
 where: Access, Users
 access: Administrator
 requires: nothing

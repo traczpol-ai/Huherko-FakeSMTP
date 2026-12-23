@@ -5,7 +5,7 @@ order: 10
 admin: true
 keywords: diagnostics, status, warnings, version, memory, diagnostyka, stan serwera, ostrzeżenia
 related: troubleshooting, health-check, retention, log-files, diagnostics-export
-features: ADMIN.diagnostics, OBS.diagnostics, UI.log_screens
+features: UI.audit_diagnostics_screens, CONFIG.port_conflict, CONFIG.file_logs_restart
 where: Monitoring, Diagnostics
 access: Administrator
 requires: nothing

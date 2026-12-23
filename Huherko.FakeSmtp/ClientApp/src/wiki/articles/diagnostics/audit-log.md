@@ -5,7 +5,7 @@ order: 30
 admin: true
 keywords: audit, events, history, compliance, audyt, zdarzenia, historia zmian, kto zmienił
 related: read-log, log-files, retention, security-model
-features: ADMIN.audit, OBS.audit
+features: OBS.audit_trail, UI.audit_diagnostics_screens
 where: Monitoring, Audit
 access: Administrator
 requires: nothing

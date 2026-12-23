@@ -5,7 +5,7 @@ order: 40
 admin: true
 keywords: acl, access, rules, visibility, scope, reguły dostępu, widoczność, uprawnienia
 related: access-expressions, object-groups, user-groups, listeners, users
-features: ACL.scope_all_channels, ACL.roles_model, UI.access_rules_editor, IDEM.access_rules, PROP.acl_expression
+features: ACL.user_scope, UI.access_rules_form
 where: Access, Users or User groups, Access rules
 access: Administrator
 requires: an account with the role User

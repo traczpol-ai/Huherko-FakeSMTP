@@ -5,7 +5,7 @@ order: 90
 admin: true
 keywords: certificate, pfx, p12, ssl, self-signed, expiry, certyfikat, klucz prywatny, ważność
 related: mail-tls, panel-https, data-directory, server-settings
-features: TLS.certificate_upload, ADMIN.tls_certificate_upload, UI.tls_certificate_form
+features: UI.listeners_form, SMTP.tls
 where: Settings, TLS certificate
 access: Administrator, in the panel or with an API token
 requires: a PFX file with private key

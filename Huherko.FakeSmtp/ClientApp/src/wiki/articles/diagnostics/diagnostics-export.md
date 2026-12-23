@@ -5,7 +5,6 @@ order: 90
 admin: true
 keywords: support, zip, anonymised, powershell, pakiet diagnostyczny, anonimizacja, zgłoszenie błędu
 related: troubleshooting, diagnostics-screen, server-log
-features: WIN.scripts
 where: script tools/diagnostics/Export-FakeSmtpDiagnostics.ps1
 access: administrator of the computer and an API token of an administrator
 requires: PowerShell 7

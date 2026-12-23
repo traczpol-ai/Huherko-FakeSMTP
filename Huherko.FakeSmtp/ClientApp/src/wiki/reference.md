@@ -300,8 +300,9 @@ An administrator token can replace the server certificate, so protect it like a 
 | `GET /api/sessions?page=1&pageSize=5` | admin | SMTP sessions |
 | `GET /api/sessions/{id}`, `GET /api/sessions/{id}/log` | admin | one session and its protocol log |
 | `DELETE /api/sessions/{id}`, `DELETE /api/sessions/*` | admin | delete one or all sessions |
-| `GET /api/serverlog`, `GET /api/serverlog/entries?level=&source=&search=` | admin | the log as text or as entries |
-| `GET /api/serverlog/sources`, `/levels` | admin | filter values |
+| `GET /api/serverlog`, `GET /api/serverlog/entries?level=&source=&search=` | admin | the log as text, or with `/entries` as a list |
+| `GET /api/serverlog/sources` | admin | sources for the filter |
+| `GET /api/serverlog/levels` | admin | levels for the filter |
 | `DELETE /api/serverlog` | admin | clear the log |
 | `GET /api/server` | signed in | server status and settings (secrets masked) |
 | `POST /api/server` | admin | save settings (the Settings dialog); locked settings are refused |

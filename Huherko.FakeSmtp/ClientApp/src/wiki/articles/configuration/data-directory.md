@@ -5,7 +5,7 @@ order: 50
 admin: true
 keywords: data directory, database, files, programdata, volume, katalog danych, baza danych, pliki
 related: backup-and-restore, configuration-sources, log-files, uninstall
-features: CONFIG.database_selection
+features: PERSIST.restart, RECOVERY.restart, RECOVERY.kill9, RECOVERY.database_locked, IDEM.restart, CONFIG.in_memory_database
 ---
 ## Location
 

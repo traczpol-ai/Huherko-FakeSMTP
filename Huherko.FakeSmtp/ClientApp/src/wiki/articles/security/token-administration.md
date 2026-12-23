@@ -5,7 +5,7 @@ order: 120
 admin: true
 keywords: tokens, revoke, lifetime, reset, tokeny, unieważnianie, ważność
 related: api-tokens, api-authentication, audit-log
-features: ADMIN.token_settings, UI.token_admin_form, AUTH.api_tokens
+features: AUTH.api_tokens, IDEM.token_revoke
 where: Settings, API tokens
 access: Administrator, only in a browser session
 requires: nothing

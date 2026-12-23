@@ -4,7 +4,7 @@ summary: Roles, permissions and what is protected how. Read this first.
 order: 10
 keywords: security, roles, permissions, scope, bezpieczeństwo, role, uprawnienia, zakres
 related: users, access-rules, panel-protection, security-checklist, api-authentication
-features: ACL.scope_all_channels, ACL.expr, ACL.roles_model, SEC.object_ids, SEC.idempotency, FUZZ.api_contracts
+features: ACL.user_scope, ACL.bcc_header, API.sweep.anonymous, API.sweep.user_role
 ---
 ## Two roles
 
