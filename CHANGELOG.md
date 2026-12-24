@@ -8,6 +8,9 @@ Requirements (unchanged since 1.0.8): Windows 10 1809 / Server 2019+, x64, Power
 
 ## [Unreleased]
 
+### Added
+- Linux, macOS and Docker: the keys of the session cookies are encrypted on the disk. The program creates the certificate for it at the first start, outside the data directory and readable only for its own account; an own PFX file can be set with `SessionKeys:CertificatePath` and `SessionKeys:CertificatePassword`. The warning "No XML encryptor configured" is gone. On Windows nothing changes, the system already encrypts these keys. Everybody signs in once again after the update. In Docker, mount a second volume at `/fakesmtp-keys` (see `docker-compose.yml`); with both volumes, sessions now survive a new container.
+
 ### Changed
 - Indirect libraries that their parent packages still kept at older versions are raised too: NSec.Cryptography 26.4.0 with libsodium 1.0.22 (passkeys), Microsoft.Bcl.Memory 11.0.1, FSharp.Core 11.0.102 and TextMateSharp 3.0.2 (terminal interface); in the desktop app also Microsoft.Extensions.Http, Microsoft.Win32.SystemEvents, System.Drawing.Common and System.Formats.Cbor 11.0.1. The panel is built with vite 8.4.6. An obsolete reference to a code generation tool from 2017 is removed.
 

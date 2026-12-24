@@ -41,6 +41,7 @@ A message outside the scope answers "not found", exactly as if it did not exist.
 | Passkeys | public key only |
 | Relay passwords | readable in the database, never shown in the panel or the API |
 | Entra client secrets | only in the configuration, never in the database |
+| Keys of the session cookies | encrypted: on Windows by the system, elsewhere with a [certificate](wiki:other-settings#session-keys-on-linux) outside the data directory |
 | Messages, TLS key | not encrypted; protected by the rights of the [data directory](wiki:data-directory) |
 
 ## Not covered

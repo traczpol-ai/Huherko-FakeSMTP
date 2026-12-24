@@ -4,13 +4,15 @@ RUN apt-get update && apt-get install -y --no-install-recommends curl && rm -rf 
 # fixable HIGH CVEs in its Go standard library and golang.org/x/net; an unused binary is removed rather than left as attack surface.
 RUN rm -f /usr/bin/pebble
 COPY out /app
-RUN mkdir -p /fakesmtp && chown -R app:app /fakesmtp
-VOLUME ["/fakesmtp"]
+RUN mkdir -p /fakesmtp /fakesmtp-keys && chown -R app:app /fakesmtp /fakesmtp-keys && chmod 700 /fakesmtp-keys
+# ADR-098: the certificate that encrypts the session keys has a volume of its own, so a copy of the data volume does not contain it.
+VOLUME ["/fakesmtp", "/fakesmtp-keys"]
 WORKDIR /
 # Security audit 2026-12 (SA-009): the process runs as the unprivileged 'app' user of the base image, so every port is above 1024
 # (web 8080, SMTP 2525, IMAP 1143, POP3 1110; map them to the usual ones with -p / docker-compose) and the data directory is
 # inside the volume ($XDG_CONFIG_HOME/HuherkoFakeSMTP = /fakesmtp/HuherkoFakeSMTP, owned by 'app').
 ENV XDG_CONFIG_HOME=/fakesmtp
+ENV SESSIONKEYS__CERTIFICATEDIRECTORY=/fakesmtp-keys
 ENV ASPNETCORE_HTTP_PORTS=8080
 ENV SERVEROPTIONS__URLS=http://*:8080
 ENV SERVEROPTIONS__PORT=2525

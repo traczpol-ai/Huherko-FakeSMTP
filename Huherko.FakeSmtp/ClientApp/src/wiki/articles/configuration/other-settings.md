@@ -1,11 +1,11 @@
 ---
 title: Other settings
-summary: Options for the browser, desktop app, relay, passkeys and Entra ID.
+summary: Options for the browser, desktop app, relay, passkeys, session keys and Entra ID.
 order: 30
 admin: true
-keywords: ClientOptions, RelayOptions, DesktopOptions, Passkeys, Entra, page size, ustawienia klienta
+keywords: ClientOptions, RelayOptions, DesktopOptions, Passkeys, SessionKeys, Entra, page size, ustawienia klienta
 related: server-settings, appearance, relay, passkey-policy, entra-id
-features: CLI.options
+features: CLI.options, AUTH.session_keys
 ---
 ## Browser defaults
 
@@ -53,6 +53,21 @@ Section `DesktopOptions`.
 | `Passkeys:RequireDeviceBound` | `true` | refuses passkeys that are copied to a cloud |
 
 See [Require passkeys](wiki:passkey-policy).
+
+## Session keys on Linux
+
+The program signs and encrypts the session cookies with keys that it stores in the folder `session-keys` of the [data directory](wiki:data-directory). On Linux and macOS these keys are encrypted with a certificate. The program creates the certificate at the first start, so nothing has to be set. On Windows the system encrypts the keys and these settings are not used.
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `SessionKeys:CertificateDirectory` | `~/.local/share/HuherkoFakeSMTP-keys`, in Docker `/fakesmtp-keys` | folder of the certificate that the program creates (`session-keys.pfx`); keep it outside the data directory |
+| `SessionKeys:CertificatePath` | empty | own PFX file with an RSA private key instead of the created one |
+| `SessionKeys:CertificatePassword` | empty | password of the own file; best as the environment variable `SessionKeys__CertificatePassword` |
+
+- The certificate protects a copy of the data directory, for example a backup. It does not protect against somebody who can read all files of the service account.
+- To replace the certificate, stop the program, delete `session-keys.pfx` or set another own file, and start it. The old keys are deleted and everybody signs in again. Accounts, passwords, API tokens and messages are not affected.
+- The expiry date of the certificate has no effect. Do not use the certificate of the web panel: each renewal would end all sessions.
+- With an own file that cannot be used the program does not start and names the reason. When the folder of the created certificate is not writable, the keys stay in memory, the server log has a warning, and everybody signs in again after each restart.
 
 ## Entra ID secrets
 

@@ -29,6 +29,8 @@ services:
     volumes:
       # This is where Huherko FakeSMTP stores the database..
         - fakesmtp-data:/fakesmtp
+      # ..and this is where it stores the certificate that encrypts the session keys. Back it up separately from the data.
+        - fakesmtp-keys:/fakesmtp-keys
     environment:
       # Uncomment to customise these settings
       # This is not a complete list of the available settings.
@@ -94,3 +96,4 @@ services:
 
 volumes:
   fakesmtp-data:
+  fakesmtp-keys:

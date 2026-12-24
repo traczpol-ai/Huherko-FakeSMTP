@@ -1172,3 +1172,23 @@ Sanitised HTML, sandbox, CSP and the Cream/White theme are unchanged. Tests: `te
 **Limits.** The tests prove that a function is described and that names and defaults agree, not that every sentence is right. Administrator articles are hidden, not secret.
 
 **Tests.** `ClientApp/tests/wiki.test.ts`, `wikiCoverage.test.ts`, `wikiExport.test.ts`; `tools/qa/tests/test_ui_wiki.py`, `test_cli_modes.py`, `test_contract.py`.
+
+## ADR-098: The session keys are encrypted with a certificate outside Windows
+
+**Context.** ASP.NET Core (Data Protection) writes its keys to `~/.aspnet/DataProtection-Keys`. On Windows DPAPI encrypts them, elsewhere they are readable and the log warns about it at the start. The owner asked for encryption on Linux with a certificate that is created without any action of the administrator, and with an own PFX file as an option (2026-12-24).
+
+**What the keys protect.** The session cookie, the form token and the cookie of a running Entra sign-in, nothing that is stored. Whoever holds the keys can forge a session cookie; whoever loses them signs in again.
+
+**Decision.**
+- The keys move to `session-keys` in the data directory and the certificate stays outside it, so a copy or a backup of the data directory is not enough. The program warns when the certificate is inside.
+- The running server creates the certificate (RSA 3072, file mode 0600) when there is none. There is no Linux installer that could do it, and this also covers Docker and a start by hand. The command line tools never touch the keys, because they may run under another account or without the volume of the certificate.
+- Docker has a second volume, `/fakesmtp-keys`. Without a named volume the certificate ends with the container, and so do the sessions, as before.
+- Keys that are readable or belong to another certificate are deleted at the start. A readable key may have been copied, and the framework would go on using it for up to 90 days. This makes the replacement of a certificate simple: one sign-in, and no setting for old certificates.
+- An own certificate that cannot be used stops the start. When the program cannot store its own one, the keys stay in memory with a warning. It never goes back to readable keys.
+- The former keys in `~/.aspnet` are no longer used. They are not deleted, because other ASP.NET Core programs of the same account share the folder.
+
+**Alternatives.** The TLS certificate of the panel (each renewal would end all sessions, and it is stored in the data directory); keys only in memory (a sign-in after each restart); keys in the database (the same copy problem).
+
+**Limits.** Somebody who can read all files of the service account has both parts.
+
+**Tests.** `Identity/SessionKeyProtectionTests`, `tools/qa/tests/test_session_keys.py` (running program), `tools/qa/docker/test_docker.py`.
