@@ -6,6 +6,7 @@ import os
 import random
 import re
 import socket
+import ssl
 import time
 
 import psutil
@@ -16,6 +17,7 @@ from harness import ADMIN_PASSWORD, ADMIN_USER, Api, Server
 pytestmark = pytest.mark.area("fuzz")
 STACK = re.compile(r"\bat [A-Z][\w.]+\(|System\.\w+Exception|Microsoft\.\w+\.\w+Exception|   at ", re.S)
 SEED = int(os.environ.get("S8_SEED", "20261218"))
+NO_VERIFY = ssl.create_default_context(); NO_VERIFY.check_hostname = False; NO_VERIFY.verify_mode = ssl.CERT_NONE
 FUZZ_SECONDS = int(os.environ.get("S8_FUZZ_SECONDS", "90"))
 
 
@@ -121,6 +123,7 @@ def imap_problems(srv, timeout=20):
     out = []
     try:
         im = imaplib.IMAP4("127.0.0.1", srv.imap_port, timeout=timeout)
+        im.starttls(NO_VERIFY)
         im.login(ADMIN_USER, ADMIN_PASSWORD)
         im.select("INBOX")
         typ, data = im.search(None, "ALL")
@@ -169,6 +172,7 @@ def test_hostile_mime_corpus_every_read_path(fz):
     ids = list(range(len(accepted)))
     import poplib
     pop = poplib.POP3("127.0.0.1", s.pop3_port, timeout=30)
+    pop.stls(NO_VERIFY)
     pop.user(ADMIN_USER); pop.pass_(ADMIN_PASSWORD)
     count = len(pop.list()[1])
     for i in range(1, count + 1):

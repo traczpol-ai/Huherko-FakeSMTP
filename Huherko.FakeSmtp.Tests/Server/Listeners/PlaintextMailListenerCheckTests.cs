@@ -22,31 +22,31 @@ namespace Huherko.FakeSmtp.Tests.Server.Listeners
         public void Dispose() => world.Dispose();
 
         [Theory]
-        [InlineData("IMAP", "0.0.0.0", "None", false, false, true)]
-        [InlineData("POP3", "::", "None", true, false, true)]
-        [InlineData("IMAP", "192.0.2.10", "None", false, false, true)]
-        [InlineData("IMAP", "127.0.0.1", "None", false, false, false)]
-        [InlineData("POP3", "::1", "None", true, false, false)]
-        [InlineData("IMAP", "0.0.0.0", "ImplicitTls", false, false, false)]
-        [InlineData("IMAP", "0.0.0.0", "StartTls", false, false, false)]
-        [InlineData("POP3", "0.0.0.0", "ImplicitTls", true, false, false)]
-        [InlineData("POP3", "0.0.0.0", "StartTls", true, false, true)]
-        [InlineData("POP3", "0.0.0.0", "StartTls", true, true, false)]
-        [InlineData("SMTP", "0.0.0.0", "None", true, false, false)]
-        public void DetectsPlaintextPasswordListeners(string protocol, string address, string tls, bool isDefault, bool pop3Required,
+        [InlineData("IMAP", "0.0.0.0", "None", false, true)]
+        [InlineData("POP3", "::", "None", false, true)]
+        [InlineData("IMAP", "192.0.2.10", "None", false, true)]
+        [InlineData("IMAP", "127.0.0.1", "None", false, false)]
+        [InlineData("POP3", "::1", "None", false, false)]
+        [InlineData("IMAP", "0.0.0.0", "ImplicitTls", false, false)]
+        [InlineData("IMAP", "0.0.0.0", "StartTls", false, false)]
+        [InlineData("POP3", "0.0.0.0", "ImplicitTls", false, false)]
+        [InlineData("POP3", "0.0.0.0", "StartTls", false, true)]
+        [InlineData("POP3", "0.0.0.0", "StartTls", true, false)]
+        [InlineData("SMTP", "0.0.0.0", "None", false, false)]
+        public void DetectsPlaintextPasswordListeners(string protocol, string address, string tls, bool pop3Required,
             bool expected)
         {
             var options = new ServerOptions { Pop3SecureConnectionRequired = pop3Required };
-            PlaintextMailListenerCheck.AcceptsPlaintextPasswordsFromNetwork(protocol, address, tls, isDefault, options).Should().Be(expected);
+            PlaintextMailListenerCheck.AcceptsPlaintextPasswordsFromNetwork(protocol, address, tls, options).Should().Be(expected);
         }
 
         [Theory]
         [InlineData(false, true)]
         [InlineData(true, false)]
-        public void DefaultImapWithStartTls_IsPlaintextCapableUnlessSecureConnectionIsRequired(bool imapRequired, bool expected)
+        public void ImapWithStartTls_IsPlaintextCapableUnlessSecureConnectionIsRequired(bool imapRequired, bool expected)
         {
             var options = new ServerOptions { ImapSecureConnectionRequired = imapRequired };
-            PlaintextMailListenerCheck.AcceptsPlaintextPasswordsFromNetwork("IMAP", "0.0.0.0", "StartTls", true, options).Should().Be(expected);
+            PlaintextMailListenerCheck.AcceptsPlaintextPasswordsFromNetwork("IMAP", "0.0.0.0", "StartTls", options).Should().Be(expected);
         }
 
         [Fact]
@@ -58,18 +58,23 @@ namespace Huherko.FakeSmtp.Tests.Server.Listeners
             defaults.ImapSecureConnectionRequired.Should().BeTrue();
             defaults.Pop3SecureConnectionRequired.Should().BeTrue();
 
+            defaults.ImapTlsMode.Should().Be(TlsMode.StartTls);
+            defaults.Pop3TlsMode.Should().Be(TlsMode.StartTls);
+            PlaintextMailListenerCheck.AcceptsPlaintextPasswordsFromNetwork(DefaultListeners.Imap(defaults with { ImapPort = 1143 }), defaults).Should().BeFalse();
+            PlaintextMailListenerCheck.AcceptsPlaintextPasswordsFromNetwork(DefaultListeners.Pop3(defaults with { Pop3Port = 1110 }), defaults).Should().BeFalse();
+
             var accepted = defaults with { ImapSecureConnectionRequired = false, Pop3SecureConnectionRequired = false };
-            PlaintextMailListenerCheck.AcceptsPlaintextPasswordsFromNetwork("IMAP", "0.0.0.0", "StartTls", true, defaults).Should().BeFalse();
-            PlaintextMailListenerCheck.AcceptsPlaintextPasswordsFromNetwork("POP3", "0.0.0.0", "StartTls", true, defaults).Should().BeFalse();
-            PlaintextMailListenerCheck.AcceptsPlaintextPasswordsFromNetwork("IMAP", "0.0.0.0", "StartTls", true, accepted).Should().BeTrue();
-            PlaintextMailListenerCheck.AcceptsPlaintextPasswordsFromNetwork("POP3", "0.0.0.0", "StartTls", true, accepted).Should().BeTrue();
+            PlaintextMailListenerCheck.AcceptsPlaintextPasswordsFromNetwork("IMAP", "0.0.0.0", "StartTls", defaults).Should().BeFalse();
+            PlaintextMailListenerCheck.AcceptsPlaintextPasswordsFromNetwork("POP3", "0.0.0.0", "StartTls", defaults).Should().BeFalse();
+            PlaintextMailListenerCheck.AcceptsPlaintextPasswordsFromNetwork("IMAP", "0.0.0.0", "StartTls", accepted).Should().BeTrue();
+            PlaintextMailListenerCheck.AcceptsPlaintextPasswordsFromNetwork("POP3", "0.0.0.0", "StartTls", accepted).Should().BeTrue();
         }
 
         [Fact]
         public void SpecOverload_UsesEffectiveAddressOfDefaultListener()
         {
-            var remote = new ServerOptions { ImapPort = 1143, AllowRemoteConnections = true, DisableIPv6 = true };
-            var local = new ServerOptions { ImapPort = 1143, AllowRemoteConnections = false, DisableIPv6 = true };
+            var remote = new ServerOptions { ImapPort = 1143, ImapTlsMode = TlsMode.None, AllowRemoteConnections = true, DisableIPv6 = true };
+            var local = new ServerOptions { ImapPort = 1143, ImapTlsMode = TlsMode.None, AllowRemoteConnections = false, DisableIPv6 = true };
 
             PlaintextMailListenerCheck.AcceptsPlaintextPasswordsFromNetwork(DefaultListeners.Imap(remote), remote).Should().BeTrue();
             PlaintextMailListenerCheck.AcceptsPlaintextPasswordsFromNetwork(DefaultListeners.Imap(local), local).Should().BeFalse();

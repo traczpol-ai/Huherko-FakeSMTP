@@ -80,7 +80,7 @@ namespace Huherko.FakeSmtp.Tests.E2E.Imap
         private ImapClient ImapLogin(E2ETestContext context, string user, string password)
         {
             var client = CreateImapClientWithLogging();
-            client.Connect("localhost", context.ImapPortNumber, SecureSocketOptions.None);
+            client.Connect("localhost", context.ImapPortNumber, SecureSocketOptions.StartTls);
             client.Authenticate(user, password);
             return client;
         }
@@ -113,7 +113,7 @@ namespace Huherko.FakeSmtp.Tests.E2E.Imap
                     // Anonimowy IMAP domyślnie wyłączony; konto z tymczasowym hasłem musi najpierw zmienić je w Web.
                     using (var anonymous = CreateImapClientWithLogging())
                     {
-                        anonymous.Connect("localhost", context.ImapPortNumber, SecureSocketOptions.None);
+                        anonymous.Connect("localhost", context.ImapPortNumber, SecureSocketOptions.StartTls);
                         Action anon = () => anonymous.Authenticate("user", "password");
                         anon.Should().Throw<AuthenticationException>();
                         Action temp = () => anonymous.Authenticate("alice", Temp);
@@ -151,6 +151,8 @@ namespace Huherko.FakeSmtp.Tests.E2E.Imap
                     var bothUid = alice.Inbox.Search(SearchQuery.SubjectContains("for-both")).Single();
                     using (var raw = new RawImapSession(context.ImapPortNumber))
                     {
+                        raw.Command($"a0 LOGIN bob {Own}").Should().StartWith("a0 NO [PRIVACYREQUIRED]", "IMAP is encrypted by default (ADR-098)");
+                        raw.StartTls();
                         raw.Command($"a1 LOGIN bob {Own}").Should().StartWith("a1 OK");
                         raw.Command("a2 SELECT INBOX").Should().NotContain("[READ-ONLY]");
                         raw.Command("a6 NOOP").Should().StartWith("a6 OK");

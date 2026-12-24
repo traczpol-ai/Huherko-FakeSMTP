@@ -116,6 +116,7 @@ namespace Huherko.FakeSmtp.Tests.E2E
         protected MailKit.Net.Imap.ImapClient CreateImapClientWithLogging()
         {
             var client = new MailKit.Net.Imap.ImapClient(new TestOutputProtocolLogger(output, "IMAP"));
+            client.ServerCertificateValidationCallback = (s, c, h, e) => true; // encrypted by default with a self-signed certificate (ADR-098)
             output.WriteLine($"  [IMAP] Created ImapClient with protocol logging enabled");
             return client;
         }
@@ -127,6 +128,7 @@ namespace Huherko.FakeSmtp.Tests.E2E
         protected MailKit.Net.Pop3.Pop3Client CreatePop3ClientWithLogging()
         {
             var client = new MailKit.Net.Pop3.Pop3Client(new TestOutputProtocolLogger(output, "POP3"));
+            client.ServerCertificateValidationCallback = (s, c, h, e) => true; // encrypted by default with a self-signed certificate (ADR-098)
             output.WriteLine($"  [POP3] Created Pop3Client with protocol logging enabled");
             return client;
         }

@@ -53,7 +53,7 @@ namespace Huherko.FakeSmtp.Tests.E2E.Imap
 
                 using (ImapClient imapClient = CreateImapClientWithLogging())
                 {
-                    imapClient.Connect("localhost", context.ImapPortNumber);
+                    imapClient.Connect("localhost", context.ImapPortNumber, SecureSocketOptions.StartTls);
                     AuthenticateImapAsAdmin(imapClient, context);
                     imapClient.Inbox.Open(MailKit.FolderAccess.ReadWrite);
 
@@ -69,7 +69,7 @@ namespace Huherko.FakeSmtp.Tests.E2E.Imap
 
                 using (ImapClient imapClient = CreateImapClientWithLogging())
                 {
-                    imapClient.Connect("localhost", context.ImapPortNumber);
+                    imapClient.Connect("localhost", context.ImapPortNumber, SecureSocketOptions.StartTls);
                     AuthenticateImapAsAdmin(imapClient, context);
                     imapClient.Inbox.Open(MailKit.FolderAccess.ReadWrite);
 
@@ -156,9 +156,9 @@ namespace Huherko.FakeSmtp.Tests.E2E.Imap
                 var totalElapsedTime = (int)(afterNewMessage - beforeOldMessage).TotalSeconds + 5; // Total time + buffer
 
                 // Use IMAP to search for messages using OLDER search criteria
-                using (ImapClient imapClient = new ImapClient())
+                using (ImapClient imapClient = CreateImapClientWithLogging())
                 {
-                    imapClient.Connect("localhost", context.ImapPortNumber);
+                    imapClient.Connect("localhost", context.ImapPortNumber, SecureSocketOptions.StartTls);
                     AuthenticateImapAsAdmin(imapClient, context);
                     imapClient.Inbox.Open(MailKit.FolderAccess.ReadOnly);
 

@@ -36,10 +36,10 @@ namespace Huherko.FakeSmtp.Server.Settings
 
         public TlsMode TlsMode { get; set; } = TlsMode.None;
 
-        public TlsMode Pop3TlsMode { get; set; } = TlsMode.None;
+        public TlsMode Pop3TlsMode { get; set; } = TlsMode.StartTls;
 
         /// <summary>TLS domyślnego listenera IMAP (None, StartTls, ImplicitTls); niezależny od <see cref="TlsMode"/> (SMTP).</summary>
-        public TlsMode ImapTlsMode { get; set; } = TlsMode.None;
+        public TlsMode ImapTlsMode { get; set; } = TlsMode.StartTls;
 
         [AllowNull]
         public string SslProtocols { get; set; } = null;

@@ -11,7 +11,7 @@ access: Administrator
 requires: a certificate; without one the server creates its own
 status: verified
 ---
-TLS is **off** by default for all three mail servers. Switch it on before people send passwords over a network.
+IMAP and POP3 are **encrypted** by default (STARTTLS): a password is accepted only over an encrypted connection. SMTP is **not** encrypted by default. Only an administrator can turn the encryption of IMAP or POP3 off, and has to accept the risk.
 
 ## Step by step
 
@@ -30,12 +30,17 @@ TLS is **off** by default for all three mail servers. Switch it on before people
 
 | Setting | Default |
 | --- | --- |
-| `ServerOptions:TlsMode` (SMTP), `ServerOptions:ImapTlsMode`, `ServerOptions:Pop3TlsMode` | `None` |
+| `ServerOptions:TlsMode` (SMTP) | `None` |
+| `ServerOptions:ImapTlsMode`, `ServerOptions:Pop3TlsMode` | `StartTls` |
 | `ServerOptions:SecureConnectionRequired` (SMTP) | off: a client may send without TLS |
 | `ServerOptions:ImapSecureConnectionRequired`, `ServerOptions:Pop3SecureConnectionRequired` | on: no password without TLS on a listener that has a TLS mode |
 | `ServerOptions:SslProtocols`, `ServerOptions:TlsCipherSuites` | choice of the operating system |
 
 "Require Secure Connection" does nothing on a listener with the mode None, because the client could not encrypt at all.
+
+### Turn the encryption of IMAP or POP3 off
+
+Choose the mode **None**, or switch off **Require Secure Connection**, and press **Save**. The panel asks you to **accept the risk**: passwords and mail are then readable on the network. The [audit log](wiki:audit-log) keeps who changed it and when, and the server log and Diagnostics show a warning as long as the listener is reachable from the network.
 
 ## Example
 
@@ -53,7 +58,7 @@ The expected output contains the certificate and "Verify return code".
 | The client hangs or reports a wrong version | the modes differ: "SSL/TLS" in the client means implicit TLS, "STARTTLS" is the other mode |
 | Certificate warning | the certificate is self-signed or does not contain the name that the client uses |
 | `451 Secure connection required` | switch on TLS in the application |
-| `LOGIN` or `USER` is refused | the connection is not encrypted yet; use STARTTLS |
+| `LOGIN` or `USER` is refused | the connection is not encrypted yet; set the mail program to STARTTLS |
 
 ## Limitations
 

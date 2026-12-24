@@ -8,6 +8,18 @@ Requirements (unchanged since 1.0.8): Windows 10 1809 / Server 2019+, x64, Power
 
 ## [Unreleased]
 
+### Breaking changes
+- **IMAP and POP3 are encrypted by default (STARTTLS)**: `ImapTlsMode` and `Pop3TlsMode` are now `StartTls` instead of `None`, on the same ports. A password is accepted only over an encrypted connection. This also applies after an update, unless the settings contain an explicit `None`. Mail programs that use "no encryption" must be set to STARTTLS. Without your own certificate the server uses its self-signed one, which mail programs may warn about; install a certificate in Settings, TLS certificate. An administrator can turn the encryption off per protocol: the panel asks to accept the risk, the change is in the audit log, and the server log and Diagnostics keep warning.
+
+### Added
+- New IMAP and POP3 listeners start with STARTTLS, also in the API when `tlsMode` is missing; the mode None asks the administrator to accept the risk.
+
+### Fixed
+- A broken TLS certificate no longer stops an SMTP listener that does not use TLS.
+- The warning about clear-text passwords also covers additional STARTTLS listeners when Require Secure Connection is off.
+- Installer: `TLS_MODE=None` (`-TlsMode None`) turns TLS off for SMTP only, not for IMAP and POP3 as well.
+- Linux: the key file of the self-signed certificate can be read only by the account of the program.
+
 ### Changed
 - Indirect libraries that their parent packages still kept at older versions are raised too: NSec.Cryptography 26.4.0 with libsodium 1.0.22 (passkeys), Microsoft.Bcl.Memory 11.0.1, FSharp.Core 11.0.102 and TextMateSharp 3.0.2 (terminal interface); in the desktop app also Microsoft.Extensions.Http, Microsoft.Win32.SystemEvents, System.Drawing.Common and System.Formats.Cbor 11.0.1. The panel is built with vite 8.4.6. An obsolete reference to a code generation tool from 2017 is removed.
 

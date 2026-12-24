@@ -88,7 +88,8 @@ services:
       #Specifies the port the POP3 server will listen on - allows standard email clients to retrieve/delete messages
       #"ServerOptions__Pop3Port"=1110
 
-      #Specifies POP3 TLS mode (None, StartTls, ImplicitTls) and whether secure connection is required
+      #TLS mode of IMAP and POP3 (StartTls = default, ImplicitTls, None = accept the risk of clear-text passwords)
+      #"ServerOptions__ImapTlsMode"=StartTls
       #"ServerOptions__Pop3TlsMode"=StartTls
       #"ServerOptions__Pop3SecureConnectionRequired"=false   # default true: clear-text POP3/IMAP passwords refused on listeners with TLS; false = accept the risk
 

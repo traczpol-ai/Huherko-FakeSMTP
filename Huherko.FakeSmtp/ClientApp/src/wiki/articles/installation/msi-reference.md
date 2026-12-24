@@ -26,7 +26,7 @@ A property that is not given means "no change": the default at the first install
 | `ADMIN_USER` | ignored | `admin` | the login is fixed |
 | `ADMIN_PASSWORD` | 12 to 256 characters | none | first administrator; hidden in the log; without it use the [setup page](wiki:first-start) |
 | `TLS_PFX_FILE`, `TLS_PFX_PASSWORD` | path, password | none | certificate for the computer store `LocalMachine\My`; the password is hidden in the log |
-| `TLS_MODE` | `StartTls`, `ImplicitTls`, `None` | `StartTls` with a PFX | SMTP TLS mode |
+| `TLS_MODE` | `StartTls`, `ImplicitTls`, `None` | `StartTls` with a PFX | SMTP TLS mode; IMAP and POP3 are always installed with STARTTLS |
 | `WEB_HTTPS`, `WEB_HTTPS_REDIRECT` | `1`/`0` | on at the first installation with a PFX | HTTPS for the panel and the redirect |
 | `START_SERVICE` | `1`/`0` | `1` | start the service after the installation |
 | `SKIP_PORT_CHECK` | `1` | off | do not test whether the ports are free |

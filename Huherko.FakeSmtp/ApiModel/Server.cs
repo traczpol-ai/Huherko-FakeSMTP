@@ -33,10 +33,10 @@ namespace Huherko.FakeSmtp.ApiModel
         public int? Pop3Port { get; set; }
         public string ImapTlsMode { get; set; }
         public string Pop3TlsMode { get; set; }
-        public bool Pop3SecureConnectionRequired { get; set; }
+        public bool Pop3SecureConnectionRequired { get; set; } = true;
 
         /// <summary>IMAP refuses sign-in until the connection is encrypted.</summary>
-        public bool ImapSecureConnectionRequired { get; set; }
+        public bool ImapSecureConnectionRequired { get; set; } = true;
 
         public bool DisableMessageSanitisation { get; set; }
         public string TlsMode { get; set; }

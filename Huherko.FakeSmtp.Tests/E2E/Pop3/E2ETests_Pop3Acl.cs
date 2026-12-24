@@ -79,7 +79,7 @@ namespace Huherko.FakeSmtp.Tests.E2E.Pop3
         private Pop3Client Pop3Connect(E2ETestContext context)
         {
             var client = CreatePop3ClientWithLogging();
-            client.Connect(context.Pop3Host == "localhost" ? "127.0.0.1" : context.Pop3Host, context.Pop3PortNumber, SecureSocketOptions.None);
+            client.Connect(context.Pop3Host == "localhost" ? "127.0.0.1" : context.Pop3Host, context.Pop3PortNumber, SecureSocketOptions.StartTls);
             return client;
         }
 

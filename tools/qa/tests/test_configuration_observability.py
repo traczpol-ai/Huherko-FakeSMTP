@@ -567,6 +567,7 @@ def test_rejected_passwords_and_tokens_never_reach_the_log(srv, admin):
     assert r.status_code == 400
     import poplib
     p = poplib.POP3("127.0.0.1", srv.pop3_port, timeout=30)
+    p.stls(no_verify())
     with pytest.raises(poplib.error_proto):
         p.user("obs-nobody"); p.pass_("Refused-Pop3-Secret-4")
     p.close()

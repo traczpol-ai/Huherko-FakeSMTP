@@ -46,6 +46,11 @@ namespace LumiSoft.Net.IMAP.Server
         }
 
         /// <summary>
+        /// Gets or sets the text of the NO answer. Default: "LOGIN failed."
+        /// </summary>
+        public string FailureText { get; set; } = "LOGIN failed.";
+
+        /// <summary>
         /// Gets user name.
         /// </summary>
         public string UserName

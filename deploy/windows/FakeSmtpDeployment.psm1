@@ -1662,7 +1662,8 @@ function Get-FakeSmtpTlsSetting {
     .DESCRIPTION
         Nowy certyfikat (odcisk z magazynu LocalMachine\My): TlsCertificateStoreThumbprint, TlsMode (domyślnie StartTls)
         i Pop3TlsMode=StartTls (STLS na zwykłym porcie POP3). Sam -TlsMode bez nowego pliku PFX zmienia tylko tryb
-        (StartTls/ImplicitTls wymagają certyfikatu z tej albo poprzedniej instalacji; None wyłącza TLS dla SMTP i POP3).
+        (StartTls/ImplicitTls wymagają certyfikatu z tej albo poprzedniej instalacji; None wyłącza TLS tylko dla SMTP).
+        IMAP i POP3 są domyślnie szyfrowane (ADR-098); wyłączyć to może tylko administrator w panelu albo w ustawieniach.
         Brak parametrów = brak zmian. Hasło pliku PFX nigdy nie trafia do ustawień.
         Nowy plik PFX czyści też TlsManagedCertificate (certyfikat wgrany w panelu administratora, ADR-047): wygrywa
         ostatnia akcja. Sam -TlsMode albo aktualizacja bez parametrów TLS certyfikatu z panelu nie ruszają.
@@ -1681,14 +1682,16 @@ function Get-FakeSmtpTlsSetting {
         $settings['TlsCertificateStoreThumbprint'] = $Thumbprint.ToUpperInvariant()
         $settings['TlsManagedCertificate'] = $null
         $settings['TlsMode'] = $(if ($TlsMode) { $TlsMode } else { 'StartTls' })
-        $settings['Pop3TlsMode'] = $(if ($TlsMode -eq 'None') { 'None' } else { 'StartTls' })
-        $settings['ImapTlsMode'] = $(if ($TlsMode -eq 'None') { 'None' } else { 'StartTls' })
+        $settings['Pop3TlsMode'] = 'StartTls'
+        $settings['ImapTlsMode'] = 'StartTls'
     }
     elseif ($TlsMode) {
         if ($TlsMode -ne 'None' -and -not $PreviousThumbprint) { throw "-TlsMode $TlsMode requires a certificate: give -TlsCertificatePath with a PFX file." }
         $settings['TlsMode'] = $TlsMode
-        $settings['Pop3TlsMode'] = $(if ($TlsMode -eq 'None') { 'None' } else { 'StartTls' })
-        $settings['ImapTlsMode'] = $(if ($TlsMode -eq 'None') { 'None' } else { 'StartTls' })
+        if ($TlsMode -ne 'None') {
+            $settings['Pop3TlsMode'] = 'StartTls'
+            $settings['ImapTlsMode'] = 'StartTls'
+        }
     }
     return $settings
 }

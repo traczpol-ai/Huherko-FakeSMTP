@@ -6,6 +6,7 @@ import uuid
 
 import pytest
 
+from test_configuration_observability import no_verify
 from test_protocol_conformance import Raw
 
 pytestmark = pytest.mark.layer("conformance")
@@ -158,11 +159,13 @@ def test_malformed_mime_parts_are_stored_and_every_view_answers(srv, admin, c, n
                          ids=["empty", "empty-password", "long", "sql", "format"])
 def test_mail_logins_with_odd_credentials_are_refused_with_an_answer(srv, user, password):
     i = imaplib.IMAP4("127.0.0.1", srv.imap_port, timeout=20)
+    i.starttls(no_verify())                                     # without TLS the password would not even be checked
     with pytest.raises(imaplib.IMAP4.error):
         i.login(user.replace("\\", "\\\\"), password)
     assert i.noop()[0] == "OK"
     i.logout()
     p = poplib.POP3("127.0.0.1", srv.pop3_port, timeout=20)
+    p.stls(no_verify())
     with pytest.raises(poplib.error_proto):
         p.user(user)
         p.pass_(password)

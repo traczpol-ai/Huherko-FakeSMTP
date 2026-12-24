@@ -604,6 +604,7 @@
     import PasskeySettingsPanel from "./passkeysettings.vue";
     import { settingsPanelTabs, settingsNavGroups, settingsTabLabels } from "./utils/tabGroups";
     import { settingsHelpArticles } from "./utils/helpArticles";
+    import { MailEncryptionSettings, encryptionRiskOptions, encryptionRiskText, encryptionRiskTitle, protocolsLosingEncryption } from "./utils/mailEncryption";
 
     @Component({
         components: {
@@ -743,6 +744,7 @@
         }
 
         private initialRelayEnabled: boolean = false;
+        private initialMailEncryption: MailEncryptionSettings = {};
 
         addHeaderFilter(mailbox: any) {
             if (!mailbox.headerFilters) {
@@ -791,6 +793,16 @@
                         }
                     }
 
+                    // ADR-098: turning off the encryption of IMAP or POP3 needs an explicit acceptance of the risk.
+                    const lost = protocolsLosingEncryption(this.initialMailEncryption, this.server!);
+                    if (lost.length > 0) {
+                        try {
+                            await ElMessageBox.confirm(encryptionRiskText(lost), encryptionRiskTitle, encryptionRiskOptions);
+                        } catch {
+                            return;
+                        }
+                    }
+
                     // Save user settings
                     if (this.clientSettings) {
                         ClientSettingsManager.updateClientSettings({
@@ -824,6 +836,7 @@
                 this.server = JSON.parse(JSON.stringify(await this.connection.getServer())) as Server;
                 this.clientSettings = await ClientSettingsManager.getClientSettings();
                 this.initialRelayEnabled = !!this.server.relayEnabled;
+                this.initialMailEncryption = { ...this.server };
             } catch (e: any) {
                 this.error = e;
             } finally {

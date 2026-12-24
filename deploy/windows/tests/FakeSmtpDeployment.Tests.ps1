@@ -892,10 +892,15 @@ Describe 'Get-FakeSmtpTlsSetting' {
         $s.Keys | Should -Not -Contain 'TlsManagedCertificate'
         $s.TlsMode | Should -Be 'ImplicitTls'
     }
-    It 'None wyłącza TLS także bez certyfikatu' {
+    It 'None wyłącza TLS tylko dla SMTP, IMAP i POP3 zostają szyfrowane (ADR-098)' {
         $s = Get-FakeSmtpTlsSetting -TlsMode 'None'
         $s.TlsMode | Should -Be 'None'
-        $s.Pop3TlsMode | Should -Be 'None'
+        $s.Keys | Should -Not -Contain 'Pop3TlsMode'
+        $s.Keys | Should -Not -Contain 'ImapTlsMode'
+        $withCertificate = Get-FakeSmtpTlsSetting -Thumbprint 'ABC' -TlsMode 'None'
+        $withCertificate.TlsMode | Should -Be 'None'
+        $withCertificate.ImapTlsMode | Should -Be 'StartTls'
+        $withCertificate.Pop3TlsMode | Should -Be 'StartTls'
     }
     It 'StartTls bez żadnego certyfikatu jest odrzucany' {
         { Get-FakeSmtpTlsSetting -TlsMode 'StartTls' -PreviousThumbprint '' } | Should -Throw '*-TlsCertificatePath*'

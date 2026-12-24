@@ -29,7 +29,7 @@ Each protocol has one default listener that comes from the settings. Here you ad
 | Protocol | SMTP, IMAP or POP3 |
 | Bind address | `0.0.0.0` or `::` for all, `127.0.0.1`, or an IP address of this computer; no host names |
 | Port | 1 to 65535, not used by another enabled listener |
-| TLS | None, STARTTLS (STLS for POP3), Implicit TLS |
+| TLS | None, STARTTLS (STLS for POP3), Implicit TLS; a new IMAP or POP3 listener starts with STARTTLS, and None asks you to accept the risk |
 | Enabled | a disabled listener keeps its settings but opens no port |
 
 | State | Meaning |
@@ -43,7 +43,7 @@ The default listeners are marked **Settings** and cannot be edited here; **Chang
 
 ## Example
 
-IMAP with encryption for mail programs, while the default IMAP listener without TLS is off:
+IMAP with TLS from the first byte on port 993, while the default IMAP listener is off:
 
 1. New listener: name `IMAPS`, protocol IMAP, address `0.0.0.0`, port `993`, Implicit TLS.
 2. Settings, **IMAP Server**: empty the port and save.

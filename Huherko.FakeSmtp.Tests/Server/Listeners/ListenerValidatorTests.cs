@@ -131,6 +131,20 @@ namespace Huherko.FakeSmtp.Tests.Server.Listeners
             spec.Protocol.Should().Be(expected);
         }
 
+        /// <summary>ADR-098: IMAP and POP3 are encrypted unless the administrator asks for None.</summary>
+        [Theory]
+        [InlineData("SMTP", null, TlsMode.None)]
+        [InlineData("IMAP", null, TlsMode.StartTls)]
+        [InlineData("POP3", "", TlsMode.StartTls)]
+        [InlineData("IMAP", "None", TlsMode.None)]
+        [InlineData("POP3", "ImplicitTls", TlsMode.ImplicitTls)]
+        public void MissingTlsMode_EncryptsMailProtocols(string protocol, string tls, TlsMode expected)
+        {
+            var (errors, spec) = Validate(Input(protocol: protocol, port: 1143, tls: tls));
+            errors.Should().BeEmpty();
+            spec.TlsMode.Should().Be(expected);
+        }
+
         [Theory]
         [InlineData("FTP", "protocol")]
         [InlineData("1", "protocol")]

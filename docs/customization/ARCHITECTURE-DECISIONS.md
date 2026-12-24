@@ -1172,3 +1172,22 @@ Sanitised HTML, sandbox, CSP and the Cream/White theme are unchanged. Tests: `te
 **Limits.** The tests prove that a function is described and that names and defaults agree, not that every sentence is right. Administrator articles are hidden, not secret.
 
 **Tests.** `ClientApp/tests/wiki.test.ts`, `wikiCoverage.test.ts`, `wikiExport.test.ts`; `tools/qa/tests/test_ui_wiki.py`, `test_cli_modes.py`, `test_contract.py`.
+
+## ADR-098: IMAP and POP3 are encrypted by default, only an administrator turns that off
+
+**Context.** Since audit round 5 a password was refused without TLS, but only on a listener that had a TLS mode, and the default mode was `None`. A new server with IMAP or POP3 therefore still accepted clear-text passwords and only logged a warning (ADR-041). The owner decided (2026-12-24): IMAP and POP3 are always encrypted; an administrator may decide otherwise and then accepts the risk.
+
+**Decision.**
+- `ImapTlsMode` and `Pop3TlsMode` are `StartTls` by default. The ports stay the same (143, 110). Without an own certificate the program uses the self-signed one that it creates in the data directory. SMTP keeps `None`: this server accepts test mail from any application.
+- The settings file contains only values that differ from the default, so an update turns the encryption on where nothing else was chosen. An explicit `None` (settings file, environment, command line) stays.
+- A new additional IMAP or POP3 listener starts with `StartTls`, in the panel and in the API without `tlsMode`. Listeners in the database keep their mode; the log and Diagnostics warn about those without TLS.
+- The panel asks to accept the risk before it saves `None` or switches off Require Secure Connection. Who and when is in the audit log (`settings.updated`, `listener.created`, `listener.updated`), which already existed.
+- `TLS_MODE=None` / `-TlsMode None` of the installer is about SMTP only.
+- SMTP without TLS no longer loads the certificate, so a broken certificate stops the encrypted listeners and not SMTP. There is no fallback to an unencrypted IMAP or POP3.
+- The self-signed certificate is created under a lock, and on Linux only the account of the program can read its key file.
+
+**Alternatives.** Removing the mode `None` (the owner wants the administrator to be able to decide); implicit TLS by default (other ports, breaks every client configuration); asking for a certificate during the installation (blocks an unattended installation).
+
+**Consequence (breaking).** A mail program set to "no encryption" cannot sign in after the update until it is set to STARTTLS, and it may show a warning about the self-signed certificate.
+
+**Tests.** `PlaintextMailListenerCheckTests`, `ImapDefaultListenerTlsTests`, `ListenerValidatorTests`, `SmtpListenerIntegrationTests`, `E2ETests_WebUI_Listeners`, `ClientApp/tests/mailencryption.test.ts`, `tools/qa/tests/test_imap_pop3.py`, Pester `Get-FakeSmtpTlsSetting`.

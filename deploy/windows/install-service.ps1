@@ -53,8 +53,8 @@
 .PARAMETER TlsCertificatePath
     Full path of a PFX (PKCS#12) file with the TLS certificate and its private key. The script checks the file before any
     change (password, private key, validity dates, EKU Server Authentication), imports it to LocalMachine\My and sets
-    ServerOptions:TlsCertificateStoreThumbprint. SMTP gets -TlsMode (default StartTls), POP3 gets STLS (StartTls).
-    IMAP on the default port stays without TLS; add further IMAP listeners with TLS in the web panel (Listeners tab).
+    ServerOptions:TlsCertificateStoreThumbprint. SMTP gets -TlsMode (default StartTls), IMAP and POP3 get STARTTLS (StartTls).
+    IMAP and POP3 are encrypted (STARTTLS) also without this file: the program then uses its own self-signed certificate.
     Without this parameter a repeated installation does not change the certificate.
 
 .PARAMETER TlsCertificatePassword
@@ -68,7 +68,7 @@
 
 .PARAMETER TlsMode
     TLS mode for SMTP: StartTls (default with a new certificate; STARTTLS on the normal port), ImplicitTls (TLS from
-    the first byte, for example port 465) or None (turns TLS off for SMTP and POP3; the certificate stays in the store).
+    the first byte, for example port 465) or None (turns TLS off for SMTP only; IMAP and POP3 stay encrypted and the certificate stays in the store).
 
 .PARAMETER WebHttps
     ADR-052: the web panel uses the TLS certificate of the server (ServerOptions:WebHttps) on https:// addresses. Requires a

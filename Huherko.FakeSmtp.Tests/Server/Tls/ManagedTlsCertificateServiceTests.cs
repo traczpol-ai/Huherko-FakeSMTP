@@ -201,7 +201,7 @@ namespace Huherko.FakeSmtp.Tests.Server.Tls
         [Fact]
         public void Validate_TlsOff_WarnsThatCertificateIsUnused()
         {
-            options = options with { TlsMode = TlsMode.None, Pop3TlsMode = TlsMode.None };
+            options = options with { TlsMode = TlsMode.None, Pop3TlsMode = TlsMode.None, ImapTlsMode = TlsMode.None };
             using var cert = TlsTestCertificates.Rsa();
 
             var result = Service().Validate(TlsTestCertificates.Pfx(cert, Password), Password);

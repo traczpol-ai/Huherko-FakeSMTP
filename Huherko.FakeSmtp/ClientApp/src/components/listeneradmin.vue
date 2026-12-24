@@ -90,7 +90,10 @@
     import { ElMessageBox, ElNotification } from "element-plus";
     import ListenersController, { ListenerInput, ListenerState, toListenerError } from "@/ApiClient/ListenersController";
     import HubConnectionManager from "@/HubConnectionManager";
+    import { encryptionRiskOptions, encryptionRiskText, encryptionRiskTitle } from "./utils/mailEncryption";
 
+    /** ADR-098: passwords go over IMAP and POP3, so a new listener is encrypted. */
+    const defaultTls: Record<string, string> = { SMTP: "None", IMAP: "StartTls", POP3: "StartTls" };
     const defaultPorts: Record<string, number> = { SMTP: 2525, IMAP: 1143, POP3: 1110 };
 
     function emptyForm(): ListenerInput {
@@ -178,6 +181,9 @@
                 if (!this.editing && Object.values(defaultPorts).includes(this.form.port ?? -1)) {
                     this.form.port = defaultPorts[this.form.protocol];
                 }
+                if (!this.editing) {
+                    this.form.tlsMode = defaultTls[this.form.protocol];
+                }
             },
             input(): ListenerInput {
                 return { ...this.form, expectedVersion: this.editing?.version };
@@ -202,7 +208,20 @@
                     this.validating = false;
                 }
             },
+            /** An IMAP or POP3 listener without TLS is saved only when the administrator accepts the risk. */
+            async acceptsRisk(): Promise<boolean> {
+                const mail = this.form.protocol !== "SMTP";
+                const wasOpen = this.editing !== null && this.editing.protocol !== "SMTP" && this.editing.tlsMode === "None";
+                if (!mail || this.form.tlsMode !== "None" || wasOpen) return true;
+                try {
+                    await ElMessageBox.confirm(encryptionRiskText([this.form.protocol]), encryptionRiskTitle, encryptionRiskOptions);
+                    return true;
+                } catch {
+                    return false;
+                }
+            },
             async submit() {
+                if (!await this.acceptsRisk()) return;
                 this.busy = true;
                 this.resetMessages();
                 try {

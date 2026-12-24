@@ -24,9 +24,9 @@ namespace Huherko.FakeSmtp.Tests.E2E.Imap
                 // This test verifies that IMAP APPEND to Sent folder does not throw NullReferenceException
                 // We focus on verifying the APPEND succeeds without exceptions
                 
-                using (var imapClient = new ImapClient())
+                using (var imapClient = CreateImapClientWithLogging())
                 {
-                    imapClient.Connect("localhost", context.ImapPortNumber);
+                    imapClient.Connect("localhost", context.ImapPortNumber, SecureSocketOptions.StartTls);
                     AuthenticateImapAsAdmin(imapClient, context);
                     
                     // Create a test message
@@ -70,9 +70,9 @@ namespace Huherko.FakeSmtp.Tests.E2E.Imap
                 };
 
                 // Connect to IMAP server and try to append to INBOX folder
-                using (var imapClient = new ImapClient())
+                using (var imapClient = CreateImapClientWithLogging())
                 {
-                    imapClient.Connect("localhost", context.ImapPortNumber);
+                    imapClient.Connect("localhost", context.ImapPortNumber, SecureSocketOptions.StartTls);
                     AuthenticateImapAsAdmin(imapClient, context);
 
                     // Get the INBOX folder
@@ -106,9 +106,9 @@ namespace Huherko.FakeSmtp.Tests.E2E.Imap
                 };
 
                 // Connect to IMAP server and try to append to an unsupported folder
-                using (var imapClient = new ImapClient())
+                using (var imapClient = CreateImapClientWithLogging())
                 {
-                    imapClient.Connect("localhost", context.ImapPortNumber);
+                    imapClient.Connect("localhost", context.ImapPortNumber, SecureSocketOptions.StartTls);
                     AuthenticateImapAsAdmin(imapClient, context);
 
                     // Try to get a folder that doesn't exist/isn't supported

@@ -1,12 +1,13 @@
 """IMAP and POP3 access to the same mailbox (stage 7). Plain-text login is refused by default; the tests that need it
 start a server with the documented switches that allow it on a local test instance."""
 import imaplib
+import json
 import poplib
 import time
 
 import pytest
 
-from harness import ADMIN_PASSWORD, ADMIN_USER, Server, make_message, send
+from harness import ADMIN_PASSWORD, ADMIN_USER, Api, Server, make_message, send
 
 pytestmark = pytest.mark.layer("smtp")
 
@@ -85,16 +86,16 @@ def test_pop3_rejects_wrong_password(mail_server):
 
 
 @pytest.mark.covers("IMAP.secure_required_default", "POP3.secure_required_default", "IMAP.starttls", "POP3.stls")
-def test_when_tls_is_offered_plaintext_login_is_refused_and_starttls_login_works():
-    """The requirement is enforced whenever the listener can offer TLS (without a certificate it could never be met)."""
+def test_by_default_plaintext_login_is_refused_and_starttls_login_works():
+    """ADR-098: no setting is needed for this, a new server encrypts IMAP and POP3 with its own certificate."""
     import ssl
     ctx = ssl.create_default_context(); ctx.check_hostname = False; ctx.verify_mode = ssl.CERT_NONE
-    s = Server(env={"ServerOptions__ImapTlsMode": "StartTls", "ServerOptions__Pop3TlsMode": "StartTls"}).start()
+    s = Server().start()
     try:
         s.admin()
         send(s, make_message(subject="secure"))
         c = imaplib.IMAP4("127.0.0.1", s.imap_port)
-        with pytest.raises(imaplib.IMAP4.error):
+        with pytest.raises(imaplib.IMAP4.error, match="use STARTTLS first"):
             c.login(ADMIN_USER, ADMIN_PASSWORD)
         c2 = imaplib.IMAP4("127.0.0.1", s.imap_port)
         c2.starttls(ctx)
@@ -108,5 +109,38 @@ def test_when_tls_is_offered_plaintext_login_is_refused_and_starttls_login_works
         p2.stls(ctx)
         p2.user(ADMIN_USER); p2.pass_(ADMIN_PASSWORD)
         assert p2.stat()[0] == 1
+    finally:
+        s.cleanup()
+
+
+@pytest.mark.covers("IMAP.secure_required_default", "POP3.secure_required_default", "OBS.audit_trail")
+def test_only_an_administrator_turns_the_encryption_off_and_it_is_audited():
+    s = Server().start()
+    try:
+        admin = s.admin()
+        with pytest.raises((imaplib.IMAP4.error, OSError)):
+            imaplib.IMAP4("127.0.0.1", s.imap_port, timeout=10).login(ADMIN_USER, ADMIN_PASSWORD)
+        password = "Tymczasowe-Haslo-Zielone-2026"
+        uid = admin.create_user("plainuser", password)["id"]
+        assert admin.put(f"/api/admin/users/{uid}", json={"mustChangePassword": False}).status_code == 200
+        settings = admin.get("/api/Server").json()
+        assert (settings["imapTlsMode"], settings["pop3TlsMode"]) == ("StartTls", "StartTls")
+        settings.update(imapTlsMode="None", pop3TlsMode="None")
+        assert Api.login(s, "plainuser", password).post("/api/Server", json=settings).status_code == 403
+        assert admin.post("/api/Server", json=settings).status_code == 200
+
+        deadline = time.time() + 30
+        while True:                                             # the listeners restart after the change
+            try:
+                assert imaplib.IMAP4("127.0.0.1", s.imap_port, timeout=10).login(ADMIN_USER, ADMIN_PASSWORD)[0] == "OK"
+                break
+            except (imaplib.IMAP4.error, OSError):
+                assert time.time() < deadline, s.tail()
+                time.sleep(0.5)
+        saved = json.loads((s.dir / "data" / "appsettings.json").read_text())["ServerOptions"]
+        assert (saved["ImapTlsMode"], saved["Pop3TlsMode"]) == ("None", "None"), "the choice survives a restart and an update"
+        entries = [json.dumps(e) for e in admin.get("/api/admin/audit?pageSize=100").json()["items"]]
+        assert any("ImapTlsMode" in e and "StartTls" in e and ADMIN_USER in e for e in entries), entries[:3]
+        assert "accepts passwords without TLS" in s.log_path.read_text(errors="replace")
     finally:
         s.cleanup()
