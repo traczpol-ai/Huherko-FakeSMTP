@@ -92,7 +92,7 @@
     import HubConnectionManager from "@/HubConnectionManager";
     import { encryptionRiskOptions, encryptionRiskText, encryptionRiskTitle } from "./utils/mailEncryption";
 
-    /** ADR-098: passwords go over IMAP and POP3, so a new listener is encrypted. */
+    /** ADR-099: passwords go over IMAP and POP3, so a new listener is encrypted. */
     const defaultTls: Record<string, string> = { SMTP: "None", IMAP: "StartTls", POP3: "StartTls" };
     const defaultPorts: Record<string, number> = { SMTP: 2525, IMAP: 1143, POP3: 1110 };
 

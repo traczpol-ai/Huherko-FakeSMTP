@@ -1187,7 +1187,7 @@ Sanitised HTML, sandbox, CSP and the Cream/White theme are unchanged. Tests: `te
 
 **Tests.** `Acl/MessageCountersTests` compares the counters with the lists for an administrator and users, and checks the query plan and the number of queries.
 
-## ADR-098: IMAP and POP3 are encrypted by default, only an administrator turns that off
+## ADR-099: IMAP and POP3 are encrypted by default, only an administrator turns that off
 
 **Context.** Since audit round 5 a password was refused without TLS, but only on a listener that had a TLS mode, and the default mode was `None`. A new server with IMAP or POP3 therefore still accepted clear-text passwords and only logged a warning (ADR-041). The owner decided (2026-12-24): IMAP and POP3 are always encrypted; an administrator may decide otherwise and then accepts the risk.
 

@@ -511,7 +511,7 @@ def test_log_files_tab_saves_and_diagnostics_shows_the_state(page, env):
     assert not page.errors, page.errors
 
 
-# ---- encryption of IMAP and POP3 (ADR-098) -------------------------------------------------------------------------------
+# ---- encryption of IMAP and POP3 (ADR-099) -------------------------------------------------------------------------------
 @pytest.mark.covers("IMAP.secure_required_default", "POP3.secure_required_default")
 def test_turning_the_mail_encryption_off_needs_the_acceptance_of_the_risk(page, env):
     s, admin, _ = env

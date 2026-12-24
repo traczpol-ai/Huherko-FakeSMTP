@@ -151,7 +151,7 @@ namespace Huherko.FakeSmtp.Tests.E2E.Imap
                     var bothUid = alice.Inbox.Search(SearchQuery.SubjectContains("for-both")).Single();
                     using (var raw = new RawImapSession(context.ImapPortNumber))
                     {
-                        raw.Command($"a0 LOGIN bob {Own}").Should().StartWith("a0 NO [PRIVACYREQUIRED]", "IMAP is encrypted by default (ADR-098)");
+                        raw.Command($"a0 LOGIN bob {Own}").Should().StartWith("a0 NO [PRIVACYREQUIRED]", "IMAP is encrypted by default (ADR-099)");
                         raw.StartTls();
                         raw.Command($"a1 LOGIN bob {Own}").Should().StartWith("a1 OK");
                         raw.Command("a2 SELECT INBOX").Should().NotContain("[READ-ONLY]");

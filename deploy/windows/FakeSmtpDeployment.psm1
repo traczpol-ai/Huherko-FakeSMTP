@@ -1663,7 +1663,7 @@ function Get-FakeSmtpTlsSetting {
         Nowy certyfikat (odcisk z magazynu LocalMachine\My): TlsCertificateStoreThumbprint, TlsMode (domyślnie StartTls)
         i Pop3TlsMode=StartTls (STLS na zwykłym porcie POP3). Sam -TlsMode bez nowego pliku PFX zmienia tylko tryb
         (StartTls/ImplicitTls wymagają certyfikatu z tej albo poprzedniej instalacji; None wyłącza TLS tylko dla SMTP).
-        IMAP i POP3 są domyślnie szyfrowane (ADR-098); wyłączyć to może tylko administrator w panelu albo w ustawieniach.
+        IMAP i POP3 są domyślnie szyfrowane (ADR-099); wyłączyć to może tylko administrator w panelu albo w ustawieniach.
         Brak parametrów = brak zmian. Hasło pliku PFX nigdy nie trafia do ustawień.
         Nowy plik PFX czyści też TlsManagedCertificate (certyfikat wgrany w panelu administratora, ADR-047): wygrywa
         ostatnia akcja. Sam -TlsMode albo aktualizacja bez parametrów TLS certyfikatu z panelu nie ruszają.

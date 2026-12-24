@@ -94,7 +94,7 @@ namespace Huherko.FakeSmtp.Server.Listeners
             TlsMode tlsMode = TlsMode.None;
             if (string.IsNullOrWhiteSpace(input.TlsMode))
             {
-                // ADR-098: passwords go over IMAP and POP3, so they are encrypted unless the administrator asks for None.
+                // ADR-099: passwords go over IMAP and POP3, so they are encrypted unless the administrator asks for None.
                 tlsMode = protocol is ListenerProtocol.IMAP or ListenerProtocol.POP3 ? TlsMode.StartTls : TlsMode.None;
             }
             else if (!Enum.TryParse(input.TlsMode.Trim(), true, out tlsMode) || !Enum.IsDefined(tlsMode) || int.TryParse(input.TlsMode, out _))

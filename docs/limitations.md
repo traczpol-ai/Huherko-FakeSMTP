@@ -31,7 +31,7 @@ State after stage 15 (2026-12-04), with later updates. Items marked **[open]** h
   in the database, and diagnostics warn while it contains passwords. CRAM-MD5 works only for that list (it needs a plain-text
   password). SMTP accepts mail without authentication by default (`AuthenticationRequired=false`).
   Since ADR-079 the list has no editor in the panel; Access > Users offers "Import legacy SMTP users" to turn the entries into accounts.
-- **IMAP/POP3 without TLS only by choice (O5, ADR-098):** the default IMAP and POP3 listeners are encrypted. An administrator can
+- **IMAP/POP3 without TLS only by choice (O5, ADR-099):** the default IMAP and POP3 listeners are encrypted. An administrator can
   accept the risk and turn that off; account passwords (the same as for the panel) then travel in clear text. The startup log and
   diagnostics warn about every such listener that is reachable from the network. An additional listener that an older version saved
   with TLS mode `None` keeps that mode after an update and is reported in the same way. Without an own certificate clients see a warning about a self-signed one.

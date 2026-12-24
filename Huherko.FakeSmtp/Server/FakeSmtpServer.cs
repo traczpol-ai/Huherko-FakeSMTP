@@ -129,7 +129,7 @@ namespace Huherko.FakeSmtp.Server
         {
             Settings.ServerOptions serverOptionsValue = serverOptions.CurrentValue;
             TlsMode tlsMode = spec.TlsMode;
-            // Only a listener with TLS needs the certificate: a broken certificate for IMAP/POP3 (encrypted by default, ADR-098)
+            // Only a listener with TLS needs the certificate: a broken certificate for IMAP/POP3 (encrypted by default, ADR-099)
             // must not stop SMTP without TLS.
             X509Certificate2 cert = tlsMode != TlsMode.None
                 ? CertificateHelper.GetTlsCertificate(serverOptionsValue with { TlsMode = tlsMode }, log)

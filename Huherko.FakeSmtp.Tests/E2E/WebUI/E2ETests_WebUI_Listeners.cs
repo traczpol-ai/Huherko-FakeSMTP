@@ -97,7 +97,7 @@ namespace Huherko.FakeSmtp.Tests.E2E.WebUI
                 await page.Locator(".el-message-box button", new PageLocatorOptions { HasTextString = "Delete" }).ClickAsync();
                 await Assertions.Expect(table).Not.ToContainTextAsync("Partner SMTP");
 
-                // ADR-098: a new IMAP listener is encrypted; without TLS it is saved only when the administrator accepts the risk.
+                // ADR-099: a new IMAP listener is encrypted; without TLS it is saved only when the administrator accepts the risk.
                 await page.Locator("#listeners-new").ClickAsync();
                 await dialog.Locator("#listener-protocol .el-radio", new LocatorLocatorOptions { HasTextString = "IMAP" }).ClickAsync();
                 await Assertions.Expect(dialog.Locator(".el-form-item", new LocatorLocatorOptions { Has = page.Locator("#listener-tls") })).ToContainTextAsync("STARTTLS");

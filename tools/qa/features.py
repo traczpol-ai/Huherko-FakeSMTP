@@ -292,5 +292,5 @@ OBSERVATIONS = [
     {"id": "QA-O1", "title": "The stored message source lacks the final line break before the DATA terminator (harmless for MIME readers); not changed."},
     {"id": "QA-O2", "title": "SMTP delivery throughput is about 240 messages/s regardless of connection count: storage is serialised by a single worker queue (by design); not changed."},
     {"id": "QA-O5", "title": "The Messages/Sessions tabs keep their hidden tables in the DOM; selectors must be scoped to the active pane (test-only note)."},
-    {"id": "QA-O6", "title": "IMAP and POP3 are encrypted by default (ADR-098). Plain-text login works only when an administrator sets the TLS mode None or turns off Require Secure Connection; the log then has a warning (by design)."},
+    {"id": "QA-O6", "title": "IMAP and POP3 are encrypted by default (ADR-099). Plain-text login works only when an administrator sets the TLS mode None or turns off Require Secure Connection; the log then has a warning (by design)."},
 ]

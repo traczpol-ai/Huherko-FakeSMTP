@@ -68,7 +68,7 @@ namespace Huherko.FakeSmtp.Tests.Server.Pop3
         private async Task<(Pop3SessionContext ctx, MemoryStream ms)> CreateAuthenticatedContext(ServerOptions options = null)
         {
             var (ctx, ms) = CreateContext(options);
-            ctx.IsSecure = true; // as after STLS: a password without TLS is refused (ADR-098)
+            ctx.IsSecure = true; // as after STLS: a password without TLS is refused (ADR-099)
             await new UserCommand().ExecuteAsync(ctx, "admin", CancellationToken.None);
             await new PassCommand().ExecuteAsync(ctx, AdminPassword, CancellationToken.None);
             Assert.True(ctx.Authenticated, ReadOutput(ms));

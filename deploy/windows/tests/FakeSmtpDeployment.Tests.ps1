@@ -892,7 +892,7 @@ Describe 'Get-FakeSmtpTlsSetting' {
         $s.Keys | Should -Not -Contain 'TlsManagedCertificate'
         $s.TlsMode | Should -Be 'ImplicitTls'
     }
-    It 'None wyłącza TLS tylko dla SMTP, IMAP i POP3 zostają szyfrowane (ADR-098)' {
+    It 'None wyłącza TLS tylko dla SMTP, IMAP i POP3 zostają szyfrowane (ADR-099)' {
         $s = Get-FakeSmtpTlsSetting -TlsMode 'None'
         $s.TlsMode | Should -Be 'None'
         $s.Keys | Should -Not -Contain 'Pop3TlsMode'

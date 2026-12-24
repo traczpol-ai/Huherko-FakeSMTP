@@ -1,4 +1,4 @@
-/** ADR-098: IMAP and POP3 are encrypted by default; only an administrator who accepts the risk turns that off. */
+/** ADR-099: IMAP and POP3 are encrypted by default; only an administrator who accepts the risk turns that off. */
 export interface MailEncryptionSettings {
     imapTlsMode?: string;
     imapSecureConnectionRequired?: boolean;

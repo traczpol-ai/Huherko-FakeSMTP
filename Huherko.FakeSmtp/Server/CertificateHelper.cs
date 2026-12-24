@@ -58,7 +58,7 @@ namespace Huherko.FakeSmtp.Server
         private static readonly object SelfSignedLock = new object();
 
         /// <summary>
-        /// The self-signed certificate in the data directory. IMAP and POP3 are encrypted by default (ADR-098), so several listeners
+        /// The self-signed certificate in the data directory. IMAP and POP3 are encrypted by default (ADR-099), so several listeners
         /// can ask for it at the same moment: the lock makes sure that all of them use the same, completely written file.
         /// </summary>
         private static X509Certificate2 GetOrCreateSelfSigned(ServerOptions options, ILogger logger)

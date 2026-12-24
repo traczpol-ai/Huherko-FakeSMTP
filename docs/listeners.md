@@ -8,7 +8,7 @@ A listener = protocol + address + port + TLS mode. The **Listeners** tab (Admini
 One per protocol, computed on the fly from the settings (`Port`/`TlsMode`, `ImapPort`/`ImapTlsMode`, `Pop3Port`/`Pop3TlsMode`,
 `BindAddress`, `AllowRemoteConnections`, `DisableIPv6`). Marked "Settings" in the tab and read-only;
 change them in Settings, the CLI or environment variables. They are not stored in the database (a deliberate departure from
-ADR-010: one source of truth, `--smtpport` keeps working). The default IMAP and POP3 are encrypted (`ImapTlsMode=StartTls`, `Pop3TlsMode=StartTls`, ADR-098);
+ADR-010: one source of truth, `--smtpport` keeps working). The default IMAP and POP3 are encrypted (`ImapTlsMode=StartTls`, `Pop3TlsMode=StartTls`, ADR-099);
 `ImplicitTls` is TLS from the first byte (usually ports 993 and 995). They use the same certificate as SMTP; without an own certificate the program
 creates a self-signed one. A mail client set to "SSL/TLS" on a STARTTLS listener gets a dropped connection: match the client mode to the server.
 Only an administrator can choose `None`, and the panel asks to accept the risk. You can turn it

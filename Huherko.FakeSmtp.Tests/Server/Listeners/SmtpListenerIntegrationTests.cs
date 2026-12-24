@@ -46,7 +46,7 @@ namespace Huherko.FakeSmtp.Tests.Server.Listeners
                 DisableIPv6 = true,
                 HostName = "localhost",
                 TlsMode = TlsMode.None,
-                // ADR-098: a broken certificate for the encrypted IMAP/POP3 listeners must not stop SMTP without TLS.
+                // ADR-099: a broken certificate for the encrypted IMAP/POP3 listeners must not stop SMTP without TLS.
                 TlsCertificate = "missing-certificate.pfx",
             };
             var serverMonitor = new TestOptionsMonitor<ServerOptions>(options);

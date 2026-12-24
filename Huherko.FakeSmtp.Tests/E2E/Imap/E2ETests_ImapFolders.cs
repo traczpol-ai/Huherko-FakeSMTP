@@ -89,7 +89,7 @@ namespace Huherko.FakeSmtp.Tests.E2E.Imap
             });
         }
 
-        /// <summary>Raw IMAP session after STARTTLS (IMAP is encrypted by default, ADR-098).</summary>
+        /// <summary>Raw IMAP session after STARTTLS (IMAP is encrypted by default, ADR-099).</summary>
         private static System.Net.Security.SslStream StartTls(TcpClient client)
         {
             var plain = client.GetStream();

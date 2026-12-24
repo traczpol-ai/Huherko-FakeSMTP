@@ -131,7 +131,7 @@ namespace Huherko.FakeSmtp.Tests.Server.Listeners
             spec.Protocol.Should().Be(expected);
         }
 
-        /// <summary>ADR-098: IMAP and POP3 are encrypted unless the administrator asks for None.</summary>
+        /// <summary>ADR-099: IMAP and POP3 are encrypted unless the administrator asks for None.</summary>
         [Theory]
         [InlineData("SMTP", null, TlsMode.None)]
         [InlineData("IMAP", null, TlsMode.StartTls)]

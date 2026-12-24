@@ -793,7 +793,7 @@
                         }
                     }
 
-                    // ADR-098: turning off the encryption of IMAP or POP3 needs an explicit acceptance of the risk.
+                    // ADR-099: turning off the encryption of IMAP or POP3 needs an explicit acceptance of the risk.
                     const lost = protocolsLosingEncryption(this.initialMailEncryption, this.server!);
                     if (lost.length > 0) {
                         try {

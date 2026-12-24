@@ -38,7 +38,7 @@ configured in the settings (ADR-034).
 
 Unchanged from upstream (deliberately, this is a mail-capturing server): SMTP accepts mail without
 authentication (`AuthenticationRequired=false`), the SMTP/IMAP/POP3 listeners listen on all interfaces
-(`AllowRemoteConnections=true`), and the default SMTP has no TLS. Since ADR-098 the default IMAP and POP3 are encrypted (STARTTLS). Network protection comes from the firewall (the installer
+(`AllowRemoteConnections=true`), and the default SMTP has no TLS. Since ADR-099 the default IMAP and POP3 are encrypted (STARTTLS). Network protection comes from the firewall (the installer
 creates rules only for `LocalSubnet` or the given addresses) and from listeners with TLS.
 
 ## Main options

@@ -87,7 +87,7 @@ def test_pop3_rejects_wrong_password(mail_server):
 
 @pytest.mark.covers("IMAP.secure_required_default", "POP3.secure_required_default", "IMAP.starttls", "POP3.stls")
 def test_by_default_plaintext_login_is_refused_and_starttls_login_works():
-    """ADR-098: no setting is needed for this, a new server encrypts IMAP and POP3 with its own certificate."""
+    """ADR-099: no setting is needed for this, a new server encrypts IMAP and POP3 with its own certificate."""
     import ssl
     ctx = ssl.create_default_context(); ctx.check_hostname = False; ctx.verify_mode = ssl.CERT_NONE
     s = Server().start()
