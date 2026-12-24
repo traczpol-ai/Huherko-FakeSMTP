@@ -14,14 +14,18 @@ Requirements (unchanged since 1.0.8): Windows 10 1809 / Server 2019+, x64, Power
 ### Added
 - New IMAP and POP3 listeners start with STARTTLS, also in the API when `tlsMode` is missing; the mode None asks the administrator to accept the risk.
 
+### Changed
+- Indirect libraries that their parent packages still kept at older versions are raised too: NSec.Cryptography 26.4.0 with libsodium 1.0.22 (passkeys), Microsoft.Bcl.Memory 11.0.1, FSharp.Core 11.0.102 and TextMateSharp 3.0.2 (terminal interface); in the desktop app also Microsoft.Extensions.Http, Microsoft.Win32.SystemEvents, System.Drawing.Common and System.Formats.Cbor 11.0.1. The panel is built with vite 8.4.6. An obsolete reference to a code generation tool from 2017 is removed.
+
 ### Fixed
 - A broken TLS certificate no longer stops an SMTP listener that does not use TLS.
 - The warning about clear-text passwords also covers additional STARTTLS listeners when Require Secure Connection is off.
 - Installer: `TLS_MODE=None` (`-TlsMode None`) turns TLS off for SMTP only, not for IMAP and POP3 as well.
 - Linux: the key file of the self-signed certificate can be read only by the account of the program.
+- Message counters are much faster in a large mailbox (PERF-002). Every folder of every mailbox was counted with its own two queries, and each of them walked all messages. The messages in scope are now read once, from an index that holds everything the counters need. At 100,000 messages one refresh takes about 0.07 s instead of 1.2 s for an administrator and 0.11 s instead of 2.5 s for a user with an access rule; when the account has also read, moved and removed most of the messages, about 0.35 s instead of 4 to 5 s. The numbers shown are the same.
 
-### Changed
-- Indirect libraries that their parent packages still kept at older versions are raised too: NSec.Cryptography 26.4.0 with libsodium 1.0.22 (passkeys), Microsoft.Bcl.Memory 11.0.1, FSharp.Core 11.0.102 and TextMateSharp 3.0.2 (terminal interface); in the desktop app also Microsoft.Extensions.Http, Microsoft.Win32.SystemEvents, System.Drawing.Common and System.Formats.Cbor 11.0.1. The panel is built with vite 8.4.6. An obsolete reference to a code generation tool from 2017 is removed.
+### Upgrade notes
+- One database migration, `AddMessageCountersIndex`, replaces an index automatically at the first start; on a very large database this can take a few seconds.
 
 ## [1.1.0] - 2026-12-24
 
