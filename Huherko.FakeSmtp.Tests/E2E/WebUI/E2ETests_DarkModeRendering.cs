@@ -183,46 +183,13 @@ namespace Huherko.FakeSmtp.Tests.E2E.WebUI
             await page.WaitForSelectorAsync("iframe.htmlview", new PageWaitForSelectorOptions { Timeout = 10000 });
             
             // Get the iframe content frame
-            var frameLocator = page.FrameLocator("iframe.htmlview");
+            var frameLocator = PageModel.MessageView.MessageFrame(page);
             
             // Wait for the test sections to be available in the iframe
             await frameLocator.Locator(".red-section").WaitForAsync(new LocatorWaitForOptions { Timeout = 10000 });
             
             // Wait for dark mode processing to complete by giving time for Vue reactivity
             await page.WaitForTimeoutAsync(2000);
-            
-            // DEBUG: Check if our dark mode CSS injection worked by examining iframe content
-            if (isDarkMode && emailSupportsDarkMode) {
-                var iframeElement = await page.QuerySelectorAsync("iframe.htmlview");
-                var iframeContent = await iframeElement.EvaluateAsync<string>(@"
-                    (iframe) => {
-                        const doc = iframe.contentDocument;
-                        if (!doc) return 'No content document';
-                        
-                        // Check if our injected style exists
-                        const injectedStyles = doc.querySelectorAll('style');
-                        let foundInjectedStyle = false;
-                        for (const style of injectedStyles) {
-                            if (style.textContent && style.textContent.includes('Huherko FakeSMTP')) {
-                                foundInjectedStyle = true;
-                                break;
-                            }
-                        }
-                        
-                        // Check computed color-scheme
-                        const htmlElement = doc.documentElement;
-                        const computedStyle = getComputedStyle(htmlElement);
-                        
-                        return JSON.stringify({
-                            injectedStyleFound: foundInjectedStyle,
-                            computedColorScheme: computedStyle.colorScheme,
-                            htmlInnerHTML: doc.documentElement.innerHTML.substring(0, 500)
-                        }, null, 2);
-                    }
-                ");
-                // Debug iframe content (comment out for CI to reduce output)
-                // output.WriteLine($"🔍 DEBUG iframe content analysis: {iframeContent}");
-            }
             
             // Get the iframe element for filter inspection
             var iframe = await page.QuerySelectorAsync("iframe.htmlview");

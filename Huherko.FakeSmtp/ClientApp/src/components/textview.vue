@@ -9,6 +9,7 @@
     import { Component, Vue, Prop, toNative } from 'vue-facing-decorator';
     
     import { VAceEditor } from 'vue3-ace-editor';
+    import './utils/aceStyles';
     import { Editor } from 'brace';
     import "ace-builds/src-noconflict/mode-text";
     import "ace-builds/src-noconflict/mode-html";

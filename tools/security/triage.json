@@ -2,17 +2,6 @@
   "note": "Triage of scanner results. A rule hides a finding only with a written reason; the finding stays visible under False positives in the report.",
   "false_positives": [
     {
-      "source": "osv-scanner",
-      "location_contains": "third_party/",
-      "reason": "Vendored WiX test data (packages.config of a sample project); not built into or shipped with the product."
-    },
-    {
-      "source": "*",
-      "title": "missing-or-broken-authorization",
-      "location_contains": "Huherko.FakeSmtp/Controllers/",
-      "reason": "Authorization is enforced globally by the FallbackPolicy (authenticated user required) and per endpoint by policies; guarded by WebAuthorizationTests, the architecture test of the endpoint map and the pentest checks AUTH-ANON / PRIV-ESC."
-    },
-    {
       "source": "zap:10062",
       "title": "PII Disclosure",
       "location_contains": "/api/messages/",
@@ -56,36 +45,9 @@
       "reason": "The audit log stores who did what. Passwords, tokens and keys are never put into an entry (guarded by the audit tests: changed secrets are recorded by name only)."
     },
     {
-      "source": "codeql:js/missing-origin-check",
-      "location_contains": "src/workers/htmlValidationWorker.ts",
-      "reason": "A dedicated web worker gets messages only from the page that created it; event.origin is always empty there. The rule is about window messages."
-    },
-    {
-      "source": "codeql:js/missing-origin-check",
-      "location_contains": "src/workers/htmlCompatibilityWorker.ts",
-      "reason": "A dedicated web worker gets messages only from the page that created it; event.origin is always empty there. The rule is about window messages."
-    },
-    {
-      "source": "zap:10055",
-      "title": "CSP: Wildcard Directive",
-      "classification": "accepted-risk",
-      "reason": "The preview shows remote images, styles and fonts when an administrator switches the HTML sanitiser off for a message, so these three directives allow http(s) hosts. Scripts, frames and connections stay limited to this server."
-    },
-    {
-      "source": "zap:10055",
-      "title": "CSP: style-src unsafe-inline",
-      "classification": "accepted-risk",
-      "reason": "Element Plus and Vue set inline styles. Inline scripts stay blocked."
-    },
-    {
-      "source": "zap:10055",
-      "title": "CSP: Notices",
-      "reason": "The notice says that report-uri is replaced by report-to. report-uri is kept, because not every supported browser sends reports to report-to."
-    },
-    {
       "source": "zap:90004",
       "title": "Cross-Origin-Embedder-Policy Header Missing or Invalid",
-      "reason": "Cross-origin isolation is only needed for SharedArrayBuffer, which the panel does not use. require-corp would block the remote images of a message shown without the sanitiser."
+      "reason": "Cross-origin isolation is only needed for SharedArrayBuffer, which the panel does not use. require-corp would block the remote images of a message in the preview."
     },
     {
       "source": "zap:2",

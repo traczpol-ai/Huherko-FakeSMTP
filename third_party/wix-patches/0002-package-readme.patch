@@ -1,0 +1,73 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Huherko FakeSMTP <noreply@example.invalid>
+Date: Thu, 24 Dec 2026 11:00:00 +0000
+Subject: [PATCH] Put the README of the project into the packages that have none
+
+"dotnet pack" and "nuget pack" write "The package ... is missing a readme" for
+13 of the packages built here. They now contain README.md of the project; packages
+with a README.md of their own keep it. Nothing else in the packages changes.
+
+The source code stays under the Microsoft Reciprocal License (MS-RL), see
+LICENSE.TXT; this file is the published form of our modification.
+---
+diff --git a/src/Directory.csproj.targets b/src/Directory.csproj.targets
+index b49c8c0..1606c40 100644
+--- a/src/Directory.csproj.targets
++++ b/src/Directory.csproj.targets
+@@ -19,6 +19,16 @@
+     <TestingPlatformShowTestsFailure>true</TestingPlatformShowTestsFailure>
+   </PropertyGroup>
+ 
++  <!-- Packages without a README.md of their own get the one of the project. -->
++  <PropertyGroup Condition=" '$(PackageReadmeFile)'=='' ">
++    <PackageReadmeFile>README.md</PackageReadmeFile>
++    <PackageReadmeSource>$(RootFolder)README.md</PackageReadmeSource>
++  </PropertyGroup>
++
++  <ItemGroup Condition=" '$(IsWixTestProject)'!='true' and '$(PackageReadmeSource)'!='' ">
++    <None Include="$(PackageReadmeSource)" Pack="true" PackagePath="/" Visible="false" />
++  </ItemGroup>
++
+   <ItemGroup Condition=" '$(IsWixTestProject)'!='true' ">
+     <Content Include="$(PackageEulaSource)" Pack="true" PackagePath="/" />
+     <Content Include="$(PackageIconSource)" Pack="true" PackagePath="/" />
+diff --git a/src/burn/stub/stub.nuspec b/src/burn/stub/stub.nuspec
+index e850650..3ee174c 100644
+--- a/src/burn/stub/stub.nuspec
++++ b/src/burn/stub/stub.nuspec
+@@ -6,6 +6,7 @@
+     <title>$title$</title>
+     <description>$description$</description>
+     <authors>$authors$</authors>
++    <readme>README.md</readme>
+     <license type="file">OSMFEULA.txt</license>
+     <requireLicenseAcceptance>true</requireLicenseAcceptance>
+     <tags>$packageTags$</tags>
+@@ -16,6 +17,7 @@
+ 
+   <files>
+     <file src="$eulaTxt$" />
++    <file src="$rootFolder$README.md" />
+     <file src="$projectFolder$\$id$.props" target="buildTransitive" />
+     <file src="..\x86\burn.exe" target="tools\x86" />
+     <file src="..\x64\burn.exe" target="tools\x64" />
+diff --git a/src/wix/WixToolset.Core.Native/WixToolset.Core.Native.nuspec b/src/wix/WixToolset.Core.Native/WixToolset.Core.Native.nuspec
+index b5421c1..68ee874 100644
+--- a/src/wix/WixToolset.Core.Native/WixToolset.Core.Native.nuspec
++++ b/src/wix/WixToolset.Core.Native/WixToolset.Core.Native.nuspec
+@@ -6,6 +6,7 @@
+     <title>$title$</title>
+     <description>$description$</description>
+     <authors>$authors$</authors>
++    <readme>README.md</readme>
+     <license type="file">OSMFEULA.txt</license>
+     <requireLicenseAcceptance>true</requireLicenseAcceptance>
+     <tags>$packageTags$</tags>
+@@ -19,6 +20,7 @@
+ 
+   <files>
+     <file src="$eulaTxt$" />
++    <file src="$rootFolder$README.md" />
+     <file src="$id$.dll" target="lib\netstandard2.0" />
+     <file src="$id$.xml" target="lib\netstandard2.0" />
+ 

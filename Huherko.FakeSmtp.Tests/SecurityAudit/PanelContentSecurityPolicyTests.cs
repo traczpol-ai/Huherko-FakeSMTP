@@ -26,10 +26,37 @@ namespace Huherko.FakeSmtp.Tests.SecurityAudit
         {
             string p = PanelContentSecurityPolicy.Policy;
             p.Should().Contain("default-src 'self'").And.Contain("object-src 'none'").And.Contain("base-uri 'self'")
-                .And.Contain("frame-ancestors 'self'").And.Contain("report-uri /csp-report");
+                .And.Contain("frame-ancestors 'self'").And.Contain("report-to csp").And.NotContain("report-uri");
+            PanelContentSecurityPolicy.ReportingEndpoints(PathString.Empty).Should().Be("csp=\"/csp-report\"");
+            PanelContentSecurityPolicy.ReportingEndpoints("/mail").Should().Be("csp=\"/mail/csp-report\"");
             p.Should().NotContain("'unsafe-eval'");
             p.Should().NotContain("script-src 'self' 'unsafe-inline'");
             p.Should().NotContain("*");
+            p.Should().NotContain("unsafe-inline", "messages are shown in a page with its own policy").And.NotContain("http:").And.NotContain("https:");
+        }
+
+        [Theory]
+        [InlineData("/preview-frame.html", "", PreviewFramePolicy.Sanitised)]
+        [InlineData("/base/preview-frame.html", "?remote=1", PreviewFramePolicy.Original)]
+        [InlineData("/preview-frame.html", "?remote=yes", PreviewFramePolicy.Sanitised)]
+        [InlineData("/index.html", "?remote=1", null)]
+        public void PreviewHostPage_HasItsOwnPolicy(string path, string query, string policy)
+        {
+            var context = new DefaultHttpContext();
+            context.Request.Path = path;
+            context.Request.QueryString = new QueryString(query);
+            PreviewFramePolicy.Apply(context);
+            context.Response.Headers.ContentSecurityPolicy.ToString().Should().Be(policy ?? string.Empty);
+            PreviewFramePolicy.Sanitised.Should().Contain("script-src 'none'").And.NotContain("http");
+            PreviewFramePolicy.Original.Should().Contain("script-src 'none'").And.Contain("default-src 'none'");
+        }
+
+        [Fact]
+        public void ApiDocumentationPage_HasNoInlineScriptOrStyle()
+        {
+            string html = ApiDocumentationPage.Html("A <b>");
+            html.Should().Contain("A &lt;b&gt;").And.Contain("../api-docs.js").And.NotContain("<style").And.NotContain("style=");
+            System.Text.RegularExpressions.Regex.Matches(html, "<script(?![^>]*src=)").Should().BeEmpty();
         }
 
         [Fact]

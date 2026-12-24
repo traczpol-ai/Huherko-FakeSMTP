@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Huherko.FakeSmtp.ApiModel;
 using System.Linq.Dynamic.Core;
@@ -30,6 +31,7 @@ namespace Huherko.FakeSmtp.Controllers
     [Route("api/[controller]")]
     [ApiController]
     [UseEtagFilterAttribute]
+    [Authorize]
     public class MessagesController : Controller
     {
         private readonly ILogger log = Log.ForContext<MessagesController>();

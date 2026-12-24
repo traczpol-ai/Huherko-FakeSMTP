@@ -49,9 +49,11 @@
 
         <div class="fill" style="display: flex; flex-direction: column; overflow: auto;">
            <!-- Etap 10c (ADR-011, ADR-029): niezaufany HTML w sandbox bez allow-scripts i allow-same-origin.
-                allow-popups* tylko po to, by linki (target=_blank) otwierały się w nowej karcie po kliknięciu. -->
+                allow-popups* tylko po to, by linki (target=_blank) otwierały się w nowej karcie po kliknięciu.
+                This frame is the empty host page preview-frame.html with a policy of its own (utils/previewFrame.ts); the message
+                is in the frame inside it, which has no allow-same-origin. No script runs in either of them. -->
            <div :style="frameBoxStyles">
-               <iframe :class="htmlFrameClasses" :style="htmlFrameStyles" sandbox="allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer" ref="htmlframe"></iframe>
+               <iframe :class="htmlFrameClasses" :style="htmlFrameStyles" :src="previewHostUrl" @load="showInFrame" data-preview="host" sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer" ref="htmlframe"></iframe>
            </div>
         </div>
     </div>
@@ -65,6 +67,7 @@
     import { deviceSizes, Brand } from 'device-sizes'
     import * as csstree from 'css-tree';
     import { PREVIEW_COLOR_SCHEMES, previewIsDark, previewFrameClasses, previewFrameColorScheme, previewFrameBackground, previewDeviceForMessage, pinColorSchemeQueries, darkModeForced } from './utils/previewColorScheme';
+    import { previewHostUrl, showInPreviewHost } from './utils/previewFrame';
     import { buildViewportPresets } from './utils/viewportPresets';
     import { isPreviewDeviceKept, setPreviewDeviceKept } from './utils/previewDeviceLock';
     import ClientSettingsManager from "@/ApiClient/ClientSettingsManager";
@@ -103,6 +106,8 @@
         /** Czy HTML w `html` przeszedł sanitizację serwera (false tylko dla Administratora z wyłączoną sanitizacją). */
         htmlIsSanitized = true;
         sanitizedHtml: string | null = null;
+        /** Document for the inner frame of the host page; shown again whenever the host page is loaded. */
+        frameHtml = "";
         wasSanitized: boolean = false;
         emailSupportsDarkMode: boolean = false;
 
@@ -326,7 +331,18 @@
             }
 
 
-            (this.$refs.htmlframe as HTMLIFrameElement).srcdoc = this.sanitizedHtml ? this.applyFrameSecurity(this.sanitizedHtml) : "";
+            this.frameHtml = this.sanitizedHtml ? this.applyFrameSecurity(this.sanitizedHtml) : "";
+            this.showInFrame();
+        }
+
+        /** Without the sanitiser (administrators only) the host page is loaded with the policy that allows remote images. */
+        get previewHostUrl(): string {
+            return previewHostUrl(!this.htmlIsSanitized);
+        }
+
+        /** Runs after a change of the message or the scheme and after every load of the host page. */
+        showInFrame() {
+            showInPreviewHost(this.$refs.htmlframe as HTMLIFrameElement | undefined, this.frameHtml, this.previewIsDarkNow ? 'dark' : 'light', !this.htmlIsSanitized);
         }
 
         private overrideColorScheme(html: string): string {

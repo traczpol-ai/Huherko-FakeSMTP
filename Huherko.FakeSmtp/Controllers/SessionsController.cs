@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Linq;
 using System.Threading.Tasks;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using NSwag.Annotations;
@@ -12,7 +13,7 @@ using Session = Huherko.FakeSmtp.DbModel.Session;
 namespace Huherko.FakeSmtp.Controllers
 {
     [Route("api/[controller]")]
-    [Microsoft.AspNetCore.Authorization.Authorize(Policy = Huherko.FakeSmtp.Server.Identity.AppAuth.AdminOnlyPolicy)] // etap 4: tylko Administrator
+    [Authorize(Policy = Huherko.FakeSmtp.Server.Identity.AppAuth.AdminOnlyPolicy)] // etap 4: tylko Administrator
     [ApiController]
     [UseEtagFilterAttribute]
     public class SessionsController : Controller

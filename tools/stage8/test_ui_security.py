@@ -78,6 +78,9 @@ def test_hostile_message_never_executes_script_and_never_leaves_origin(browser, 
     # the HTML body is shown in a sandboxed frame without allow-same-origin
     for fr in pg.locator("iframe").all():
         sb = fr.get_attribute("sandbox")
+        if fr.get_attribute("data-preview") == "host":   # the empty page around the message: same origin, but no scripts
+            assert "allow-scripts" not in sb and "allow-top-navigation" not in sb, sb
+            sb = fr.content_frame.locator("#message").get_attribute("sandbox")
         assert sb is not None and "allow-same-origin" not in sb and "allow-top-navigation" not in sb, sb
     # clicking the javascript: link inside the frame does nothing to the panel
     for frame in pg.frames[1:]:

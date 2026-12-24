@@ -69,8 +69,12 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: write   # the Wiki is a git repository that belongs to this one
+      actions: read          # to download the artifacts of the run
     steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/download-artifact
         with:
           name: wiki
           path: out

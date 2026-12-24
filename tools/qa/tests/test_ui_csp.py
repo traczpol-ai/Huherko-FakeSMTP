@@ -3,7 +3,9 @@ setting, and a walk through every panel screen, a message with an HTML body in t
 export wizard, the Wiki and the API Browser produces no violation (neither a `securitypolicyviolation` event nor a CSP console error)."""
 import os
 import re
+import threading
 import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import pytest
@@ -80,6 +82,25 @@ def login(pg):
     pg.fill("#login-password", ADMIN_PASSWORD)
     pg.click("#login-submit")
     expect(pg.locator("#maintabs")).to_be_visible()
+
+
+@pytest.mark.covers("UI.csp_enforced")
+def test_panel_policy_has_no_inline_styles_and_no_foreign_hosts(srv):
+    """The two findings of the ZAP baseline (wildcard directive, style-src unsafe-inline) stay fixed."""
+    r = requests.get(srv.base + "/")
+    csp = r.headers["Content-Security-Policy"]
+    assert "unsafe" not in csp and "http:" not in csp and "https:" not in csp and "*" not in csp, csp
+    assert "style=" not in r.text and "<style" not in r.text
+
+
+@pytest.mark.covers("UI.csp_enforced")
+@pytest.mark.parametrize("query,remote", [("", False), ("?remote=1", True), ("?remote=0", False)])
+def test_preview_host_page_has_its_own_policy_without_scripts(srv, query, remote):
+    r = requests.get(srv.base + "/preview-frame.html" + query)
+    csp = r.headers["Content-Security-Policy"]
+    assert r.status_code == 200 and "<script" not in r.text
+    assert "default-src 'none'" in csp and "script-src 'none'" in csp and "frame-ancestors 'self'" in csp
+    assert ("https:" in csp) is remote, csp
 
 
 @pytest.mark.covers("UI.csp_enforced", "OBS.csp_report_endpoint")
@@ -172,3 +193,95 @@ def test_login_page_and_logout_have_no_csp_violation(page):
     page.locator("#logout-menuitem").click()
     expect(page.locator("#login-username")).to_be_visible()
     assert violations(page) == []
+
+
+@pytest.fixture()
+def image_host():
+    """A second web server on this computer: another origin than the panel, which records what a message asks for."""
+    asked = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            asked.append(self.path)
+            self.send_response(200)
+            self.send_header("Content-Type", "image/svg+xml")
+            self.end_headers()
+            self.wfile.write(b'<svg xmlns="http://www.w3.org/2000/svg" width="7" height="7"/>')
+
+        def log_message(self, *args):
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    yield asked, server.server_address[1]
+    server.shutdown()
+
+
+def open_html(page, subject):
+    page.locator(ROWS, has_text=subject).first.click()
+    page.locator("div[class*='el-tabs__item']:visible", has_text=re.compile("View")).first.click()
+    html_tab = page.locator("div[class*='el-tabs__item']:visible", has_text=re.compile("HTML"))
+    html_tab.first.click()
+    return page.frame_locator("iframe.htmlview").first.frame_locator("#message")
+
+
+@pytest.mark.covers("UI.csp_enforced", "UI.open_message")
+def test_message_keeps_its_styles_and_remote_images_load_only_without_the_sanitiser(page, srv, image_host):
+    asked, port = image_host
+    send(srv, make_message(sender="c@csp.test", to=("r@csp.test",), subject="CSP remote", text="plain",
+                           html_body=f'<p style="color:#036">styled</p><img src="http://127.0.0.1:{port}/pixel.png">'))
+    login(page)
+    message = open_html(page, "CSP remote")
+    expect(message.locator("p")).to_have_css("color", "rgb(0, 51, 102)")
+    page.wait_for_timeout(500)
+    assert asked == []
+    # the message has an opaque origin and no scripts
+    sandbox = page.frame_locator("iframe.htmlview").first.locator("#message").get_attribute("sandbox")
+    assert sandbox == "allow-popups allow-popups-to-escape-sandbox"
+
+    page.locator(".el-alert--warning:visible button", has_text="Disable").click()
+    image = message.locator("img[src$='/pixel.png']")
+    expect(image).to_be_attached()
+    expect(message.locator("p")).to_have_css("color", "rgb(0, 51, 102)")
+    page.wait_for_timeout(800)
+    assert asked and image.evaluate("i => i.naturalWidth") == 7
+    assert violations(page) == []
+
+
+@pytest.mark.covers("UI.csp_enforced", "UI.message_tabs")
+def test_source_editor_works_without_inline_styles(page):
+    login(page)
+    page.locator(ROWS, has_text="CSP html").first.click()
+    page.locator("div[class*='el-tabs__item']:visible", has_text=re.compile("Source")).first.click()
+    editor = page.locator(".ace_editor:visible").first
+    expect(editor).to_be_visible()
+    expect(editor).to_have_css("position", "relative")
+    expect(editor.locator(".ace_gutter")).to_have_css("position", "absolute")
+    assert page.locator("style").count() == 0, "a library added an inline <style>"
+    assert violations(page) == []
+
+
+@pytest.mark.covers("UI.csp_enforced")
+def test_api_documentation_page_has_no_csp_violation(page):
+    login(page)
+    page.goto(page.base + "/api/index.html")
+    expect(page.locator("#swagger-ui .opblock-tag").first).to_be_visible()
+    expect(page.locator("#swagger-ui .title").first).to_contain_text("FakeSMTP")
+    page.locator("#swagger-ui .opblock-tag").first.click()
+    page.wait_for_timeout(500)
+    assert violations(page) == []
+
+
+@pytest.mark.covers("UI.csp_enforced", "OBS.csp_report_endpoint")
+def test_browser_reports_a_violation_to_the_server(page):
+    """csp-report.js sends it, so the report arrives over plain HTTP too, where browsers have no Reporting API."""
+    login(page)
+    with page.expect_request(lambda r: r.url.endswith("/csp-report") and r.method == "POST") as sent:
+        page.evaluate("""() => {
+            const style = document.createElement("style");
+            style.textContent = "body { outline: 0 }";
+            document.head.appendChild(style);
+        }""")
+    report = sent.value.post_data_json["csp-report"]
+    assert report["effective-directive"].startswith("style-src") and report["blocked-uri"] == "inline", report
+    assert sent.value.response().status == 204

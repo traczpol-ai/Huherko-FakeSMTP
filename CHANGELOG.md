@@ -11,6 +11,13 @@ Requirements (unchanged since 1.0.8): Windows 10 1809 / Server 2019+, x64, Power
 ### Changed
 - Indirect libraries that their parent packages still kept at older versions are raised too: NSec.Cryptography 26.4.0 with libsodium 1.0.22 (passkeys), Microsoft.Bcl.Memory 11.0.1, FSharp.Core 11.0.102 and TextMateSharp 3.0.2 (terminal interface); in the desktop app also Microsoft.Extensions.Http, Microsoft.Win32.SystemEvents, System.Drawing.Common and System.Formats.Cbor 11.0.1. The panel is built with vite 8.4.6. An obsolete reference to a code generation tool from 2017 is removed.
 
+### Fixed
+- The page **API (Swagger)** was empty, because the browser blocked its start script. It works again.
+
+### Security
+- The Content-Security-Policy of the panel no longer allows inline styles or files from other servers. A message is shown in a page with its own policy; when an administrator shows the original message, its remote images still appear. See [docs/panel-csp.md](docs/panel-csp.md).
+- Policy violations are reported with `report-to` instead of the deprecated `report-uri`, and they still arrive over plain HTTP.
+
 ## [1.1.0] - 2026-12-24
 
 A new wiki in the panel and on GitHub, the last Polish texts of the panel and the installer in English, and all external components at their latest stable versions. No breaking changes and no database migration.
