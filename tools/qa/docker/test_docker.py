@@ -8,7 +8,8 @@ container and volume with a unique name and removes both. Nothing touches anythi
 
 Covers: fresh installation (empty volume, first start, HEALTHCHECK turns healthy, first administrator through /setup),
 mail delivery through the mapped SMTP port, restart with the same volume, crash recovery (docker kill = SIGKILL after
-acknowledged mail), configuration through ServerOptions__ environment variables, unprivileged user, read-only root file system.
+acknowledged mail), configuration through ServerOptions__ environment variables, unprivileged user, read-only root file system,
+encrypted session keys with the certificate in a volume of its own.
 """
 import os
 import smtplib
@@ -39,17 +40,18 @@ def docker(*args, check=True, timeout=120):
 class Box:
     def __init__(self, env=None, read_only=False, options=()):
         self.name = "qa-" + uuid.uuid4().hex[:10]
-        self.volume = self.name + "-data"
+        self.volume, self.keys = self.name + "-data", self.name + "-keys"
         self.http, self.smtp = free_port(), free_port()
         self.env = env or {}
         self.read_only = read_only
         self.options = list(options)
         self.base = f"http://127.0.0.1:{self.http}"
         docker("volume", "create", self.volume)
+        docker("volume", "create", self.keys)
 
     def run(self):
         args = ["run", "-d", "--name", self.name, "-p", f"127.0.0.1:{self.http}:8080", "-p", f"127.0.0.1:{self.smtp}:2525",
-                "-v", f"{self.volume}:/fakesmtp"]
+                "-v", f"{self.volume}:/fakesmtp", "-v", f"{self.keys}:/fakesmtp-keys"]
         if self.read_only:
             args += ["--read-only", "--tmpfs", "/tmp"]
         for k, v in self.env.items():
@@ -112,7 +114,7 @@ class Box:
 
     def remove(self):
         docker("rm", "-f", self.name, check=False)
-        docker("volume", "rm", "-f", self.volume, check=False)
+        docker("volume", "rm", "-f", self.volume, self.keys, check=False)
 
 
 @pytest.fixture()
@@ -295,3 +297,38 @@ def test_a_read_only_volume_is_reported_and_mail_is_not_accepted(box):
            "-v", f"{b.volume}:/fakesmtp:ro", IMAGE)
     code, log = b.wait_exit()
     assert code != 0 and ("read-only" in log.lower() or "readonly" in log.lower() or "denied" in log.lower()), log[-1500:]
+
+
+@pytest.mark.covers("DOCKER.session_keys")
+def test_session_keys_are_encrypted_and_sessions_survive_a_new_container(box):
+    b = box().run(); b.wait_healthy()
+    a = b.api()
+    data = "/fakesmtp/HuherkoFakeSMTP"
+    key = docker("exec", b.name, "sh", "-c", f"cat {data}/session-keys/key-*.xml")
+    assert "EncryptedData" in key and "masterKey" not in key
+    assert docker("exec", b.name, "stat", "-c", "%a %U", "/fakesmtp-keys/session-keys.pfx") == "600 app"
+    assert docker("exec", b.name, "find", data, "-name", "session-keys.pfx") == "", "the data volume must not contain the certificate"
+    assert "No XML encryptor" not in b.logs() and "Session keys are encrypted" in b.logs()
+
+    docker("rm", "-f", b.name); b.run(); b.wait_healthy()
+    assert a.get("/api/Messages").status_code == 200, "both volumes: the session goes on"
+
+    docker("rm", "-f", b.name); docker("volume", "rm", b.keys); b.run(); b.wait_healthy()
+    assert a.get("/api/Messages").status_code == 401, "without the certificate the data volume does not keep a session valid"
+    assert b.api().get("/api/Messages").status_code == 200
+
+
+@pytest.mark.covers("DOCKER.session_keys")
+@pytest.mark.parametrize("case", ["empty certificate file", "folder that is not writable"])
+def test_without_a_usable_certificate_the_keys_stay_in_memory(box, case):
+    """The container still works, and nothing readable is written to the data volume."""
+    b = box(env={} if case.startswith("empty") else {"SESSIONKEYS__CERTIFICATEDIRECTORY": "/app/keys"})
+    if case.startswith("empty"):
+        docker("run", "--rm", "--entrypoint", "touch", "-v", f"{b.keys}:/fakesmtp-keys", IMAGE, "/fakesmtp-keys/session-keys.pfx")
+    b.run(); b.wait_healthy()
+    a = b.api()
+    assert a.get("/api/Messages").status_code == 200
+    assert "The session keys cannot be stored encrypted" in b.logs()
+    assert docker("exec", b.name, "find", "/fakesmtp", "/fakesmtp-keys", "-name", "key-*.xml") == ""
+    docker("restart", b.name); b.wait_healthy()
+    assert a.get("/api/Messages").status_code == 401
