@@ -285,3 +285,16 @@ def test_browser_reports_a_violation_to_the_server(page):
     report = sent.value.post_data_json["csp-report"]
     assert report["effective-directive"].startswith("style-src") and report["blocked-uri"] == "inline", report
     assert sent.value.response().status == 204
+
+
+@pytest.mark.covers("UI.open_message")
+def test_lists_and_message_give_no_console_warning(page):
+    seen = []
+    page.on("console", lambda m: seen.append(m.text) if m.type in ("warning", "error") else None)
+    login(page)
+    page.locator(ROWS, has_text="CSP html").first.click()
+    expect(page.locator("iframe.htmlview").first).to_be_visible()
+    page.goto(page.base + "/#/sessions")
+    expect(page.locator("#pane-sessions .el-table__row, #pane-sessionslog .el-table__row").first).to_be_visible()
+    page.wait_for_timeout(500)
+    assert seen == []

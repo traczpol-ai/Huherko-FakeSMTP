@@ -61,10 +61,10 @@
                              label=""
                              width="28">
                 <template #default="scope">
-                    <el-tooltip effect="light"
+                    <el-tooltip v-if="scope.row.hasWarnings" effect="light"
                                 content="Session has warnings"
                                 placement="top-start">
-                        <el-icon v-if="scope.row.hasWarnings" style="color: orange;">
+                        <el-icon style="color: orange;">
                             <Warning />
                         </el-icon>
                     </el-tooltip>
