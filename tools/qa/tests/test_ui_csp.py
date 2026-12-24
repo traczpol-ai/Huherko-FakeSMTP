@@ -277,8 +277,8 @@ def test_api_documentation_page_has_no_csp_violation(page):
 def test_browser_reports_a_violation_to_the_server(page):
     """csp-report.js sends it, so the report arrives over plain HTTP too, where browsers have no Reporting API."""
     login(page)
-    # the browser can send a report of its own (Reporting API) as well, in another format
-    with page.expect_request(lambda r: r.url.endswith("/csp-report") and "csp-report" in (r.headers.get("content-type") or "")) as sent:
+    # the browser can send a report of its own (Reporting API) as well, in another format; WebKit gives it the same content type
+    with page.expect_request(lambda r: r.url.endswith("/csp-report") and '"csp-report"' in (r.post_data or "")) as sent:
         page.evaluate("""() => {
             const style = document.createElement("style");
             style.textContent = "body { outline: 0 }";

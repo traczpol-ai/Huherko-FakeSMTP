@@ -92,7 +92,11 @@ namespace Huherko.FakeSmtp.Tests.SecurityAudit
             var log = new CspViolationLog();
             log.Format("[{\"type\":\"csp-violation\",\"body\":{\"effectiveDirective\":\"img-src\",\"blockedURL\":\"https://evil.example/x.png\",\"documentURL\":\"https://h/\"}}]")
                 .Should().Contain("directive=img-src");
+            log.Format("{\"type\":\"csp-violation\",\"url\":\"https://h/\",\"body\":{\"effectiveDirective\":\"style-src-elem\",\"blockedURL\":\"inline\",\"documentURL\":\"https://h/\"}}")
+                .Should().Contain("directive=style-src-elem", "Safari sends one report without the list");
             log.Format("not json").Should().BeNull();
+            log.Format("[1]").Should().BeNull();
+            log.Format("5").Should().BeNull();
             log.Format("{}").Should().BeNull();
             log.Format("").Should().BeNull();
             log.Format(new string('a', CspViolationLog.MaxBodyBytes + 1)).Should().BeNull();

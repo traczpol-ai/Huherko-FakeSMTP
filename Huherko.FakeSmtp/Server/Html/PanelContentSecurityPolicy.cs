@@ -96,9 +96,14 @@ namespace Huherko.FakeSmtp.Server.Html
                 {
                     root = legacy;
                 }
-                else if (root.ValueKind == JsonValueKind.Array && root.GetArrayLength() > 0 && root[0].TryGetProperty("body", out JsonElement modern))
+                else
                 {
-                    root = modern;
+                    // Reporting API: a list of reports; Safari sends one report without the list
+                    JsonElement report = root.ValueKind == JsonValueKind.Array && root.GetArrayLength() > 0 ? root[0] : root;
+                    if (report.ValueKind == JsonValueKind.Object && report.TryGetProperty("body", out JsonElement modern))
+                    {
+                        root = modern;
+                    }
                 }
 
                 string directive = Field(root, "effective-directive", "effectiveDirective", "violated-directive");
