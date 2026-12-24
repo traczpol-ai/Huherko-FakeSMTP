@@ -1,0 +1,55 @@
+{
+ "schema": 1,
+ "runs": [
+  {
+   "run_id": "51516823492",
+   "sha": "6a1bc292ff433d77ceb94bbf8290e0a5a1aee5fb",
+   "ts": "2026-12-24T05:25:01+00:00",
+   "runner": "github-hosted ubuntu-latest (light load, not comparable with the dedicated runner)",
+   "environment": {
+    "cpus": 4,
+    "ram_gb": 15.6,
+    "load_generator": "same host (k6 + python)",
+    "server": "Release build, SQLite, isolated data dir"
+   },
+   "phases": {
+    "A_normal_5vu_think1s": {
+     "rps": 6.0,
+     "ms": {
+      "p50": 9.4,
+      "p90": 75.3,
+      "p95": 110.1,
+      "p99": 146.0,
+      "max": 306.8
+     },
+     "http_failed_pct": 0,
+     "resources": {
+      "cpu_avg_pct": 39.1,
+      "cpu_max_pct": 131.8,
+      "rss_max_mb": 376.9,
+      "rss_end_mb": 373.8
+     }
+    },
+    "C_smtp_10conn": {
+     "throughput_msg_per_s": 203.1,
+     "latency_ms": {
+      "p50": 48.3,
+      "p95": 54.9,
+      "p99": 61.6,
+      "max": 63.4
+     },
+     "acked": 600,
+     "stored": 600,
+     "lost": 0,
+     "duplicates": 0,
+     "resources": {
+      "cpu_avg_pct": 80.3,
+      "cpu_max_pct": 80.3,
+      "rss_max_mb": 377.4,
+      "rss_end_mb": 377.4
+     }
+    }
+   }
+  }
+ ]
+}
