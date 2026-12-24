@@ -168,12 +168,13 @@
 
         async created() {
             if (this.connection) {
-                this.connection.on("sessionupdated", this.onSessionUpdated.bind(this));
+                this.connection.on("sessionupdated", this.onSessionUpdated);
             }
         }
 
         async unmounted() {
             this.stopPolling();
+            this.connection?.off("sessionupdated", this.onSessionUpdated);
         }
     }
 

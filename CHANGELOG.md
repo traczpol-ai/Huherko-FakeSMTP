@@ -13,6 +13,8 @@ Requirements (unchanged since 1.0.8): Windows 10 1809 / Server 2019+, x64, Power
 
 ### Fixed
 - The page **API (Swagger)** was empty, because the browser blocked its start script. It works again.
+- The session view and the server log left a listener behind each time they were opened, so an open panel did more and more repeated work. They remove it now.
+- The types of the panel code are checked in CI; the check had never worked because of its configuration, and the errors it found are fixed.
 
 ### Security
 - The Content-Security-Policy of the panel no longer allows inline styles or files from other servers. A message is shown in a page with its own policy; when an administrator shows the original message, its remote images still appear. See [docs/panel-csp.md](docs/panel-csp.md).

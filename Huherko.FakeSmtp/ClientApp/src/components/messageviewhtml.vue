@@ -59,6 +59,8 @@
     </div>
 </template>
 <script lang="ts">
+    import type { CSSProperties } from "vue";
+    import type HubConnectionManager from "@/HubConnectionManager";
     import { Component, Vue, Prop, Watch, toNative } from 'vue-facing-decorator'
 
     import MessagesController from "../ApiClient/MessagesController";
@@ -158,7 +160,7 @@
         }
 
         /** Zoom is applied with a transform on the iframe; this box has the scaled size so that the scroll area is exact. */
-        get frameBoxStyles() {
+        get frameBoxStyles(): CSSProperties {
             const vp = this.frameViewport;
             if (!vp) return { display: 'flex', flexDirection: 'column', flex: '1 1 auto', minHeight: 0 };
             const border = 10, k = this.selectedZoomLevel.scale;
@@ -481,7 +483,7 @@
 
                 csstree.walk(ast, function (node) {
                     if (node.type === 'Atrule' && node.name === 'media') {
-                        const mediaQueryText = csstree.generate(node.prelude);
+                        const mediaQueryText = (node.prelude ? csstree.generate(node.prelude) : "");
                         console.log('Found @media rule:', mediaQueryText);
                         if (mediaQueryText.includes('prefers-color-scheme') && mediaQueryText.includes('dark')) {
                             console.log('✅ Found dark mode media query via css-tree:', mediaQueryText);

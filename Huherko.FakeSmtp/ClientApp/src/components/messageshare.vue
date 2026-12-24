@@ -40,12 +40,12 @@
 </template>
 
 <script lang="ts">
-    import { Component, Vue, Prop } from "vue-facing-decorator";
+    import { Component, Vue, Prop, toNative } from "vue-facing-decorator";
     import MessageTransferController, { ImportTargets, MessageShare } from "@/ApiClient/MessageTransferController";
 
     /** ADR-089: właściciel zaimportowanej wiadomości dodaje i cofa dostęp użytkownikom i grupom. */
     @Component({ emits: ["closed"] })
-    export default class MessageShareDialog extends Vue {
+    class MessageShareDialog extends Vue {
         @Prop({ required: true }) messageId!: string;
 
         visible = true;
@@ -106,6 +106,8 @@
             }
         }
     }
+
+    export default toNative(MessageShareDialog);
 </script>
 
 <style scoped>

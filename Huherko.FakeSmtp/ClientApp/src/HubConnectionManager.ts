@@ -70,6 +70,10 @@ export default class HubConnectionManager {
         this._connection.on(eventName, handler);
     }
 
+    off(eventName: string, handler: (...args: any[]) => void) {
+        this._connection.off(eventName, handler);
+    }
+
     fireServerChanged(...args: any[]) {
         this.serverPromise = null;
 

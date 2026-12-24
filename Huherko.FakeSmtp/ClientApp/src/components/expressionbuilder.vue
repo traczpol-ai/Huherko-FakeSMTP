@@ -448,7 +448,9 @@ class ExpressionBuilder extends Vue {
         this.emitValue();
     }
     
-    @Watch(['actionType', 'customCode', 'customMessage'])
+    @Watch('actionType')
+    @Watch('customCode')
+    @Watch('customMessage')
     onActionChanged() {
         this.emitValue();
     }

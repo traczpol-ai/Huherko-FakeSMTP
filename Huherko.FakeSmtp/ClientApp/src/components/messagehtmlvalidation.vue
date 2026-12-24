@@ -30,7 +30,7 @@
             <el-table-column prop="line" label="Source">
                 <template #default="scope">
                       <code style="display: block; white-space:pre; font-size: 9pt; height: 100%; width: 100%; overflow: auto;">
-                        {{this.html.split("\n")[scope.row.line-1]}}{{"\n"}}
+                        {{html.split("\n")[scope.row.line-1]}}{{"\n"}}
                         {{" ".repeat(Math.max(0, scope.row.column-2))}}{{"^".repeat(scope.row.size)}}
                     </code>
 
@@ -48,7 +48,7 @@
     import MessagesController from "../ApiClient/MessagesController";
     import Message from "../ApiClient/Message";
     import { Message as HtmlValidateMessage } from "html-validate";
-    import HubConnectionManager from "../ApiClient/HubConnectionManager";
+    import HubConnectionManager from "@/HubConnectionManager";
     import { HtmlValidationWorkerManager } from "../workers/HtmlValidationWorkerManager";
 
     @Component

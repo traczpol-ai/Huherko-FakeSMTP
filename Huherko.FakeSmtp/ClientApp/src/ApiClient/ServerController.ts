@@ -14,7 +14,7 @@ export default class ServerController {
 
     public async getServer(): Promise<Server> {
 
-        return (await axios.get(this.getServer_url(), null || undefined)).data as Server;
+        return (await axios.get(this.getServer_url(), undefined)).data as Server;
     }
     
     // post: api/Server  

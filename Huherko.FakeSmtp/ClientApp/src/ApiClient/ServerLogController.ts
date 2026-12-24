@@ -10,7 +10,7 @@ export default class ServerLogController {
     }
 
     public async getServerLog(): Promise<string> {
-        return (await axios.get(this.getServerLog_url(), null || undefined))
+        return (await axios.get(this.getServerLog_url(), undefined))
             .data as string;
     }
 
@@ -28,7 +28,7 @@ export default class ServerLogController {
     }
 
     public async getServerLogEntries(level?: string, source?: string, search?: string, days?: number, from?: string, to?: string): Promise<LogEntry[]> {
-        return (await axios.get(this.getServerLogEntries_url(level, source, search, days, from, to), null || undefined))
+        return (await axios.get(this.getServerLogEntries_url(level, source, search, days, from, to), undefined))
             .data as LogEntry[];
     }
 
@@ -38,7 +38,7 @@ export default class ServerLogController {
     }
 
     public async getServerLogSources(): Promise<string[]> {
-        return (await axios.get(this.getServerLogSources_url(), null || undefined))
+        return (await axios.get(this.getServerLogSources_url(), undefined))
             .data as string[];
     }
 
@@ -48,7 +48,7 @@ export default class ServerLogController {
     }
 
     public async getServerLogLevels(): Promise<string[]> {
-        return (await axios.get(this.getServerLogLevels_url(), null || undefined))
+        return (await axios.get(this.getServerLogLevels_url(), undefined))
             .data as string[];
     }
 
@@ -58,7 +58,7 @@ export default class ServerLogController {
     }
 
     public async clearServerLog(): Promise<void> {
-        return (await axios.delete(this.clearServerLog_url(), null || undefined))
+        return (await axios.delete(this.clearServerLog_url(), undefined))
             .data as void;
     }
 }
