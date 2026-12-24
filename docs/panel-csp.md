@@ -14,7 +14,7 @@ Unknown or empty values behave like `Enforce`. Message content (HTML bodies, att
 
 `default-src 'self'; script-src 'self' blob:; worker-src 'self' blob:; style-src 'self'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'self' data: blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'; report-to csp`
 
-It allows only the panel's own resources: scripts, style files, images and fonts from the same origin, blob workers (editor, compatibility check), images from `data:` and `blob:` and the same-origin SignalR connection. No inline scripts or styles, no `unsafe-eval` and no other hosts. Styles that Vue and Element Plus set from code (`element.style`) are not inline styles for the browser and need no exception; a `<style>` element or a `style` attribute in HTML is blocked, so put styles in a CSS file.
+It allows only the panel's own resources: scripts, style files, images and fonts from the same origin, blob workers (editor, compatibility check), images from `data:` and `blob:` and the same-origin SignalR connection. No inline scripts or styles, no `unsafe-eval` and no other hosts. Styles that Vue and Element Plus set from code (`element.style`) are not inline styles for the browser and need no exception; a `<style>` element or a `style` attribute in HTML is blocked, so put styles in a CSS file. The same goes for HTML that is parsed in the panel (`innerHTML`, `DOMParser`): the reply editor gets the styles of quoted and pasted text through `utils/editorStyles.ts`.
 
 ## The message preview
 

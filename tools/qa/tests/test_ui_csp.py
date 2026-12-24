@@ -31,7 +31,7 @@ LISTENER = "window.__csp = window.__csp || []; document.addEventListener('securi
 
 @pytest.fixture(scope="module")
 def srv():
-    s = Server().start()
+    s = Server(env={"RelayOptions__Enabled": "true"}).start()
     api = s.admin()
     send(s, make_message(sender="a@csp.test", to=("r@csp.test",), subject="CSP html", text="plain zażółć",
                          html_body='<p style="color:#036">styled <b>body</b></p><img src="https://remote.example/pixel.png"><a href="https://example.com/">link</a>',
@@ -306,6 +306,9 @@ def test_lists_and_message_give_no_console_warning(page):
 
 @pytest.mark.covers("UI.csp_enforced")
 def test_reply_to_a_styled_message_has_no_csp_violation(page, srv):
+    # the Reply button works only while relay is on and a rule has a server; nothing is sent here
+    srv.admin().put("/api/admin/relay-rules", json={"rules": [{"name": "csp reply", "action": "FORWARD", "scope": "MANUAL", "targetHost": "127.0.0.1",
+                    "targetPort": 9, "targetTlsMode": "None", "expression": "SENDER_DOMAIN = csp.test"}]}).raise_for_status()
     send(srv, make_message(sender="c@csp.test", to=("r@csp.test",), subject="CSP reply", text="plain", html_body='<p style="color:#036">quoted text</p>'))
     login(page)
     page.locator(ROWS, has_text="CSP reply").first.click()
@@ -313,4 +316,23 @@ def test_reply_to_a_styled_message_has_no_csp_violation(page, srv):
     editor = page.locator(".el-dialog:visible .ql-editor")
     expect(editor).to_contain_text("quoted text")
     expect(editor.locator("span", has_text="quoted text").first).to_have_css("color", "rgb(0, 51, 102)")
+    assert violations(page) == []
+
+
+@pytest.mark.covers("UI.csp_enforced")
+def test_styles_of_pasted_text_stay_in_the_editor(page):
+    login(page)
+    page.locator(ROWS).first.click()
+    page.get_by_role("button", name="Compose").click()
+    editor = page.locator(".el-dialog:visible .ql-editor")
+    editor.click()
+    editor.evaluate("""e => {
+        const data = new DataTransfer();
+        data.setData("text/html", '<span style="color:#036">pasted text</span>');
+        data.setData("text/plain", "pasted text");
+        const event = new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true });
+        if (!event.clipboardData?.getData("text/html")) Object.defineProperty(event, "clipboardData", { value: data });
+        e.dispatchEvent(event);
+    }""")
+    expect(editor.locator("span", has_text="pasted text").first).to_have_css("color", "rgb(0, 51, 102)")
     assert violations(page) == []

@@ -57,9 +57,11 @@ namespace Huherko.FakeSmtp.Data
             modelBuilder.Entity<Message>()
                 .HasIndex("MailboxId", nameof(Message.ReceivedDate), nameof(Message.Id));
 
-            // PERF-001: covering index for the per-folder total/unread counters (GROUP BY MailboxId, MailboxFolderId) used by the UI on every refresh.
+            // PERF-002: covering index for the total/unread counters used by the UI on every refresh. Besides the grouping columns it holds what the
+            // access rules check first (AclDataSource, AclDataGaps) and Id for the per-user state, so the wide message rows are not read.
             modelBuilder.Entity<Message>()
-                .HasIndex("MailboxId", nameof(Message.MailboxFolderId), nameof(Message.IsUnread));
+                .HasIndex("MailboxId", nameof(Message.MailboxFolderId), nameof(Message.IsUnread), nameof(Message.AclDataSource), nameof(Message.AclDataGaps), nameof(Message.Id))
+                .HasDatabaseName("IX_Messages_Counters");
 
             // Keep legacy relationship for backwards compatibility
             modelBuilder.Entity<Mailbox>()

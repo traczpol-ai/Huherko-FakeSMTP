@@ -711,7 +711,8 @@ namespace Huherko.FakeSmtp.Migrations
 
                     b.HasIndex("MailboxId");
 
-                    b.HasIndex("MailboxId", "MailboxFolderId", "IsUnread");
+                    b.HasIndex("MailboxId", "MailboxFolderId", "IsUnread", "AclDataSource", "AclDataGaps", "Id")
+                        .HasDatabaseName("IX_Messages_Counters");
 
                     b.HasIndex("MailboxId", "ReceivedDate", "Id");
 
