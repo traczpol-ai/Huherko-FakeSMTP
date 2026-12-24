@@ -14,6 +14,7 @@ Requirements (unchanged since 1.0.8): Windows 10 1809 / Server 2019+, x64, Power
 ### Added
 - Every installation ends with an administrator account. The page in the MSI wizard can no longer be skipped. A silent installation without `ADMIN_PASSWORD`, `install-service.ps1` in a session without a console and the first start of a container create the account `admin` with a random one-time password in the file `initial-admin-password.txt` in the data directory. Only the service account and administrators can read the file, the password has to be changed at the first sign-in, and the file is deleted then. Existing accounts are never changed.
 - `--bootstrap-admin --generate-password` and `install-service.ps1 -GenerateAdminPassword` do the same on demand. `-SkipBootstrap` is obsolete and works like `-GenerateAdminPassword`.
+- Linux, macOS and Docker: the keys of the session cookies are encrypted on the disk. The program creates the certificate for it at the first start, outside the data directory and readable only for its own account; an own PFX file can be set with `SessionKeys:CertificatePath` and `SessionKeys:CertificatePassword`. The warning "No XML encryptor configured" is gone. On Windows nothing changes, the system already encrypts these keys. Everybody signs in once again after the update. In Docker, mount a second volume at `/fakesmtp-keys` (see `docker-compose.yml`); with both volumes, sessions now survive a new container.
 
 ### Changed
 - Indirect libraries that their parent packages still kept at older versions are raised too: NSec.Cryptography 26.4.0 with libsodium 1.0.22 (passkeys), Microsoft.Bcl.Memory 11.0.1, FSharp.Core 11.0.102 and TextMateSharp 3.0.2 (terminal interface); in the desktop app also Microsoft.Extensions.Http, Microsoft.Win32.SystemEvents, System.Drawing.Common and System.Formats.Cbor 11.0.1. The panel is built with vite 8.4.6. An obsolete reference to a code generation tool from 2017 is removed.
@@ -29,6 +30,7 @@ Requirements (unchanged since 1.0.8): Windows 10 1809 / Server 2019+, x64, Power
 - Policy violations are reported with `report-to` instead of the deprecated `report-uri`, and they still arrive over plain HTTP.
 
 ### Upgrade notes
+- Linux, macOS and Docker: everybody signs in once again, and Docker needs the second volume `/fakesmtp-keys` to keep sessions over a new container (see above). Nothing to do on Windows.
 - One database migration, `AddMessageCountersIndex`, replaces an index automatically at the first start; on a very large database this can take a few seconds.
 
 ## [1.1.0] - 2026-12-24

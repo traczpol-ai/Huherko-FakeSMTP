@@ -31,8 +31,14 @@ The directory contains:
 |---|---|---|
 | `database.db` | messages, accounts (PBKDF2 hash, no passwords), ACL rules, listeners, audit | directory ACL |
 | `appsettings.json` | settings saved from the panel (Settings) | directory ACL |
+| `session-keys/` | keys of the session cookies (Linux, macOS) | encrypted with a certificate outside this directory |
 | `bootstrap-token.txt` | one-time token for creating the administrator, only while there is none | `0600` / ACL without inheritance |
 | `initial-admin-password.txt` | generated one-time password of the first administrator, only until it is changed | `0600` / ACL: SYSTEM, Administrators, service account |
+
+On Linux and macOS the program creates the certificate for the session keys at the first start, in
+`~/.local/share/HuherkoFakeSMTP-keys` (`SessionKeys:CertificateDirectory`; `/fakesmtp-keys` in Docker). An own PFX file can be set with
+`SessionKeys:CertificatePath` and `SessionKeys:CertificatePassword`. Losing or replacing the certificate only means that
+everybody signs in again. On Windows the system encrypts these keys.
 
 ## First administrator (bootstrap)
 
@@ -94,7 +100,8 @@ and the panel behind a reverse proxy with TLS. Details in [Known limitations](li
 
 The Linux images run as the unprivileged `app` user and listen on 8080 (web), 2525 (SMTP), 1143 (IMAP) and 1110 (POP3);
 `docker-compose.yml` maps them to 5000, 25, 143 and 110. With `docker run` use for example
-`-p 5000:8080 -p 25:2525 -v fakesmtp-data:/fakesmtp`. The data directory is `/fakesmtp/HuherkoFakeSMTP` inside the volume.
+`-p 5000:8080 -p 25:2525 -v fakesmtp-data:/fakesmtp -v fakesmtp-keys:/fakesmtp-keys`. The data directory is `/fakesmtp/HuherkoFakeSMTP` inside the volume;
+the second volume holds the certificate for the session keys.
 
 Images (the application is published framework-dependent, so the image must contain the ASP.NET Core Runtime 11):
 

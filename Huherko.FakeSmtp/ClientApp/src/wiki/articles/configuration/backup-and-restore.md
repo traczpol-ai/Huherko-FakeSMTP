@@ -47,6 +47,7 @@ cp -a /var/lib/fakesmtp/appsettings.json /var/lib/fakesmtp/tls /var/lib/fakesmtp
 | `database.db` with `-wal` and `-shm` | yes |
 | `appsettings.json` | yes, for the settings of the panel |
 | `tls`, `selfsigned-certificate.*`, `branding` | yes, if you use them |
+| `session-keys` | no; without them, or without their certificate, everybody signs in again |
 | `logs`, `csp-reports.log` | as you like |
 | `exports` | no |
 
@@ -70,4 +71,4 @@ There are no scheduled and no partial backups. An [export](wiki:export-messages)
 
 ## Security
 
-A backup contains all messages, hashes of passwords and private keys. Encrypt it and limit the access.
+A backup contains all messages, hashes of passwords and private keys. Encrypt it and limit the access. On Linux the [certificate of the session keys](wiki:other-settings#session-keys-on-linux) is not in the data directory; if you save it, keep it apart from the backup.

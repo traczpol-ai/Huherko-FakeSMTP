@@ -54,16 +54,22 @@ After=network.target
 User=fakesmtp
 WorkingDirectory=/opt/huherko-fakesmtp
 ExecStart=/usr/bin/dotnet Huherko.FakeSmtp.dll --smtpport=2525 --imapport=1143 --pop3port=1110 --baseappdatapath=/var/lib/huherko-fakesmtp
+StateDirectory=huherko-fakesmtp huherko-fakesmtp-keys
+StateDirectoryMode=0700
+Environment=SessionKeys__CertificateDirectory=/var/lib/huherko-fakesmtp-keys
 Restart=on-failure
 
 [Install]
 WantedBy=multi-user.target
 ```
 
+systemd creates both folders. The second one holds the certificate that encrypts the [session keys](wiki:other-settings#session-keys-on-linux); the program creates it at the first start.
+
 ## Problems and fixes
 
 | Problem | Fix |
 | --- | --- |
 | "Permission denied" for port 25, 110 or 143 | use a port above 1024 |
+| "The session keys cannot be stored encrypted" in the log | the account has no home directory: set `SessionKeys__CertificateDirectory` as in the example |
 | The page is empty or answers 404 | start the program from its own folder, so that it finds `wwwroot` |
 | "Address family not supported" | add `--disableipv6` |
