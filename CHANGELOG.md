@@ -6,6 +6,11 @@ This file is maintained with every release (see [docs/releasing.md](docs/releasi
 
 Requirements (unchanged since 1.0.8): Windows 10 1809 / Server 2019+, x64, PowerShell 7.4+. Since 1.0.5 the package and MSI are self-contained.
 
+## [Unreleased]
+
+### Changed
+- Indirect libraries that their parent packages still kept at older versions are raised too: NSec.Cryptography 26.4.0 with libsodium 1.0.22 (passkeys), Microsoft.Bcl.Memory 11.0.1, FSharp.Core 11.0.102 and TextMateSharp 3.0.2 (terminal interface); in the desktop app also Microsoft.Extensions.Http, Microsoft.Win32.SystemEvents, System.Drawing.Common and System.Formats.Cbor 11.0.1. The panel is built with vite 8.4.6. An obsolete reference to a code generation tool from 2017 is removed.
+
 ## [1.1.0] - 2026-12-24
 
 A new wiki in the panel and on GitHub, the last Polish texts of the panel and the installer in English, and all external components at their latest stable versions. No breaking changes and no database migration.
