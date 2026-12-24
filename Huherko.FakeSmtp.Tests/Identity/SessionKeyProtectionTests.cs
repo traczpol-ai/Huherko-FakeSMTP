@@ -135,15 +135,17 @@ namespace Huherko.FakeSmtp.Tests.Identity
             log.Warnings.Should().ContainSingle().Which.Should().Contain("CertificateDirectory");
         }
 
-        [Fact]
-        public void DamagedCertificateOfTheProgram_IsReportedWithItsPath()
+        [Theory]
+        [InlineData("damaged")]
+        [InlineData("")]
+        public void DamagedCertificateOfTheProgram_IsReportedWithItsPath(string content)
         {
             Directory.CreateDirectory(CertificateDirectory);
-            File.WriteAllText(CertificateFile, "damaged");
+            File.WriteAllText(CertificateFile, content);
 
             Start().Protect("session");
 
-            File.ReadAllText(CertificateFile).Should().Be("damaged");
+            File.ReadAllText(CertificateFile).Should().Be(content);
             log.Warnings.Should().ContainSingle().Which.Should().Contain(CertificateFile);
         }
 

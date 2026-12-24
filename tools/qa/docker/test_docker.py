@@ -316,3 +316,19 @@ def test_session_keys_are_encrypted_and_sessions_survive_a_new_container(box):
     docker("rm", "-f", b.name); docker("volume", "rm", b.keys); b.run(); b.wait_healthy()
     assert a.get("/api/Messages").status_code == 401, "without the certificate the data volume does not keep a session valid"
     assert b.api().get("/api/Messages").status_code == 200
+
+
+@pytest.mark.covers("DOCKER.session_keys")
+@pytest.mark.parametrize("case", ["empty certificate file", "folder that is not writable"])
+def test_without_a_usable_certificate_the_keys_stay_in_memory(box, case):
+    """The container still works, and nothing readable is written to the data volume."""
+    b = box(env={} if case.startswith("empty") else {"SESSIONKEYS__CERTIFICATEDIRECTORY": "/app/keys"})
+    if case.startswith("empty"):
+        docker("run", "--rm", "--entrypoint", "touch", "-v", f"{b.keys}:/fakesmtp-keys", IMAGE, "/fakesmtp-keys/session-keys.pfx")
+    b.run(); b.wait_healthy()
+    a = b.api()
+    assert a.get("/api/Messages").status_code == 200
+    assert "The session keys cannot be stored encrypted" in b.logs()
+    assert docker("exec", b.name, "find", "/fakesmtp", "/fakesmtp-keys", "-name", "key-*.xml") == ""
+    docker("restart", b.name); b.wait_healthy()
+    assert a.get("/api/Messages").status_code == 401
