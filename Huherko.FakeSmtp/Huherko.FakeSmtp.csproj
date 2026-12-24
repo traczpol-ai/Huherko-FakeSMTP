@@ -94,11 +94,14 @@
     <PackageReference Include="Markdig" Version="1.8.0" />
     <PackageReference Include="System.IO.Abstractions" Version="23.1.1" />
     <PackageReference Include="YamlDotNet" Version="18.1.2" />
+    <!-- The same for: NSec.Cryptography, which brings libsodium (Fido2), Microsoft.Bcl.Memory (Fido2.Models), FSharp.Core (Linq.Expression.Optimizer)
+         and TextMateSharp (Terminal.Gui). -->
+    <PackageReference Include="NSec.Cryptography" Version="26.4.0" />
+    <PackageReference Include="Microsoft.Bcl.Memory" Version="11.0.1" />
+    <PackageReference Include="FSharp.Core" Version="11.0.102" />
+    <PackageReference Include="TextMateSharp" Version="3.0.2" />
+    <PackageReference Include="TextMateSharp.Grammars" Version="3.0.2" />
     </ItemGroup>
-
-  <ItemGroup>
-    <DotNetCliToolReference Include="Microsoft.VisualStudio.Web.CodeGeneration.Tools" Version="2.1.0-preview1-final" />
-  </ItemGroup>
 
   <ItemGroup>
     <None Update="ClientApp\ApiClient\AttachmentSummary.ts">
