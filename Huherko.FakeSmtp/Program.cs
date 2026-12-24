@@ -355,6 +355,8 @@ namespace Huherko.FakeSmtp
                         Console.IsInputRedirected ? null : AdminBootstrapCli.ReadHiddenLineFromConsole);
                     if (recoveryExit == AdminBootstrapCli.ExitOk)
                     {
+                        await host.Services.GetRequiredService<IInitialAdminPasswordFile>()
+                            .DeleteIfUsedAsync(scope.ServiceProvider.GetRequiredService<FakeSmtpDbContext>());
                         _log.Information("Administrator access recovered via CLI");
                     }
 
@@ -363,7 +365,8 @@ namespace Huherko.FakeSmtp
 
                 var bootstrap = scope.ServiceProvider.GetRequiredService<IAdminBootstrapService>();
                 int exitCode = await AdminBootstrapCli.RunAsync(bootstrap, cmdLineOptions.AdminUser, Console.In, Console.Error,
-                    Console.IsInputRedirected ? null : AdminBootstrapCli.ReadHiddenLineFromConsole);
+                    Console.IsInputRedirected ? null : AdminBootstrapCli.ReadHiddenLineFromConsole,
+                    generateInto: cmdLineOptions.GeneratePassword ? host.Services.GetRequiredService<IInitialAdminPasswordFile>() : null);
 
                 if (exitCode == AdminBootstrapCli.ExitOk)
                 {

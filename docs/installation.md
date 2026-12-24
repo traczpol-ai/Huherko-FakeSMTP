@@ -32,15 +32,21 @@ The directory contains:
 | `database.db` | messages, accounts (PBKDF2 hash, no passwords), ACL rules, listeners, audit | directory ACL |
 | `appsettings.json` | settings saved from the panel (Settings) | directory ACL |
 | `bootstrap-token.txt` | one-time token for creating the administrator, only while there is none | `0600` / ACL without inheritance |
+| `initial-admin-password.txt` | generated one-time password of the first administrator, only until it is changed | `0600` / ACL: SYSTEM, Administrators, service account |
 
 ## First administrator (bootstrap)
 
+Every installation ends with an administrator (ADR-097). The MSI wizard and `install-service.ps1` ask for the password. Where nobody
+can be asked (silent MSI without `ADMIN_PASSWORD`, a session without a console, the first start of a container) the account `admin`
+gets a random one-time password in `initial-admin-password.txt` in the data directory. It has to be changed at the first sign-in,
+and the file is deleted then. Existing accounts are never changed. Only a program started by hand has no installation step:
+
 Bootstrap is open until the database has an administrator. After the first administrator is created it closes for
-good (also if the administrator is deleted later). Three ways:
+good (also if the administrator is deleted later). Three ways to create it by hand:
 
 1. **CLI (recommended on a server):** `Huherko.FakeSmtp --bootstrap-admin --admin-user admin`. The password and its
    confirmation come only from stdin (interactively without echo, or two redirected lines). Arguments such as
-   `--admin-password` are rejected. Exit codes: 0 created, 1 invalid data, 2 bootstrap closed, 64 usage error.
+   `--admin-password` are rejected. `--generate-password` asks nothing and creates the one-time password described above. Exit codes: 0 created, 1 invalid data, 2 bootstrap closed, 64 usage error.
 2. **`/setup` page from the same computer:** `http://localhost:5000/setup`. The request must be local (loopback,
    `Host` header = localhost/loopback IP, no proxy headers).
 3. **`/setup` page remotely with a token:** the token from `bootstrap-token.txt` typed into the form (not into the URL).
@@ -82,7 +88,8 @@ Before updating, back up `database.db` (best with the service stopped).
 ## Docker
 
 The upstream image still builds (`Dockerfile.linux`), but the fork has not been tested in it as a multi-user
-deployment. With Docker: a volume for the data directory, `--bootstrap-admin` through `docker run -i` from stdin,
+deployment. With Docker: a volume for the data directory, the one-time password of `admin` from `initial-admin-password.txt`
+(or `--bootstrap-admin` through `docker run -i` from stdin before the first start),
 and the panel behind a reverse proxy with TLS. Details in [Known limitations](limitations.md).
 
 The Linux images run as the unprivileged `app` user and listen on 8080 (web), 2525 (SMTP), 1143 (IMAP) and 1110 (POP3);

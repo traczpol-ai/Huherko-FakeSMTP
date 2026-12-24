@@ -146,6 +146,29 @@ Describe 'install-service.ps1 (Linux, atrapy poleceń Windows)' -Skip:$skip {
         }
     }
 
+    It 'bez hasła (<Case>) powstaje konto z jednorazowym hasłem w pliku, a kolejna instalacja go nie zmienia' -TestCases @(
+        @{ Case = 'MSI: -GenerateAdminPassword'; Switches = @{ GenerateAdminPassword = $true } }
+        @{ Case = 'dawne -SkipBootstrap'; Switches = @{ SkipBootstrap = $true } }
+        @{ Case = 'sesja bez konsoli'; Switches = @{} }
+    ) {
+        Set-WindowsMock
+        Mock Read-Host { throw [System.Management.Automation.PSInvalidOperationException]::new('NonInteractive') }
+        $freshData = Join-Path $TestDrive "generated-$([guid]::NewGuid().ToString('N'))"
+        $common = @{ SourcePath = $sourceDir; InstallDir = $installDir; DataDir = $freshData; FirewallRemoteAddress = '10.0.0.0/8'; NoStart = $true }
+        $output = & $installScript @common @Switches *>&1 | Out-String
+        $file = Join-Path $freshData 'initial-admin-password.txt'
+        $generated = (Get-Content -LiteralPath $file -Raw).Trim()
+        $generated.Length | Should -Be 24
+        $output | Should -Match 'initial-admin-password\.txt'
+        $output.Contains($generated) | Should -BeFalse
+        (Get-FakeSmtpDeploymentInfo -ExePath $exe -DataDir $freshData).bootstrapOpen | Should -BeFalse
+
+        & $installScript @common @Switches *>&1 | Out-Null
+        (Get-Content -LiteralPath $file -Raw).Trim() | Should -Be $generated
+        # Kolejne testy tego pliku czytają konfigurację poprzedniej instalacji (katalog danych).
+        & $installScript -SourcePath $sourceDir -InstallDir $installDir -DataDir $dataDir -FirewallRemoteAddress '10.0.0.0/8' -NoStart *>&1 | Out-Null
+    }
+
     It 'ponowne uruchomienie (aktualizacja) nie pyta o administratora i zachowuje ustawienia' {
         Set-WindowsMock
         Mock Read-Host { throw 'nie powinno pytać' }

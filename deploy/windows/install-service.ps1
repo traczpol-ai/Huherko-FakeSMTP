@@ -50,6 +50,14 @@
     For calls from another program (the MSI installer): the password of the first administrator is read as one line from
     the standard input (stdin) of the script. The login is fixed ('admin'). The password does not appear in arguments or logs.
 
+.PARAMETER GenerateAdminPassword
+    When there is no administrator yet: creates the account 'admin' with a random one-time password without asking. The password
+    is saved in initial-admin-password.txt in the data directory (readable only for SYSTEM, Administrators and the service
+    account), has to be changed at the first sign-in, and the file is deleted then. The same happens when nobody can be asked.
+
+.PARAMETER SkipBootstrap
+    Obsolete: every installation ends with an administrator account. Works like -GenerateAdminPassword.
+
 .PARAMETER TlsCertificatePath
     Full path of a PFX (PKCS#12) file with the TLS certificate and its private key. The script checks the file before any
     change (password, private key, validity dates, EKU Server Authentication), imports it to LocalMachine\My and sets
@@ -117,6 +125,7 @@ param(
     [string] $AdminUser,
     [System.Management.Automation.PSCredential] $AdminCredential,
     [switch] $AdminPasswordFromStdin,
+    [switch] $GenerateAdminPassword,
     [string] $WebUrls,
     [switch] $WebHttps,
     [switch] $DisableWebHttps,
@@ -189,6 +198,14 @@ try {
     }
     if ($null -ne $AdminCredential -and $AdminCredential.UserName -ne $script:FixedAdminLogin) {
         throw "The login in -AdminCredential must be '$script:FixedAdminLogin' (the login of the first administrator is fixed)."
+    }
+
+    if ($SkipBootstrap) {
+        Write-Warning '-SkipBootstrap is obsolete: an administrator with a generated one-time password is created when there is none.'
+        $GenerateAdminPassword = $true
+    }
+    if ($GenerateAdminPassword -and ($AdminPasswordFromStdin -or $null -ne $AdminCredential)) {
+        throw 'Give the administrator password or -GenerateAdminPassword, not both.'
     }
 
     if ($AdminPasswordFromStdin) {
@@ -326,8 +343,8 @@ foreach ($w in @($info.web)) {
 if ($info.relayEnabled) { Write-Warning 'The external relay is on (RelayOptions:Enabled). By default it should be off.' }
 
 # --- 5. Pierwszy administrator --------------------------------------------------------------------------
-if ($info.bootstrapOpen -and -not $SkipBootstrap) {
-    Write-Step 'Creating the first administrator (the password goes through the process stdin and is not written to disk)'
+if ($info.bootstrapOpen) {
+    Write-Step 'Creating the first administrator'
     $login = $script:FixedAdminLogin
     Write-Host "Administrator login: $login (fixed)"
 
@@ -335,13 +352,29 @@ if ($info.bootstrapOpen -and -not $SkipBootstrap) {
     $done = $false
     while (-not $done) {
         $attempt++
+        if ($GenerateAdminPassword) {
+            $result = Invoke-FakeSmtpBootstrapAdmin -ExePath $exePath -DataDir $DataDir -AdminUser $login -GeneratePassword
+            if ($result.ExitCode -notin 0, 2) { Exit-Install $script:ExitAdminNotCreated "The administrator bootstrap exited with code $($result.ExitCode): $($result.Message)" }
+            # Plik ma uprawnienia konta, które go utworzyło. Usługa musi móc go skasować po zmianie hasła, więc dostaje uprawnienia katalogu danych.
+            Set-FakeSmtpDataDirAcl -Path $DataDir -ServiceIdentity $account.AclIdentity
+            Write-Host $result.Message
+            break
+        }
         if ($null -ne $AdminCredential) {
             $password = $AdminCredential.Password
             $confirm = $AdminCredential.Password
         }
         else {
-            $password = Read-Host 'Administrator Password' -AsSecureString
-            $confirm = Read-Host 'Confirm Password' -AsSecureString
+            try {
+                $password = Read-Host 'Administrator Password' -AsSecureString
+                $confirm = Read-Host 'Confirm Password' -AsSecureString
+            }
+            catch [System.Management.Automation.PSInvalidOperationException] {
+                # pwsh -NonInteractive: nie ma kogo zapytać, a instalacja ma się skończyć z kontem administratora.
+                Write-Warning 'The administrator password cannot be asked for in this session; a one-time password is generated.'
+                $GenerateAdminPassword = $true
+                continue
+            }
         }
 
         $result = Invoke-FakeSmtpBootstrapAdmin -ExePath $exePath -DataDir $DataDir -AdminUser $login -Password $password -ConfirmPassword $confirm
@@ -355,9 +388,6 @@ if ($info.bootstrapOpen -and -not $SkipBootstrap) {
             default { Exit-Install $script:ExitAdminNotCreated "The administrator bootstrap exited with code $($result.ExitCode): $($result.Message)" }
         }
     }
-}
-elseif ($info.bootstrapOpen) {
-    Write-Warning "No administrator was created (-SkipBootstrap). Create one locally at http://localhost:<port>/setup or with the token from $($info.bootstrapTokenFile) after the service starts."
 }
 
 # --- 6. Zapora ------------------------------------------------------------------------------------------

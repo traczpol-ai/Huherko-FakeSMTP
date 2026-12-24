@@ -255,6 +255,8 @@ namespace Huherko.FakeSmtp
             services.AddSingleton<IPasswordPolicy, PasswordPolicy>();
             services.AddSingleton<IBootstrapTokenStore>(_ => new BootstrapTokenStore(
                 Path.Join(Directory.GetCurrentDirectory(), BootstrapTokenStore.DefaultFileName)));
+            services.AddSingleton<IInitialAdminPasswordFile>(sp => new InitialAdminPasswordFile( // ADR-097
+                Path.Join(Directory.GetCurrentDirectory(), InitialAdminPasswordFile.DefaultFileName), sp.GetRequiredService<IAppPasswordHasher>()));
             services.AddScoped<IAdminBootstrapService, AdminBootstrapService>();
             services.AddScoped<IAdminRecoveryService, AdminRecoveryService>(); // O7 (ADR-039)
             services.AddHostedService<BootstrapTokenInitializer>();

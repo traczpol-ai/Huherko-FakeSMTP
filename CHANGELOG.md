@@ -8,6 +8,13 @@ Requirements (unchanged since 1.0.8): Windows 10 1809 / Server 2019+, x64, Power
 
 ## [Unreleased]
 
+### Breaking changes
+- Docker: the first start creates the account `admin`, so the page `/setup` is closed in a new container. To use `/setup` with the one-time token as before, set `ServerOptions__CreateInitialAdministrator=false`.
+
+### Added
+- Every installation ends with an administrator account. The page in the MSI wizard can no longer be skipped. A silent installation without `ADMIN_PASSWORD`, `install-service.ps1` in a session without a console and the first start of a container create the account `admin` with a random one-time password in the file `initial-admin-password.txt` in the data directory. Only the service account and administrators can read the file, the password has to be changed at the first sign-in, and the file is deleted then. Existing accounts are never changed.
+- `--bootstrap-admin --generate-password` and `install-service.ps1 -GenerateAdminPassword` do the same on demand. `-SkipBootstrap` is obsolete and works like `-GenerateAdminPassword`.
+
 ### Changed
 - Indirect libraries that their parent packages still kept at older versions are raised too: NSec.Cryptography 26.4.0 with libsodium 1.0.22 (passkeys), Microsoft.Bcl.Memory 11.0.1, FSharp.Core 11.0.102 and TextMateSharp 3.0.2 (terminal interface); in the desktop app also Microsoft.Extensions.Http, Microsoft.Win32.SystemEvents, System.Drawing.Common and System.Formats.Cbor 11.0.1. The panel is built with vite 8.4.6. An obsolete reference to a code generation tool from 2017 is removed.
 

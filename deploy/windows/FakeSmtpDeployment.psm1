@@ -672,17 +672,19 @@ function Invoke-FakeSmtpBootstrapAdmin {
     <#
     .SYNOPSIS
         Tworzy pierwszego administratora: "Huherko.FakeSmtp --bootstrap-admin --admin-user <login>", hasło przez stdin.
+        Z -GeneratePassword program sam losuje jednorazowe hasło i zapisuje je w pliku w katalogu danych (ADR-097).
     .OUTPUTS
         Obiekt z ExitCode (0 utworzono, 1 błędne dane, 2 bootstrap zamknięty, 64 błąd użycia) i Message (stderr CLI).
     #>
-    [CmdletBinding(SupportsShouldProcess)]
+    [CmdletBinding(SupportsShouldProcess, DefaultParameterSetName = 'Password')]
     [OutputType([pscustomobject])]
     param(
         [Parameter(Mandatory)] [string] $ExePath,
         [Parameter(Mandatory)] [string] $DataDir,
         [Parameter(Mandatory)] [string] $AdminUser,
-        [Parameter(Mandatory)] [System.Security.SecureString] $Password,
-        [Parameter(Mandatory)] [System.Security.SecureString] $ConfirmPassword,
+        [Parameter(Mandatory, ParameterSetName = 'Password')] [System.Security.SecureString] $Password,
+        [Parameter(Mandatory, ParameterSetName = 'Password')] [System.Security.SecureString] $ConfirmPassword,
+        [Parameter(Mandatory, ParameterSetName = 'Generate')] [switch] $GeneratePassword,
         [string[]] $ExtraArgument = @()
     )
 
@@ -690,16 +692,21 @@ function Invoke-FakeSmtpBootstrapAdmin {
         return [pscustomobject]@{ ExitCode = -1; Message = 'WhatIf' }
     }
 
+    $arguments = @('--bootstrap-admin', '--admin-user', $AdminUser, (Get-FakeSmtpDataDirArgument -DataDir $DataDir))
+    if ($GeneratePassword) { $arguments += '--generate-password' }
     $plain = $null
     $confirm = $null
     try {
-        $plain = ConvertFrom-FakeSmtpSecureString -SecureString $Password
-        $confirm = ConvertFrom-FakeSmtpSecureString -SecureString $ConfirmPassword
+        if ($GeneratePassword) { $plain = ''; $confirm = '' }
+        else {
+            $plain = ConvertFrom-FakeSmtpSecureString -SecureString $Password
+            $confirm = ConvertFrom-FakeSmtpSecureString -SecureString $ConfirmPassword
+        }
         if ($plain.Contains("`n") -or $plain.Contains("`r") -or $confirm.Contains("`n") -or $confirm.Contains("`r")) {
             throw 'The password cannot contain a new line character.'
         }
         $result = Invoke-FakeSmtpCli -ExePath $ExePath `
-            -Argument (@('--bootstrap-admin', '--admin-user', $AdminUser, (Get-FakeSmtpDataDirArgument -DataDir $DataDir)) + $ExtraArgument) `
+            -Argument ($arguments + $ExtraArgument) `
             -StandardInputLine @($plain, $confirm)
     }
     finally {

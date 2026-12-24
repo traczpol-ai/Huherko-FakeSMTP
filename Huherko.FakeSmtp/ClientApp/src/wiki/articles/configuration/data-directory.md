@@ -26,6 +26,7 @@ features: PERSIST.restart, RECOVERY.restart, RECOVERY.kill9, RECOVERY.database_l
 | `database.db`, `database.db-wal`, `database.db-shm` | messages, accounts, rules, listeners, audit log and read log (SQLite) |
 | `appsettings.json` | settings that the panel saves |
 | `bootstrap-token.txt` | one-time token until the first administrator exists |
+| `initial-admin-password.txt` | [one-time password](wiki:first-start#one-time-password) of the first administrator until it is changed |
 | `tls` | certificate that was uploaded in the panel, with private key |
 | `selfsigned-certificate.pfx`, `selfsigned-certificate.cer` | certificate that the program created |
 | `branding` | own name and logo |

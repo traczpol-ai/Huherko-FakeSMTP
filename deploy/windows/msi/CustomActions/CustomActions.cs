@@ -78,17 +78,15 @@ namespace Huherko.FakeSmtp.MsiActions
                     break;
                 case "admin":
                     relevant = errors.Where(e => e.Code == InstallerErrors.InvalidAdminAccount || e.Code == InstallerErrors.MissingAdminPassword).ToList();
-                    if (session["CREATE_ADMIN"] == "1")
+                    // ADR-097: w kreatorze konto administratora jest obowiązkowe.
+                    if (string.IsNullOrEmpty(session["ADMIN_PASSWORD"]))
                     {
-                        if (string.IsNullOrEmpty(session["ADMIN_PASSWORD"]))
-                        {
-                            relevant = relevant.Concat(new[] { new InstallerError(InstallerErrors.MissingAdminPassword, "Enter the administrator password.") });
-                        }
+                        relevant = relevant.Concat(new[] { new InstallerError(InstallerErrors.MissingAdminPassword, "Enter the administrator password.") });
+                    }
 
-                        if (session["ADMIN_PASSWORD"] != session["ADMIN_PASSWORD_CONFIRM"])
-                        {
-                            relevant = relevant.Concat(new[] { new InstallerError(InstallerErrors.InvalidAdminAccount, "The password and its confirmation differ.") });
-                        }
+                    if (session["ADMIN_PASSWORD"] != session["ADMIN_PASSWORD_CONFIRM"])
+                    {
+                        relevant = relevant.Concat(new[] { new InstallerError(InstallerErrors.InvalidAdminAccount, "The password and its confirmation differ.") });
                     }
 
                     break;

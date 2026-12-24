@@ -389,6 +389,14 @@ Describe 'Invoke-FakeSmtpBootstrapAdmin' {
         $pw = ConvertTo-SecureString "a`nb" -AsPlainText -Force
         { Invoke-FakeSmtpBootstrapAdmin -ExePath 'x' -DataDir 'd' -AdminUser 'admin' -Password $pw -ConfirmPassword $pw } | Should -Throw
     }
+
+    It 'z -GeneratePassword nie podaje hasła, tylko każe programowi je wylosować' {
+        Mock -ModuleName FakeSmtpDeployment Invoke-FakeSmtpCli { [pscustomobject]@{ ExitCode = 0; StdOut = ''; StdErr = 'created' } }
+        (Invoke-FakeSmtpBootstrapAdmin -ExePath 'x' -DataDir 'C:\data' -AdminUser 'admin' -GeneratePassword).ExitCode | Should -Be 0
+        Should -Invoke -ModuleName FakeSmtpDeployment Invoke-FakeSmtpCli -Times 1 -ParameterFilter {
+            ($Argument -join ' ') -eq '--bootstrap-admin --admin-user admin --baseappdatapath=C:\data --generate-password' -and ($StandardInputLine -join '') -eq ''
+        }
+    }
 }
 
 

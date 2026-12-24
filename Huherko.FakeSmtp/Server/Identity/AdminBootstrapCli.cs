@@ -16,6 +16,9 @@ namespace Huherko.FakeSmtp.Server.Identity
     {
         public const string BootstrapAdminArg = "--bootstrap-admin";
 
+        /// <summary>ADR-097: with <see cref="BootstrapAdminArg"/>: nothing is read from stdin, the password is random and goes to a file.</summary>
+        public const string GeneratePasswordArg = "--generate-password";
+
         public const int ExitOk = 0;
         public const int ExitInvalid = 1;
         public const int ExitClosed = 2;
@@ -26,7 +29,8 @@ namespace Huherko.FakeSmtp.Server.Identity
         /// null oznacza przekierowany stdin, wtedy hasło i potwierdzenie to dwie linie z <c>input</c>.
         /// </summary>
         public static async Task<int> RunAsync(IAdminBootstrapService service, string login, TextReader input,
-            TextWriter output, Func<string> readHiddenLine, CancellationToken cancellationToken = default)
+            TextWriter output, Func<string> readHiddenLine, CancellationToken cancellationToken = default,
+            IInitialAdminPasswordFile generateInto = null)
         {
             var loginErrors = AdminBootstrapService.ValidateLogin(login);
             if (loginErrors.Count > 0)
@@ -36,7 +40,7 @@ namespace Huherko.FakeSmtp.Server.Identity
                     await output.WriteLineAsync(e);
                 }
 
-                await output.WriteLineAsync("Usage: Huherko.FakeSmtp --bootstrap-admin --admin-user <login>   (provide the password on stdin)");
+                await output.WriteLineAsync("Usage: Huherko.FakeSmtp --bootstrap-admin --admin-user <login>   (provide the password on stdin, or add --generate-password)");
                 return ExitUsage;
             }
 
@@ -44,6 +48,20 @@ namespace Huherko.FakeSmtp.Server.Identity
             {
                 await output.WriteLineAsync("Administrator bootstrap is closed: an administrator already exists. Nothing was changed.");
                 return ExitClosed;
+            }
+
+            if (generateInto != null)
+            {
+                var generated = await service.CreateFirstAdministratorWithGeneratedPasswordAsync(login, "cli", cancellationToken);
+                if (!generated.Succeeded)
+                {
+                    await output.WriteLineAsync(string.Join(Environment.NewLine, generated.Errors));
+                    return generated.Outcome == BootstrapOutcome.Closed ? ExitClosed : ExitInvalid;
+                }
+
+                await output.WriteLineAsync($"Administrator '{login.Trim()}' created with a generated one-time password, saved in {generateInto.FilePath}. " +
+                                            "It has to be changed at the first sign-in; the file is deleted then.");
+                return ExitOk;
             }
 
             string password;

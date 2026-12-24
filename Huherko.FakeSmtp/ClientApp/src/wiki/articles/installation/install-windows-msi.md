@@ -26,7 +26,7 @@ Get-FileHash .\HuherkoFakeSMTP-1.1.0-x64.msi -Algorithm SHA256
 5. **Protocols and ports.** The SMTP port, and IMAP and POP3, which are off until you tick them.
 6. **Network and firewall.** Listen address (empty = all), web panel address (empty = `http://127.0.0.1:5000`) and the remote addresses that the firewall allows (default `LocalSubnet`).
 7. **TLS certificate** (optional). A PFX file, its password and the SMTP TLS mode. The file is checked at once.
-8. **Administrator.** The login is always `admin`; type the password twice. You can skip this and use the [setup page](wiki:first-start) later.
+8. **Administrator.** The login is always `admin`; type the password twice. This page cannot be skipped. An administrator in kept data of an earlier installation stays unchanged.
 9. **Summary**, installation and the last page with the panel address.
 
 Each **Next** checks the values and lists the problems.
@@ -54,8 +54,10 @@ msiexec /i HuherkoFakeSMTP-1.1.0-x64.msi /qn /norestart /l*v "$env:TEMP\HuherkoF
 
 All properties and exit codes are in the [MSI reference](wiki:msi-reference). A wrong value ends the installation with code 1603 and `FAKESMTP-25010` before anything changes.
 
+Without `ADMIN_PASSWORD` the first installation creates the account `admin` with a [one-time password](wiki:first-start#one-time-password) in a protected file on the computer.
+
 > [!WARNING]
-> A distribution tool such as Intune may store the command line with the password. Use a temporary password and change it after the first sign-in.
+> A distribution tool such as Intune may store the command line with the password. Leave `ADMIN_PASSWORD` out and use the one-time password, or give a temporary password and change it after the first sign-in.
 
 ## Check the result
 

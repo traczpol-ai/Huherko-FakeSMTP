@@ -107,11 +107,14 @@ namespace Huherko.FakeSmtp.Server.Identity
         private readonly ILogger<AccountService> logger;
         private readonly IAuditLog audit;
         private readonly bool deviceBoundOnly;
+        private readonly IInitialAdminPasswordFile initialPasswordFile;
 
         public AccountService(FakeSmtpDbContext dbContext, IAppPasswordHasher passwordHasher, IPasswordPolicy passwordPolicy,
             LoginLockoutOptions lockoutOptions = null, TimeProvider timeProvider = null, ILogger<AccountService> logger = null,
-            IAuditLog audit = null, Microsoft.Extensions.Configuration.IConfiguration configuration = null)
+            IAuditLog audit = null, Microsoft.Extensions.Configuration.IConfiguration configuration = null,
+            IInitialAdminPasswordFile initialPasswordFile = null)
         {
+            this.initialPasswordFile = initialPasswordFile;
             deviceBoundOnly = PasskeyRelyingPartyResolver.DeviceBoundOnly(configuration);
             this.audit = audit ?? NullAuditLog.Instance;
             this.dbContext = dbContext;
@@ -395,6 +398,11 @@ namespace Huherko.FakeSmtp.Server.Identity
             user.FailedLoginCount = 0;
             user.LockoutEnd = null;
             await dbContext.SaveChangesAsync(cancellationToken);
+
+            if (initialPasswordFile != null)
+            {
+                await initialPasswordFile.DeleteIfUsedAsync(dbContext, cancellationToken);
+            }
 
             logger.LogInformation("Password changed for account {UserId}", user.Id);
             await audit.RecordAsync(SelfEntry(AuditActions.PasswordChanged, AuditOutcome.Success, user)
