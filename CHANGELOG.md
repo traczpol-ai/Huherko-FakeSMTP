@@ -22,7 +22,7 @@ Requirements (unchanged since 1.0.8): Windows 10 1809 / Server 2019+, x64, Power
 
 ### Security
 - The Content-Security-Policy of the panel no longer allows inline styles or files from other servers. A message is shown in a page with its own policy; when an administrator shows the original message, its remote images still appear. See [docs/panel-csp.md](docs/panel-csp.md).
-- Policy violations are reported with `report-to` instead of the deprecated `report-uri`, and they still arrive over plain HTTP.
+- Policy violations are reported with `report-to` instead of the deprecated `report-uri`, and they still arrive over plain HTTP. The report format of Safari is understood as well.
 
 ### Upgrade notes
 - Linux, macOS and Docker: everybody signs in once again, and Docker needs the second volume `/fakesmtp-keys` to keep sessions over a new container (see above). Nothing to do on Windows.
