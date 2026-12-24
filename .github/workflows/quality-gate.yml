@@ -28,6 +28,12 @@ concurrency:
   group: quality-gate-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 
+env:
+  # git prints a long hint in every checkout when it is not told the name of the first branch.
+  GIT_CONFIG_COUNT: '1'
+  GIT_CONFIG_KEY_0: init.defaultBranch
+  GIT_CONFIG_VALUE_0: master
+
 jobs:
   gate:
     name: Quality Gate

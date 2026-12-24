@@ -71,10 +71,7 @@
         private pollInterval: number | null = null;
 
         @Watch("sessionSummary")
-        async onMessageChanged(
-            value: SessionSummary | null,
-            oldValue: SessionSummary | null
-        ) {
+        async onMessageChanged() {
             await this.loadSession();
             this.setupPolling();
         }

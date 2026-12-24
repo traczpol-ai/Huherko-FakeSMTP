@@ -13,8 +13,8 @@ The zip package installs the same service as the MSI, with PowerShell scripts in
 Open **PowerShell 7 as administrator** and run:
 
 ```powershell
-Get-FileHash .\huherko-fakesmtp-win-x64-1.0.29.zip -Algorithm SHA256
-Expand-Archive .\huherko-fakesmtp-win-x64-1.0.29.zip -DestinationPath .\HuherkoFakeSMTP
+Get-FileHash .\huherko-fakesmtp-win-x64-1.1.0.zip -Algorithm SHA256
+Expand-Archive .\huherko-fakesmtp-win-x64-1.1.0.zip -DestinationPath .\HuherkoFakeSMTP
 cd .\HuherkoFakeSMTP
 Get-ChildItem -Recurse | Unblock-File
 .\install-service.ps1

@@ -57,6 +57,10 @@ def check_workflow(name, text):
             if keeps is None or keeps and not pushes:
                 problems.append(f"{job}: checkout keeps the token (persist-credentials) in a job that does not push")
         script = step.get("run", "") + "\n" + str((step.get("with") or {}).get("script", ""))
+        # Without pipefail the step takes the exit code of tee, so a failed check in front of it looks like a success.
+        safe = step.get("shell") == "bash" or "pipefail" in script or "PIPESTATUS" in script
+        if not safe and any("| tee" in line and not line.rstrip().endswith("|| true") for line in script.splitlines()):
+            problems.append(f"{job}: '| tee' without pipefail hides a failure (use shell: bash)")
         problems += [f"{job}: event text inside a script: {m.group(0)}" for m in UNTRUSTED.finditer(script)]
     if "pull_request" in triggers:
         problems += [f"secret {s} in a workflow that pull requests start" for s in sorted(set(re.findall(r"secrets\.(\w+)", text)) - {"GITHUB_TOKEN"})]

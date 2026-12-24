@@ -32,6 +32,10 @@ concurrency:
   cancel-in-progress: true
 
 env:
+  # git prints a long hint in every checkout when it is not told the name of the first branch.
+  GIT_CONFIG_COUNT: '1'
+  GIT_CONFIG_KEY_0: init.defaultBranch
+  GIT_CONFIG_VALUE_0: master
   DOTNET_NOLOGO: 'true'
   DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
 
@@ -108,6 +112,7 @@ jobs:
             out/qa-quality-*.json
             out/qa-quality-*.xml
             tools/qa/.hypothesis
+          include-hidden-files: true      # .hypothesis holds the examples that reproduce a failure
 
   gate-selftest:
     # The decision logic of the central Quality Gate is itself tested: every blocking condition of the policy must block.
@@ -118,7 +123,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - run: python3 -m pip install pytest
+      - run: python3 -m pip install pytest pytest-timeout
       - run: python3 -m pytest tools/qa/selftest -q
 
   reproducible-build:
@@ -200,6 +205,7 @@ jobs:
           NEEDS: ${{ toJSON(needs) }}
           EVENT: ${{ github.event_name }}
         run: |
+          set -o pipefail
           python3 - <<'PY'
           import json, os, sys
           needs = json.loads(os.environ["NEEDS"])
@@ -214,7 +220,7 @@ jobs:
           if bad:
               print("::error::required jobs did not succeed: " + ", ".join(bad)); sys.exit(1)
           PY
-          python3 tools/qa/gate.py --out merged.json --results 'results/qa-quality-results-*/qa-quality-*.json' \
+          python3 tools/qa/gate.py --out merged.json --results 'results/qa-quality-results-*/**/qa-quality-*.json' \
             --require contract:5 conformance:20 idempotency:7 config:10 property:5 | tee gate.txt
       - name: Report
         if: always()
@@ -232,6 +238,7 @@ jobs:
       - name: Append to the result history (qa-history branch, default branch only)
         if: always() && github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
         continue-on-error: true
+        shell: bash
         run: |
           git fetch origin qa-history:qa-history 2>/dev/null && git checkout qa-history || git checkout --orphan qa-history
           git rm -rf . >/dev/null 2>&1 || true

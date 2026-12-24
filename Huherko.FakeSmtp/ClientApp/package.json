@@ -34,7 +34,6 @@
     "html-validate": "^11.29.0",
     "path-browserify": "^1.0.1",
     "splitpanes": "^4.1.2",
-    "srcdoc-polyfill": "^1.0.0",
     "ts-debounce": "^5.0.1",
     "typescript": "^6.0.3",
     "vite": "^8.4.4",
@@ -59,6 +58,7 @@
   },
   "overrides": {
     "css-what": "^8.1.0",
-    "domutils": "^4.1.2"
+    "domutils": "^4.1.2",
+    "lodash.isequal": "npm:fast-deep-equal@^3.1.3"
   }
 }

@@ -14,7 +14,7 @@ The MSI is the recommended way on Windows. It installs a Windows service, create
 - Download `HuherkoFakeSMTP-<version>-x64.msi` and its `.sha256` file, and compare the checksum:
 
 ```powershell
-Get-FileHash .\HuherkoFakeSMTP-1.0.29-x64.msi -Algorithm SHA256
+Get-FileHash .\HuherkoFakeSMTP-1.1.0-x64.msi -Algorithm SHA256
 ```
 
 ## Wizard
@@ -49,7 +49,7 @@ With a PFX file at the first installation, HTTPS for the panel on port 443 and t
 ## Silent installation
 
 ```powershell
-msiexec /i HuherkoFakeSMTP-1.0.29-x64.msi /qn /norestart /l*v "$env:TEMP\HuherkoFakeSMTP-install.log" ADMIN_PASSWORD="<password>" SMTP_PORT=25 FIREWALL_REMOTE_ADDRESSES=10.0.0.0/8
+msiexec /i HuherkoFakeSMTP-1.1.0-x64.msi /qn /norestart /l*v "$env:TEMP\HuherkoFakeSMTP-install.log" ADMIN_PASSWORD="<password>" SMTP_PORT=25 FIREWALL_REMOTE_ADDRESSES=10.0.0.0/8
 ```
 
 All properties and exit codes are in the [MSI reference](wiki:msi-reference). A wrong value ends the installation with code 1603 and `FAKESMTP-25010` before anything changes.

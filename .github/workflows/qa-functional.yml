@@ -38,6 +38,10 @@ concurrency:
   cancel-in-progress: true
 
 env:
+  # git prints a long hint in every checkout when it is not told the name of the first branch.
+  GIT_CONFIG_COUNT: '1'
+  GIT_CONFIG_KEY_0: init.defaultBranch
+  GIT_CONFIG_VALUE_0: master
   DOTNET_NOLOGO: 'true'
   DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
 
@@ -294,6 +298,7 @@ jobs:
           restore-keys: nuget-linux-cov-
       - name: Frontend unit tests with coverage
         working-directory: Huherko.FakeSmtp/ClientApp
+        shell: bash        # with pipefail: "| tee" must not hide a failed test
         run: node --test --experimental-test-coverage tests/*.test.ts | tee ../../out-frontend-coverage.txt
       - name: Backend unit tests with coverage
         run: >

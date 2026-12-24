@@ -45,7 +45,7 @@
         type!: "source" | "raw";
 
         @Watch("messageEntitySummary")
-        async onMessageEntitySummaryChanged(value: MessageEntitySummary, oldValue: MessageEntitySummary) {
+        async onMessageEntitySummaryChanged() {
 
             await this.loadMessage();
 

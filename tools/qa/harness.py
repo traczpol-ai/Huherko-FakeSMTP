@@ -183,7 +183,8 @@ class Api:
     def token_client(self) -> "Api":
         return Api.bearer(self.server, self.create_token())
 
-    def create_user(self, name: str, password: str = "Tymczasowe-Haslo-Zielone-2026", role="User", **flags) -> dict:
+    def create_user(self, name: str, password: str | None = None, role="User", **flags) -> dict:
+        password = password or "Tymczasowe-Haslo-Zielone-2026"
         body = {"userName": name, "role": role, "password": password, "confirmPassword": password, **flags}
         r = self.post("/api/admin/users", json=body)
         assert r.status_code == 201, f"{r.status_code} {r.text}"

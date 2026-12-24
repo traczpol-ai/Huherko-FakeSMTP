@@ -37,6 +37,10 @@ concurrency:
   cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
 env:
+  # git prints a long hint in every checkout when it is not told the name of the first branch.
+  GIT_CONFIG_COUNT: '1'
+  GIT_CONFIG_KEY_0: init.defaultBranch
+  GIT_CONFIG_VALUE_0: master
   DOTNET_NOLOGO: 'true'
   DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
 
@@ -72,6 +76,7 @@ jobs:
         env:
           PST_SAMPLE_DIR: ${{ github.workspace }}/out/pst-samples
       - name: Luki NuGet (dotnet list package --vulnerable)
+        shell: bash
         run: |
           dotnet list Huherko.FakeSmtp.Tests/Huherko.FakeSmtp.Tests.csproj package --vulnerable --include-transitive 2>&1 | tee out/vulnerable.log
           if grep -q '^ *> ' out/vulnerable.log; then echo '::error::Znaleziono podatne pakiety NuGet'; exit 1; fi

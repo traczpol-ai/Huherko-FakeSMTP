@@ -19,6 +19,7 @@ using Microsoft.AspNetCore.Builder.Extensions;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
+using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Configuration.Json;
 using Microsoft.Extensions.DependencyInjection;
@@ -27,6 +28,7 @@ using Microsoft.Extensions.Hosting.WindowsServices;
 using Microsoft.Extensions.Options;
 using Mono.Options;
 using Huherko.FakeSmtp.Controllers;
+using Huherko.FakeSmtp.Data;
 using Huherko.FakeSmtp.DbModel;
 using Huherko.FakeSmtp.Server;
 using Huherko.FakeSmtp.Server.Identity;
@@ -204,6 +206,11 @@ namespace Huherko.FakeSmtp
                     Environment.Exit(1);
                 }
             }
+            catch (DatabaseFileException ex)
+            {
+                Log.Fatal(ex.Message);
+                Environment.Exit(1);
+            }
             catch (Exception ex)
             {
                 Log.Fatal(ex, "A unhandled exception occurred.");
@@ -283,6 +290,8 @@ namespace Huherko.FakeSmtp
             var host = BuildWebHost(args.Where(arg => arg != "--service").ToArray(), cmdLineOptions, commandLineOptions);
 
 
+
+            OpenDatabase(host);
 
             await host.StartAsync();
 
@@ -425,6 +434,22 @@ namespace Huherko.FakeSmtp
             {
                 Console.Error.WriteLine("deployment-info: " + ex.Message);
                 return Server.Deployment.DeploymentInfoCli.ExitError;
+            }
+        }
+
+        /// <summary>Opens and updates the database before the services start, so that a damaged file ends with an instruction instead of a stack trace.</summary>
+        private static void OpenDatabase(IHost host)
+        {
+            try
+            {
+                using var scope = host.Services.CreateScope();
+                scope.ServiceProvider.GetRequiredService<FakeSmtpDbContext>();
+            }
+            catch (SqliteException ex) when (DatabaseFileException.IsDamage(ex))
+            {
+                string database = host.Services.GetRequiredService<IOptions<ServerOptions>>().Value.Database;
+                host.Dispose();
+                throw new DatabaseFileException(Path.GetFullPath(database), ex);
             }
         }
 

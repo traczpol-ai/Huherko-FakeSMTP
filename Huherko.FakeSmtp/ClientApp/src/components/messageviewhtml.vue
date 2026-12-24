@@ -57,12 +57,10 @@
     </div>
 </template>
 <script lang="ts">
-    import { Component, Vue, Prop, Watch, toNative, Inject } from 'vue-facing-decorator'
+    import { Component, Vue, Prop, Watch, toNative } from 'vue-facing-decorator'
 
     import MessagesController from "../ApiClient/MessagesController";
-    import ServerController from "../ApiClient/ServerController";
     import Message from "../ApiClient/Message";
-    import * as srcDoc from 'srcdoc-polyfill';
     import { getCachedAccount } from "@/AccountState";
     import { deviceSizes, Brand } from 'device-sizes'
     import * as csstree from 'css-tree';
@@ -217,7 +215,7 @@
 
 
         @Watch("message")
-        async onMessageChanged(value: Message | null, oldValue: Message | null) {
+        async onMessageChanged(value: Message | null) {
 
             this.html = "";
             this.applyDeviceForMessage(value);
@@ -240,7 +238,7 @@
         }
 
         @Watch("html")
-        async onHtmlChanged(value: string) {
+        async onHtmlChanged() {
             this.updateIframe();
         }
 
@@ -328,7 +326,7 @@
             }
 
 
-            srcDoc.set(this.$refs.htmlframe as HTMLIFrameElement, this.sanitizedHtml ? this.applyFrameSecurity(this.sanitizedHtml) : "");
+            (this.$refs.htmlframe as HTMLIFrameElement).srcdoc = this.sanitizedHtml ? this.applyFrameSecurity(this.sanitizedHtml) : "";
         }
 
         private overrideColorScheme(html: string): string {
@@ -484,11 +482,6 @@
                        cssText.includes('prefers-color-scheme') && 
                        cssText.includes('dark');
             }
-        }
-
-        private checkMediaQueryForDarkMode(mediaQuery: any): boolean {
-            // This method is no longer used, keeping for compatibility
-            return false;
         }
 
         private serverChangedHandler: (() => void) | null = null;

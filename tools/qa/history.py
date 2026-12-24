@@ -20,7 +20,8 @@ KEEP = 120
 
 def load(p):
     f = Path(p)
-    return json.loads(f.read_text()) if f.exists() else {"schema": 1, "runs": []}
+    text = f.read_text() if f.exists() else ""     # the workflow leaves an empty file when the branch has no history yet
+    return json.loads(text) if text.strip() else {"schema": 1, "runs": []}
 
 
 def save(p, d):

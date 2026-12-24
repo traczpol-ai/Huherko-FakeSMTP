@@ -105,12 +105,12 @@
       "classification": "confirmed",
       "title": "No Content-Security-Policy on the panel (single-page app)",
       "location": "Huherko.FakeSmtp/Startup.cs, ClientApp",
-      "description": "Reported by OWASP ZAP: the panel had no Content-Security-Policy. Owner decision 2026-12-16: deploy in report-only mode. Policy built from the panel's resources is sent as Content-Security-Policy-Report-Only; the browser posts violations to /csp-report and each distinct one is logged as 'CSP report-only violation'. Nothing is blocked yet. Known report to expect: the inline colour-scheme script in index.html (script-src 'self'). Enforcing (ContentSecurityPolicyMode=Enforce) is left for after the log has been observed.",
+      "description": "Reported by OWASP ZAP: the panel had no Content-Security-Policy. Owner decision 2026-12-16: deploy in report-only mode. Policy built from the panel's resources is sent as Content-Security-Policy-Report-Only; the browser posts violations to /csp-report and each distinct one is logged as 'CSP report-only violation'. Nothing is blocked yet. Known report to expect: the inline colour-scheme script in index.html (script-src 'self'). Since 1.0.22 the policy is enforced by default (RA-009).",
       "cwe": "CWE-693",
       "owasp": "A05:2021 Security Misconfiguration",
       "cvss": "",
       "cve": "",
-      "status": "fixed (report-only)",
+      "status": "fixed",
       "retest": "PanelContentSecurityPolicyTests; ZAP alert 'CSP Header Not Set' should change to report-only"
     },
     {

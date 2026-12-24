@@ -39,7 +39,7 @@
         type!: "source" | "raw";
 
         @Watch("message")
-        async onMessageChanged(value: Message, oldValue: Message) {
+        async onMessageChanged() {
 
             await this.loadMessage();
 

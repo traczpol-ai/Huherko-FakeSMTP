@@ -11,6 +11,7 @@ import socket
 import ssl
 import sys
 import time
+import warnings
 
 results = []
 
@@ -111,8 +112,10 @@ def tls_checks(t, cafile, user, password):
     old = lenient()
     try:
         old.set_ciphers("ALL:@SECLEVEL=0")
-        old.minimum_version = ssl.TLSVersion.TLSv1
-        old.maximum_version = ssl.TLSVersion.TLSv1_1
+        with warnings.catch_warnings():   # Python warns about the old versions, which are what this check offers on purpose
+            warnings.simplefilter("ignore", DeprecationWarning)
+            old.minimum_version = ssl.TLSVersion.TLSv1
+            old.maximum_version = ssl.TLSVersion.TLSv1_1
         usable = True
     except (ssl.SSLError, ValueError) as e:
         usable = False

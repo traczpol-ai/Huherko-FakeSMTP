@@ -375,7 +375,6 @@
     import { Mutex } from "async-mutex";
     import MessageNotificationManager from "../MessageNotificationManager";
     import { debounce } from "ts-debounce";
-    import ServerController from "../ApiClient/ServerController";
     import ClientSettingsManager from "../ApiClient/ClientSettingsManager";
     import { getGlobalRouter } from "../router";
 
@@ -1190,7 +1189,6 @@
             }
 
             let successCount = 0;
-            let failCount = 0;
             const importedIds: string[] = [];
 
             // Show initial progress notification and store reference to dismiss it later
@@ -1213,7 +1211,6 @@
                         importedIds.push(messageId);
                         
                     } catch (e: any) {
-                        failCount++;
                         const message = e.response?.data ?? e.message;
                         ElNotification.error({ 
                             title: "Import Failed", 
@@ -1266,7 +1263,7 @@
             return new Promise((resolve, reject) => {
                 const reader = new FileReader();
                 reader.onload = (e) => resolve(e.target?.result as string);
-                reader.onerror = (e) => reject(new Error('Failed to read file'));
+                reader.onerror = () => reject(new Error('Failed to read file'));
                 reader.readAsText(file);
             });
         }

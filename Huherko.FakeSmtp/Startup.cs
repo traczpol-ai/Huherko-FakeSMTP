@@ -26,6 +26,7 @@ using Serilog;
 using System.Linq;
 using System.Net.Security;
 using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.ResponseCompression;
@@ -172,6 +173,10 @@ namespace Huherko.FakeSmtp
 
                             opt.UseSqlite($"Data Source={dbLocation}");
                         }
+
+                        // SQLite changes a table by building it again, which needs foreign keys switched off outside a transaction. EF writes a
+                        // warning for each such step of the published migrations at every first start, and nobody can act on it.
+                        opt.ConfigureWarnings(w => w.Log((RelationalEventId.NonTransactionalMigrationOperationWarning, LogLevel.Debug)));
 
 
 
@@ -449,6 +454,7 @@ namespace Huherko.FakeSmtp
             {
                 context.Response.Headers["X-Content-Type-Options"] = "nosniff";
                 Huherko.FakeSmtp.Server.Html.BaselineResponsePolicy.ApplyBaselineHeaders(context.Response);
+                Huherko.FakeSmtp.Server.Html.BaselineResponsePolicy.ApplyCrossOriginHeaders(context);
                 Huherko.FakeSmtp.Server.Html.PanelContentSecurityPolicy.Apply(context, redirectOptions.CurrentValue.ContentSecurityPolicyMode);
                 Huherko.FakeSmtp.Server.Html.BaselineResponsePolicy.ApplyHsts(context, redirectOptions.CurrentValue.HstsMaxAgeSeconds);
                 return next(context);
@@ -507,7 +513,11 @@ namespace Huherko.FakeSmtp
                 else
                 {
                     // Security audit: no stack traces, paths or request details outside Development.
-                    subdir.UseExceptionHandler(errorApp => errorApp.Run(Huherko.FakeSmtp.Server.Html.BaselineResponsePolicy.WriteGenericErrorAsync));
+                    subdir.UseExceptionHandler(new ExceptionHandlerOptions
+                    {
+                        ExceptionHandler = Huherko.FakeSmtp.Server.Html.BaselineResponsePolicy.WriteGenericErrorAsync,
+                        SuppressDiagnosticsCallback = handled => Huherko.FakeSmtp.Server.Html.BaselineResponsePolicy.IsMalformedFormKey(handled.Exception),
+                    });
                 }
 
                 subdir.UseRequestLocalization();

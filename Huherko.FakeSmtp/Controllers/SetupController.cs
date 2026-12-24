@@ -176,7 +176,7 @@ namespace Huherko.FakeSmtp.Controllers
         private IActionResult Html(int statusCode, string body)
         {
             var headers = Response.Headers;
-            headers.CacheControl = "no-store";
+            headers.CacheControl = "no-cache, no-store"; // the same value as the antiforgery service sets
             headers["X-Frame-Options"] = "DENY";
             headers["X-Content-Type-Options"] = "nosniff";
             headers["Referrer-Policy"] = "no-referrer";

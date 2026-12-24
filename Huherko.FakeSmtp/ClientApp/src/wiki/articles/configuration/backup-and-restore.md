@@ -61,7 +61,7 @@ To move to another computer: install the same version there, stop it, restore th
 | Problem | Fix |
 | --- | --- |
 | The program says that the database is from a newer version | install this newer version |
-| "database disk image is malformed" | the copy was made while the program was writing: use another backup and stop the service next time |
+| "The database file ... is damaged or is not a database" and the program does not start | the copy was made while the program was writing: use another backup and stop the service next time |
 | "The settings could not be saved" after a restore | wrong rights on the files |
 
 ## Limitations

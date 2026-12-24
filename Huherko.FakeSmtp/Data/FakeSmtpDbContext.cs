@@ -48,6 +48,11 @@ namespace Huherko.FakeSmtp.Data
             modelBuilder.Entity<Message>()
                 .HasIndex(m => new { m.MailboxFolderId, m.ReceivedDate, m.Id });
 
+            // The indexes of the two foreign keys exist in every database (first migrations). EF leaves them out of the model when another index
+            // starts with the same column; named here, the model stays equal to the database and to the migrations.
+            modelBuilder.Entity<Message>().HasIndex(m => m.MailboxFolderId);
+            modelBuilder.Entity<Message>().HasIndex("MailboxId");
+
             // PERF-001: the same list ordered inside one mailbox (all folders, per-user folder views).
             modelBuilder.Entity<Message>()
                 .HasIndex("MailboxId", nameof(Message.ReceivedDate), nameof(Message.Id));

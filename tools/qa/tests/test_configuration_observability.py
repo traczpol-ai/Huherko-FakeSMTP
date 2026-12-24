@@ -459,7 +459,8 @@ def test_tls_versions_below_the_minimum_are_refused(make):
             assert c.noop()[0] == 250
     old = no_verify()
     old.set_ciphers("ALL:@SECLEVEL=0")
-    old.minimum_version = old.maximum_version = ssl.TLSVersion.TLSv1_1
+    with pytest.warns(DeprecationWarning):                      # the old version is the point of this test
+        old.minimum_version = old.maximum_version = ssl.TLSVersion.TLSv1_1
     with pytest.raises((ssl.SSLError, OSError)):
         smtplib.SMTP_SSL("127.0.0.1", s.smtp_port, context=old, timeout=20)
 

@@ -21,7 +21,7 @@ def main():
     ap.add_argument("--require", nargs="*", default=[], help="layer:minimum executed (PASS+FAIL) tests")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
-    files = sorted({f for pat in a.results for f in glob.glob(pat)})
+    files = sorted({f for pat in a.results for f in glob.glob(pat, recursive=True)})
     merged, seen = [], set()
     import os
     for f in files:

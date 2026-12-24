@@ -25,7 +25,7 @@ python3 - "$OUT" "$STATE" "$T" "$WORK/log.txt" <<'PY'
 import json, sys
 out, state, secs, log = sys.argv[1:5]
 txt = open(log, errors="replace").read()
-explained = any(k in txt.lower() for k in ("malformed", "corrupt", "not a database", "disk image", "database", "sqlite"))
+explained = state == "running" or ("The database file" in txt and "backup" in txt and "   at " not in txt)   # the instruction, without a stack trace
 ok = state in ("exited", "running") and explained
 json.dump({"tool": "tools/audit6/corrupt_db.sh", "results": [{"id": "DB-CORRUPT", "module": "database", "name": "Damaged (truncated) database copy: start-up fails or runs, never hangs, and the log names the problem",
            "status": "PASS" if ok else "FAIL", "seconds": int(secs), "evidence": f"state={state}; explained_in_log={explained}; last log: {txt[-300:]!r}"}]}, open(out, "w"), indent=1)

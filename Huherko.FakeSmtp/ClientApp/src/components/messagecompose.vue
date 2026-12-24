@@ -58,7 +58,7 @@
     import Message from '../ApiClient/Message';
     import MessagesController from '../ApiClient/MessagesController';
     import { ElNotification } from 'element-plus';
-    import type { UploadFile, UploadUserFile } from 'element-plus';
+    import type { UploadUserFile } from 'element-plus';
     import { replyToAddresses } from './utils/replyAddressing';
     import { replyBodyHtml } from './utils/replyQuote';
 
@@ -89,11 +89,11 @@
         async close() {
         }
 
-        handleRemove(file: UploadFile) {
+        handleRemove() {
             // File removal is handled automatically by el-upload
         }
 
-        handleChange(file: UploadFile) {
+        handleChange() {
             // File change is handled automatically by el-upload
         }
 

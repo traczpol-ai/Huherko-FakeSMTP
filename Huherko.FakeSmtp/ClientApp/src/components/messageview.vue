@@ -275,7 +275,6 @@
     import MessageClientAnalysis from "@/components/messageclientanalysis.vue";
     import MessageHtmlValidation from "@/components/messagehtmlvalidation.vue";
     import { ElMessageBox, ElNotification } from 'element-plus';
-    import ServerController from '../ApiClient/ServerController';
     import MessageCompose from "@/components/messagecompose.vue";
     import MessageShare from "@/components/messageshare.vue";
     import MessagePartPreview from "@/components/messagepartpreview.vue";
@@ -358,10 +357,7 @@
         subjectExpanded = false;
 
         @Watch("messageSummary")
-        async onMessageSummaryChange(
-            value: MessageSummary | null,
-            oldValue: MessageSummary | null
-        ) {
+        async onMessageSummaryChange() {
             await this.refresh();
         }
 
