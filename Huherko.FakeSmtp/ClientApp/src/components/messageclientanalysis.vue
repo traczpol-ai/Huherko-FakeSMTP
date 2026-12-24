@@ -45,7 +45,7 @@
 
     import MessagesController from "../ApiClient/MessagesController";
     import Message from "../ApiClient/Message";
-    import HubConnectionManager from "../ApiClient/HubConnectionManager";
+    import HubConnectionManager from "@/HubConnectionManager";
     import { HtmlCompatibilityWorkerManager, type CompatibilityWarning } from "../workers/HtmlCompatibilityWorkerManager";
 
     @Component

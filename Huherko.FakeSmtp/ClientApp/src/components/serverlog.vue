@@ -148,13 +148,13 @@
             await this.refresh();
 
             if (this.connection) {
-                this.connection.on("serverlogreceived", this.onServerLogReceived.bind(this));
+                this.connection.on("serverlogreceived", this.onServerLogReceived);
             }
         }
 
         beforeUnmount() {
             if (this.connection) {
-                this.connection._connection.off("serverlogreceived", this.onServerLogReceived);
+                this.connection.off("serverlogreceived", this.onServerLogReceived);
             }
         }
 

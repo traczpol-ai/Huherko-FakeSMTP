@@ -1187,6 +1187,18 @@ Sanitised HTML, sandbox, CSP and the Cream/White theme are unchanged. Tests: `te
 
 **Tests.** `Acl/MessageCountersTests` compares the counters with the lists for an administrator and users, and checks the query plan and the number of queries.
 
+## ADR-096: The message preview has a page and a policy of its own
+
+Context: the preview frame is filled with `srcdoc` and inherited the policy of the panel, so the panel had to allow inline styles and every remote host for images, styles and fonts, although only the original (unsanitised) message needs them. The security scan reported both.
+
+Decision:
+- The message sits in a sandboxed `srcdoc` frame inside `preview-frame.html`, a static page with its own, always enforced policy. `?remote=1` selects the variant for the original message, which allows remote images, styles and fonts. Neither variant allows scripts.
+- The policy of the panel allows only its own files. Styles go to CSS files; Ace and Font Awesome use files instead of adding `<style>` elements.
+- Swagger UI gets its own start page (`ApiDocumentationPage`), because the one of NSwag needs an inline script.
+- Violations are reported with `report-to` and with the script `csp-report.js` instead of the deprecated `report-uri`.
+
+Consequences: an XSS in the panel can no longer send data out through an image or a style. The function "show the original message" works as before. A new `<style>` element or `style` attribute in HTML does not work in the panel; `tools/qa/tests/test_ui_csp.py` finds it.
+
 ## ADR-098: The session keys are encrypted with a certificate outside Windows
 
 **Context.** ASP.NET Core (Data Protection) writes its keys to `~/.aspnet/DataProtection-Keys`. On Windows DPAPI encrypts them, elsewhere they are readable and the log warns about it at the start. The owner asked for encryption on Linux with a certificate that is created without any action of the administrator, and with an own PFX file as an option (2026-12-24).

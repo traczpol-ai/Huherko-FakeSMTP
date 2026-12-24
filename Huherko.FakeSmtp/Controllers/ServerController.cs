@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Linq;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Huherko.FakeSmtp.Server;
 using Microsoft.Extensions.Options;
@@ -28,6 +29,7 @@ namespace Huherko.FakeSmtp.Controllers
 {
     [Route("api/[controller]")]
     [ApiController]
+    [Authorize]
     public class ServerController : Controller
     {
         private readonly Huherko.FakeSmtp.Server.Relay.IRelayRuleProvider relayRuleProvider;

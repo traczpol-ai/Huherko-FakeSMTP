@@ -129,17 +129,20 @@ namespace Huherko.FakeSmtp.Tests.E2E.WebUI
             var view = new MessageView(page);
             await view.ClickHtmlTabAsync();
             await view.WaitForHtmlFrameAsync();
-            var frame = page.FrameLocator("iframe.htmlview");
+            var frame = MessageView.MessageFrame(page);
             await Assertions.Expect(frame.Locator("#visible-text")).ToHaveTextAsync("Visible newsletter text", new LocatorAssertionsToHaveTextOptions { Timeout = 15000 });
-            return (await (await page.Locator("iframe.htmlview").ElementHandleAsync())!.ContentFrameAsync())!;
+            return (await (await MessageView.MessageFrameElement(page).ElementHandleAsync())!.ContentFrameAsync())!;
         }
 
         private static async Task AssertFrameIsSandboxed(IPage page)
         {
-            var sandbox = await page.Locator("iframe.htmlview").GetAttributeAsync("sandbox");
+            var sandbox = await MessageView.MessageFrameElement(page).GetAttributeAsync("sandbox");
             Assert.NotNull(sandbox);
             Assert.DoesNotContain("allow-scripts", sandbox);
             Assert.DoesNotContain("allow-same-origin", sandbox);
+
+            // The host page around it runs no scripts either.
+            Assert.DoesNotContain("allow-scripts", await page.Locator("iframe.htmlview").GetAttributeAsync("sandbox"));
         }
 
         [Fact]
@@ -180,7 +183,7 @@ namespace Huherko.FakeSmtp.Tests.E2E.WebUI
                 await Assertions.Expect(warning.Locator("button", new LocatorLocatorOptions { HasTextString = "Disable" })).ToHaveCountAsync(0);
 
                 // Obraz cid: z tej samej wiadomości działa (wymaga ciasteczka sesji z ramki sandbox).
-                await Assertions.Expect(userPage.FrameLocator("iframe.htmlview").Locator("#cid-img")).ToBeVisibleAsync();
+                await Assertions.Expect(MessageView.MessageFrame(userPage).Locator("#cid-img")).ToBeVisibleAsync();
                 int cidWidth = await frame.Locator("#cid-img").EvaluateAsync<int>("img => img.naturalWidth");
                 Assert.Equal(1, cidWidth);
 
@@ -276,7 +279,7 @@ namespace Huherko.FakeSmtp.Tests.E2E.WebUI
                 await Assertions.Expect(warning).ToHaveCountAsync(0);
 
                 // Oryginał: zdalny obraz się ładuje (to jest "DANGER"), ale skrypt i zagnieżdżona ramka nie działają.
-                var frameLocator = page.FrameLocator("iframe.htmlview");
+                var frameLocator = MessageView.MessageFrame(page);
                 await Assertions.Expect(frameLocator.Locator("#remote-img")).ToHaveAttributeAsync("src", new Regex("img.png"));
                 for (int i = 0; i < 50 && !recorder.Requests.Any(r => r.Contains("/img.png")); i++)
                 {
@@ -284,7 +287,7 @@ namespace Huherko.FakeSmtp.Tests.E2E.WebUI
                 }
 
                 Assert.Contains(recorder.Requests, r => r.Contains("/img.png"));
-                frame = (await (await page.Locator("iframe.htmlview").ElementHandleAsync())!.ContentFrameAsync())!;
+                frame = (await (await MessageView.MessageFrameElement(page).ElementHandleAsync())!.ContentFrameAsync())!;
                 Assert.Null(await frame.Locator("body").GetAttributeAsync("data-pwned"));
                 Assert.DoesNotContain(recorder.Requests, r => r.Contains("/script.png") || r.Contains("/frame.html"));
                 await AssertFrameIsSandboxed(page);

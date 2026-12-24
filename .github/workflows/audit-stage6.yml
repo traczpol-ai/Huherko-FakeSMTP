@@ -86,6 +86,7 @@ jobs:
           set -o pipefail
           npm ci --no-audit --no-fund
           npm run lint
+          npm run typecheck
           npm test
           npm run build
       - name: Summarise
@@ -244,7 +245,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+      - uses: ./.github/actions/download-artifact
         continue-on-error: true
         with:
           pattern: audit6-*
@@ -253,13 +254,12 @@ jobs:
         id: sec
         run: |
           echo "run=$(python3 -c 'import json,glob;f=glob.glob("artifacts/**/siblings.json",recursive=True);d=json.load(open(f[0])) if f else {"workflows":[]};print(next((w["run_id"] for w in d["workflows"] if w["workflow"]=="security" and w["run_id"]),""))')" >> "$GITHUB_OUTPUT"
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+      - uses: ./.github/actions/download-artifact
         if: steps.sec.outputs.run != ''
         continue-on-error: true
         with:
           name: security-dast
           run-id: ${{ steps.sec.outputs.run }}
-          github-token: ${{ github.token }}
           path: artifacts/security-dast
       - name: Build the report and apply the gate
         env:

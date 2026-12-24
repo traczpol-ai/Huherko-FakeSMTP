@@ -239,8 +239,8 @@
                 this.sendError = "";
             },
             /** Builds a relative URL; refuses anything that could leave this server. */
-            buildUrl(op: Operation, pathValues = this.pathValues, queryValues = this.queryValues): string | null {
-                return buildRelativeUrl(op.path, op.pathParams, op.queryParams, pathValues, queryValues);
+            buildUrl(op: Operation, pathValues?: Record<string, string>, queryValues?: Record<string, string>): string | null {
+                return buildRelativeUrl(op.path, op.pathParams, op.queryParams, pathValues ?? this.pathValues, queryValues ?? this.queryValues);
             },
             async send() {
                 const op = this.selected;

@@ -50,7 +50,7 @@ export default class MessagesController {
 
     public async getNewSummaries(lastSeenMessageId: string|null, mailboxName: string, pageSize: number = 50): Promise<MessageSummary[]> {
 
-        return (await axios.get(this.getNewSummaries_url(lastSeenMessageId, mailboxName, pageSize), null || undefined)).data as MessageSummary[];
+        return (await axios.get(this.getNewSummaries_url(lastSeenMessageId, mailboxName, pageSize), undefined)).data as MessageSummary[];
     }
 
     public getSummaries_url(mailboxName: string, searchTerms: string, sortColumn: string, sortIsDescending: boolean, page: number = 1, pageSize: number = 25, folderName: string | null = null, search: MessageSearchCriteria | null = null): string {
@@ -64,7 +64,7 @@ export default class MessagesController {
 
     public async getSummaries(mailboxName: string, searchTerms: string, sortColumn: string, sortIsDescending: boolean, page: number = 1, pageSize: number = 25, folderName: string | null = null, search: MessageSearchCriteria | null = null): Promise<PagedResult<MessageSummary>> {
 
-        return (await axios.get(this.getSummaries_url(mailboxName, searchTerms, sortColumn, sortIsDescending, page, pageSize, folderName, search), null || undefined)).data as PagedResult<MessageSummary>;
+        return (await axios.get(this.getSummaries_url(mailboxName, searchTerms, sortColumn, sortIsDescending, page, pageSize, folderName, search), undefined)).data as PagedResult<MessageSummary>;
     }
 
     // get: api/Messages/counts (etap 7: liczniki tylko w zakresie ACL)
@@ -73,7 +73,7 @@ export default class MessagesController {
     }
 
     public async getCounts(): Promise<MailboxCounts[]> {
-        return (await axios.get(this.getCounts_url(), null || undefined)).data as MailboxCounts[];
+        return (await axios.get(this.getCounts_url(), undefined)).data as MailboxCounts[];
     }
 
     // get: api/Messages/${encodeURIComponent(id)}  
@@ -83,7 +83,7 @@ export default class MessagesController {
 
     public async getMessage(id: string): Promise<Message> {
 
-        return (await axios.get(this.getMessage_url(id), null || undefined)).data as Message;
+        return (await axios.get(this.getMessage_url(id), undefined)).data as Message;
     }
 
     // post: api/Messages/${encodeURIComponent(id)}  
@@ -93,7 +93,7 @@ export default class MessagesController {
 
     public async markMessageRead(id: string): Promise<void> {
 
-        return (await axios.post(this.markMessageRead_url(id), null || undefined)).data as void;
+        return (await axios.post(this.markMessageRead_url(id), undefined)).data as void;
     }
 
     public async markAllMessageRead(mailboxName: string): Promise<void> {
@@ -107,7 +107,7 @@ export default class MessagesController {
 
     public async downloadMessage(id: string): Promise<FileStreamResult> {
 
-        return (await axios.get(this.downloadMessage_url(id), null || undefined)).data as FileStreamResult;
+        return (await axios.get(this.downloadMessage_url(id), undefined)).data as FileStreamResult;
     }
 
     // post: api/Messages/${encodeURIComponent(id)}/relay  
@@ -172,7 +172,7 @@ export default class MessagesController {
 
     public async getPartContent(id: string, partid: string, download: boolean): Promise<FileStreamResult> {
 
-        return (await axios.get(this.getPartContent_url(id, partid, download), null || undefined)).data as FileStreamResult;
+        return (await axios.get(this.getPartContent_url(id, partid, download), undefined)).data as FileStreamResult;
     }
 
     // get: api/Messages/${encodeURIComponent(id)}/part/${encodeURIComponent(partid)}/source  
@@ -182,7 +182,7 @@ export default class MessagesController {
 
     public async getPartSource(id: string, partid: string): Promise<string> {
 
-        return (await axios.get(this.getPartSource_url(id, partid), null || undefined)).data as string;
+        return (await axios.get(this.getPartSource_url(id, partid), undefined)).data as string;
     }
 
     // get: api/Messages/${encodeURIComponent(id)}/part/${encodeURIComponent(partid)}/raw  
@@ -192,7 +192,7 @@ export default class MessagesController {
 
     public async getPartSourceRaw(id: string, partid: string): Promise<string> {
 
-        return (await axios.get(this.getPartSourceRaw_url(id, partid), null || undefined)).data as string;
+        return (await axios.get(this.getPartSourceRaw_url(id, partid), undefined)).data as string;
     }
 
     // get: api/Messages/${encodeURIComponent(id)}/raw  
@@ -202,7 +202,7 @@ export default class MessagesController {
 
     public async getMessageSourceRaw(id: string): Promise<string> {
 
-        return (await axios.get(this.getMessageSourceRaw_url(id), null || undefined)).data as string;
+        return (await axios.get(this.getMessageSourceRaw_url(id), undefined)).data as string;
     }
 
     // get: api/Messages/${encodeURIComponent(id)}/source  
@@ -212,7 +212,7 @@ export default class MessagesController {
 
     public async getMessageSource(id: string): Promise<string> {
 
-        return (await axios.get(this.getMessageSource_url(id), null || undefined)).data as string;
+        return (await axios.get(this.getMessageSource_url(id), undefined)).data as string;
     }
 
     // get: api/Messages/${encodeURIComponent(id)}/html  
@@ -236,7 +236,7 @@ export default class MessagesController {
 
     public async getMessageHtml(id: string): Promise<string> {
 
-        return (await axios.get(this.getMessageHtml_url(id), null || undefined)).data as string;
+        return (await axios.get(this.getMessageHtml_url(id), undefined)).data as string;
     }
 
     // get: api/Messages/${encodeURIComponent(id)}/plaintext  
@@ -246,7 +246,7 @@ export default class MessagesController {
 
     public async getMessagePlainText(id: string): Promise<string> {
 
-        return (await axios.get(this.getMessagePlainText_url(id), null || undefined)).data as string;
+        return (await axios.get(this.getMessagePlainText_url(id), undefined)).data as string;
     }
 
     // delete: api/Messages/${encodeURIComponent(id)}  
@@ -256,7 +256,7 @@ export default class MessagesController {
 
     public async delete(id: string): Promise<void> {
 
-        return (await axios.delete(this.delete_url(id), null || undefined)).data as void;
+        return (await axios.delete(this.delete_url(id), undefined)).data as void;
     }
 
     // delete: api/Messages/*  
@@ -266,7 +266,7 @@ export default class MessagesController {
 
     public async deleteAll(mailboxName: string): Promise<void> {
 
-        return (await axios.delete(this.deleteAll_url(mailboxName), null || undefined)).data as void;
+        return (await axios.delete(this.deleteAll_url(mailboxName), undefined)).data as void;
     }
 
     // post: api/Messages/bulk/markRead: tylko wskazane wiadomości (read=false oznacza jako nieprzeczytane)
@@ -304,6 +304,6 @@ export default class MessagesController {
     }
 
     public async getFolders(mailboxName: string): Promise<string[]> {
-        return (await axios.get(this.getFolders_url(mailboxName), null || undefined)).data as string[];
+        return (await axios.get(this.getFolders_url(mailboxName), undefined)).data as string[];
     }
 }

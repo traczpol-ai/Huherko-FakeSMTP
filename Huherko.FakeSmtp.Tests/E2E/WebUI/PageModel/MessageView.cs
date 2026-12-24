@@ -75,22 +75,16 @@ namespace Huherko.FakeSmtp.Tests.E2E.WebUI.PageModel
             await ClickHtmlSubTabAsync();
         }
 
+        /// <summary>The frame with the message: it is inside the host page preview-frame.html (iframe.htmlview), which has its own CSP.</summary>
+        public static IFrameLocator MessageFrame(IPage page) => page.FrameLocator("iframe.htmlview").FrameLocator("#message");
+
+        /// <summary>The iframe element of the message (sandbox without scripts and without the origin of the application).</summary>
+        public static ILocator MessageFrameElement(IPage page) => page.FrameLocator("iframe.htmlview").Locator("#message");
+
         public async Task<string> GetHtmlFrameContentAsync()
         {
-            var frame = await GetHtmlFrameAsync();
-            var frameHandle = await frame.ElementHandleAsync();
-
-            if (frameHandle != null)
-            {
-                var frameContent = await frameHandle.ContentFrameAsync();
-                if (frameContent != null)
-                {
-                    var body = frameContent.Locator("body");
-                    return await body.InnerHTMLAsync();
-                }
-            }
-
-            return "";
+            await GetHtmlFrameAsync();
+            return await MessageFrame(page).Locator("body").InnerHTMLAsync();
         }
 
         public async Task<bool> IsSanitizationWarningVisibleAsync()

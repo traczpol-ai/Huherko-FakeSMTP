@@ -1,0 +1,13 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <title>Message preview</title>
+    <link rel="stylesheet" href="./preview-frame.css" />
+</head>
+<body>
+    <!-- Host page of the message preview. It has its own Content-Security-Policy (PreviewFramePolicy.cs), so the panel does not need
+         inline styles and remote images in its policy. No script runs here; the panel puts the message into the inner frame. -->
+    <iframe id="message" title="Message" sandbox="allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer"></iframe>
+</body>
+</html>

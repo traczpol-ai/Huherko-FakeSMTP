@@ -1,0 +1,29 @@
+name: Download artifacts
+description: >
+  Downloads artifacts of a workflow run and checks their SHA-256. Replaces actions/download-artifact, whose latest version (8.0.2) still
+  calls the deprecated Buffer() constructor and writes a warning to every log. The job needs the permission "actions: read" and a checkout.
+inputs:
+  name:
+    description: Name of one artifact; its files go directly into path.
+    default: ''
+  pattern:
+    description: Pattern of names (*, ?); without name and pattern all artifacts. Each artifact gets its own folder in path.
+    default: ''
+  path:
+    description: Target folder.
+    default: '.'
+  run-id:
+    description: Workflow run that holds the artifacts.
+    default: ${{ github.run_id }}
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        ARTIFACT_NAME: ${{ inputs.name }}
+        ARTIFACT_PATTERN: ${{ inputs.pattern }}
+        ARTIFACT_PATH: ${{ inputs.path }}
+        ARTIFACT_RUN: ${{ inputs.run-id }}
+        ARTIFACT_SCRIPT: ${{ github.action_path }}/download.py
+      run: python "$ARTIFACT_SCRIPT"

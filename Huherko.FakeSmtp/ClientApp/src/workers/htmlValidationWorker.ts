@@ -14,6 +14,8 @@ export interface ValidationResponse {
 
 // Handle messages from the main thread
 self.onmessage = async (event: MessageEvent<ValidationRequest>) => {
+  // The page that started the worker sends messages without an origin; anything else is not from it.
+  if (event.origin !== "") return;
   const { html, config, requestId } = event.data;
   
   try {

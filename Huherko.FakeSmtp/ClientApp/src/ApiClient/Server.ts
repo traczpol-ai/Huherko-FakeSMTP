@@ -106,24 +106,24 @@ export default class Server {
     disableIPv6: string;
     users: User[];
     /** Etap 10b (ADR-028): zgoda administratora na zewnętrzny relay i dostarczanie (domyślnie false). */
-    relayEnabled: boolean;
+    relayEnabled!: boolean;
     /** Etap 10b: zgoda + skonfigurowany serwer SMTP, czyli wiadomość może teraz wyjść na zewnątrz. Tylko do odczytu. */
-    relayExternalDeliveryAllowed: boolean;
+    relayExternalDeliveryAllowed!: boolean;
     /** Etap 10b: maksymalny rozmiar wiadomości SMTP w bajtach, 0 albo null = bez limitu. */
-    maxMessageSize: number | null;
+    maxMessageSize!: number | null;
     /** Etap 14 (ADR-034): retencja wiadomości i audytu. */
-    messageRetentionDays: number;
-    messageRetentionMaxStorageMb: number;
-    messageRetentionOverflowAction: "WarnOnly" | "DeleteOldest";
-    auditRetentionDays: number;
+    messageRetentionDays!: number;
+    messageRetentionMaxStorageMb!: number;
+    messageRetentionOverflowAction!: "WarnOnly" | "DeleteOldest";
+    auditRetentionDays!: number;
     /** ADR-093: every log also in files, for a log collector (Wazuh and others). */
-    fileLogEnabled: boolean;
-    fileLogFormat: "Json" | "Ecs" | "Gelf" | "Cef" | "Leef";
+    fileLogEnabled!: boolean;
+    fileLogFormat!: "Json" | "Ecs" | "Gelf" | "Cef" | "Leef";
     /** Read only: set in the settings file or on the command line. */
-    fileLogDirectory: string | null;
-    fileLogRetentionDays: number;
-    fileLogMaxFileSizeMb: number;
-    fileLogMaxTotalSizeMb: number;
+    fileLogDirectory!: string | null;
+    fileLogRetentionDays!: number;
+    fileLogMaxFileSizeMb!: number;
+    fileLogMaxTotalSizeMb!: number;
     relayAutomaticEmails: string[];
     lockedSettings: { [key: string]: string };
     webAuthenticationRequired: boolean;
