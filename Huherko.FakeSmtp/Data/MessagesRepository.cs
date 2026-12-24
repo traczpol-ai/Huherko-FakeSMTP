@@ -363,41 +363,72 @@ namespace Huherko.FakeSmtp.Data
 
         public IReadOnlyList<MailboxCountsProjection> GetMessageCountsInScope(AccessPrincipal principal)
         {
-            // Jedno zapytanie GROUP BY po zakresie; mailboxy i foldery bez wiadomości w zakresie nie są dla User
-            // widoczne (te same reguły co lista mailboxów i folderów), więc liczniki niczego nie ujawniają.
-            var groups = Scoped(principal)
-                .GroupBy(m => new { Mailbox = m.Mailbox.Name, Folder = m.MailboxFolder.Name })
-                .Select(g => new { g.Key.Mailbox, g.Key.Folder, Total = g.Count() })
+            if (principal?.UserId == null)
+            {
+                return Array.Empty<MailboxCountsProjection>(); // ADR-005: without an account nothing is in scope
+            }
+
+            // PERF-002: the messages in scope are read once, from a covering index, and grouped by everything the counters depend on. Before, every
+            // folder of every mailbox was counted with two queries of its own, and each of them walked all messages again.
+            // Mailboxes and folders without a message in scope are not visible to a User, so the counters reveal nothing.
+            Guid uid = principal.UserId.Value;
+            var groups = (from m in Scoped(principal)
+                          join s in dbContext.UserMessageStates.Where(s => s.UserId == uid) on m.Id equals s.MessageId into states
+                          from state in states.DefaultIfEmpty()
+                          select new
+                          {
+                              MailboxId = EF.Property<Guid?>(m, "MailboxId"),
+                              m.MailboxFolderId,
+                              Unread = !(state.IsRead ?? !m.IsUnread), // the same rule as UserReadState.Unread
+                              Placed = m.UserFolderLinks.Any(l => l.UserId == uid),
+                          })
+                .GroupBy(x => x)
+                .Select(g => new { g.Key.MailboxId, g.Key.MailboxFolderId, g.Key.Unread, g.Key.Placed, Total = g.Count() })
                 .ToList();
-            var unreadGroups = Scoped(principal).Where(UnreadFor(principal?.UserId))
-                .GroupBy(m => new { Mailbox = m.Mailbox.Name, Folder = m.MailboxFolder.Name })
-                .Select(g => new { g.Key.Mailbox, g.Key.Folder, Unread = g.Count() })
-                .ToList()
-                .ToDictionary(g => (g.Mailbox, g.Folder), g => g.Unread);
 
             var userFolders = LoadUserFolderPaths(principal);
-            int UnreadOf(string mailbox, string folder) => unreadGroups.TryGetValue((mailbox, folder), out int n) ? n : 0;
+            var placements = userFolders == null
+                ? null
+                : (from m in Scoped(principal)
+                   join l in dbContext.UserMessageFolders.Where(l => l.UserId == uid) on m.Id equals l.MessageId
+                   join s in dbContext.UserMessageStates.Where(s => s.UserId == uid) on m.Id equals s.MessageId into states
+                   from state in states.DefaultIfEmpty()
+                   select new { MailboxId = EF.Property<Guid?>(m, "MailboxId"), l.FolderId, Unread = !(state.IsRead ?? !m.IsUnread) })
+                    .GroupBy(x => x)
+                    .Select(g => new { g.Key.MailboxId, g.Key.FolderId, g.Key.Unread, Total = g.Count() })
+                    .ToList();
+
+            Dictionary<Guid, string> folderNames = dbContext.MailboxFolders.AsNoTracking().Select(f => new { f.Id, f.Name }).ToDictionary(f => f.Id, f => f.Name);
+            string FolderName(Guid? id) => id != null && folderNames.TryGetValue(id.Value, out string name) ? name : null;
+
+            var visibleIds = groups.Select(g => g.MailboxId).ToHashSet();
+            var mailboxes = dbContext.Mailboxes.AsNoTracking().Select(mb => new { mb.Id, mb.Name }).ToList()
+                .Where(mb => principal.IsAdministrator || visibleIds.Contains(mb.Id))
+                .OrderBy(mb => mb.Name, StringComparer.Ordinal);
+
             var result = new List<MailboxCountsProjection>();
-            foreach (string mailbox in GetMailboxesInScope(principal).Select(mb => mb.Name).ToList().OrderBy(n => n, StringComparer.Ordinal))
+            foreach (var mailbox in mailboxes)
             {
-                var inMailbox = groups.Where(g => g.Mailbox == mailbox).ToList();
+                var inMailbox = groups.Where(g => g.MailboxId == mailbox.Id).ToList();
                 var counts = new MailboxCountsProjection
                 {
-                    Name = mailbox,
+                    Name = mailbox.Name,
                     Total = inMailbox.Sum(g => g.Total),
-                    Unread = inMailbox.Sum(g => UnreadOf(g.Mailbox, g.Folder)),
+                    Unread = inMailbox.Where(g => g.Unread).Sum(g => g.Total),
                 };
 
                 if (userFolders != null)
                 {
-                    foreach (var (path, folderEntity) in userFolders)
+                    foreach (var (path, folder) in userFolders)
                     {
-                        var inUserFolder = Scoped(principal).Where(m => m.Mailbox.Name == mailbox).Where(InUserFolder(principal.UserId.Value, folderEntity));
+                        // The same rule as InUserFolder: own placements, and for Inbox and Sent also the messages the user has not placed anywhere.
+                        var placed = placements.Where(p => p.MailboxId == mailbox.Id && p.FolderId == folder.Id).ToList();
+                        var byDefault = inMailbox.Where(g => !g.Placed && folder.Kind == (FolderName(g.MailboxFolderId) == MailboxFolder.SENT ? UserFolderKind.Sent : UserFolderKind.Inbox)).ToList();
                         counts.Folders.Add(new FolderCountsProjection
                         {
                             Name = path,
-                            Total = inUserFolder.Count(),
-                            Unread = inUserFolder.Where(UnreadFor(principal.UserId)).Count(),
+                            Total = placed.Sum(p => p.Total) + byDefault.Sum(g => g.Total),
+                            Unread = placed.Where(p => p.Unread).Sum(p => p.Total) + byDefault.Where(g => g.Unread).Sum(g => g.Total),
                         });
                     }
 
@@ -405,15 +436,15 @@ namespace Huherko.FakeSmtp.Data
                     continue;
                 }
 
-                foreach (string folder in GetFolderNamesInScope(mailbox, principal).ToList()
+                foreach (string folder in GetFolderNamesInScope(mailbox.Name, principal).ToList()
                              .OrderBy(f => f == MailboxFolder.INBOX ? 0 : f == MailboxFolder.SENT ? 1 : 2).ThenBy(f => f, StringComparer.Ordinal))
                 {
-                    var inFolder = inMailbox.Where(g => g.Folder == folder).ToList();
+                    var inFolder = inMailbox.Where(g => FolderName(g.MailboxFolderId) == folder).ToList();
                     counts.Folders.Add(new FolderCountsProjection
                     {
                         Name = folder,
                         Total = inFolder.Sum(g => g.Total),
-                        Unread = inFolder.Sum(g => UnreadOf(g.Mailbox, g.Folder)),
+                        Unread = inFolder.Where(g => g.Unread).Sum(g => g.Total),
                     });
                 }
 
