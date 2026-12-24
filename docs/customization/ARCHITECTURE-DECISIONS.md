@@ -1173,6 +1173,20 @@ Sanitised HTML, sandbox, CSP and the Cream/White theme are unchanged. Tests: `te
 
 **Tests.** `ClientApp/tests/wiki.test.ts`, `wikiCoverage.test.ts`, `wikiExport.test.ts`; `tools/qa/tests/test_ui_wiki.py`, `test_cli_modes.py`, `test_contract.py`.
 
+## ADR-095: The message counters are read in one pass from a covering index
+
+**Context.** The panel asks for the counters on every refresh. After PERF-001 they still took 1.2 s at 100,000 messages for a new account and 4 to 5 s for an account with many read and moved messages, because every user folder of every mailbox was counted with two queries over all messages (PERF-002).
+
+**Decision.**
+- One query groups the messages in scope by mailbox, folder, read state and "placed by the user"; a second one groups the user's own placements. The folder rule of ADR-058 is applied to the groups in memory. Both queries start from the central scope filter (ADR-005), so the access rules stay in one place.
+- The index `IX_Messages_Counters` (MailboxId, MailboxFolderId, IsUnread, AclDataSource, AclDataGaps, Id) replaces the narrower counter index. The wide message rows are read only for access rules on other columns, such as the sender or the IP address.
+
+**Alternatives.** Stored counters that are updated with every message (fast at any size, but every change of a rule, group, grant or read state of each user would have to correct them, and a mistake would show wrong numbers); a cache in memory (stale numbers after a change).
+
+**Limits.** The time still grows with the number of messages, but with one pass instead of about fourteen.
+
+**Tests.** `Acl/MessageCountersTests` compares the counters with the lists for an administrator and users, and checks the query plan and the number of queries.
+
 ## ADR-097: Every installation ends with an administrator account
 
 **Context.** The owner wants the administrator account to be created during the installation (2026-12-24). The wizard let the user skip it, a silent MSI without `ADMIN_PASSWORD` and `-SkipBootstrap` left the server without an account, and a container had no step for it at all. The server then waited in setup mode with a warning in the log.
