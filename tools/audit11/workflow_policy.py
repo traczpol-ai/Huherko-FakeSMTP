@@ -5,7 +5,8 @@
 
 Workflows: actions pinned to a full commit SHA; top-level permissions without write access; no pull_request_target or
 workflow_run (they hand secrets to code from a fork); text from an event is never pasted into a script; checkout leaves the
-token on disk only in a job that says so and may write (it pushes); repository secrets are not used in a workflow that a pull request starts.
+token on disk only in a job that says so and may write (it pushes); an action of this repository is used only after this
+repository was checked out in the same job; repository secrets are not used in a workflow that a pull request starts.
 Tests: each test file and test project is started by at least one workflow; no assertion that is always true; no test switched off.
 """
 import argparse
@@ -46,8 +47,13 @@ def check_workflow(name, text):
     for trigger in ("pull_request_target", "workflow_run"):
         if trigger in triggers:
             problems.append(f"trigger {trigger}")
+    checked_out = set()
     for job, job_doc, step in steps(doc):
         uses = step.get("uses", "")
+        if uses.startswith("actions/checkout@") and not {"path", "ref", "repository"} & set(step.get("with") or {}):
+            checked_out.add(job)
+        if uses.startswith("./") and step is not job_doc and job not in checked_out:
+            problems.append(f"{job}: {uses} is used before this repository is checked out")
         if uses and not uses.startswith("./") and not re.fullmatch(r"[\w./-]+@[0-9a-f]{40}|docker://[^@]+@sha256:[0-9a-f]{64}", uses):
             problems.append(f"{job}: {uses} is not pinned to a full SHA")
         if uses.startswith("actions/checkout@"):

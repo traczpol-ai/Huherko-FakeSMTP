@@ -583,6 +583,14 @@ jobs:
           path: out/previous-msi
           key: previous-msi-${{ env.PREVIOUS_COMMIT }}
 
+      # Only the local action of this commit; the sources of the old version go to the folder "previous".
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        if: steps.cache.outputs.cache-hit != 'true'
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/actions/download-artifact
+          sparse-checkout-cone-mode: false
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         if: steps.cache.outputs.cache-hit != 'true'
         with:
