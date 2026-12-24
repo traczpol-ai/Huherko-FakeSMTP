@@ -99,6 +99,7 @@ def test_preview_host_page_has_its_own_policy_without_scripts(srv, query, remote
     r = requests.get(srv.base + "/preview-frame.html" + query)
     csp = r.headers["Content-Security-Policy"]
     assert r.status_code == 200 and "<script" not in r.text
+    assert "X-Frame-Options" not in r.headers  # frame-ancestors replaces it
     assert "default-src 'none'" in csp and "script-src 'none'" in csp and "frame-ancestors 'self'" in csp
     assert ("https:" in csp) is remote, csp
 
@@ -276,7 +277,8 @@ def test_api_documentation_page_has_no_csp_violation(page):
 def test_browser_reports_a_violation_to_the_server(page):
     """csp-report.js sends it, so the report arrives over plain HTTP too, where browsers have no Reporting API."""
     login(page)
-    with page.expect_request(lambda r: r.url.endswith("/csp-report") and r.method == "POST") as sent:
+    # the browser can send a report of its own (Reporting API) as well, in another format
+    with page.expect_request(lambda r: r.url.endswith("/csp-report") and "csp-report" in (r.headers.get("content-type") or "")) as sent:
         page.evaluate("""() => {
             const style = document.createElement("style");
             style.textContent = "body { outline: 0 }";
@@ -290,7 +292,9 @@ def test_browser_reports_a_violation_to_the_server(page):
 @pytest.mark.covers("UI.open_message")
 def test_lists_and_message_give_no_console_warning(page):
     seen = []
-    page.on("console", lambda m: seen.append(m.text) if m.type in ("warning", "error") else None)
+    # Firefox says this about every page with a scroll handler that moves something; it is a hint, nothing is wrong
+    hint = "scroll-linked positioning effect"
+    page.on("console", lambda m: seen.append(m.text) if m.type in ("warning", "error") and hint not in m.text else None)
     login(page)
     page.locator(ROWS, has_text="CSP html").first.click()
     expect(page.locator("iframe.htmlview").first).to_be_visible()
@@ -298,3 +302,15 @@ def test_lists_and_message_give_no_console_warning(page):
     expect(page.locator("#pane-sessions .el-table__row, #pane-sessionslog .el-table__row").first).to_be_visible()
     page.wait_for_timeout(500)
     assert seen == []
+
+
+@pytest.mark.covers("UI.csp_enforced")
+def test_reply_to_a_styled_message_has_no_csp_violation(page, srv):
+    send(srv, make_message(sender="c@csp.test", to=("r@csp.test",), subject="CSP reply", text="plain", html_body='<p style="color:#036">quoted text</p>'))
+    login(page)
+    page.locator(ROWS, has_text="CSP reply").first.click()
+    page.get_by_role("button", name="Reply", exact=True).first.click()
+    editor = page.locator(".el-dialog:visible .ql-editor")
+    expect(editor).to_contain_text("quoted text")
+    expect(editor.locator("span", has_text="quoted text").first).to_have_css("color", "rgb(0, 51, 102)")
+    assert violations(page) == []

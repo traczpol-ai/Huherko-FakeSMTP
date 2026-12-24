@@ -29,6 +29,7 @@ namespace Huherko.FakeSmtp.Server.Html
             if (context.Request.Path.Value?.EndsWith(PagePath, StringComparison.OrdinalIgnoreCase) == true)
             {
                 context.Response.Headers["Content-Security-Policy"] = context.Request.Query["remote"] == "1" ? Original : Sanitised;
+                context.Response.Headers.Remove("X-Frame-Options"); // frame-ancestors says the same; Firefox warns about a page in a frame that has both
             }
         }
     }

@@ -68,8 +68,9 @@
     import { getCachedAccount } from "@/AccountState";
     import { deviceSizes, Brand } from 'device-sizes'
     import * as csstree from 'css-tree';
-    import { PREVIEW_COLOR_SCHEMES, previewIsDark, previewFrameClasses, previewFrameColorScheme, previewFrameBackground, previewDeviceForMessage, pinColorSchemeQueries, darkModeForced } from './utils/previewColorScheme';
+    import { PREVIEW_COLOR_SCHEMES, previewIsDark, previewFrameClasses, previewFrameColorScheme, previewFrameBackground, previewDeviceForMessage, darkModeForced } from './utils/previewColorScheme';
     import { previewHostUrl, showInPreviewHost } from './utils/previewFrame';
+    import { messageDocument, metaContents, styleSheets } from './utils/messageDocument';
     import { buildViewportPresets } from './utils/viewportPresets';
     import { isPreviewDeviceKept, setPreviewDeviceKept } from './utils/previewDeviceLock';
     import ClientSettingsManager from "@/ApiClient/ClientSettingsManager";
@@ -290,50 +291,13 @@
             return `default-src * data: 'unsafe-inline'; script-src 'none'; object-src 'none'; frame-src 'none'; child-src 'none'; form-action 'none'`;
         }
 
-        private applyFrameSecurity(html: string): string {
-            const parser = new DOMParser();
-            const doc = parser.parseFromString(html, 'text/html');
-
-            let head = doc.querySelector('head');
-            if (!head) {
-                head = doc.createElement('head');
-                doc.documentElement.insertBefore(head, doc.body);
-            }
-
-            const csp = doc.createElement('meta');
-            csp.setAttribute('http-equiv', 'Content-Security-Policy');
-            csp.setAttribute('content', this.buildContentSecurityPolicy());
-            head.insertBefore(csp, head.firstChild);
-
-            const referrer = doc.createElement('meta');
-            referrer.setAttribute('name', 'referrer');
-            referrer.setAttribute('content', 'no-referrer');
-            head.insertBefore(referrer, csp.nextSibling);
-
-            // prefers-color-scheme inside the frame follows the OS, not the chosen preview scheme: pin the message's queries.
-            const dark = this.previewIsDarkNow;
-            doc.querySelectorAll('style').forEach(st => { st.textContent = pinColorSchemeQueries(st.textContent ?? '', dark); });
-
-            // Linki otwierają się w nowej karcie (wcześniej ustawiane w @load przez dokument ramki, którego
-            // iframe bez allow-same-origin nie udostępnia).
-            doc.querySelectorAll('base').forEach(b => b.remove());
-            const base = doc.createElement('base');
-            base.setAttribute('target', '_blank');
-            head.insertBefore(base, referrer.nextSibling);
-
-            return '<!DOCTYPE html>' + doc.documentElement.outerHTML;
-        }
-
         private updateDarkMode() {
-            // If the email supports dark mode, override the meta color-scheme tag
-            // to match the UI dark mode state
-            if (this.emailSupportsDarkMode && this.sanitizedHtml) {
-                console.log('🎨 Overriding meta color-scheme for email with dark mode support');
-                this.sanitizedHtml = this.overrideColorScheme(this.sanitizedHtml);
-            }
-
-
-            this.frameHtml = this.sanitizedHtml ? this.applyFrameSecurity(this.sanitizedHtml) : "";
+            // For an email with dark styles of its own the scheme of the preview overrides the one in the email.
+            const colorScheme = !this.emailSupportsDarkMode ? null
+                : this.selectedPreviewColorScheme === 'light' ? 'light' : (this.previewIsDarkNow ? 'dark light' : 'light dark');
+            this.frameHtml = this.sanitizedHtml
+                ? messageDocument(this.sanitizedHtml, { policy: this.buildContentSecurityPolicy(), dark: this.previewIsDarkNow, colorScheme })
+                : "";
             this.showInFrame();
         }
 
@@ -347,119 +311,10 @@
             showInPreviewHost(this.$refs.htmlframe as HTMLIFrameElement | undefined, this.frameHtml, this.previewIsDarkNow ? 'dark' : 'light', !this.htmlIsSanitized);
         }
 
-        private overrideColorScheme(html: string): string {
-            try {
-                const parser = new DOMParser();
-                const doc = parser.parseFromString(html, 'text/html');
-
-                // Determine the desired color scheme order based on UI dark mode state
-                const colorSchemeContent = this.selectedPreviewColorScheme === 'light' ? 'light' : (this.previewIsDarkNow ? 'dark light' : 'light dark');
-
-                // Look for existing color-scheme meta tag
-                let colorSchemeMeta = doc.querySelector('meta[name="color-scheme"]');
-
-                if (colorSchemeMeta) {
-                    // Update existing meta tag
-                    colorSchemeMeta.setAttribute('content', colorSchemeContent);
-                    console.log('✅ Updated existing color-scheme meta tag to:', colorSchemeContent);
-                } else {
-                    // Create new meta tag
-                    colorSchemeMeta = doc.createElement('meta');
-                    colorSchemeMeta.setAttribute('name', 'color-scheme');
-                    colorSchemeMeta.setAttribute('content', colorSchemeContent);
-
-                    // Add to head if available, otherwise create head
-                    let head = doc.querySelector('head');
-                    if (!head) {
-                        head = doc.createElement('head');
-                        doc.documentElement.insertBefore(head, doc.body);
-                    }
-                    head.appendChild(colorSchemeMeta);
-                    console.log('✅ Created new color-scheme meta tag with content:', colorSchemeContent);
-                }
-
-                // Also set CSS color-scheme property to ensure browser respects the preference
-                const style = doc.createElement('style');
-                style.textContent = `
-                    :root {
-                        color-scheme: ${colorSchemeContent};
-                    }
-                `;
-
-                // Add CSS to head
-                let head = doc.querySelector('head');
-                if (!head) {
-                    head = doc.createElement('head');
-                    doc.documentElement.insertBefore(head, doc.body);
-                }
-                head.appendChild(style);
-                console.log('✅ Added CSS color-scheme property:', colorSchemeContent);
-
-                return doc.documentElement.outerHTML;
-            } catch (error) {
-                console.warn('❌ Failed to override color-scheme meta tag:', error);
-                return html; // Return original HTML if override fails
-            }
-        }
-
         private detectDarkModeSupport(html: string): boolean {
-            try {
-                console.log('Detecting dark mode support in HTML...');
-
-                // Use DOMParser to safely parse HTML
-                const parser = new DOMParser();
-                const doc = parser.parseFromString(html, 'text/html');
-
-                // Check for supported-color-schemes meta tag
-                const supportedColorSchemesMeta = doc.querySelector('meta[name="supported-color-schemes"]');
-                if (supportedColorSchemesMeta) {
-                    const content = supportedColorSchemesMeta.getAttribute('content') || '';
-                    console.log('Found supported-color-schemes meta tag with content:', content);
-                    if (this.parseColorSchemeValues(content).includes('dark')) {
-                        console.log('✅ Dark mode detected via supported-color-schemes meta tag');
-                        return true;
-                    }
-                }
-
-                // Check for color-scheme meta tag
-                const colorSchemeMeta = doc.querySelector('meta[name="color-scheme"]');
-                if (colorSchemeMeta) {
-                    const content = colorSchemeMeta.getAttribute('content') || '';
-                    console.log('Found color-scheme meta tag with content:', content);
-                    if (this.parseColorSchemeValues(content).includes('dark')) {
-                        console.log('✅ Dark mode detected via color-scheme meta tag');
-                        return true;
-                    }
-                }
-
-                // Check for CSS media queries that indicate dark mode support
-                const styleElements = doc.querySelectorAll('style');
-                console.log('Found', styleElements.length, 'style elements');
-                for (const styleElement of styleElements) {
-                    const cssText = styleElement.textContent || '';
-                    if (cssText && this.parseCSSForDarkModeQueries(cssText)) {
-                        console.log('✅ Dark mode detected via CSS media query');
-                        return true;
-                    }
-                }
-
-                // Also check for dark mode media queries in linked stylesheets or inline styles
-                // Note: We can't access external stylesheets due to CORS, but we can check style attributes
-                const elementsWithStyle = doc.querySelectorAll('[style]');
-                for (const element of elementsWithStyle) {
-                    const styleAttr = element.getAttribute('style') || '';
-                    if (this.parseCSSForDarkModeQueries(styleAttr)) {
-                        console.log('✅ Dark mode detected via inline style');
-                        return true;
-                    }
-                }
-
-                console.log('❌ No dark mode support detected');
-                return false;
-            } catch (error) {
-                console.warn('Error parsing HTML for dark mode detection:', error);
-                return false;
-            }
+            const inMeta = [...metaContents(html, 'supported-color-schemes'), ...metaContents(html, 'color-scheme')]
+                .some(content => this.parseColorSchemeValues(content).includes('dark'));
+            return inMeta || styleSheets(html).some(css => this.parseCSSForDarkModeQueries(css));
         }
 
         private parseColorSchemeValues(content: string): string[] {
@@ -484,9 +339,7 @@
                 csstree.walk(ast, function (node) {
                     if (node.type === 'Atrule' && node.name === 'media') {
                         const mediaQueryText = (node.prelude ? csstree.generate(node.prelude) : "");
-                        console.log('Found @media rule:', mediaQueryText);
                         if (mediaQueryText.includes('prefers-color-scheme') && mediaQueryText.includes('dark')) {
-                            console.log('✅ Found dark mode media query via css-tree:', mediaQueryText);
                             foundDarkModeQuery = true;
                         }
                     }
