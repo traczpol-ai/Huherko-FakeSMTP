@@ -21,12 +21,12 @@
 </template>
 
 <script lang="ts">
-    import { Component, Vue } from "vue-facing-decorator";
+    import { Component, Vue, toNative } from "vue-facing-decorator";
     import { ElMessageBox, ElNotification } from "element-plus";
     import MailFoldersController, { UserFolder } from "@/ApiClient/MailFoldersController";
 
     @Component({ emits: ["closed", "changed"] })
-    export default class MailFolders extends Vue {
+    class MailFolders extends Vue {
         visible = true;
         folders: UserFolder[] = [];
         error = "";
@@ -89,6 +89,8 @@
             ElNotification.error({ title: "Folders", message: e?.response?.data?.title || e?.message || "Operation failed." });
         }
     }
+
+    export default toNative(MailFolders);
 </script>
 
 <style scoped>

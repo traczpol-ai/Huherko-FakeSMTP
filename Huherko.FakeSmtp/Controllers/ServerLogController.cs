@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Huherko.FakeSmtp.Service;
 using System.Collections.Generic;
@@ -6,7 +7,7 @@ using System.Linq;
 namespace Huherko.FakeSmtp.Controllers
 {
     [Route("api/[controller]")]
-    [Microsoft.AspNetCore.Authorization.Authorize(Policy = Huherko.FakeSmtp.Server.Identity.AppAuth.AdminOnlyPolicy)] // etap 4: tylko Administrator
+    [Authorize(Policy = Huherko.FakeSmtp.Server.Identity.AppAuth.AdminOnlyPolicy)] // etap 4: tylko Administrator
     [ApiController]
     public class ServerLogController : Controller
     {

@@ -75,6 +75,7 @@ dotnet test smtpserver/Rnwood.SmtpServer.Tests -c Release
 ```bash
 cd Huherko.FakeSmtp/ClientApp
 npm run lint
+npm run typecheck
 ```
 - Takes approximately 10-15 seconds
 - Some configuration warnings are expected

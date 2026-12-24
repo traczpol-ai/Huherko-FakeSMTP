@@ -39,7 +39,10 @@
                 this.error = null;
                 this.loading = !silent;
 
-                this.server = await this.connection.getServer();
+                const connection = this.connection;
+                if (!connection) return;
+
+                this.server = await connection.getServer();
             } catch (e: any) {
                 this.error = e;
             } finally {

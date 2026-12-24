@@ -457,6 +457,7 @@ namespace Huherko.FakeSmtp
                 context.Response.Headers["X-Content-Type-Options"] = "nosniff";
                 Huherko.FakeSmtp.Server.Html.BaselineResponsePolicy.ApplyBaselineHeaders(context.Response);
                 Huherko.FakeSmtp.Server.Html.BaselineResponsePolicy.ApplyCrossOriginHeaders(context);
+                Huherko.FakeSmtp.Server.Html.PreviewFramePolicy.Apply(context);
                 Huherko.FakeSmtp.Server.Html.PanelContentSecurityPolicy.Apply(context, redirectOptions.CurrentValue.ContentSecurityPolicyMode);
                 Huherko.FakeSmtp.Server.Html.BaselineResponsePolicy.ApplyHsts(context, redirectOptions.CurrentValue.HstsMaxAgeSeconds);
                 return next(context);
@@ -502,6 +503,7 @@ namespace Huherko.FakeSmtp
                 {
                     c.Path = "/api/{documentName}/swagger.json";
                 });
+                subdir.Use((context, next) => Huherko.FakeSmtp.Server.Html.ApiDocumentationPage.InvokeAsync(context, () => next(context), ProductBranding.ProductName + " API"));
                 subdir.UseSwaggerUi(c =>
                 {
                     c.Path = "/api";

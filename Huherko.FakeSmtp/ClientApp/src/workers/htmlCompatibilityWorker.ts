@@ -52,6 +52,8 @@ function parseWarning(warning: string, isError: boolean): CompatibilityWarning {
 
 // Handle messages from the main thread
 self.onmessage = async (event: MessageEvent<CompatibilityRequest>) => {
+  // The page that started the worker sends messages without an origin; anything else is not from it.
+  if (event.origin !== "") return;
   const { html, requestId } = event.data;
   
   try {

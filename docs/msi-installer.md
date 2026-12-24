@@ -380,8 +380,8 @@ Building WiX, the patches, the license and the update procedure: [`third_party/R
 The WiX source code is under the Microsoft Reciprocal License (MS-RL). The [Open Source Maintenance Fee](https://wixtoolset.org/osmf/)
 EULA covers only the binaries that the WiX maintainers distribute (the nuget.org packages); its section 4 leaves
 self-compiled binaries outside the agreement. Because we compile WiX ourselves, there is no OSMF acceptance anywhere:
-no `wix eula accept` step and no `AcceptEula` property. Our one change to WiX, the removal of the acceptance check
-(`WIX7015`), is published as `third_party/wix-patches/0001-remove-osmf-eula-gate.patch`, as MS-RL requires.
+no `wix eula accept` step and no `AcceptEula` property. Our changes to WiX are published in `third_party/wix-patches`, as MS-RL
+requires: the removal of the acceptance check (`WIX7015`) and a README in the packages that have none.
 
 If someone builds the MSI with the WiX packages from nuget.org instead (without `-WixPackageSource`), those packages
 are covered by the OSMF EULA and the build stops with `WIX7015` until it is accepted.

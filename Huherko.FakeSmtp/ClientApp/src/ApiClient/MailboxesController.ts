@@ -9,7 +9,7 @@ export default class MailboxesController {
     }
 
     public async getAll(): Promise<Mailbox[]> {
-        return (await axios.get(this.getAll_url(), null || undefined))
+        return (await axios.get(this.getAll_url(), undefined))
             .data as Mailbox[];
     }
 }

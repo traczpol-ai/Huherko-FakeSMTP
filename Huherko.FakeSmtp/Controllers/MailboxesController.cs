@@ -1,6 +1,7 @@
 ﻿using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Huherko.FakeSmtp.Data;
 using Huherko.FakeSmtp.DbModel;
@@ -14,6 +15,7 @@ namespace Huherko.FakeSmtp.Controllers
     [Route("api/[controller]")]
     [ApiController]
     [UseEtagFilter]
+    [Authorize]
     public class MailboxesController : Controller
     {
         private readonly IMessagesRepository messagesRepository;

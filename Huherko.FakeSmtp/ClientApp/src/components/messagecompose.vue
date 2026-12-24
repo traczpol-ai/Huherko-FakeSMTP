@@ -42,7 +42,7 @@
             </el-form-item>
         </el-form>
 
-        <quillEditor style="height: 50vh" ref="editor"  content-type="html"></quillEditor>
+        <quillEditor style="height: 50vh" ref="editor" content-type="html" @ready="onEditorReady"></quillEditor>
 
         <div style="display: flex; justify-content: end;">
             <el-button @click="send" type="primary" :loading="sendInProgress">Send</el-button>
@@ -61,6 +61,7 @@
     import type { UploadUserFile } from 'element-plus';
     import { replyToAddresses } from './utils/replyAddressing';
     import { replyBodyHtml } from './utils/replyQuote';
+    import { keepStylesInEditor } from './utils/editorStyles';
 
     @Component({ components: { quillEditor: QuillEditor } })
     class MessageCompose extends Vue {
@@ -83,6 +84,10 @@
 
         mounted() {
             this.onReplyToMessageChanged();
+        }
+
+        onEditorReady(quill: any) {
+            keepStylesInEditor(quill.clipboard);
         }
 
         @Emit("closed")

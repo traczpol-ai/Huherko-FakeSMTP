@@ -47,13 +47,13 @@
 </template>
 
 <script lang="ts">
-    import { Component, Vue } from "vue-facing-decorator";
+    import { Component, Vue, toNative } from "vue-facing-decorator";
     import { ElNotification } from "element-plus";
     import MailFoldersController, { UserFolder } from "@/ApiClient/MailFoldersController";
     import MessageTransferController, { ImportFileResult, ImportTargets } from "@/ApiClient/MessageTransferController";
 
     @Component({ emits: ["closed", "imported"] })
-    export default class MessageImport extends Vue {
+    class MessageImport extends Vue {
         visible = true;
         busy = false;
         error = "";
@@ -97,6 +97,8 @@
             }
         }
     }
+
+    export default toNative(MessageImport);
 </script>
 
 <style scoped>

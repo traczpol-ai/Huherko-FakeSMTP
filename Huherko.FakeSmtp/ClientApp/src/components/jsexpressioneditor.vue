@@ -169,6 +169,7 @@ import { Component, Vue, Prop, Emit, Watch, toNative } from 'vue-facing-decorato
 import { CircleCheck, CircleClose, CaretRight } from '@element-plus/icons-vue';
 
 import { VAceEditor } from 'vue3-ace-editor';
+import './utils/aceStyles';
 import { Editor } from 'brace';
 import { expressionSyntaxError } from './utils/expressionSyntax';
 import "ace-builds/src-noconflict/mode-javascript";

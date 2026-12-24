@@ -17,7 +17,7 @@ export default class HomeController {
 
     public async index(): Promise<void> {
 
-        return (await axios.post(this.index_url(), null || undefined)).data as void;
+        return (await axios.post(this.index_url(), undefined)).data as void;
     }
     
     // post: api/Home/  
@@ -27,6 +27,6 @@ export default class HomeController {
 
     public async error(): Promise<void> {
 
-        return (await axios.post(this.error_url(), null || undefined)).data as void;
+        return (await axios.post(this.error_url(), undefined)).data as void;
     }
 }
