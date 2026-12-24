@@ -23,6 +23,7 @@ on:
 
 permissions:
   contents: read
+  actions: read   # to download the artifacts of the run
 
 concurrency:
   group: security-stage8-${{ github.ref }}-${{ github.event_name }}
@@ -82,7 +83,7 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
         with:
           dotnet-version: '11.0.x'
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+      - uses: ./.github/actions/download-artifact
         with:
           name: stage8-app
           path: out/app
@@ -177,7 +178,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+      - uses: ./.github/actions/download-artifact
         continue-on-error: true
         with:
           pattern: stage8-*

@@ -7,17 +7,17 @@
     "importHelpers": true,
     "moduleResolution": "Bundler",
     "experimentalDecorators": true,
-    "esModuleInterop": false,
+    "esModuleInterop": true,
     "allowJs": true,
     "allowSyntheticDefaultImports": true,
     "sourceMap": true,
-    "baseUrl": ".",
-    "types": [
-      "@types/node"
-    ],
+    "types": ["node", "vite/client"],
+    "skipLibCheck": true,
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
     "paths": {
       "@/*": [
-        "src/*"
+        "./src/*"
       ],
       "~/*": ["./*"]
     },

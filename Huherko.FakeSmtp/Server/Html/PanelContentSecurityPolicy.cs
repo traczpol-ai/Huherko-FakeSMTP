@@ -15,16 +15,19 @@ namespace Huherko.FakeSmtp.Server.Html
     public static class PanelContentSecurityPolicy
     {
         public const string ReportPath = "/csp-report";
+        public const string ReportGroup = "csp";
 
-        /// <summary>Built from the resources the panel uses: own scripts and styles, blob workers (Ace editor, compatibility check),
-        /// inline styles (Element Plus, Vue), images from data:/blob: URLs, the SignalR hub and the sandboxed same-origin preview frame.
-        /// Images, styles and fonts may also come from http(s) hosts only because an administrator can switch off the HTML sanitiser for one message; the
-        /// preview frame (srcdoc) inherits this policy and adds its own, so remote content shows there only when the sanitiser is off. Scripts, frames and
-        /// connections stay limited to this origin.</summary>
+        /// <summary>Built from the resources the panel uses: own scripts, style files, images and fonts, blob workers (Ace editor, compatibility
+        /// check), images from data:/blob: URLs, the SignalR hub and the preview frames. No inline styles and no other hosts: messages are shown
+        /// in a page with its own policy (<see cref="PreviewFramePolicy"/>). Styles that Vue and Element Plus set from code are not inline styles.</summary>
         public const string Policy =
-            "default-src 'self'; script-src 'self' blob:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline' https: http:; " +
-            "img-src 'self' data: blob: https: http:; font-src 'self' data: https: http:; connect-src 'self'; frame-src 'self' data: blob:; " +
-            "object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'; report-uri " + ReportPath;
+            "default-src 'self'; script-src 'self' blob:; worker-src 'self' blob:; style-src 'self'; " +
+            "img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'self' data: blob:; " +
+            "object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'; report-to " + ReportGroup;
+
+        /// <summary>Address for the reports that the browser sends by itself (the Reporting API works only on HTTPS and on the local computer).
+        /// Everywhere else csp-report.js, the first script of the panel, sends them; a report that arrives twice is logged once.</summary>
+        public static string ReportingEndpoints(PathString pathBase) => ReportGroup + "=\"" + pathBase.Add(ReportPath).ToUriComponent() + "\"";
 
         public const string ModeReportOnly = "ReportOnly";
         public const string ModeEnforce = "Enforce";
@@ -51,6 +54,7 @@ namespace Huherko.FakeSmtp.Server.Html
             if (!response.Headers.ContainsKey("Content-Security-Policy"))
             {
                 response.Headers[header] = Policy;
+                response.Headers["Reporting-Endpoints"] = ReportingEndpoints(response.HttpContext.Request.PathBase);
             }
         }
 

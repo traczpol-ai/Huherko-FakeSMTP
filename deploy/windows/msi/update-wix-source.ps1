@@ -57,6 +57,9 @@ try {
 
     # Only the files git tracks at the tag: remove .git, replace the copy.
     Remove-Item -LiteralPath (Join-Path $clone '.git') -Recurse -Force
+    # A sample web project of the WiX tests that refers to an old jQuery with known vulnerabilities; nothing here builds it.
+    $sample = Join-Path $clone 'src/test/wix/TestData/CsprojWebApplicationNetFx'
+    if (Test-Path -LiteralPath $sample) { Remove-Item -LiteralPath $sample -Recurse -Force }
     if (Test-Path -LiteralPath $target) {
         & git -C $repoRoot rm -r -q --cached -- third_party/wix | Out-Null
         Remove-Item -LiteralPath $target -Recurse -Force

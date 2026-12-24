@@ -96,13 +96,13 @@
 </template>
 
 <script lang="ts">
-    import { Component, Prop, Vue } from "vue-facing-decorator";
+    import { Component, Prop, Vue, toNative } from "vue-facing-decorator";
     import { ElMessageBox, ElNotification } from "element-plus";
     import MailFoldersController, { UserFolder } from "@/ApiClient/MailFoldersController";
     import MailRulesController, { MailRule, MailRuleDraft, MailRuleInput, MailRuleTestResult } from "@/ApiClient/MailRulesController";
 
     @Component({ emits: ["closed"] })
-    export default class MailRules extends Vue {
+    class MailRules extends Vue {
         /** Podpowiedź z menu kontekstowego wiadomości („Create rule from message”): otwiera od razu edytor. */
         @Prop({ default: null })
         draft!: MailRuleDraft | null;
@@ -306,6 +306,8 @@
             ElNotification.error({ title: "Mail rules", message: this.message(e, "Operation failed.") });
         }
     }
+
+    export default toNative(MailRules);
 </script>
 
 <style scoped>

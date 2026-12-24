@@ -1,4 +1,5 @@
 ﻿using System.Reflection;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Huherko.FakeSmtp.ApiModel;
 
@@ -10,6 +11,7 @@ namespace Huherko.FakeSmtp.Controllers
     [Route("api/[controller]")]
     [ApiController]
     [UseEtagFilter]
+    [Authorize]
     public class VersionController : Controller
     {
         /// <summary>

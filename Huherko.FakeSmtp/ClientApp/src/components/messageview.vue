@@ -160,7 +160,7 @@
                                 <el-tag v-if="analysisWarningCount.clients" style="margin-left: 6px;" type="warning" size="small" effect="dark" round><el-icon><WarnTriangleFilled /></el-icon> {{analysisWarningCount.clients ? analysisWarningCount.clients : ''}}</el-tag>
 
                             </template>
-                            <messageclientanalysis class="fill" :connection="connection" :message="message" @warning-count-changed="n => this.analysisWarningCount.clients=n"></messageclientanalysis>
+                            <messageclientanalysis class="fill" :connection="connection" :message="message" @warning-count-changed="(n: number) => analysisWarningCount.clients=n"></messageclientanalysis>
                         </el-tab-pane>
 
                         <el-tab-pane label="HTML Validation" id="html" class="hfillpanel">
@@ -168,7 +168,7 @@
                                 HTML Validation
                                 <el-tag v-if="analysisWarningCount.html" style="margin-left: 6px;" type="warning" size="small" effect="dark" round><el-icon><WarnTriangleFilled /></el-icon> {{analysisWarningCount.html ? analysisWarningCount.html : ''}}</el-tag>
                             </template>
-                            <messagehtmlvalidation class="fill" :connection="connection" :message="message" @warning-count-changed="n => this.analysisWarningCount.html=n"></messagehtmlvalidation>
+                            <messagehtmlvalidation class="fill" :connection="connection" :message="message" @warning-count-changed="(n: number) => analysisWarningCount.html=n"></messagehtmlvalidation>
                         </el-tab-pane>
                     </el-tabs>
                 </el-tab-pane>
@@ -260,6 +260,7 @@
 </template>
 <script lang="ts">
     import { Component, Vue, Prop, Watch, toNative, } from "vue-facing-decorator";
+    import type HubConnectionManager from "@/HubConnectionManager";
 
     import MessagesController from "../ApiClient/MessagesController";
     import MessageTransferController from "../ApiClient/MessageTransferController";
@@ -458,7 +459,7 @@
                     cancelButtonText: 'Cancel',
                     inputPattern: /[^, ]+(, *[^, ]+)*/,
                     inputErrorMessage: 'Invalid email addresses'
-                }) as MessageBoxInputData;
+                }) as { value: string };
 
                 emails = dialogResult.value.split(",").map(e => e.trim());
             } catch {

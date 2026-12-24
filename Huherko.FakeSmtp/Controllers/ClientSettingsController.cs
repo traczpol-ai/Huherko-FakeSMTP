@@ -1,4 +1,5 @@
-﻿using Microsoft.AspNetCore.Mvc;
+﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
 using NSwag.Annotations;
 using Huherko.FakeSmtp.ApiModel;
@@ -8,6 +9,7 @@ namespace Huherko.FakeSmtp.Controllers
 {
     [Route("api/[controller]")]
     [ApiController]
+    [Authorize]
     public class ClientSettingsController : Controller
     {
         private readonly IOptions<ClientOptions> clientOptions;

@@ -70,7 +70,7 @@
         </el-table>
 
         <user-access-rules v-model="rulesVisible" :user="rulesUser" @saved="refresh" />
-        <api-tokens v-model="tokensVisible" :user-id="tokensUser?.id ?? null" :user-name="tokensUser?.userName ?? null" />
+        <api-tokens v-model="tokensVisible" :user-id="tokensUser?.id" :user-name="tokensUser?.userName" />
 
         <el-dialog v-model="dialogVisible" :title="dialogTitle" width="480px" append-to-body destroy-on-close>
             <el-alert v-for="(e, i) in dialogErrors" :key="i" type="error" :closable="false" show-icon class="useradmin-error useradmin-dialog-error" :title="e" />

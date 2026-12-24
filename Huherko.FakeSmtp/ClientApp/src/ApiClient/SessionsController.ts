@@ -27,7 +27,7 @@ export default class SessionsController {
         return (
             await axios.get(
                 this.getSummaries_url(page, pageSize, days, from, to),
-                null || undefined
+                undefined
             )
         ).data as PagedResult<SessionSummary>;
     }
@@ -38,7 +38,7 @@ export default class SessionsController {
     }
 
     public async getSession(id: string): Promise<Session> {
-        return (await axios.get(this.getSession_url(id), null || undefined))
+        return (await axios.get(this.getSession_url(id), undefined))
             .data as Session;
     }
 
@@ -48,7 +48,7 @@ export default class SessionsController {
     }
 
     public async getSessionLog(id: string): Promise<string> {
-        return (await axios.get(this.getSessionLog_url(id), null || undefined))
+        return (await axios.get(this.getSessionLog_url(id), undefined))
             .data as string;
     }
 
@@ -58,7 +58,7 @@ export default class SessionsController {
     }
 
     public async delete(id: string): Promise<void> {
-        return (await axios.delete(this.delete_url(id), null || undefined))
+        return (await axios.delete(this.delete_url(id), undefined))
             .data as void;
     }
 
@@ -68,7 +68,7 @@ export default class SessionsController {
     }
 
     public async deleteAll(): Promise<void> {
-        return (await axios.delete(this.deleteAll_url(), null || undefined))
+        return (await axios.delete(this.deleteAll_url(), undefined))
             .data as void;
     }
 }

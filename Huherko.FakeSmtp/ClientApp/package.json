@@ -7,6 +7,7 @@
     "dev": "vite --host 127.0.0.1",
     "build": "vite build",
     "lint": "eslint .",
+    "typecheck": "vue-tsc",
     "test": "node --test tests/*.test.ts",
     "preview": "vite preview",
     "postinstall": "patch-package"
@@ -20,6 +21,7 @@
     "@fortawesome/vue-fontawesome": "^3.3.3",
     "@jsx-email/doiuse-email": "^1.0.1",
     "@microsoft/signalr": "^11.0.0",
+    "@types/node": "^24.19.5",
     "@vitejs/plugin-vue": "^6.1.1",
     "@vue/eslint-config-typescript": "^14.0.0",
     "@vueup/vue-quill": "^1.2.0",
@@ -40,6 +42,7 @@
     "vue": "^3.5.47",
     "vue-facing-decorator": "^4.0.0",
     "vue-router": "^5.7.1",
+    "vue-tsc": "^3.4.4",
     "vue3-ace-editor": "^2.2.4"
   },
   "browserslist": [
