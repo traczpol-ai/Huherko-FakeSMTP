@@ -62,6 +62,7 @@ creates rules only for `LocalSubnet` or the given addresses) and from listeners 
 | `FileLogEnabled`, `FileLogFormat`, `FileLogDirectory`, `FileLogRetentionDays`, `FileLogMaxFileSizeMb`, `FileLogMaxTotalSizeMb` | `--filelog`, `--filelogformat=`, `--filelogdirectory=`, `--filelogretentiondays=`, `--filelogmaxfilesize=`, `--filelogmaxtotalsize=` | see [Log files](log-files.md) |
 | `DisableMessageSanitisation` | `--disablemessagesanitisation` | works only for the Administrator |
 | `RequireApiTokenForExternalClients` | none (`ServerOptions__RequireApiTokenForExternalClients`) | default `true`: outside the web panel the API accepts only API tokens; set `false` only for migrating old scripts that use a session cookie (ADR-083) |
+| `CreateInitialAdministrator` | none (`ServerOptions__CreateInitialAdministrator`) | default `false`, `true` in the Docker images: when there is no administrator at the start, the account `admin` is created with a one-time password in `initial-admin-password.txt` (ADR-097) |
 | `LockSettings` | `--locksettings` | the Settings panel is read-only |
 | `Users` | `--user=login=password` | **deprecated**, SMTP AUTH only for logins outside the database (passwords in the file in plain text, warning in diagnostics). SMTP AUTH, IMAP, POP3 and Web use accounts from the database (O3, ADR-040). Not editable in the panel since ADR-079: Access > Users offers "Import legacy SMTP users"; the per-account `DefaultMailbox` now lives on the account |
 

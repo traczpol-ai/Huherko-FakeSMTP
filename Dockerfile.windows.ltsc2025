@@ -12,6 +12,8 @@ EXPOSE 143
 EXPOSE 110
 ENV ASPNETCORE_HTTP_PORTS=80
 ENV SERVEROPTIONS__URLS=http://*:80
+# ADR-097: the first start creates the account "admin" with a one-time password in initial-admin-password.txt in the data directory.
+ENV SERVEROPTIONS__CREATEINITIALADMINISTRATOR=true
 VOLUME c:\HuherkoFakeSMTP
 WORKDIR c:\
 ENTRYPOINT ["dotnet", "C:\\app\\Huherko.FakeSmtp.dll"]

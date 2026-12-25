@@ -42,7 +42,8 @@ class Box:
         self.name = "qa-" + uuid.uuid4().hex[:10]
         self.volume, self.keys = self.name + "-data", self.name + "-keys"
         self.http, self.smtp = free_port(), free_port()
-        self.env = env or {}
+        # Most tests create their own administrator on /setup; the shipped default has its own test below.
+        self.env = {"SERVEROPTIONS__CREATEINITIALADMINISTRATOR": "false", **(env or {})}
         self.read_only = read_only
         self.options = list(options)
         self.base = f"http://127.0.0.1:{self.http}"
@@ -136,6 +137,28 @@ def test_fresh_installation_becomes_healthy_and_accepts_the_first_administrator(
     a = b.api()
     assert a.get("/api/Messages").status_code == 200
     assert docker("exec", b.name, "id", "-u") != "0", "the process runs as root"
+
+
+@pytest.mark.covers("DOCKER.fresh_install")
+def test_the_image_creates_the_administrator_with_a_one_time_password(box):
+    """ADR-097: no setting changed, so the account must exist after the first start and its password only in a protected file."""
+    b = box()
+    b.env = {}
+    b.run(); b.wait_healthy()
+    path = "/fakesmtp/HuherkoFakeSMTP/initial-admin-password.txt"
+    password = docker("exec", b.name, "cat", path)
+    assert docker("exec", b.name, "stat", "-c", "%a", path) == "600"
+    assert path in b.logs() and password not in b.logs()
+    assert requests.get(b.base + "/setup", timeout=20).status_code == 404
+    docker("restart", b.name); b.wait_healthy()
+    assert docker("exec", b.name, "cat", path) == password, "a restart must not change the password"
+    a = Api.login(b, "admin", password)
+    assert a.get("/api/Messages").status_code == 403, "the one-time password must only allow the change of the password"
+    r = a.post("/api/account/change-password", json={"currentPassword": password, "newPassword": "Docker-Own-Pass-2026!",
+                                                     "confirmPassword": "Docker-Own-Pass-2026!"})
+    assert r.status_code == 200, r.text
+    assert Api.login(b, "admin", "Docker-Own-Pass-2026!").get("/api/Messages").status_code == 200
+    assert subprocess.run(["docker", "exec", b.name, "test", "-e", path], timeout=60).returncode == 1, "the file has to be deleted"
 
 
 @pytest.mark.covers("DOCKER.delivery", "DOCKER.restart_keeps_data")

@@ -8,7 +8,12 @@ Requirements (unchanged since 1.0.8): Windows 10 1809 / Server 2019+, x64, Power
 
 ## [Unreleased]
 
+### Breaking changes
+- Docker: the first start creates the account `admin`, so the page `/setup` is closed in a new container. To use `/setup` with the one-time token as before, set `ServerOptions__CreateInitialAdministrator=false`.
+
 ### Added
+- Every installation ends with an administrator account. The page in the MSI wizard can no longer be skipped. A silent installation without `ADMIN_PASSWORD`, `install-service.ps1` in a session without a console and the first start of a container create the account `admin` with a random one-time password in the file `initial-admin-password.txt` in the data directory. Only the service account and administrators can read the file, the password has to be changed at the first sign-in, and the file is deleted then. Existing accounts are never changed.
+- `--bootstrap-admin --generate-password` and `install-service.ps1 -GenerateAdminPassword` do the same on demand. `-SkipBootstrap` is obsolete and works like `-GenerateAdminPassword`.
 - Linux, macOS and Docker: the keys of the session cookies are encrypted on the disk. The program creates the certificate for it at the first start, outside the data directory and readable only for its own account; an own PFX file can be set with `SessionKeys:CertificatePath` and `SessionKeys:CertificatePassword`. The warning "No XML encryptor configured" is gone. On Windows nothing changes, the system already encrypts these keys. Everybody signs in once again after the update. In Docker, mount a second volume at `/fakesmtp-keys` (see `docker-compose.yml`); with both volumes, sessions now survive a new container.
 
 ### Changed

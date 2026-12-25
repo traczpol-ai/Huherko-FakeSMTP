@@ -27,6 +27,7 @@ The script asks for the password of the administrator `admin` without showing it
 | Parameter | Meaning |
 | --- | --- |
 | `-AdminCredential` | administrator password as a credential object, for unattended installation |
+| `-GenerateAdminPassword` | asks nothing and creates `admin` with a [one-time password](wiki:first-start#one-time-password); this also happens when nobody can be asked |
 | `-SmtpPort` | SMTP port |
 | `-EnableImap`, `-ImapPort`, `-DisableImap` | IMAP, off by default |
 | `-EnablePop3`, `-Pop3Port`, `-DisablePop3` | POP3, off by default |

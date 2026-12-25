@@ -52,7 +52,7 @@ namespace Huherko.FakeSmtp.MsiActions
         /// <summary>Stały login pierwszego administratora (nie da się go zmienić w kreatorze ani we właściwościach).</summary>
         public const string FixedAdminUser = "admin";
 
-        /// <summary>Login administratora albo pusty tekst, gdy administrator nie jest tworzony (brak ADMIN_PASSWORD).</summary>
+        /// <summary>Login administratora albo pusty tekst, gdy brak ADMIN_PASSWORD (skrypt tworzy wtedy konto z wygenerowanym hasłem, ADR-097).</summary>
         public string AdminUser { get; private set; }
 
         /// <summary>Wartość ADMIN_USER podana przez użytkownika; ignorowana, tylko do logu.</summary>
@@ -159,7 +159,7 @@ namespace Huherko.FakeSmtp.MsiActions
             c.PwshPath = Get("PWSH_PATH");
 
             // Login pierwszego administratora jest stały (ADR-067): ADMIN_USER z wiersza poleceń jest ignorowany, a administrator
-            // powstaje tylko wtedy, gdy podano ADMIN_PASSWORD.
+            // dostaje hasło z ADMIN_PASSWORD albo, gdy go nie podano, jednorazowe hasło w pliku w katalogu danych (ADR-097).
             c.IgnoredAdminUser = Get("ADMIN_USER");
             // Hasła nie przycinamy: spacje na brzegach odrzuci polityka haseł z czytelnym komunikatem.
             c.AdminPassword = getProperty("ADMIN_PASSWORD") ?? string.Empty;
@@ -267,7 +267,7 @@ namespace Huherko.FakeSmtp.MsiActions
             if (FirewallRemoteAddresses.Count > 0) sb.Append(" -FirewallRemoteAddress ").Append(string.Join(",", FirewallRemoteAddresses.Select(Quote)));
             if (FirewallProfiles.Count > 0) sb.Append(" -FirewallProfile ").Append(string.Join(",", FirewallProfiles.Select(Quote)));
             if (AdminUser.Length > 0) sb.Append(" -AdminPasswordFromStdin");
-            else sb.Append(" -SkipBootstrap");
+            else sb.Append(" -GenerateAdminPassword");
             if (TlsPfxFile.Length > 0) sb.Append(" -TlsCertificatePath ").Append(Quote(TlsPfxFile)).Append(" -TlsCertificatePasswordFromStdin");
             if (TlsMode.Length > 0) sb.Append(" -TlsMode ").Append(Quote(TlsMode));
             if (WebHttps == false) sb.Append(" -DisableWebHttps");
@@ -352,7 +352,7 @@ namespace Huherko.FakeSmtp.MsiActions
             return $"INSTALLDIR={InstallDir}; DATADIR={S(DataDir)}; SERVICE_ACCOUNT={S(ServiceAccount)}; SMTP_PORT={P(SmtpPort)}; " +
                    $"IMAP={T(EnableImap)} port {P(ImapPort)}; POP3={T(EnablePop3)} port {P(Pop3Port)}; LISTEN_ADDRESS={S(ListenAddress)}; " +
                    $"WEB_URLS={S(WebUrls)}; FIREWALL={(SkipFirewall ? "skipped" : string.Join(",", FirewallRemoteAddresses.DefaultIfEmpty("(unchanged)")))}; " +
-                   $"PROFILES={string.Join(",", FirewallProfiles.DefaultIfEmpty("(unchanged)"))}; ADMIN_USER={(IgnoredAdminUser.Length > 0 ? "ignored (the administrator login is fixed: " + FixedAdminUser + ")" : FixedAdminUser)}; ADMIN_PASSWORD={(AdminPassword.Length > 0 ? "(given, hidden)" : "(none)")}; " +
+                   $"PROFILES={string.Join(",", FirewallProfiles.DefaultIfEmpty("(unchanged)"))}; ADMIN_USER={(IgnoredAdminUser.Length > 0 ? "ignored (the administrator login is fixed: " + FixedAdminUser + ")" : FixedAdminUser)}; ADMIN_PASSWORD={(AdminPassword.Length > 0 ? "(given, hidden)" : "(none: a one-time password is generated if there is no administrator yet)")}; " +
                    $"TLS_PFX_FILE={S(TlsPfxFile)}; TLS_PFX_PASSWORD={(TlsPfxPassword.Length > 0 ? "(given, hidden)" : "(none)")}; TLS_MODE={S(TlsMode)}; WEB_HTTPS={T(WebHttps)}; WEB_HTTPS_REDIRECT={T(WebHttpsRedirect)}; " +
                    $"START_SERVICE={(StartService ? 1 : 0)}; first installation={(firstInstall ? "yes" : "no")}";
         }

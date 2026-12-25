@@ -29,7 +29,7 @@ Result:
 | Service | `HuherkoFakeSMTP`, automatic start, restart after failure |
 | Service account | virtual `NT SERVICE\HuherkoFakeSMTP` (LocalSystem is rejected) |
 | Data | `C:\ProgramData\HuherkoFakeSMTP` (ACL: SYSTEM, Administrators, the service account) |
-| First administrator | through `--bootstrap-admin` stdin; the password reaches no files, logs or history |
+| First administrator | through `--bootstrap-admin` stdin; the password you type reaches no files, logs or history. Without a password (`-GenerateAdminPassword`, silent MSI) a one-time password goes to `initial-admin-password.txt` in the data directory until the first sign-in |
 | Firewall | group `HuherkoFakeSMTP`, one rule per port, only the Huherko FakeSMTP program, `LocalSubnet` by default, Domain/Private profiles; Any is rejected |
 | Web panel | `http://127.0.0.1:5000` (no firewall rule) |
 | IMAP and POP3 | **off** (owner's decision); turn on with `-EnableImap` / `-EnablePop3` or `-ImapPort` / `-Pop3Port` |

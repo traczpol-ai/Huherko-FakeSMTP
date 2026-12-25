@@ -2,15 +2,35 @@
 title: First start and first administrator
 summary: Create the administrator, sign in and do the first configuration.
 order: 60
-keywords: bootstrap, setup, first administrator, admin, token, bootstrap-token, pierwsze uruchomienie, administrator, hasło
+keywords: initial-admin-password, one-time password, hasło jednorazowe, bootstrap, setup, first administrator, admin, token, bootstrap-token, pierwsze uruchomienie, administrator, hasło
 related: sign-in, users, access-rules, relay, tls-certificate
 features: AUTH.bootstrap_setup
 ---
-As long as the database has no administrator, the server is in setup mode. Setup mode closes for good once an administrator exists.
+An installation ends with an administrator account. How you get its password depends on the way you installed:
+
+| Installation | Account | Password |
+| --- | --- | --- |
+| MSI wizard, zip script | `admin` | you type it during the installation |
+| Silent MSI with `ADMIN_PASSWORD` | `admin` | the one you gave |
+| Silent MSI without it, script without a console | `admin` | [one-time password](wiki:first-start#one-time-password) in a file |
+| Docker | `admin` | [one-time password](wiki:first-start#one-time-password) in a file, created at the first start |
+| Started from source | your choice | you [create the account](wiki:first-start#create-the-first-administrator) before the first start |
+
+An installation or update never changes an administrator that exists already.
+
+## One-time password
+
+The file `initial-admin-password.txt` in the [data directory](wiki:data-directory) holds a random password. Only the service account and the administrators of the computer can read it. Sign in as `admin` with it and choose your own password; before that the account can do nothing else. The file is deleted then.
+
+```powershell
+Get-Content C:\ProgramData\HuherkoFakeSMTP\initial-admin-password.txt
+```
+
+The path is also in the installation log and in the server log, the password is not.
 
 ## Create the first administrator
 
-Choose one way.
+As long as the database has no administrator, the server is in setup mode. Setup mode closes for good once an administrator exists. Choose one way.
 
 ### Command line
 
@@ -18,7 +38,7 @@ Choose one way.
 Huherko.FakeSmtp --bootstrap-admin --admin-user admin
 ```
 
-The program asks for the password and its confirmation. In a script give them as two lines on standard input. A password as an argument is refused.
+The program asks for the password and its confirmation. In a script give them as two lines on standard input. A password as an argument is refused. With `--generate-password` nothing is asked and a [one-time password](wiki:first-start#one-time-password) is created.
 
 | Exit code | Meaning |
 | --- | --- |
@@ -34,9 +54,6 @@ Open `http://localhost:5000/setup`, type the login and the password twice. The r
 ### Setup page from another computer
 
 Open `/setup` and type the one-time token from the file `bootstrap-token.txt` in the [data directory](wiki:data-directory) into the form. Never put the token into the address.
-
-> [!NOTE]
-> The Windows installer creates the administrator itself. The login is always `admin`.
 
 ## Password policy
 
