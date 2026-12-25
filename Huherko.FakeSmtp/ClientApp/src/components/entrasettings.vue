@@ -16,6 +16,9 @@
             </el-form>
 
             <h4>Tenants</h4>
+            <el-alert v-if="tenantsWithoutRedirect.length" id="entra-redirect-missing" type="warning" :closable="false" show-icon class="entra-alert"
+                      :title="`Enter the Redirect URI for: ${tenantsWithoutRedirect.join(', ')}`"
+                      :description="`Press Edit and enter the address registered in Azure, for example ${callbackAddress}. Without it, sign-in uses the address from each request.`" />
             <el-table :data="tenants" size="small" id="entra-tenants" empty-text="No Entra ID tenant is configured yet.">
                 <el-table-column prop="name" label="Name" />
                 <el-table-column prop="tenantId" label="Tenant ID" min-width="150" />
@@ -74,7 +77,8 @@
                 <el-form-item label="Client ID"><el-input id="entra-client" v-model="form.clientId" placeholder="Application (client) GUID" /></el-form-item>
                 <el-form-item label="Scopes"><el-input id="entra-scopes" v-model="form.scopes" placeholder="openid profile email" /></el-form-item>
                 <el-form-item label="Redirect URI">
-                    <el-input id="entra-redirect" v-model="form.redirectUri" :placeholder="`https://<this server>/${settings ? settings.callbackPath : ''}`" />
+                    <el-input id="entra-redirect" v-model="form.redirectUri" :placeholder="callbackAddress" />
+                    <span class="entra-hint">Enter exactly the address registered in Azure.</span>
                 </el-form-item>
             </el-form>
             <template #footer>
@@ -118,6 +122,17 @@
                 linkUpn: "",
                 linkOid: "",
             };
+        },
+        computed: {
+            tenantsWithoutRedirect(): string[] {
+                return this.tenants.filter(t => !t.redirectUri).map(t => t.name);
+            },
+            /** The callback under the address of this page; Azure accepts only https, or http on localhost. */
+            callbackAddress(): string {
+                const { protocol, hostname, origin, pathname } = window.location;
+                const base = protocol === "https:" || hostname === "localhost" ? origin + pathname.replace(/[^/]*$/, "") : "https://<this server>/";
+                return base + (this.settings?.callbackPath ?? "").replace(/^\//, "");
+            },
         },
         async mounted() {
             await this.refresh();
@@ -227,7 +242,9 @@
 </script>
 
 <style scoped>
-    .entra { padding: 8px 12px; overflow: auto; }
+    /* One column: in a row the body took the width of its table and the messages were cut off on the right. */
+    .entra { padding: 8px 12px; overflow: auto; flex-direction: column; justify-content: flex-start; }
+    .entra-body { flex: none; min-width: 0; }
     .entra-form { max-width: 720px; margin: 8px 0 16px; }
     .entra-alert { margin-bottom: 8px; }
     .entra-add { margin: 8px 0; }

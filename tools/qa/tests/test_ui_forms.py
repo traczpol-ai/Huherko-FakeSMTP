@@ -175,6 +175,15 @@ def test_entra_tenant_form_validates_saves_and_deletes(page, env):
     tenants = admin.get("/api/admin/entra/tenants").json()
     assert len(tenants) == 1 and tenants[0]["tenantId"] == "11111111-2222-3333-4444-555555555555"
     assert tenants[0]["clientId"] == "66666666-7777-8888-9999-000000000000" and tenants[0]["name"] == "Contoso"
+    # The panel says that the redirect address is missing (http on an IP address is not one that Azure accepts, so none was filled in).
+    assert not tenants[0]["redirectUri"]
+    expect(page.locator("#entra-redirect-missing")).to_contain_text("Contoso")
+    page.click(".entra-tenant-edit")
+    page.fill("#entra-redirect", "https://mail.example/api/account/entra/callback")
+    page.click("#entra-save")
+    expect(page.locator("#entra-redirect-missing")).to_have_count(0)
+    tenants = admin.get("/api/admin/entra/tenants").json()
+    assert tenants[0]["redirectUri"] == "https://mail.example/api/account/entra/callback"
     assert "clientSecret" not in tenants[0] or not tenants[0].get("clientSecret")   # secrets never come back
 
     # The "password sign-in" switch is a form control too: switching it off is stored, switching it on again restores it.
