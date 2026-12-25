@@ -390,8 +390,8 @@
       "owasp": "A07:2021 Identification and Authentication Failures",
       "cvss": "",
       "cve": "",
-      "status": "open",
-      "retest": "NOT TESTED (needs a real Entra tenant)"
+      "status": "fixed",
+      "retest": "EntraLoginTests.OidcClient_TakesTheSignInNameFromUsernameOrUpn_NeverFromEmail (the email claim is no longer used)"
     },
     {
       "id": "R4-P02",

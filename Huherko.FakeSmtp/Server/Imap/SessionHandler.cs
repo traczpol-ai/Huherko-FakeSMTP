@@ -1085,7 +1085,8 @@ namespace Huherko.FakeSmtp.Server
                     string headers = split < 0 ? text : text.Substring(0, split);
                     string body = split < 0 ? string.Empty : text.Substring(split);
                     string safeHeaders = string.Join("\r\n", headers.Split(new[] { "\r\n" }, StringSplitOptions.None)
-                        .Where(l => !l.StartsWith("Content-", StringComparison.OrdinalIgnoreCase) && !l.StartsWith(" ") && !l.StartsWith("\t")));
+                        .Where(l => l.IndexOf(':') > 0 && !string.IsNullOrWhiteSpace(l.Substring(0, l.IndexOf(':')))   // a line without a name is what the parser rejects
+                            && !l.StartsWith("Content-", StringComparison.OrdinalIgnoreCase) && !l.StartsWith(" ") && !l.StartsWith("\t")));
                     return Mail_Message.ParseFromByte(System.Text.Encoding.UTF8.GetBytes(safeHeaders + "\r\nContent-Type: text/plain; charset=utf-8" + (split < 0 ? "\r\n\r\n" : body)));
                 }
             }

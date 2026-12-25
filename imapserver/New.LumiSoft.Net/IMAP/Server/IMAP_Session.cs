@@ -5558,7 +5558,7 @@ namespace LumiSoft.Net.IMAP.Server
             }
 
 			// Single part
-			if(message.ContentType == null || message.ContentType.Type.ToLower() != "multipart"){
+			if(!string.Equals(GetContentTypeOrDefault(message).Type,"multipart",StringComparison.OrdinalIgnoreCase)){
 				if(Convert.ToInt32(partNumber) == 1){
 					return message;
 				}
@@ -5608,6 +5608,31 @@ namespace LumiSoft.Net.IMAP.Server
 			else{
 				return "BODY " + ConstructParts(message,bodystructure);
 			}
+		}
+
+		/// <summary>
+		/// Gets the content type that BODY and BODYSTRUCTURE describe.
+		/// </summary>
+		private static MIME_h_ContentType GetContentTypeOrDefault(MIME_Entity entity)
+		{
+			// RFC 2045 5.2: an entity without a Content-Type, or with one that cannot be parsed, is text/plain in us-ascii (S8-006).
+			try{
+				if(entity.ContentType != null){
+					return entity.ContentType;
+				}
+			}
+			catch(ParseException){
+			}
+
+			// In multipart/digest the default is message/rfc822; the body parser has already chosen it.
+			if(entity.Body is MIME_b_MessageRfc822){
+				return new MIME_h_ContentType("message/rfc822");
+			}
+
+			MIME_h_ContentType defaultType = new MIME_h_ContentType("text/plain");
+			defaultType.Param_Charset = "us-ascii";
+
+			return defaultType;
 		}
 
 		/// <summary>
@@ -5773,6 +5798,8 @@ namespace LumiSoft.Net.IMAP.Server
             MIME_Encoding_EncodedWord wordEncoder = new MIME_Encoding_EncodedWord(MIME_EncodedWordEncoding.B,Encoding.UTF8);
             wordEncoder.Split = false;
 
+			MIME_h_ContentType contentType = GetContentTypeOrDefault(entity);
+
 			StringBuilder retVal = new StringBuilder();
 			// Multipart message
 			if(entity.Body is MIME_b_Multipart){
@@ -5785,8 +5812,8 @@ namespace LumiSoft.Net.IMAP.Server
 				}
 			
 				// Add contentTypeSubMediaType
-                if(entity.ContentType != null && entity.ContentType.SubType != null){
-                    retVal.Append(" " + QuoteForFetch(entity.ContentType.SubType));
+                if(contentType.SubType != null){
+                    retVal.Append(" " + QuoteForFetch(contentType.SubType));
                 }
                 else{
                     retVal.Append(" NIL");
@@ -5801,27 +5828,26 @@ namespace LumiSoft.Net.IMAP.Server
 				// NOTE: all header fields and parameters must in ENCODED form !!!
 
 				// Add contentTypeMainMediaType
-				if(entity.ContentType != null && entity.ContentType.Type != null){
-					retVal.Append(QuoteForFetch(entity.ContentType.Type));
+				if(contentType.Type != null){
+					retVal.Append(QuoteForFetch(contentType.Type));
 				}
 				else{
 					retVal.Append("NIL");
 				}
 
                 // Add contentTypeSubMediaType
-                if(entity.ContentType != null && entity.ContentType.SubType != null){
-                    retVal.Append(" " + QuoteForFetch(entity.ContentType.SubType));
+                if(contentType.SubType != null){
+                    retVal.Append(" " + QuoteForFetch(contentType.SubType));
                 }
                 else{
                     retVal.Append(" NIL");
                 }
 
 				// conentTypeParameters - Syntax: {("name" SP "value" *(SP "name" SP "value"))}
-				if(entity.ContentType != null){
-                    if(entity.ContentType.Parameters.Count > 0){
+				if(contentType.Parameters.Count > 0){
                         retVal.Append(" (");
                         bool first = true;
-                        foreach(MIME_h_Parameter parameter in entity.ContentType.Parameters){
+                        foreach(MIME_h_Parameter parameter in contentType.Parameters){
                             // For the first item, don't add SP.
                             if(first){
                                 first = false;
@@ -5837,10 +5863,6 @@ namespace LumiSoft.Net.IMAP.Server
                     else{
                         retVal.Append(" NIL");
                     }
-				}
-				else{
-					retVal.Append(" NIL");
-				}
 
 				// contentID
 				string contentID = entity.ContentID;

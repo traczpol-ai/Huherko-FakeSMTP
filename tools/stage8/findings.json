@@ -48,11 +48,11 @@
   {
    "id": "S8-006",
    "severity": "Informational",
-   "status": "open",
+   "status": "fixed",
    "module": "imap",
    "cwe": "",
    "title": "BODYSTRUCTURE of a message whose Content-Type cannot be parsed (for example 'Content-Type: tain') is answered with a tagged NO",
-   "detail": "The message stays readable through the web panel, BODY[] and POP3; only the structure items of that message are refused. Chosen over silently inventing a structure."
+   "detail": "Such a message was readable in the panel, with BODY[] and over POP3, but its structure was refused. Fix: RFC 2045 5.2, a Content-Type that is missing or cannot be parsed counts as text/plain in us-ascii, so BODY and BODYSTRUCTURE are answered; an address header that cannot be parsed is NIL in ENVELOPE; a header line without a name no longer stops the plain text fallback. Tests: MimeParsingRobustnessTests and test_hostile_mime_corpus_every_read_path, which now requires OK for every FETCH."
   }
  ],
  "not_covered": [

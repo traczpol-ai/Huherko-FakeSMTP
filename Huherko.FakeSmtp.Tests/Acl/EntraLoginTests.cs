@@ -472,6 +472,16 @@ namespace Huherko.FakeSmtp.Tests.Acl
         }
 
         [Fact]
+        public void OidcClient_TakesTheSignInNameFromUsernameOrUpn_NeverFromEmail()
+        {
+            static Claim C(string type, string value) => new(type, value);
+
+            EntraOidcClient.SignInName([C("email", "mail@x.example"), C("upn", "upn@x.example"), C("preferred_username", "name@x.example")]).Should().Be("name@x.example");
+            EntraOidcClient.SignInName([C("email", "mail@x.example"), C("upn", "upn@x.example")]).Should().Be("upn@x.example");
+            EntraOidcClient.SignInName([C("email", "alice@contoso.example")]).Should().BeNull("a guest can carry any mail address");
+        }
+
+        [Fact]
         public void OidcClient_UsesPerTenantSecrets_AndLegacySecretOnlyForTheOldestTenant()
         {
             var config = new ConfigurationBuilder().AddInMemoryCollection(new System.Collections.Generic.Dictionary<string, string>

@@ -241,9 +241,10 @@ jobs:
       - name: OWASP ZAP baseline (passive, unauthenticated surface, official image pinned by digest)
         run: |
           rc=0
+          python3 tools/security/zap_rules.py > out/zap/rules.tsv
           docker run --rm --network host -v "$PWD/out/zap:/zap/wrk:rw" \
             ghcr.io/zaproxy/zaproxy@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c \
-            zap-baseline.py -P 18090 -t http://127.0.0.1:5099 -J zap.json -I -m 3 || rc=$?
+            zap-baseline.py -c rules.tsv -P 18090 -t http://127.0.0.1:5099 -J zap.json -I -m 3 || rc=$?
           echo "zap exit code: $rc"
           [ -s out/zap/zap.json ] || { echo "::error::ZAP produced no result file"; exit 1; }
       - name: OWASP ZAP API scan (authenticated as a plain user with an API token, active scan, test instance only)
@@ -257,7 +258,7 @@ jobs:
           rc=0
           docker run --rm --network host -v "$PWD/out/zap:/zap/wrk:rw" \
             ghcr.io/zaproxy/zaproxy@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c \
-            zap-api-scan.py -P 18091 -t openapi.json -f openapi -O http://127.0.0.1:5099 -J zap-auth.json -I -T 12 --hook=/zap/wrk/zap_hook.py || rc=$?
+            zap-api-scan.py -c rules.tsv -P 18091 -t openapi.json -f openapi -O http://127.0.0.1:5099 -J zap-auth.json -I -T 12 --hook=/zap/wrk/zap_hook.py || rc=$?
           echo "zap api scan exit code: $rc"
           rm -f out/zap/zap-token.txt out/zap/zap_hook.py
           [ -s out/zap/zap-auth.json ] || { echo "::error::authenticated ZAP scan produced no result file"; exit 1; }

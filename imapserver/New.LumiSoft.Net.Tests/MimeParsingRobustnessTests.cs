@@ -24,6 +24,31 @@ namespace New.LumiSoft.Net.Tests
             Assert.NotEmpty(IMAP_t_Fetch_r_i_Envelope.ConstructEnvelope(m));
         }
 
+        [Theory]
+        [InlineData("Content-Type: tain")]
+        [InlineData("Content-Type: ;;;")]
+        [InlineData("X-Other: 1")]
+        public void ContentTypeThatCannotBeParsed_CountsAsPlainText(string header)
+        {
+            Mail_Message m = Mail_Message.ParseFromByte(Encoding.UTF8.GetBytes(Msg(header)));
+
+            var text = Assert.IsAssignableFrom<global::LumiSoft.Net.MIME.MIME_b_Text>(m.Body);
+            Assert.Equal("text/plain", text.MediaType);
+            Assert.Equal("x\r\n", text.Text);
+        }
+
+        [Fact]
+        public void HeaderThatCannotBeParsed_IsNilInTheEnvelope_AndTheOtherFieldsStay()
+        {
+            Mail_Message m = Mail_Message.ParseFromByte(Encoding.UTF8.GetBytes("From: f@s8.test\r\nTo: z@s8.t\u0003g\u0007 <, x\r\nSubject: eb\r\n\r\nx\r\n"));
+
+            string envelope = IMAP_t_Fetch_r_i_Envelope.ConstructEnvelope(m);
+
+            Assert.Contains("\"f\" \"s8.test\"", envelope);
+            Assert.Contains("eb", envelope);
+            Assert.EndsWith(" NIL NIL NIL NIL NIL)", envelope);   // to, cc, bcc, in-reply-to, message-id
+        }
+
         [Fact]
         public void MultipartWithBoundary_StillParsesIntoParts()
         {

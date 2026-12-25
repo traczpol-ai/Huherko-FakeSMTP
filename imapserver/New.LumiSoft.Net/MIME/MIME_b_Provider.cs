@@ -64,8 +64,8 @@ namespace LumiSoft.Net.MIME
                 }
             }
             catch{
-                // Do nothing, content will be MIME_b_Unknown.
-                mediaType = "unknown/unknown";
+                // RFC 2045 5.2: a Content-Type that cannot be parsed counts as the default type (S8-006).
+                mediaType = defaultContentType.TypeWithSubtype;
             }
 
             Type bodyType = null;

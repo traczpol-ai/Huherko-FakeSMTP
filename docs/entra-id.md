@@ -24,12 +24,12 @@ The upgrade migration copies the former single configuration into the tenant lis
 
 ## Creating Entra accounts (automatic mapping by e-mail)
 
-In **Users > New user** choose **Microsoft Entra ID** as authentication. No password is set (the account cannot sign in with a password) and the account is marked as pending: its e-mail/UPN (the login if it is an e-mail address, otherwise the optional e-mail field) is stored as the expected UPN. The first successful Microsoft sign-in whose `preferred_username`/`upn`/`email` matches it binds the account to the person's object ID; afterwards only (tenant, object ID) counts. Choose the account's **tenant** in the form (it can be left out while exactly one tenant is configured). The e-mail is matched only inside that tenant, one e-mail can wait on one account only per tenant, and an e-mail address alone never links a **local** account or creates a new one.
+In **Users > New user** choose **Microsoft Entra ID** as authentication. No password is set (the account cannot sign in with a password) and the account is marked as pending: its e-mail/UPN (the login if it is an e-mail address, otherwise the optional e-mail field) is stored as the expected UPN. The first successful Microsoft sign-in whose `preferred_username` (or `upn`) matches it binds the account to the person's object ID; afterwards only (tenant, object ID) counts. Choose the account's **tenant** in the form (it can be left out while exactly one tenant is configured). The e-mail is matched only inside that tenant, one e-mail can wait on one account only per tenant, and an e-mail address alone never links a **local** account or creates a new one.
 
 ## Linking accounts
 
 For accounts that already exist, linking is explicit. For each local user the administrator chooses the tenant and enters the Entra UPN/e-mail, the object ID, or both (a user has one link, so one tenant).
-- With a UPN only, the entry is *pending*: the first successful sign-in whose `preferred_username`/`upn`/`email` matches binds the entry to the user's immutable Entra object ID (`oid`).
+- With a UPN only, the entry is *pending*: the first successful sign-in whose `preferred_username` (or `upn`) matches binds the entry to the user's immutable Entra object ID (`oid`).
 - From then on only the pair (tenant, object ID) identifies the person (the same object ID in another tenant is a different identity); a changed or reused e-mail address has no effect, and a different Entra object with the same address cannot take over the account.
 - One Entra object can be linked to one local account only. A sign-in with no link, a wrong tenant, or a disabled local account is refused and audited (`auth.entra.login_denied`).
 

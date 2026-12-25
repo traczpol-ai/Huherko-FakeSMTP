@@ -48,9 +48,14 @@
 
 
 
-  <Target Name="CopyMainApp" BeforeTargets="BeforeBuild">
+  <!-- Runs after the project reference is built and, without a RuntimeIdentifier, publishes that output (NoBuild). Publishing with a build
+       of its own compiled the web project twice into the same obj folder, and a parallel build of the solution failed now and then. -->
+  <Target Name="CopyMainApp" AfterTargets="ResolveProjectReferences">
+    <PropertyGroup>
+      <PublishMainAppWithoutBuild Condition="'$(RuntimeIdentifier)' == ''">true</PublishMainAppWithoutBuild>
+    </PropertyGroup>
     <Message Importance="high" Text="Publishing Huherko.FakeSmtp to $(MSBuildProjectDirectory)\$(BaseIntermediateOutputPath)\server" />
-    <MSBuild Projects="../Huherko.FakeSmtp/Huherko.FakeSmtp.csproj" Targets="Publish" Properties="Configuration=$(Configuration);Platform=$(Platform);RuntimeIdentifier=$(RuntimeIdentifier);SelfContained=$(SelfContained);PublishDir=$(MSBuildProjectDirectory)\$(BaseIntermediateOutputPath)\server"></MSBuild>
+    <MSBuild Projects="../Huherko.FakeSmtp/Huherko.FakeSmtp.csproj" Targets="Publish" Properties="Configuration=$(Configuration);Platform=$(Platform);RuntimeIdentifier=$(RuntimeIdentifier);SelfContained=$(SelfContained);NoBuild=$(PublishMainAppWithoutBuild);PublishDir=$(MSBuildProjectDirectory)\$(BaseIntermediateOutputPath)\server"></MSBuild>
 
     <ItemGroup>
       <FakeSmtpRuntimeFiles Include="$(MSBuildProjectDirectory)\$(BaseIntermediateOutputPath)\server\wwwroot\**\*" />

@@ -257,88 +257,62 @@ namespace LumiSoft.Net.IMAP
                 retVal.Append("NIL");
             }
 
+			// A header field that is absent or cannot be parsed is NIL (S8-006), so one malformed field does not hide the whole envelope.
+
 			// subject
-			if(entity.Subject != null){
-				//retVal.Append(" " + TextUtils.QuoteString(wordEncoder.Encode(entity.Subject)));
-                string val = wordEncoder.Encode(entity.Subject);
-                retVal.Append(" {" + val.Length + "}\r\n" + val);
-			}
-			else{
-				retVal.Append(" NIL");
-			}
+			//retVal.Append(" " + TextUtils.QuoteString(wordEncoder.Encode(entity.Subject)));
+			AppendOrNil(retVal,() => {
+				string val = entity.Subject == null ? null : wordEncoder.Encode(entity.Subject);
+				return val == null ? null : "{" + val.Length + "}\r\n" + val;
+			});
 
 			// from
-			if(entity.From != null && entity.From.Count > 0){
-				retVal.Append(" " + ConstructAddresses(entity.From.ToArray(),wordEncoder));
-			}
-			else{
-				retVal.Append(" NIL");
-			}
+			AppendOrNil(retVal,() => entity.From != null && entity.From.Count > 0 ? ConstructAddresses(entity.From.ToArray(),wordEncoder) : null);
 
 			// sender	
 			//	NOTE: There is confusing part, according rfc 2822 Sender: is MailboxAddress and not AddressList.
-			if(entity.Sender != null){
-				retVal.Append(" (");
-
-				retVal.Append(ConstructAddress(entity.Sender,wordEncoder));
-
-				retVal.Append(")");
-			}
-			else{
-				retVal.Append(" NIL");
-			}
+			AppendOrNil(retVal,() => entity.Sender != null ? "(" + ConstructAddress(entity.Sender,wordEncoder) + ")" : null);
 
 			// reply-to
-			if(entity.ReplyTo != null){
-				retVal.Append(" " + ConstructAddresses(entity.ReplyTo.Mailboxes,wordEncoder));
-			}
-			else{
-				retVal.Append(" NIL");
-			}
+			AppendOrNil(retVal,() => entity.ReplyTo != null ? ConstructAddresses(entity.ReplyTo.Mailboxes,wordEncoder) : null);
 
 			// to
-			if(entity.To != null && entity.To.Count > 0){
-				retVal.Append(" " + ConstructAddresses(entity.To.Mailboxes,wordEncoder));
-			}
-			else{
-				retVal.Append(" NIL");
-			}
+			AppendOrNil(retVal,() => entity.To != null && entity.To.Count > 0 ? ConstructAddresses(entity.To.Mailboxes,wordEncoder) : null);
 
 			// cc
-			if(entity.Cc != null && entity.Cc.Count > 0){
-				retVal.Append(" " + ConstructAddresses(entity.Cc.Mailboxes,wordEncoder));
-			}
-			else{
-				retVal.Append(" NIL");
-			}
+			AppendOrNil(retVal,() => entity.Cc != null && entity.Cc.Count > 0 ? ConstructAddresses(entity.Cc.Mailboxes,wordEncoder) : null);
 
 			// bcc
-			if(entity.Bcc != null && entity.Bcc.Count > 0){
-				retVal.Append(" " + ConstructAddresses(entity.Bcc.Mailboxes,wordEncoder));
-			}
-			else{
-				retVal.Append(" NIL");
-			}
+			AppendOrNil(retVal,() => entity.Bcc != null && entity.Bcc.Count > 0 ? ConstructAddresses(entity.Bcc.Mailboxes,wordEncoder) : null);
 
 			// in-reply-to			
-			if(entity.InReplyTo != null){
-				retVal.Append(" " + TextUtils.QuoteString(wordEncoder.Encode(entity.InReplyTo)));
-			}
-			else{
-				retVal.Append(" NIL");
-			}
+			AppendOrNil(retVal,() => entity.InReplyTo != null ? TextUtils.QuoteString(wordEncoder.Encode(entity.InReplyTo)) : null);
 
 			// message-id
-			if(entity.MessageID != null){
-				retVal.Append(" " + TextUtils.QuoteString(wordEncoder.Encode(entity.MessageID)));
-			}
-			else{
-				retVal.Append(" NIL");
-			}
+			AppendOrNil(retVal,() => entity.MessageID != null ? TextUtils.QuoteString(wordEncoder.Encode(entity.MessageID)) : null);
 
 			retVal.Append(")");
 
 			return retVal.ToString();			
+		}
+
+		#endregion
+
+		#region static method AppendOrNil
+
+		/// <summary>
+		/// Appends one envelope field, or NIL when the field is absent (null) or its header cannot be parsed.
+		/// </summary>
+		private static void AppendOrNil(StringBuilder envelope,Func<string> field)
+		{
+			string value = null;
+			try{
+				value = field();
+			}
+			catch(ParseException){
+			}
+
+			envelope.Append(" " + (value ?? "NIL"));
 		}
 
 		#endregion

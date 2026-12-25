@@ -120,10 +120,8 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: '26'
-      # One project at a time: the libraries are built both with and without a runtime identifier into the same obj folder, and two
-      # compilers at once lock each other's files.
       - name: Build the desktop application and its test
-        run: dotnet build Huherko.FakeSmtp.Desktop.Tests/Huherko.FakeSmtp.Desktop.Tests.csproj -m:1
+        run: dotnet build Huherko.FakeSmtp.Desktop.Tests/Huherko.FakeSmtp.Desktop.Tests.csproj
       - name: Start the desktop application and read the panel
         run: dotnet test Huherko.FakeSmtp.Desktop.Tests/Huherko.FakeSmtp.Desktop.Tests.csproj --no-build --logger "console;verbosity=detailed"
 
