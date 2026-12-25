@@ -399,7 +399,7 @@
       "classification": "potential",
       "title": "Entra redirect URI falls back to the request Host header when none is configured",
       "location": "Huherko.FakeSmtp/Controllers/EntraAuthController.cs ResolveRedirectUri",
-      "description": "With no RedirectUri configured the callback URL is built from the Host header. Microsoft rejects any URI that is not registered for the app, and the flow cookie is bound to the browser, so the code cannot be stolen this way; still, configure the RedirectUri explicitly in production.",
+      "description": "With no RedirectUri configured the callback URL is built from the Host header. Microsoft rejects any URI that is not registered for the app, and the flow cookie is bound to the browser, so the code cannot be stolen this way; still, configure the RedirectUri explicitly in production. Since 2026-12-25 a new tenant gets a fixed RedirectUri when it is created; only tenants created earlier without one still use the Host header.",
       "cwe": "CWE-601",
       "owasp": "A05:2021 Security Misconfiguration",
       "cvss": "",

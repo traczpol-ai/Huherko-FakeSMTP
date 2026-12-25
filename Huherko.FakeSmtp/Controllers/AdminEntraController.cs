@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using NSwag.Annotations;
 using Huherko.FakeSmtp.DbModel;
@@ -55,9 +56,22 @@ namespace Huherko.FakeSmtp.Controllers
         [SwaggerResponse(System.Net.HttpStatusCode.OK, typeof(EntraTenantView), Description = "")]
         public async Task<IActionResult> CreateTenant([FromBody] EntraTenantInput input)
         {
+            // R4-P02: a new tenant gets a fixed redirect address, so sign-in does not depend on the Host header of each request.
+            // Existing tenants without one are left alone: they may be used under more than one registered address.
+            if (input != null && string.IsNullOrWhiteSpace(input.RedirectUri))
+            {
+                input.RedirectUri = SuggestedRedirectUri(Request);
+            }
+
             var result = await entra.CreateTenantAsync(input, HttpContext.RequestAborted);
             return result.Succeeded ? Ok(result.Value) : BadRequest(new { errors = result.Errors });
         }
+
+        /// <summary>The callback under the address the administrator is using, or null when Microsoft would not accept it (http outside localhost).</summary>
+        internal static string SuggestedRedirectUri(HttpRequest request) =>
+            request.IsHttps || string.Equals(request.Host.Host, "localhost", StringComparison.OrdinalIgnoreCase)
+                ? $"{request.Scheme}://{request.Host}{request.PathBase}/api/account/entra/callback"
+                : null;
 
         [HttpPut("tenants/{id}")]
         [SwaggerResponse(System.Net.HttpStatusCode.OK, typeof(EntraTenantView), Description = "")]

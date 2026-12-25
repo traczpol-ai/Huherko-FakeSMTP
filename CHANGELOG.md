@@ -34,6 +34,7 @@ Requirements (unchanged since 1.0.8): Windows 10 1809 / Server 2019+, x64, Power
 
 ### Security
 - Entra ID: a pending link (UPN only) is completed only by the claims `preferred_username` or `upn`, no longer by `email`, because a guest account can carry any mail address. Existing links are not affected.
+- Entra ID: a new tenant saved without a redirect URI gets the address the administrator is using (`https` or `localhost`), so sign-in does not depend on the address in each request. Existing tenants are not changed; set their redirect URI in Settings, Entra ID.
 - The Content-Security-Policy of the panel no longer allows inline styles or files from other servers. A message is shown in a page with its own policy; when an administrator shows the original message, its remote images still appear. See [docs/panel-csp.md](docs/panel-csp.md).
 - Policy violations are reported with `report-to` instead of the deprecated `report-uri`, and they still arrive over plain HTTP. The report format of Safari is understood as well.
 
