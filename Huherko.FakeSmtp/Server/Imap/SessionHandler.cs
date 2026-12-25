@@ -1144,7 +1144,14 @@ namespace Huherko.FakeSmtp.Server
 
             private void Session_Login(object sender, IMAP_e_Login e)
             {
-                e.IsAuthenticated = !SecureConnectionMissing() && AuthenticateAccount(e.UserName, e.Password);
+                if (SecureConnectionMissing())
+                {
+                    // RFC 5530: tells the person that the password is not the problem.
+                    e.FailureText = "[PRIVACYREQUIRED] A secure connection is required, use STARTTLS first.";
+                    return;
+                }
+
+                e.IsAuthenticated = AuthenticateAccount(e.UserName, e.Password);
             }
 
             private bool AuthenticateAccount(string userName, string password)

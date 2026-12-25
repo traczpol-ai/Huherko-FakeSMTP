@@ -55,6 +55,70 @@ namespace Huherko.FakeSmtp.Server
             return X509CertificateLoader.LoadPkcs12(pfxData, null);
         }
 
+        private static readonly object SelfSignedLock = new object();
+
+        /// <summary>
+        /// The self-signed certificate in the data directory. IMAP and POP3 are encrypted by default (ADR-099), so several listeners
+        /// can ask for it at the same moment: the lock makes sure that all of them use the same, completely written file.
+        /// </summary>
+        private static X509Certificate2 GetOrCreateSelfSigned(ServerOptions options, ILogger logger)
+        {
+            lock (SelfSignedLock)
+            {
+                X509Certificate2 cert = null;
+                string pfxPath = Path.GetFullPath("selfsigned-certificate.pfx");
+                string cerPath = Path.GetFullPath("selfsigned-certificate.cer");
+
+                if (File.Exists(pfxPath))
+                {
+                    cert = LoadSelfSignedPfx(pfxPath);
+
+                    if (cert.Subject != $"CN={options.HostName}" ||
+                        DateTime.Parse(cert.GetExpirationDateString()) < DateTime.Now.AddDays(30)
+                        || !cert.GetSubjectDnsNames().Contains(options.HostName))
+                    {
+                        cert = null;
+                    }
+                    else
+                    {
+                        logger.Information(
+                            "Using existing self-signed certificate with subject name {Hostname} and expiry date {ExpirationDate}",
+                            options.HostName,
+                            cert.GetExpirationDateString());
+                    }
+                }
+
+                if (cert == null)
+                {
+                    cert = SSCertGenerator.CreateSelfSignedCertificate(options.HostName);
+                    WritePrivateFile(pfxPath, cert.Export(X509ContentType.Pkcs12));
+                    File.WriteAllBytes(cerPath, cert.Export(X509ContentType.Cert));
+                    logger.Information("Generated new self-signed certificate with subject name '{Hostname}' and expiry date {ExpirationDate}",
+                        options.HostName,
+                        cert.GetExpirationDateString());
+                }
+
+                logger.Information(
+                    "Ensure that the hostname you enter into clients and '{Hostname}' from ServerOptions:HostName configuration match exactly and trust the issuer certificate at {cerPath} in your client/OS to avoid certificate validation errors.",
+                    options.HostName, cerPath);
+                return cert;
+            }
+        }
+
+        /// <summary>The PFX file holds the private key without a password: on Linux only the account of the program may read it (on Windows the ACL of the data directory protects it).</summary>
+        private static void WritePrivateFile(string path, byte[] content)
+        {
+            File.Delete(path);
+            var create = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write };
+            if (!OperatingSystem.IsWindows())
+            {
+                create.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+            }
+
+            using var stream = new FileStream(path, create);
+            stream.Write(content);
+        }
+
         public static X509Certificate2 GetTlsCertificate(ServerOptions options, ILogger logger)
         {
             X509Certificate2 cert = null;
@@ -113,42 +177,7 @@ namespace Huherko.FakeSmtp.Server
                 }
                 else
                 {
-                    string pfxPath = Path.GetFullPath("selfsigned-certificate.pfx");
-                    string cerPath = Path.GetFullPath("selfsigned-certificate.cer");
-
-                    if (File.Exists(pfxPath))
-                    {
-                        cert = LoadSelfSignedPfx(pfxPath);
-
-                        if (cert.Subject != $"CN={options.HostName}" ||
-                            DateTime.Parse(cert.GetExpirationDateString()) < DateTime.Now.AddDays(30)
-                            || !cert.GetSubjectDnsNames().Contains(options.HostName))
-                        {
-                            cert = null;
-                        }
-                        else
-                        {
-                            logger.Information(
-                                "Using existing self-signed certificate with subject name {Hostname} and expiry date {ExpirationDate}",
-                                options.HostName,
-                                cert.GetExpirationDateString());
-                        }
-                    }
-
-                    if (cert == null)
-                    {
-                        cert = SSCertGenerator.CreateSelfSignedCertificate(options.HostName);
-                        File.WriteAllBytes(pfxPath, cert.Export(X509ContentType.Pkcs12));
-                        File.WriteAllBytes(cerPath, cert.Export(X509ContentType.Cert));
-                        logger.Information("Generated new self-signed certificate with subject name '{Hostname} and expiry date {ExpirationDate}",
-                            options.HostName,
-                            cert.GetExpirationDateString());
-                    }
-
-
-                    logger.Information(
-                        "Ensure that the hostname you enter into clients and '{Hostname}' from ServerOptions:HostName configuration match exactly and trust the issuer certificate at {cerPath} in your client/OS to avoid certificate validation errors.",
-                        options.HostName, cerPath);
+                    cert = GetOrCreateSelfSigned(options, logger);
                 }
             }
 
@@ -202,42 +231,7 @@ namespace Huherko.FakeSmtp.Server
                 }
                 else
                 {
-                    string pfxPath = Path.GetFullPath("selfsigned-certificate.pfx");
-                    string cerPath = Path.GetFullPath("selfsigned-certificate.cer");
-
-                    if (File.Exists(pfxPath))
-                    {
-                        cert = LoadSelfSignedPfx(pfxPath);
-
-                        if (cert.Subject != $"CN={options.HostName}" ||
-                            DateTime.Parse(cert.GetExpirationDateString()) < DateTime.Now.AddDays(30)
-                            || !cert.GetSubjectDnsNames().Contains(options.HostName))
-                        {
-                            cert = null;
-                        }
-                        else
-                        {
-                            logger.Information(
-                                "Using existing self-signed certificate with subject name {Hostname} and expiry date {ExpirationDate}",
-                                options.HostName,
-                                cert.GetExpirationDateString());
-                        }
-                    }
-
-                    if (cert == null)
-                    {
-                        cert = SSCertGenerator.CreateSelfSignedCertificate(options.HostName);
-                        File.WriteAllBytes(pfxPath, cert.Export(X509ContentType.Pkcs12));
-                        File.WriteAllBytes(cerPath, cert.Export(X509ContentType.Cert));
-                        logger.Information("Generated new self-signed certificate with subject name '{Hostname} and expiry date {ExpirationDate}",
-                            options.HostName,
-                            cert.GetExpirationDateString());
-                    }
-
-
-                    logger.Information(
-                        "Ensure that the hostname you enter into clients and '{Hostname}' from ServerOptions:HostName configuration match exactly and trust the issuer certificate at {cerPath} in your client/OS to avoid certificate validation errors.",
-                        options.HostName, cerPath);
+                    cert = GetOrCreateSelfSigned(options, logger);
                 }
             }
 

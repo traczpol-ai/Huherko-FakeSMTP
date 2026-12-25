@@ -22,7 +22,7 @@ namespace Huherko.FakeSmtp.Tests.E2E.Imap
                 // Note: "user"/"password" are test-only credentials configured for E2E tests
                 using (ImapClient imapClient = CreateImapClientWithLogging())
                 {
-                    imapClient.Connect("localhost", context.ImapPortNumber);
+                    imapClient.Connect("localhost", context.ImapPortNumber, SecureSocketOptions.StartTls);
                     AuthenticateImapAsAdmin(imapClient, context);
                     
                     // This should not throw an error even if the folder is empty
@@ -44,7 +44,7 @@ namespace Huherko.FakeSmtp.Tests.E2E.Imap
                 // Note: "user"/"password" are test-only credentials configured for E2E tests
                 using (ImapClient imapClient = CreateImapClientWithLogging())
                 {
-                    imapClient.Connect("localhost", context.ImapPortNumber);
+                    imapClient.Connect("localhost", context.ImapPortNumber, SecureSocketOptions.StartTls);
                     AuthenticateImapAsAdmin(imapClient, context);
                     
                     // Get the Sent folder

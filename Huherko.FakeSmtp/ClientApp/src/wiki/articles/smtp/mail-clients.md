@@ -31,6 +31,8 @@ Ask your administrator for the name of the server, the ports and the encryption.
 
 ## Options and defaults
 
+IMAP and POP3 use **STARTTLS** unless your administrator changed it.
+
 | Protocol | Port without TLS | STARTTLS | Implicit TLS |
 | --- | --- | --- | --- |
 | IMAP | 143 | 143 | 993 |
@@ -49,6 +51,7 @@ An account that needs a [passkey](wiki:passkeys) signs in with OAuth2: method **
 | --- | --- |
 | Connection refused | the protocol is off, the port is wrong, or the firewall blocks it |
 | Login fails | change a temporary password in the panel first; wait 5 minutes after five failures |
+| "A secure connection is required, use STARTTLS first" (POP3: `STLS`) | the program does not encrypt: choose STARTTLS |
 | Certificate warning | the server uses a self-signed certificate; the administrator can [install a real one](wiki:tls-certificate) |
 | Sent mail does not arrive outside | this server captures mail; it does not deliver it |
 

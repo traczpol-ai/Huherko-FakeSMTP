@@ -509,3 +509,37 @@ def test_log_files_tab_saves_and_diagnostics_shows_the_state(page, env):
     expect(page.locator("#diagnostics-filelog")).to_contain_text("on (Ecs)")
     assert admin.post("/api/Server", json={"fileLogEnabled": False}).status_code == 200
     assert not page.errors, page.errors
+
+
+# ---- encryption of IMAP and POP3 (ADR-099) -------------------------------------------------------------------------------
+@pytest.mark.covers("IMAP.secure_required_default", "POP3.secure_required_default")
+def test_turning_the_mail_encryption_off_needs_the_acceptance_of_the_risk(page, env):
+    s, admin, _ = env
+
+    def modes():
+        now = admin.get("/api/Server").json()
+        return now["imapTlsMode"], now["pop3SecureConnectionRequired"]
+    assert modes() == ("StartTls", True)
+    login(page)
+    page.get_by_role("button", name="Settings", exact=True).click()
+    dialog = page.locator(".el-dialog:visible")
+    dialog.locator(".settings-nav-item", has_text="IMAP Server").click()
+    dialog.locator(".el-form-item:visible", has_text="TLS mode").locator(".el-select").click()
+    page.locator(".el-select-dropdown__item:visible", has_text="None").click()
+    dialog.locator(".settings-nav-item", has_text="POP3 Server").click()
+    dialog.locator(".el-form-item:visible", has_text="Require Secure Connection").locator(".el-switch").click()
+
+    risk = page.locator(".el-message-box")
+    dialog.locator("#settings-save").click()
+    expect(risk).to_contain_text("IMAP and POP3 will accept passwords without encryption")
+    page.screenshot(path=str(SHOTS / "mail_encryption_risk.png"))
+    risk.get_by_role("button", name="Cancel").click()
+    expect(risk).to_be_hidden()
+    assert modes() == ("StartTls", True), "cancelled: nothing is saved"
+
+    dialog.locator("#settings-save").click()
+    risk.get_by_role("button", name="Accept the risk").click()
+    wait(lambda: modes() == ("None", False), "the accepted change was not saved")
+    assert admin.post("/api/Server", json={"imapTlsMode": "StartTls", "pop3SecureConnectionRequired": True}).status_code == 200
+    wait(lambda: modes() == ("StartTls", True), "the encryption was not switched on again")
+    assert not page.errors, page.errors

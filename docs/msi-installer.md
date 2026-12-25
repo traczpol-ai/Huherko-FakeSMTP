@@ -98,7 +98,7 @@ before any change to the system; a wrong value ends the installation with code `
 | `ADMIN_PASSWORD` | a password that meets the policy | none (a one-time password is generated) | the password of the first administrator `admin` (skipped when an administrator already exists); **hidden property**: replaced by asterisks in the MSI log, it reaches the program only through standard input and is not written to disk |
 | `TLS_PFX_FILE` | full path to a `.pfx` / `.p12` file on this computer | none (no TLS) | TLS certificate with a private key; imported into the computer store `LocalMachine\My`, see [TLS certificate from a PFX file](#tls-certificate-from-a-pfx-file); on upgrade empty = certificate unchanged |
 | `TLS_PFX_PASSWORD` | PFX file password | empty (file without a password) | **hidden property** like `ADMIN_PASSWORD`: asterisks in the MSI log, to the script only through standard input, stored nowhere; without `TLS_PFX_FILE` it is an error |
-| `TLS_MODE` | `StartTls`, `ImplicitTls`, `None` | `StartTls` (when `TLS_PFX_FILE` is given) | TLS mode for SMTP; `None` turns TLS off for SMTP and POP3 (the certificate stays in the store); `StartTls`/`ImplicitTls` without a file need a certificate from a previous installation |
+| `TLS_MODE` | `StartTls`, `ImplicitTls`, `None` | `StartTls` (when `TLS_PFX_FILE` is given) | TLS mode for SMTP; `None` turns TLS off for SMTP only (IMAP and POP3 stay encrypted, the certificate stays in the store); `StartTls`/`ImplicitTls` without a file need a certificate from a previous installation |
 | `WEB_HTTPS` | `1`, `0` | empty (no change); first installation with `TLS_PFX_FILE`: on | Web panel over HTTPS on the server certificate (adds `https://<host>:443 (standard HTTPS port, so the address has no port)` to the panel addresses when none is there); `0` turns it off |
 | `WEB_HTTPS_REDIRECT` | `1`, `0` | empty (no change); first installation with `TLS_PFX_FILE`: on | Redirect `http://` requests of the panel to `https://`; `1` needs HTTPS on |
 | `START_SERVICE` | `1` / `0` | `1` | `0` = do not start the service after installation |
@@ -134,7 +134,8 @@ to its log on the device. Therefore:
 
 ## TLS certificate from a PFX file
 
-The installer can turn on SMTP and POP3 encryption right away with a certificate from a PFX file (PKCS#12, a certificate with
+IMAP and POP3 are encrypted (STARTTLS) in every installation; without your own certificate the program creates a self-signed one.
+The installer can turn on SMTP encryption right away and give all protocols a certificate from a PFX file (PKCS#12, a certificate with
 its private key), in the wizard or with the properties `TLS_PFX_FILE`, `TLS_PFX_PASSWORD` and `TLS_MODE`:
 
 ```cmd
@@ -163,7 +164,7 @@ SMTP modes:
 |---|---|
 | `StartTls` | recommended: the server advertises STARTTLS on the plain port (25 or `SMTP_PORT`); clients without TLS can still send |
 | `ImplicitTls` | TLS from the first byte (usually port 465, `SMTP_PORT=465`); clients without TLS cannot connect |
-| `None` | turns TLS off for SMTP and POP3; the certificate stays in the store |
+| `None` | turns TLS off for SMTP only; IMAP and POP3 stay encrypted and the certificate stays in the store |
 
 How the PFX password is protected (the same as the administrator password): a hidden property (`**********` in the MSI log),
 actions with hidden data, to `install-service.ps1` through standard input (first a line with the administrator
@@ -177,7 +178,7 @@ Requirements and limitations:
 - the file must be **local** (or in a place readable by the computer account): the install script runs as SYSTEM,
   so a network share available only to your account is not enough; after installation the PFX file can be deleted;
 - RSA and ECDSA keys are supported;
-- IMAP on the default port stays without TLS; you can add an IMAP listener with TLS (the same certificate) in the panel, Listeners
+- IMAP and POP3 use STARTTLS on their default ports; for TLS from the first byte (993, 995) add a listener in the panel, Listeners
   tab;
 - **replacing the certificate**: run the installer (or `install-service.ps1 -TlsCertificatePath`) with the new file;
   the previous certificate is removed from the store if the installer imported it (it recognizes it by the friendly name

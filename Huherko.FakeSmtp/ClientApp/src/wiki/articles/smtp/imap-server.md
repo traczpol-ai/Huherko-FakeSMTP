@@ -23,7 +23,7 @@ IMAP keeps the messages on the server. Read marks and folders are the same in th
 | Option | Default | Setting |
 | --- | --- | --- |
 | Port, empty = off | 143; off in the Windows installer | `ServerOptions:ImapPort` |
-| TLS mode | None | `ServerOptions:ImapTlsMode` |
+| TLS mode | STARTTLS | `ServerOptions:ImapTlsMode` |
 | Require Secure Connection | on; matters only with a TLS mode | `ServerOptions:ImapSecureConnectionRequired` |
 | Anonymous access | off | `ServerOptions:ImapAllowAnonymous`, not in the panel |
 
@@ -37,7 +37,7 @@ IMAP keeps the messages on the server. Read marks and folders are the same in th
 ## Example
 
 ```bash
-openssl s_client -quiet -connect mail-test.example:993
+openssl s_client -quiet -crlf -connect mail-test.example:143 -starttls imap
 a1 LOGIN alice "correct horse battery staple"
 a2 SELECT INBOX
 a3 LOGOUT
@@ -48,7 +48,7 @@ a3 LOGOUT
 | Problem | Fix |
 | --- | --- |
 | Login fails | wrong password, locked or disabled account, temporary password, or a [passkey](wiki:passkeys) is required: use an API token with OAuth2 |
-| `LOGIN` is refused before the password is checked | the listener demands encryption: use STARTTLS |
+| `NO [PRIVACYREQUIRED] A secure connection is required, use STARTTLS first.` | the listener demands encryption: set the mail program to STARTTLS |
 | The Inbox is empty | no access rule matches, or your mail rules moved the messages |
 | All messages are downloaded again | the access rules or the permission for hidden recipients changed |
 
@@ -59,4 +59,4 @@ a3 LOGOUT
 
 ## Security
 
-Without TLS the password travels in readable form. Reading over IMAP is recorded in the [read log](wiki:read-log).
+The connection is encrypted by default. Only an administrator can turn that off and has to [accept the risk](wiki:mail-tls): without TLS the password travels in readable form. Reading over IMAP is recorded in the [read log](wiki:read-log).

@@ -224,6 +224,8 @@ jobs:
           echo "SEC_ADMIN_PW=$PW" >> "$GITHUB_ENV"
           printf '%s\n%s\n' "$PW" "$PW" | dotnet out/app/Huherko.FakeSmtp.dll --bootstrap-admin --admin-user secadmin \
             --baseappdatapath="$DATA" --db="$DATA/app.db" --hostname=localhost
+          # IMAP and POP3 are encrypted by default (ADR-099; checked by tools/qa and round 5). These raw protocol attacks (lockout, limits, long lines) need sign-in without TLS.
+          export SERVEROPTIONS__IMAPSECURECONNECTIONREQUIRED=false SERVEROPTIONS__POP3SECURECONNECTIONREQUIRED=false
           nohup dotnet out/app/Huherko.FakeSmtp.dll --baseappdatapath="$DATA" --db="$DATA/app.db" --urls=http://127.0.0.1:5099 \
             --smtpport=2525 --imapport=11143 --pop3port=11110 --hostname=localhost --maxmessagesize=2097152 > out/server.log 2>&1 &
           echo $! > out/server.pid

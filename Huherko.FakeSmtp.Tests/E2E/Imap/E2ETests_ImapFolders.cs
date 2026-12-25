@@ -1,4 +1,5 @@
 using MailKit;
+using MailKit.Security;
 using MailKit.Net.Imap;
 using MimeKit;
 using System;
@@ -29,7 +30,7 @@ namespace Huherko.FakeSmtp.Tests.E2E.Imap
 
                 using (ImapClient imapClient = CreateImapClientWithLogging())
                 {
-                    imapClient.Connect("localhost", context.ImapPortNumber);
+                    imapClient.Connect("localhost", context.ImapPortNumber, SecureSocketOptions.StartTls);
                     AuthenticateImapAsAdmin(imapClient, context);
 
                     imapClient.Inbox.Append(CreateMessage(messageSubject), MessageFlags.None);
@@ -72,7 +73,7 @@ namespace Huherko.FakeSmtp.Tests.E2E.Imap
             {
                 using (ImapClient imapClient = CreateImapClientWithLogging())
                 {
-                    imapClient.Connect("localhost", context.ImapPortNumber);
+                    imapClient.Connect("localhost", context.ImapPortNumber, SecureSocketOptions.StartTls);
                     AuthenticateImapAsAdmin(imapClient, context);
 
                     var root = imapClient.GetFolder(imapClient.PersonalNamespaces[0]);
@@ -88,13 +89,36 @@ namespace Huherko.FakeSmtp.Tests.E2E.Imap
             });
         }
 
+        /// <summary>Raw IMAP session after STARTTLS (IMAP is encrypted by default, ADR-099).</summary>
+        private static System.Net.Security.SslStream StartTls(TcpClient client)
+        {
+            var plain = client.GetStream();
+            string ReadLine()
+            {
+                var line = new StringBuilder();
+                for (int b = plain.ReadByte(); b >= 0 && b != '\n'; b = plain.ReadByte())
+                {
+                    line.Append((char)b);
+                }
+
+                return line.ToString();
+            }
+
+            Assert.StartsWith("* OK", ReadLine());
+            plain.Write(Encoding.ASCII.GetBytes("a0 STARTTLS\r\n"));
+            Assert.StartsWith("a0 OK", ReadLine());
+            var tls = new System.Net.Security.SslStream(plain, false, (_, _, _, _) => true);
+            tls.AuthenticateAsClient("localhost");
+            return tls;
+        }
+
         [Fact]
         public void AppendToFolderDeletedDuringLiteralReturnsTryCreate()
         {
             RunE2ETest(context =>
             {
                 using var deletingClient = CreateImapClientWithLogging();
-                deletingClient.Connect("localhost", context.ImapPortNumber);
+                deletingClient.Connect("localhost", context.ImapPortNumber, SecureSocketOptions.StartTls);
                 AuthenticateImapAsAdmin(deletingClient, context);
                 var root = deletingClient.GetFolder(deletingClient.PersonalNamespaces[0]);
                 root.Create("AppendRace", true);
@@ -102,7 +126,7 @@ namespace Huherko.FakeSmtp.Tests.E2E.Imap
                 using var client = new TcpClient();
                 client.ReceiveTimeout = 10000;
                 client.Connect("localhost", context.ImapPortNumber);
-                using var stream = client.GetStream();
+                using var stream = StartTls(client);
                 using var reader = new StreamReader(stream, Encoding.ASCII, false, 1024, true);
                 using var writer = new StreamWriter(stream, Encoding.ASCII, 1024, true)
                 {
@@ -110,7 +134,6 @@ namespace Huherko.FakeSmtp.Tests.E2E.Imap
                     NewLine = "\r\n"
                 };
 
-                Assert.StartsWith("* OK", reader.ReadLine());
                 writer.WriteLine(ImapAdminLoginCommand(context));
                 ReadTaggedResponse(reader, "a1");
 
@@ -143,15 +166,13 @@ namespace Huherko.FakeSmtp.Tests.E2E.Imap
             {
                 using var client = new TcpClient();
                 client.Connect("localhost", context.ImapPortNumber);
-                using var stream = client.GetStream();
+                using var stream = StartTls(client);
                 using var reader = new StreamReader(stream, Encoding.ASCII, false, 1024, true);
                 using var writer = new StreamWriter(stream, Encoding.ASCII, 1024, true)
                 {
                     AutoFlush = true,
                     NewLine = "\r\n"
                 };
-
-                Assert.StartsWith("* OK", reader.ReadLine());
 
                 writer.WriteLine(ImapAdminLoginCommand(context));
                 ReadTaggedResponse(reader, "a1");
@@ -182,9 +203,9 @@ namespace Huherko.FakeSmtp.Tests.E2E.Imap
             {
                 using var firstClient = CreateImapClientWithLogging();
                 using var secondClient = CreateImapClientWithLogging();
-                firstClient.Connect("localhost", context.ImapPortNumber);
+                firstClient.Connect("localhost", context.ImapPortNumber, SecureSocketOptions.StartTls);
                 AuthenticateImapAsAdmin(firstClient, context);
-                secondClient.Connect("localhost", context.ImapPortNumber);
+                secondClient.Connect("localhost", context.ImapPortNumber, SecureSocketOptions.StartTls);
                 AuthenticateImapAsAdmin(secondClient, context);
 
                 var roots = new[]
@@ -229,7 +250,7 @@ namespace Huherko.FakeSmtp.Tests.E2E.Imap
             {
                 using (ImapClient imapClient = CreateImapClientWithLogging())
                 {
-                    imapClient.Connect("localhost", context.ImapPortNumber);
+                    imapClient.Connect("localhost", context.ImapPortNumber, SecureSocketOptions.StartTls);
                     AuthenticateImapAsAdmin(imapClient, context);
 
                     var root = imapClient.GetFolder(imapClient.PersonalNamespaces[0]);
@@ -250,7 +271,7 @@ namespace Huherko.FakeSmtp.Tests.E2E.Imap
             {
                 using (ImapClient imapClient = CreateImapClientWithLogging())
                 {
-                    imapClient.Connect("localhost", context.ImapPortNumber);
+                    imapClient.Connect("localhost", context.ImapPortNumber, SecureSocketOptions.StartTls);
                     AuthenticateImapAsAdmin(imapClient, context);
 
                     var root = imapClient.GetFolder(imapClient.PersonalNamespaces[0]);
@@ -284,9 +305,9 @@ namespace Huherko.FakeSmtp.Tests.E2E.Imap
             {
                 using var selectedClient = CreateImapClientWithLogging();
                 using var renamingClient = CreateImapClientWithLogging();
-                selectedClient.Connect("localhost", context.ImapPortNumber);
+                selectedClient.Connect("localhost", context.ImapPortNumber, SecureSocketOptions.StartTls);
                 AuthenticateImapAsAdmin(selectedClient, context);
-                renamingClient.Connect("localhost", context.ImapPortNumber);
+                renamingClient.Connect("localhost", context.ImapPortNumber, SecureSocketOptions.StartTls);
                 AuthenticateImapAsAdmin(renamingClient, context);
 
                 var selectedRoot = selectedClient.GetFolder(selectedClient.PersonalNamespaces[0]);
@@ -311,7 +332,7 @@ namespace Huherko.FakeSmtp.Tests.E2E.Imap
             RunE2ETest(context =>
             {
                 using var imapClient = CreateImapClientWithLogging();
-                imapClient.Connect("localhost", context.ImapPortNumber);
+                imapClient.Connect("localhost", context.ImapPortNumber, SecureSocketOptions.StartTls);
                 AuthenticateImapAsAdmin(imapClient, context);
 
                 imapClient.Inbox.Append(CreateMessage("UID seed " + Guid.NewGuid()), MessageFlags.None);

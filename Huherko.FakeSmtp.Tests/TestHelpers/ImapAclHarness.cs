@@ -38,6 +38,7 @@ namespace Huherko.FakeSmtp.Tests.TestHelpers
                 AllowRemoteConnections = false,
                 DisableIPv6 = true,
                 HostName = "localhost",
+                ImapTlsMode = TlsMode.None,
             };
             configure?.Invoke(Options);
 
@@ -139,8 +140,8 @@ namespace Huherko.FakeSmtp.Tests.TestHelpers
     internal sealed class RawImapSession : IDisposable
     {
         private readonly TcpClient tcp;
-        private readonly System.IO.StreamReader reader;
-        private readonly System.IO.StreamWriter writer;
+        private System.IO.StreamReader reader;
+        private System.IO.StreamWriter writer;
 
         public RawImapSession(int port)
         {
@@ -179,6 +180,21 @@ namespace Huherko.FakeSmtp.Tests.TestHelpers
 
         /// <summary>Linia ze znacznikiem (wynik polecenia).</summary>
         public string Command(string taggedCommand) => Send(taggedCommand).Last();
+
+        /// <summary>STARTTLS: the rest of the session is encrypted (the certificate is not checked).</summary>
+        public void StartTls()
+        {
+            string answer = Command("tls STARTTLS");
+            if (!answer.StartsWith("tls OK", StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException(answer);
+            }
+
+            var tls = new System.Net.Security.SslStream(tcp.GetStream(), false, (_, _, _, _) => true);
+            tls.AuthenticateAsClient("localhost");
+            reader = new System.IO.StreamReader(tls, System.Text.Encoding.ASCII);
+            writer = new System.IO.StreamWriter(tls, System.Text.Encoding.ASCII) { NewLine = "\r\n", AutoFlush = true };
+        }
 
         public void Dispose() => tcp.Dispose();
     }

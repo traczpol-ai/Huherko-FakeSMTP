@@ -42,8 +42,8 @@ Unattended installation: `-AdminCredential $cred` (for example from SecretManage
 
 1. Sign in at `http://127.0.0.1:5000` with the administrator account.
 2. Create users (Users) and give them rules (Access rules), check "Preview".
-3. If IMAP/POP3 clients connect from the network: add an IMAP/POP3 listener with TLS (Listeners), turn off or restrict the
-   default one without TLS, then run `update-firewall-rules.ps1`.
+3. If IMAP/POP3 clients connect from the network: they use STARTTLS; install a certificate that
+   the clients trust (Settings, TLS certificate), then run `update-firewall-rules.ps1`.
 4. `verify-installation.ps1`: everything should be PASS (WARN for relay, if it was turned on deliberately).
 
 ## Maintenance

@@ -168,14 +168,13 @@ def test_server_settings_that_are_left_out_stay_as_they_are():
         assert before["numberOfSessionsToKeep"] == 77 and before["isRunning"]
         r = a.post("/api/Server", json={"numberOfMessagesToKeep": 5})
         assert r.status_code in (200, 204), r.text
-        end = time.time() + 10                                   # the settings file is read again and the listeners restart
-        while time.time() < end and a.get("/api/Server").json() != {**before, "numberOfMessagesToKeep": 5}:
-            time.sleep(0.2)
-        after = a.get("/api/Server").json()
-        assert after == {**before, "numberOfMessagesToKeep": 5}
-        # The API shows the new value about 0.1 s before the listeners restart, and the restart closes a session opened in between.
+        # The API shows the new value about 0.1 s before the listeners restart. So wait for the restart first: during it isRunning
+        # is false, and it closes a session opened before it.
+        end = time.time() + 10
         while time.time() < end and "SMTP Server is listening" not in s.tail(100_000).partition("ServerOptions changed. Restarting server")[2]:
             time.sleep(0.1)
+        after = a.get("/api/Server").json()
+        assert after == {**before, "numberOfMessagesToKeep": 5}
         with s.smtp() as c:
             c.login("script", "Script-Pass-1")                   # listeners run on and the password was kept
         assert a.post("/api/Server", json={}).status_code in (200, 204)

@@ -286,7 +286,7 @@ namespace Huherko.FakeSmtp.Server.Diagnostics
                         LastError = state.LastError,
                     });
                     if (state.Enabled && PlaintextMailListenerCheck.AcceptsPlaintextPasswordsFromNetwork(state.Protocol,
-                            state.BindAddress, state.TlsMode, state.IsDefault, options))
+                            state.BindAddress, state.TlsMode, options))
                     {
                         // O5 (ADR-041): hasła kont (te same co do panelu) otwartym tekstem w sieci.
                         warnings.Add(PlaintextMailListenerCheck.Warning(state.Protocol, state.Name, state.BindAddress, state.Port));

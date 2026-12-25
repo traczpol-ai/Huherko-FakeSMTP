@@ -32,7 +32,9 @@ namespace Huherko.FakeSmtp.Tests.Server.Listeners
         {
             DefaultListeners.Imap(new Huherko.FakeSmtp.Server.Settings.ServerOptions { ImapPort = 993, ImapTlsMode = TlsMode.ImplicitTls })
                 .TlsMode.Should().Be(TlsMode.ImplicitTls);
-            DefaultListeners.Imap(new Huherko.FakeSmtp.Server.Settings.ServerOptions()).TlsMode.Should().Be(TlsMode.None);
+            DefaultListeners.Imap(new Huherko.FakeSmtp.Server.Settings.ServerOptions()).TlsMode.Should().Be(TlsMode.StartTls, "ADR-099: encrypted by default");
+            DefaultListeners.Pop3(new Huherko.FakeSmtp.Server.Settings.ServerOptions()).TlsMode.Should().Be(TlsMode.StartTls);
+            DefaultListeners.Smtp(new Huherko.FakeSmtp.Server.Settings.ServerOptions()).TlsMode.Should().Be(TlsMode.None);
         }
 
         [Theory]

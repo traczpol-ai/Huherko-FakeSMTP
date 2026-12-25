@@ -72,11 +72,11 @@ All names belong to the section `ServerOptions`. **P** in the last column means 
 | Setting | Default | Argument | Meaning | |
 | --- | --- | --- | --- | --- |
 | `ImapPort` | `143` | `--imapport=` | empty = off | P |
-| `ImapTlsMode` | `None` | `--imaptlsmode=` | `None`, `StartTls`, `ImplicitTls` | P |
+| `ImapTlsMode` | `StartTls` | `--imaptlsmode=` | `None`, `StartTls`, `ImplicitTls` | P |
 | `ImapSecureConnectionRequired` | `true` | `--imapsecureconnectionrequired` | no password without TLS on a listener with TLS | P |
 | `ImapAllowAnonymous` | `false` | `--imapallowanonymous` | unknown logins read the default mailbox. Only for tests | |
 | `Pop3Port` | `110` | `--pop3port=` | empty = off | P |
-| `Pop3TlsMode` | `None` | `--pop3tlsmode=` | as for IMAP | P |
+| `Pop3TlsMode` | `StartTls` | `--pop3tlsmode=` | as for IMAP | P |
 | `Pop3SecureConnectionRequired` | `true` | `--pop3secureconnectionrequired` | as for IMAP | P |
 | `Pop3AllowAnonymous` | `false` | `--pop3allowanonymous` | as for IMAP | |
 | `Pop3DeleteEnabled` | `false` | `--pop3deleteenabled` | allows `DELE` with the permission to delete | |

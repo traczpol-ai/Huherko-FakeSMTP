@@ -8,15 +8,17 @@ A listener = protocol + address + port + TLS mode. The **Listeners** tab (Admini
 One per protocol, computed on the fly from the settings (`Port`/`TlsMode`, `ImapPort`/`ImapTlsMode`, `Pop3Port`/`Pop3TlsMode`,
 `BindAddress`, `AllowRemoteConnections`, `DisableIPv6`). Marked "Settings" in the tab and read-only;
 change them in Settings, the CLI or environment variables. They are not stored in the database (a deliberate departure from
-ADR-010: one source of truth, `--smtpport` keeps working). The default IMAP is plain by default (`ImapTlsMode=None`); set `ImapTlsMode` to `StartTls` (143) or `ImplicitTls` (IMAPS, usually port 993) to enable TLS
-(same certificate as SMTP/POP3). A mail client set to "SSL/TLS" on a plain listener gets a dropped connection: match the client mode to `ImapTlsMode`. You can turn it
+ADR-010: one source of truth, `--smtpport` keeps working). The default IMAP and POP3 are encrypted (`ImapTlsMode=StartTls`, `Pop3TlsMode=StartTls`, ADR-099);
+`ImplicitTls` is TLS from the first byte (usually ports 993 and 995). They use the same certificate as SMTP; without an own certificate the program
+creates a self-signed one. A mail client set to "SSL/TLS" on a STARTTLS listener gets a dropped connection: match the client mode to the server.
+Only an administrator can choose `None`, and the panel asks to accept the risk. You can turn it
 off with an empty `ImapPort`. The default SMTP cannot be turned off.
 
 **Warning about passwords without TLS (O5, ADR-041).** Every enabled IMAP/POP3 listener that listens outside loopback
 and accepts sign-in without encryption produces a warning in the startup log and in the Diagnostics tab:
-`... accepts passwords without TLS from the network`. This applies to TLS mode `None` and to the default POP3 with
-`StartTls` when `Pop3SecureConnectionRequired=false` (the client may skip STARTTLS). A listener only on
-127.0.0.1/::1 is not reported. The warning goes away after adding a listener with TLS and turning off the default one, after
+`... accepts passwords without TLS from the network`. This applies to TLS mode `None` and to `StartTls` when
+`ImapSecureConnectionRequired` or `Pop3SecureConnectionRequired` is `false` (the client may skip STARTTLS). A listener only on
+127.0.0.1/::1 is not reported. The warning goes away after setting a TLS mode, after
 changing the address to loopback, or after enforcing encryption.
 
 ## Additional listeners
@@ -32,8 +34,8 @@ Stored in the database, created in the panel:
 | TLS | `None`, `StartTls`, `ImplicitTls`; certificate shared from the settings (file, certificate store or self-signed) |
 | Enabled | a disabled listener does not hold the port |
 
-Every listener has the same sign-in and ACL rules as the default one. IMAP with TLS on a separate port is the recommended way
-to keep account passwords from travelling in clear text.
+Every listener has the same sign-in and ACL rules as the default one. A new IMAP or POP3 listener is encrypted
+(`StartTls`) unless the administrator chooses `None`.
 
 ## Safe changes (rollback)
 

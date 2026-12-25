@@ -20,7 +20,7 @@ Access: **user** = every signed-in account, session or [token](wiki:api-authenti
 | `GET /api/admin/listeners` | admin | listeners with `status`, `lastError`, `version` |
 | `GET /api/admin/listeners/{id}` | admin | listeners with `status`, `lastError`, `version` |
 | `POST /api/admin/listeners/validate?id=` | admin | check and trial bind, no change |
-| `POST /api/admin/listeners` | admin | `{ "name", "protocol": "SMTP"/"IMAP"/"POP3", "bindAddress", "port", "enabled", "tlsMode": "None"/"StartTls"/"ImplicitTls" }` |
+| `POST /api/admin/listeners` | admin | `{ "name", "protocol": "SMTP"/"IMAP"/"POP3", "bindAddress", "port", "enabled", "tlsMode": "None"/"StartTls"/"ImplicitTls" }`; without `tlsMode` IMAP and POP3 get `StartTls` |
 | `PUT /api/admin/listeners/{id}` | admin | same plus `expectedVersion`; 409 on a stale version or a failed start (the previous configuration keeps running) |
 | `DELETE /api/admin/listeners/{id}?expectedVersion=` | admin | delete |
 | `GET /api/admin/tls-certificate` | admin | state, source, certificate data, warnings, `canUpload`, `canRestore` |

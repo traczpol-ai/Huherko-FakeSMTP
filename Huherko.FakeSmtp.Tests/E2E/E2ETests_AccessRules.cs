@@ -66,7 +66,7 @@ namespace Huherko.FakeSmtp.Tests.E2E
         private string[] Pop3Subjects(E2ETestContext context)
         {
             using var pop3 = CreatePop3ClientWithLogging();
-            pop3.Connect(context.Pop3Host == "localhost" ? "127.0.0.1" : context.Pop3Host, context.Pop3PortNumber, SecureSocketOptions.None);
+            pop3.Connect(context.Pop3Host == "localhost" ? "127.0.0.1" : context.Pop3Host, context.Pop3PortNumber, SecureSocketOptions.StartTls);
             pop3.Authenticate("alice", Own);
             string[] subjects = Enumerable.Range(0, pop3.Count).Select(i => pop3.GetMessage(i).Subject).OrderBy(s => s).ToArray();
             pop3.Disconnect(true);
@@ -141,7 +141,7 @@ namespace Huherko.FakeSmtp.Tests.E2E
                     await hub.StartAsync();
 
                     using var imap = CreateImapClientWithLogging();
-                    imap.Connect("localhost", context.ImapPortNumber, SecureSocketOptions.None);
+                    imap.Connect("localhost", context.ImapPortNumber, SecureSocketOptions.StartTls);
                     imap.Authenticate("alice", Own);
                     imap.Inbox.Open(FolderAccess.ReadOnly);
                     ImapSubjects(imap.Inbox).Should().Equal("for-alice");

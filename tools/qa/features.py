@@ -33,11 +33,11 @@ FEATURES = [
     # ---- other protocols ---------------------------------------------------------------------------------------
     ("IMAP.login_list_fetch", "IMAP", "IMAP login, list, select, search, fetch", "Server/ImapServer.cs, Server/Imap", ["Acl.ImapAcl", "Tests.ImapSearch", "Tests.ImapFolderNames", "Tests.ImapUid", "Listeners.ImapPop3"]),
     ("IMAP.bad_credentials", "IMAP", "IMAP rejects bad credentials", "Server/Imap/SessionHandler.cs", ["Acl.ImapAnonymousAccess"]),
-    ("IMAP.secure_required_default", "IMAP", "IMAP refuses plaintext login when TLS is offered", "Server/Imap/SessionHandler.cs", ["Listeners.ImapDefaultListenerTls"]),
+    ("IMAP.secure_required_default", "IMAP", "IMAP is encrypted by default and refuses plaintext login", "Server/Imap/SessionHandler.cs", ["Listeners.ImapDefaultListenerTls"]),
     ("IMAP.starttls", "IMAP", "IMAP STARTTLS", "Server/ImapServer.cs", ["Listeners.ImapDefaultListenerTls"]),
     ("POP3.login_list_retr_dele", "POP3", "POP3 login, STAT, LIST, RETR, UIDL, DELE", "Server/Pop3Server.cs", ["Pop3.", "Acl.Pop3Acl"]),
     ("POP3.bad_credentials", "POP3", "POP3 rejects bad credentials", "Server/Pop3", ["Acl.Pop3AclAnonymous", "Pop3.CommandHandlers"]),
-    ("POP3.secure_required_default", "POP3", "POP3 refuses USER/PASS before STLS", "Server/Pop3/Pop3Security.cs", ["Acl.Pop3AclSecureConnection"]),
+    ("POP3.secure_required_default", "POP3", "POP3 is encrypted by default and refuses USER/PASS before STLS", "Server/Pop3/Pop3Security.cs", ["Acl.Pop3AclSecureConnection"]),
     ("POP3.stls", "POP3", "POP3 STLS", "Server/Pop3Server.cs", ["Acl.Pop3AclSecureConnection"]),
     # ---- relay / sending ---------------------------------------------------------------------------------------
     ("RELAY.default_deny", "Relay", "No relay rule means nothing leaves", "Server/Relay", ["Relay.RelayRuleEngine", "Relay.ExternalRelay"]),
@@ -214,7 +214,7 @@ FEATURES = [
     ("CONFIG.api_rate_limit", "Configuration", "ApiRateLimitPerMinute lets exactly N requests through, then 429", "Server/Http/ApiRateLimiter.cs", []),
     ("CONFIG.tls_starttls", "Configuration", "TlsMode StartTls completes a handshake and delivers", "Server/Tls", []),
     ("CONFIG.tls_implicit", "Configuration", "TlsMode ImplicitTls accepts only TLS", "Server/Tls", []),
-    ("CONFIG.no_tls_by_default", "Configuration", "Default offers no STARTTLS", "ServerOptions", []),
+    ("CONFIG.no_tls_by_default", "Configuration", "SMTP offers no STARTTLS by default", "ServerOptions", []),
     ("CONFIG.appsettings_file", "Configuration", "appsettings.json in the data directory is read", "Program.cs", []),
     ("CONFIG.invalid_values", "Configuration", "Invalid values fail fast with a message", "Program.cs", []),
     ("CONFIG.port_conflict", "Configuration", "Occupied SMTP port is logged FTL and health says degraded", "Server/FakeSmtpServer.cs", []),
@@ -294,5 +294,5 @@ OBSERVATIONS = [
     {"id": "QA-O1", "title": "The stored message source lacks the final line break before the DATA terminator (harmless for MIME readers); not changed."},
     {"id": "QA-O2", "title": "SMTP delivery throughput is about 240 messages/s regardless of connection count: storage is serialised by a single worker queue (by design); not changed."},
     {"id": "QA-O5", "title": "The Messages/Sessions tabs keep their hidden tables in the DOM; selectors must be scoped to the active pane (test-only note)."},
-    {"id": "QA-O6", "title": "Plain-text IMAP/POP3 login is refused only when the listener can offer TLS; a listener with TLS mode None accepts it and logs a warning (by design)."},
+    {"id": "QA-O6", "title": "IMAP and POP3 are encrypted by default (ADR-099). Plain-text login works only when an administrator sets the TLS mode None or turns off Require Secure Connection; the log then has a warning (by design)."},
 ]

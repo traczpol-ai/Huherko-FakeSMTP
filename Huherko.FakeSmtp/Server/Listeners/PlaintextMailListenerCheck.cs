@@ -12,9 +12,10 @@ namespace Huherko.FakeSmtp.Server.Listeners
     {
         /// <summary>
         /// <c>true</c>, gdy listener IMAP/POP3 słucha poza loopback i dopuszcza logowanie bez szyfrowania: tryb TLS
-        /// <c>None</c>, albo POP3 z <c>StartTls</c> bez <c>Pop3SecureConnectionRequired</c> (listener domyślny).
+        /// <c>None</c>, albo <c>StartTls</c> bez wymogu szyfrowania (<c>ImapSecureConnectionRequired</c>/<c>Pop3SecureConnectionRequired</c>,
+        /// ustawienie obowiązuje listenery domyślne i dodatkowe).
         /// </summary>
-        public static bool AcceptsPlaintextPasswordsFromNetwork(string protocol, string bindAddress, string tlsMode, bool isDefault,
+        public static bool AcceptsPlaintextPasswordsFromNetwork(string protocol, string bindAddress, string tlsMode,
             ServerOptions options)
         {
             bool mail = string.Equals(protocol, "IMAP", StringComparison.OrdinalIgnoreCase)
@@ -29,7 +30,7 @@ namespace Huherko.FakeSmtp.Server.Listeners
                 return true;
             }
 
-            if (!isDefault || !string.Equals(tlsMode, nameof(TlsMode.StartTls), StringComparison.OrdinalIgnoreCase))
+            if (!string.Equals(tlsMode, nameof(TlsMode.StartTls), StringComparison.OrdinalIgnoreCase))
             {
                 return false;
             }
@@ -44,7 +45,7 @@ namespace Huherko.FakeSmtp.Server.Listeners
         public static bool AcceptsPlaintextPasswordsFromNetwork(ListenerSpec spec, ServerOptions options) =>
             spec != null
             && AcceptsPlaintextPasswordsFromNetwork(spec.Protocol.ToString(), (spec.BindAddress ?? spec.EffectiveAddress)?.ToString(),
-                spec.TlsMode.ToString(), spec.IsDefault, options);
+                spec.TlsMode.ToString(), options);
 
         /// <summary>Komunikat ostrzeżenia dla listenera.</summary>
         public static string Warning(ListenerSpec spec) =>
@@ -53,7 +54,7 @@ namespace Huherko.FakeSmtp.Server.Listeners
         /// <summary>Komunikat ostrzeżenia (diagnostyka i log startu), bez danych wrażliwych.</summary>
         public static string Warning(string protocol, string name, string bindAddress, int port) =>
             $"{protocol} listener {name} ({bindAddress}:{port}) accepts passwords without TLS from the network. "
-            + "Add a listener with TLS (Listeners tab) and disable this one, bind it to 127.0.0.1, or restrict it with the firewall.";
+            + "Set its TLS mode to STARTTLS or Implicit TLS and turn on Require Secure Connection, or bind it to 127.0.0.1.";
 
         public static bool IsLoopback(string bindAddress)
         {

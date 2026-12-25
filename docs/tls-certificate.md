@@ -38,8 +38,8 @@ Warnings (the certificate can still be applied): short validity (less than 30 da
 `HostName`, a self-signed certificate, several certificates with a key in one file (the first one meant
 for a server is used), Key Usage without digital signature and key encipherment, TLS turned off.
 
-**Turning TLS on.** If TLS is off (the default `TlsMode=None`), an uploaded certificate takes effect only after turning on
-a TLS mode in **Settings** (SMTP: STARTTLS or TLS from the first byte; POP3 separately) or on listeners with TLS in the
+**Turning TLS on.** IMAP and POP3 are encrypted by default and use an uploaded certificate at once. For SMTP (the default is
+`TlsMode=None`) it takes effect only after turning on a TLS mode in **Settings** (STARTTLS or TLS from the first byte) or on listeners with TLS in the
 **Listeners** tab.
 
 ## What happens to the file and the password

@@ -96,6 +96,25 @@ namespace Huherko.FakeSmtp.Tests.E2E.WebUI
                 await row.Locator(".listener-delete").ClickAsync();
                 await page.Locator(".el-message-box button", new PageLocatorOptions { HasTextString = "Delete" }).ClickAsync();
                 await Assertions.Expect(table).Not.ToContainTextAsync("Partner SMTP");
+
+                // ADR-099: a new IMAP listener is encrypted; without TLS it is saved only when the administrator accepts the risk.
+                await page.Locator("#listeners-new").ClickAsync();
+                await dialog.Locator("#listener-protocol .el-radio", new LocatorLocatorOptions { HasTextString = "IMAP" }).ClickAsync();
+                await Assertions.Expect(dialog.Locator(".el-form-item", new LocatorLocatorOptions { Has = page.Locator("#listener-tls") })).ToContainTextAsync("STARTTLS");
+                await dialog.Locator("#listener-name").FillAsync("Open IMAP");
+                await dialog.Locator("#listener-port").FillAsync(FreePort().ToString());
+                await dialog.Locator(".el-form-item .el-select").ClickAsync();
+                await page.Locator(".el-select-dropdown__item:visible", new PageLocatorOptions { HasTextString = "None" }).ClickAsync();
+                var risk = page.Locator(".el-message-box", new PageLocatorOptions { HasTextString = "without encryption" });
+                await dialog.Locator("#listener-submit").ClickAsync();
+                await risk.Locator("button", new LocatorLocatorOptions { HasTextString = "Cancel" }).ClickAsync();
+                await Assertions.Expect(risk).ToBeHiddenAsync();
+                await Assertions.Expect(dialog).ToBeVisibleAsync();
+                await Assertions.Expect(table).Not.ToContainTextAsync("Open IMAP");
+                await dialog.Locator("#listener-submit").ClickAsync();
+                await risk.Locator("button", new LocatorLocatorOptions { HasTextString = "Accept the risk" }).ClickAsync();
+                await Assertions.Expect(dialog).ToBeHiddenAsync();
+                await Assertions.Expect(table).ToContainTextAsync("Open IMAP");
             });
         }
     }

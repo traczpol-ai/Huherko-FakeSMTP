@@ -23,7 +23,7 @@ POP3 is meant for scripts and old programs. For daily work use [IMAP](wiki:imap-
 | Option | Default | Setting |
 | --- | --- | --- |
 | Port, empty = off | 110; off in the Windows installer | `ServerOptions:Pop3Port` |
-| TLS mode | None | `ServerOptions:Pop3TlsMode` |
+| TLS mode | STARTTLS | `ServerOptions:Pop3TlsMode` |
 | Require Secure Connection | on; matters only with a TLS mode | `ServerOptions:Pop3SecureConnectionRequired` |
 | Deleting with `DELE` | off | `ServerOptions:Pop3DeleteEnabled`, not in the panel |
 | Anonymous access | off | `ServerOptions:Pop3AllowAnonymous`, not in the panel |
@@ -33,8 +33,9 @@ Commands: `USER`, `PASS`, `AUTH`, `STAT`, `LIST`, `UIDL`, `RETR`, `TOP`, `DELE`,
 ## Example
 
 ```python
-import poplib
-p = poplib.POP3("localhost", 110)
+import poplib, ssl
+p = poplib.POP3("mail-test.example", 110)
+p.stls(ssl.create_default_context())   # checks the certificate
 p.user("alice")
 p.pass_("correct horse battery staple")
 print(p.stat())
@@ -58,4 +59,4 @@ p.quit()
 
 ## Security
 
-Without TLS the password travels in readable form. Reading is recorded in the [read log](wiki:read-log).
+The connection is encrypted by default. Only an administrator can turn that off and has to [accept the risk](wiki:mail-tls): without TLS the password travels in readable form. Reading is recorded in the [read log](wiki:read-log).

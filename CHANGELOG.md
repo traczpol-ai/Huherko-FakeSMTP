@@ -9,9 +9,11 @@ Requirements (unchanged since 1.0.8): Windows 10 1809 / Server 2019+, x64, Power
 ## [Unreleased]
 
 ### Breaking changes
+- **IMAP and POP3 are encrypted by default (STARTTLS)**: `ImapTlsMode` and `Pop3TlsMode` are now `StartTls` instead of `None`, on the same ports. A password is accepted only over an encrypted connection. This also applies after an update, unless the settings contain an explicit `None`. Mail programs that use "no encryption" must be set to STARTTLS. Without your own certificate the server uses its self-signed one, which mail programs may warn about; install a certificate in Settings, TLS certificate. An administrator can turn the encryption off per protocol: the panel asks to accept the risk, the change is in the audit log, and the server log and Diagnostics keep warning.
 - Docker: the first start creates the account `admin`, so the page `/setup` is closed in a new container. To use `/setup` with the one-time token as before, set `ServerOptions__CreateInitialAdministrator=false`.
 
 ### Added
+- New IMAP and POP3 listeners start with STARTTLS, also in the API when `tlsMode` is missing; the mode None asks the administrator to accept the risk.
 - Every installation ends with an administrator account. The page in the MSI wizard can no longer be skipped. A silent installation without `ADMIN_PASSWORD`, `install-service.ps1` in a session without a console and the first start of a container create the account `admin` with a random one-time password in the file `initial-admin-password.txt` in the data directory. Only the service account and administrators can read the file, the password has to be changed at the first sign-in, and the file is deleted then. Existing accounts are never changed.
 - `--bootstrap-admin --generate-password` and `install-service.ps1 -GenerateAdminPassword` do the same on demand. `-SkipBootstrap` is obsolete and works like `-GenerateAdminPassword`.
 - Linux, macOS and Docker: the keys of the session cookies are encrypted on the disk. The program creates the certificate for it at the first start, outside the data directory and readable only for its own account; an own PFX file can be set with `SessionKeys:CertificatePath` and `SessionKeys:CertificatePassword`. The warning "No XML encryptor configured" is gone. On Windows nothing changes, the system already encrypts these keys. Everybody signs in once again after the update. In Docker, mount a second volume at `/fakesmtp-keys` (see `docker-compose.yml`); with both volumes, sessions now survive a new container.
@@ -20,6 +22,10 @@ Requirements (unchanged since 1.0.8): Windows 10 1809 / Server 2019+, x64, Power
 - Indirect libraries that their parent packages still kept at older versions are raised too: NSec.Cryptography 26.4.0 with libsodium 1.0.22 (passkeys), Microsoft.Bcl.Memory 11.0.1, FSharp.Core 11.0.102 and TextMateSharp 3.0.2 (terminal interface); in the desktop app also Microsoft.Extensions.Http, Microsoft.Win32.SystemEvents, System.Drawing.Common and System.Formats.Cbor 11.0.1. The panel is built with vite 8.4.6. An obsolete reference to a code generation tool from 2017 is removed.
 
 ### Fixed
+- A broken TLS certificate no longer stops an SMTP listener that does not use TLS.
+- The warning about clear-text passwords also covers additional STARTTLS listeners when Require Secure Connection is off.
+- Installer: `TLS_MODE=None` (`-TlsMode None`) turns TLS off for SMTP only, not for IMAP and POP3 as well.
+- Linux: the key file of the self-signed certificate can be read only by the account of the program.
 - The page **API (Swagger)** was empty, because the browser blocked its start script. It works again.
 - The session view and the server log left a listener behind each time they were opened, so an open panel did more and more repeated work. They remove it now.
 - The types of the panel code are checked in CI; the check had never worked because of its configuration, and the errors it found are fixed.

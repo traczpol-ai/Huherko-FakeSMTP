@@ -21,7 +21,7 @@ related: security-model, panel-https, mail-tls, backup-and-restore
 
 ## Mail
 
-- IMAP and POP3 are off if nobody uses them; otherwise they have [TLS](wiki:mail-tls).
+- IMAP and POP3 are off if nobody uses them; otherwise their [encryption](wiki:mail-tls) stays on.
 - [Relay](wiki:relay) is off, or its rules name exact recipients.
 - "Allow Any Credentials" is off if only known applications may send.
 

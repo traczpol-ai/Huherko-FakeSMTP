@@ -336,6 +336,13 @@ jobs:
             $c = New-CiTcpClient 143
             $s = $c.GetStream(); $rd = New-Object IO.StreamReader($s); $wr = New-Object IO.StreamWriter($s); $wr.NewLine = "`r`n"; $wr.AutoFlush = $true
             $null = $rd.ReadLine()
+            # ADR-099: IMAP is encrypted by default, the password is accepted only after STARTTLS.
+            $wr.WriteLine('a0 STARTTLS')
+            do { $l = $rd.ReadLine() } while ($l -notmatch '^a0 ')
+            if ($l -notmatch '^a0 OK') { $c.Dispose(); throw "IMAP STARTTLS: $l" }
+            $ssl = New-Object Net.Security.SslStream($s, $false, ([Net.Security.RemoteCertificateValidationCallback] { $true }))
+            $ssl.AuthenticateAsClient('localhost')
+            $rd = New-Object IO.StreamReader($ssl); $wr = New-Object IO.StreamWriter($ssl); $wr.NewLine = "`r`n"; $wr.AutoFlush = $true
             $wr.WriteLine("a1 LOGIN `"$user`" `"$pass`"")
             do { $l = $rd.ReadLine() } while ($l -notmatch '^a1 ')
             if ($l -notmatch '^a1 OK') { $c.Dispose(); throw "IMAP LOGIN: $l" }

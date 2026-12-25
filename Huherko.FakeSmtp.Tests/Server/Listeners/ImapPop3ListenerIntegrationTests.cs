@@ -24,7 +24,7 @@ namespace Huherko.FakeSmtp.Tests.Server.Listeners
     {
         private const string Password = "Listener-Haslo-Zielone-2026";
 
-        private static ListenerInput Input(string protocol, int port, string name = "Extra", string tls = null) =>
+        private static ListenerInput Input(string protocol, int port, string name = "Extra", string tls = "None") =>
             new() { Name = name, Protocol = protocol, BindAddress = "127.0.0.1", Port = port, TlsMode = tls };
 
         private static void Seed(AclWorld world)
