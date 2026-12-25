@@ -47,6 +47,12 @@ def test_each_rule_finds_its_violation(old, new, expected):
     assert any(expected in p for p in problems), problems
 
 
+@pytest.mark.parametrize("extra,found", [("", False), ("          path: previous\n", True)])
+def test_a_local_action_needs_a_checkout_of_this_repository(extra, found):
+    text = GOOD.replace("persist-credentials: false\n", "persist-credentials: false\n" + extra).rstrip() + "\n      - uses: ./.github/actions/example\n"
+    assert any("before this repository is checked out" in p for p in workflow_policy.check_workflow("x.yml", text)) == found
+
+
 def test_a_test_file_that_no_workflow_starts_is_found():
     problems, _ = workflow_policy.check_tests("")
     assert any("test_api_sweep.py is started by no workflow" in p for p in problems)

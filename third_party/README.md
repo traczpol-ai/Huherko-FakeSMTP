@@ -33,6 +33,7 @@ files in [`wix-patches/`](wix-patches/) and are applied when WiX is built.
 | Patch | What it changes |
 |---|---|
 | `0001-remove-osmf-eula-gate.patch` | Removes the three OSMF EULA acceptance checks that raise error `WIX7015`: the `wix` command line, `CheckLicenseAcceptance.targets` (shipped in the `WixToolset.Dtf.*` and extension packages) and `WixToolset.Sdk`. Nothing else changes. |
+| `0002-package-readme.patch` | Adds the README of WiX to the NuGet packages that have none, so that packing them gives no "missing a readme" warning. No code changes. |
 
 Patches are applied in name order with `git apply`. A patch that no longer applies after an update stops the build.
 
@@ -85,6 +86,9 @@ git diff --cached --stat -- third_party/wix   # what changed upstream
 The script clones the tag, replaces `third_party/wix` with its files, updates `wix-source.json`, checks that every
 patch still applies (`git apply --check`) and stages the result (`git add -f`, because upstream tracks some files that
 this repository's `.gitignore` would skip, such as `build/` folders and test `.msi` files). Then:
+
+The folder `src/test/wix/TestData/CsprojWebApplicationNetFx` is left out of the copy (the script removes it): a sample web
+project of the WiX tests that refers to old libraries with known vulnerabilities. Nothing here builds it.
 
 1. review the staged diff of `third_party/wix` (this is the reason for the copy),
 2. commit the update alone, with the old and new tag in the message, so the commit diff is the upstream diff,

@@ -13,6 +13,7 @@ Requirements (unchanged since 1.0.8): Windows 10 1809 / Server 2019+, x64, Power
 
 ### Added
 - New IMAP and POP3 listeners start with STARTTLS, also in the API when `tlsMode` is missing; the mode None asks the administrator to accept the risk.
+- Linux, macOS and Docker: the keys of the session cookies are encrypted on the disk. The program creates the certificate for it at the first start, outside the data directory and readable only for its own account; an own PFX file can be set with `SessionKeys:CertificatePath` and `SessionKeys:CertificatePassword`. The warning "No XML encryptor configured" is gone. On Windows nothing changes, the system already encrypts these keys. Everybody signs in once again after the update. In Docker, mount a second volume at `/fakesmtp-keys` (see `docker-compose.yml`); with both volumes, sessions now survive a new container.
 
 ### Changed
 - Indirect libraries that their parent packages still kept at older versions are raised too: NSec.Cryptography 26.4.0 with libsodium 1.0.22 (passkeys), Microsoft.Bcl.Memory 11.0.1, FSharp.Core 11.0.102 and TextMateSharp 3.0.2 (terminal interface); in the desktop app also Microsoft.Extensions.Http, Microsoft.Win32.SystemEvents, System.Drawing.Common and System.Formats.Cbor 11.0.1. The panel is built with vite 8.4.6. An obsolete reference to a code generation tool from 2017 is removed.
@@ -22,9 +23,17 @@ Requirements (unchanged since 1.0.8): Windows 10 1809 / Server 2019+, x64, Power
 - The warning about clear-text passwords also covers additional STARTTLS listeners when Require Secure Connection is off.
 - Installer: `TLS_MODE=None` (`-TlsMode None`) turns TLS off for SMTP only, not for IMAP and POP3 as well.
 - Linux: the key file of the self-signed certificate can be read only by the account of the program.
+- The page **API (Swagger)** was empty, because the browser blocked its start script. It works again.
+- The session view and the server log left a listener behind each time they were opened, so an open panel did more and more repeated work. They remove it now.
+- The types of the panel code are checked in CI; the check had never worked because of its configuration, and the errors it found are fixed.
 - Message counters are much faster in a large mailbox (PERF-002). Every folder of every mailbox was counted with its own two queries, and each of them walked all messages. The messages in scope are now read once, from an index that holds everything the counters need. At 100,000 messages one refresh takes about 0.07 s instead of 1.2 s for an administrator and 0.11 s instead of 2.5 s for a user with an access rule; when the account has also read, moved and removed most of the messages, about 0.35 s instead of 4 to 5 s. The numbers shown are the same.
 
+### Security
+- The Content-Security-Policy of the panel no longer allows inline styles or files from other servers. A message is shown in a page with its own policy; when an administrator shows the original message, its remote images still appear. See [docs/panel-csp.md](docs/panel-csp.md).
+- Policy violations are reported with `report-to` instead of the deprecated `report-uri`, and they still arrive over plain HTTP. The report format of Safari is understood as well.
+
 ### Upgrade notes
+- Linux, macOS and Docker: everybody signs in once again, and Docker needs the second volume `/fakesmtp-keys` to keep sessions over a new container (see above). Nothing to do on Windows.
 - One database migration, `AddMessageCountersIndex`, replaces an index automatically at the first start; on a very large database this can take a few seconds.
 
 ## [1.1.0] - 2026-12-24

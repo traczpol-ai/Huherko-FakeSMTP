@@ -32,6 +32,7 @@ on:
 
 permissions:
   contents: read
+  actions: read   # to download the artifacts of the run
 
 concurrency:
   group: qa-functional-${{ github.ref }}-${{ github.event_name }}
@@ -143,7 +144,7 @@ jobs:
           - layer: api
             files: tests/test_api_messages.py tests/test_api_admin.py tests/test_admin_more.py tests/test_admin_operations.py tests/test_api_sweep.py tests/test_api_boundary_sweep.py tests/test_exports.py tests/test_relay_send.py
           - layer: smtp
-            files: tests/test_smtp_flow.py tests/test_imap_pop3.py tests/test_bcc_permission.py
+            files: tests/test_smtp_flow.py tests/test_imap_pop3.py tests/test_bcc_permission.py tests/test_session_keys.py
           - layer: ui
             files: tests/test_ui.py tests/test_ui_forms.py tests/test_ui_relay_rules.py tests/test_ui_csp.py tests/test_ui_edges.py tests/test_ui_passkeys.py tests/test_ui_wiki.py
           - layer: regression-recovery
@@ -155,7 +156,7 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
         with:
           dotnet-version: '11.0.x'
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+      - uses: ./.github/actions/download-artifact
         with:
           name: qa-app
           path: out/app
@@ -211,7 +212,7 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
         with:
           dotnet-version: '11.0.x'
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+      - uses: ./.github/actions/download-artifact
         with:
           name: qa-app
           path: out/app
@@ -256,7 +257,7 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
         with:
           dotnet-version: '11.0.x'
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+      - uses: ./.github/actions/download-artifact
         with:
           name: qa-app
           path: out/app
@@ -331,7 +332,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+      - uses: ./.github/actions/download-artifact
         with:
           path: results
       - name: Gate

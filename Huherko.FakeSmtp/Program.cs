@@ -206,7 +206,7 @@ namespace Huherko.FakeSmtp
                     Environment.Exit(1);
                 }
             }
-            catch (DatabaseFileException ex)
+            catch (Exception ex) when (ex is DatabaseFileException or SessionKeyCertificateException)
             {
                 Log.Fatal(ex.Message);
                 Environment.Exit(1);
@@ -287,7 +287,7 @@ namespace Huherko.FakeSmtp
 
             _log.Information("Install location: {installpath}", Directory.GetCurrentDirectory());
 
-            var host = BuildWebHost(args.Where(arg => arg != "--service").ToArray(), cmdLineOptions, commandLineOptions);
+            var host = BuildWebHost(args.Where(arg => arg != "--service").ToArray(), cmdLineOptions, commandLineOptions, runServer: true);
 
 
 
@@ -471,7 +471,8 @@ namespace Huherko.FakeSmtp
             throw new ApplicationException($"Unable to find wwwroot in either '{installLocation}' or the CWD '{cwd}'");
         }
 
-        private static IHost BuildWebHost(string[] args, CommandLineOptions cmdLineOptions, MapOptions<CommandLineOptions> commandLineOptions)
+        private static IHost BuildWebHost(string[] args, CommandLineOptions cmdLineOptions, MapOptions<CommandLineOptions> commandLineOptions,
+            bool runServer = false)
         {
             var contentRoot = GetContentRoot();
             var dataDir = GetOrCreateDataDir(cmdLineOptions, contentRoot);
@@ -579,6 +580,11 @@ namespace Huherko.FakeSmtp
                     services.AddHostedService(sp => sp.GetRequiredService<Huherko.FakeSmtp.Server.Pop3.Pop3Server>());
                 });
             });
+
+            if (runServer)
+            {
+                builder.ConfigureServices(services => new SessionKeyProtection(config, dataDir, _log).AddTo(services)); // ADR-098
+            }
 
             builder.UseWindowsService(s => s.ServiceName = "HuherkoFakeSMTP");
 

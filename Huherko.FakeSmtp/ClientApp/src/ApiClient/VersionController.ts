@@ -9,7 +9,7 @@ export default class VersionController {
     }
 
     public async getVersion(): Promise<VersionInfo> {
-        return (await axios.get(this.getVersion_url(), null || undefined))
+        return (await axios.get(this.getVersion_url(), undefined))
             .data as VersionInfo;
     }
 }

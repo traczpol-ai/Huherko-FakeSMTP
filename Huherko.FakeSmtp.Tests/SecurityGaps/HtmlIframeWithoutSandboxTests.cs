@@ -45,9 +45,9 @@ namespace Huherko.FakeSmtp.Tests.SecurityGaps
             Assert.NotEmpty(iframes);
             foreach (Match iframe in iframes)
             {
-                if (iframe.Value.Contains("data-preview=\"pdf\""))
+                if (iframe.Value.Contains("data-preview=\"pdf\"") || iframe.Value.Contains("data-preview=\"host\""))
                 {
-                    continue;
+                    continue; // the host page has its own test below
                 }
 
                 var sandbox = Regex.Match(iframe.Value, @"\ssandbox=""([^""]*)""");
@@ -57,6 +57,21 @@ namespace Huherko.FakeSmtp.Tests.SecurityGaps
                 Assert.DoesNotContain("allow-forms", sandbox.Groups[1].Value);
                 Assert.DoesNotContain("allow-top-navigation", sandbox.Groups[1].Value);
             }
+        }
+
+        [Fact]
+        public void HostPage_RunsNoScripts_AndKeepsTheMessageInAnOpaqueOrigin()
+        {
+            var hostFrame = Regex.Match(FindComponent("messageviewhtml.vue"), @"<iframe\b[^>]*data-preview=""host""[^>]*>", RegexOptions.IgnoreCase);
+            Assert.True(hostFrame.Success);
+            Assert.DoesNotContain("allow-scripts", hostFrame.Value);
+            Assert.DoesNotContain("allow-forms", hostFrame.Value);
+            Assert.DoesNotContain("allow-top-navigation", hostFrame.Value);
+
+            var page = FindComponent(Path.Combine("..", "..", "public", "preview-frame.html"));
+            var inner = Assert.Single(Regex.Matches(page, @"<iframe\b[^>]*>", RegexOptions.IgnoreCase));
+            Assert.Contains(@"sandbox=""allow-popups allow-popups-to-escape-sandbox""", inner.Value);
+            Assert.DoesNotContain("<script", page, StringComparison.OrdinalIgnoreCase);
         }
 
         [Fact]

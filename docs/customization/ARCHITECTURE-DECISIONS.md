@@ -1187,6 +1187,38 @@ Sanitised HTML, sandbox, CSP and the Cream/White theme are unchanged. Tests: `te
 
 **Tests.** `Acl/MessageCountersTests` compares the counters with the lists for an administrator and users, and checks the query plan and the number of queries.
 
+## ADR-096: The message preview has a page and a policy of its own
+
+Context: the preview frame is filled with `srcdoc` and inherited the policy of the panel, so the panel had to allow inline styles and every remote host for images, styles and fonts, although only the original (unsanitised) message needs them. The security scan reported both.
+
+Decision:
+- The message sits in a sandboxed `srcdoc` frame inside `preview-frame.html`, a static page with its own, always enforced policy. `?remote=1` selects the variant for the original message, which allows remote images, styles and fonts. Neither variant allows scripts.
+- The policy of the panel allows only its own files. Styles go to CSS files; Ace and Font Awesome use files instead of adding `<style>` elements.
+- Swagger UI gets its own start page (`ApiDocumentationPage`), because the one of NSwag needs an inline script.
+- Violations are reported with `report-to` and with the script `csp-report.js` instead of the deprecated `report-uri`.
+
+Consequences: an XSS in the panel can no longer send data out through an image or a style. The function "show the original message" works as before. A new `<style>` element or `style` attribute in HTML does not work in the panel; `tools/qa/tests/test_ui_csp.py` finds it.
+
+## ADR-098: The session keys are encrypted with a certificate outside Windows
+
+**Context.** ASP.NET Core (Data Protection) writes its keys to `~/.aspnet/DataProtection-Keys`. On Windows DPAPI encrypts them, elsewhere they are readable and the log warns about it at the start. The owner asked for encryption on Linux with a certificate that is created without any action of the administrator, and with an own PFX file as an option (2026-12-24).
+
+**What the keys protect.** The session cookie, the form token and the cookie of a running Entra sign-in, nothing that is stored. Whoever holds the keys can forge a session cookie; whoever loses them signs in again.
+
+**Decision.**
+- The keys move to `session-keys` in the data directory and the certificate stays outside it, so a copy or a backup of the data directory is not enough. The program warns when the certificate is inside.
+- The running server creates the certificate (RSA 3072, file mode 0600) when there is none. There is no Linux installer that could do it, and this also covers Docker and a start by hand. The command line tools never touch the keys, because they may run under another account or without the volume of the certificate.
+- Docker has a second volume, `/fakesmtp-keys`. Without a named volume the certificate ends with the container, and so do the sessions, as before.
+- Keys that are readable or belong to another certificate are deleted at the start. A readable key may have been copied, and the framework would go on using it for up to 90 days. This makes the replacement of a certificate simple: one sign-in, and no setting for old certificates.
+- An own certificate that cannot be used stops the start. When the program cannot store its own one, the keys stay in memory with a warning. It never goes back to readable keys.
+- The former keys in `~/.aspnet` are no longer used. They are not deleted, because other ASP.NET Core programs of the same account share the folder.
+
+**Alternatives.** The TLS certificate of the panel (each renewal would end all sessions, and it is stored in the data directory); keys only in memory (a sign-in after each restart); keys in the database (the same copy problem).
+
+**Limits.** Somebody who can read all files of the service account has both parts.
+
+**Tests.** `Identity/SessionKeyProtectionTests`, `tools/qa/tests/test_session_keys.py` (running program), `tools/qa/docker/test_docker.py`.
+
 ## ADR-099: IMAP and POP3 are encrypted by default, only an administrator turns that off
 
 **Context.** Since audit round 5 a password was refused without TLS, but only on a listener that had a TLS mode, and the default mode was `None`. A new server with IMAP or POP3 therefore still accepted clear-text passwords and only logged a warning (ADR-041). The owner decided (2026-12-24): IMAP and POP3 are always encrypted; an administrator may decide otherwise and then accepts the risk.

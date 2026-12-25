@@ -54,6 +54,7 @@ FEATURES = [
     # ---- accounts ----------------------------------------------------------------------------------------------
     ("AUTH.accounts_passwords", "Accounts", "Local accounts, password policy, lockout", "Server/Identity", ["Identity.AccountService", "Identity.PasswordPolicy", "Identity.AppPasswordHasher", "Identity.UserAdministration", "Identity.WebSession", "Identity.WebAuthorization"]),
     ("AUTH.bootstrap_setup", "Accounts", "First administrator (setup page, CLI, recovery)", "Controllers/SetupController.cs", ["Identity.Setup", "Identity.AdminBootstrap", "Identity.AdminRecovery", "Identity.BootstrapToken"]),
+    ("AUTH.session_keys", "Accounts", "Session keys encrypted with a certificate (Linux, macOS)", "Server/Identity/SessionKeyProtection.cs", ["Identity.SessionKeyProtection"]),
     ("AUTH.passkeys", "Accounts", "Passkeys (WebAuthn)", "Controllers/PasskeysController.cs", ["Identity.Passkey"]),
     ("AUTH.entra", "Accounts", "Microsoft Entra ID sign-in", "Server/Entra", ["Acl.EntraLogin"]),
     ("AUTH.api_tokens", "Accounts", "API tokens and external API gate", "Server/Identity/ApiToken*", ["Identity.ApiToken", "Identity.ExternalApiAccess"]),
@@ -231,6 +232,7 @@ FEATURES = [
     ("DOCKER.restart_keeps_data", "Container", "docker restart keeps the data in the volume", "Dockerfile.linux", []),
     ("DOCKER.crash_recovery", "Container", "docker kill (SIGKILL) after acknowledged mail loses nothing", "Dockerfile.linux", []),
     ("DOCKER.configuration", "Container", "ServerOptions__ environment variables configure the instance", "Dockerfile.linux", []),
+    ("DOCKER.session_keys", "Container", "Session keys are encrypted with a certificate in a second volume; sessions survive a new container", "Dockerfile.linux", []),
     ("DOCKER.read_only_root", "Container", "Runs with a read-only root file system", "Dockerfile.linux", []),
     ("UI.wiki_search", "Wiki", "Search with ranking, typing errors, Polish words and a message without results", "ClientApp/src/wiki/search.ts, wiki.vue", []),
     ("UI.wiki_navigation", "Wiki", "Menu, table of contents, breadcrumbs, previous/next, old addresses, unknown article, '?' links", "wiki.vue, helplink.vue, wiki/legacy.ts", []),

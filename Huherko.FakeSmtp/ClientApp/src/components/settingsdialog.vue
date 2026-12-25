@@ -479,7 +479,7 @@
                                                     </el-input>
                                                 </el-form-item>
                                             </div>
-                                            <el-button type="warning" size="small" @click="mailbox.headerFilters.splice(filterIndex, 1)" :disabled="server.lockedSettings.mailboxes" title="Remove this header filter">
+                                            <el-button type="warning" size="small" @click="mailbox.headerFilters?.splice(filterIndex, 1)" :disabled="server.lockedSettings.mailboxes" title="Remove this header filter">
                                                 <el-icon><Close /></el-icon> Remove
                                             </el-button>
                                         </div>
@@ -511,7 +511,7 @@
                                                     </el-input>
                                                 </el-form-item>
                                             </div>
-                                            <el-button type="warning" size="small" @click="mailbox.sourceFilters.splice(filterIndex, 1)" :disabled="server.lockedSettings.mailboxes" title="Remove this source filter">
+                                            <el-button type="warning" size="small" @click="mailbox.sourceFilters?.splice(filterIndex, 1)" :disabled="server.lockedSettings.mailboxes" title="Remove this source filter">
                                                 <el-icon><Close /></el-icon> Remove
                                             </el-button>
                                         </div>
@@ -831,9 +831,12 @@
                 this.error = null;
                 this.loading = !silent;
 
+                const connection = this.connection;
+                if (!connection) return;
+
                 // Etap 10b: kopia, żeby niezapisane zmiany formularza (np. przełącznik relay) nie zmieniały
                 // współdzielonego obiektu serwera, który pokazują pasek stanu i przyciski Compose/Relay.
-                this.server = JSON.parse(JSON.stringify(await this.connection.getServer())) as Server;
+                this.server = JSON.parse(JSON.stringify(await connection.getServer())) as Server;
                 this.clientSettings = await ClientSettingsManager.getClientSettings();
                 this.initialRelayEnabled = !!this.server.relayEnabled;
                 this.initialMailEncryption = { ...this.server };

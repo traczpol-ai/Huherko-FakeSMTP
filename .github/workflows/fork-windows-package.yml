@@ -29,6 +29,7 @@ on:
 
 permissions:
   contents: read
+  actions: read   # to download the artifacts of the run
 
 concurrency:
   # Osobna grupa na rodzaj zdarzenia i brak anulowania przebiegow tagu: push tagu i utworzenie wydania w GitHub
@@ -250,6 +251,9 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       # Test bez .NET: program jest self-contained, wiec ma dzialac na maszynie bez zadnego runtime'u (blad FAKESMTP-25023 w 1.0.4).
       - name: Usuniecie .NET z runnera (maszyna bez runtime'u)
         shell: pwsh
@@ -260,10 +264,7 @@ jobs:
           if (Test-Path (Join-Path $env:ProgramFiles 'dotnet')) { throw 'Katalog dotnet nadal istnieje' }
           if (Get-Command dotnet -ErrorAction SilentlyContinue) { Write-Warning "dotnet nadal w PATH: $((Get-Command dotnet).Source)" }
 
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        env:
-          # download-artifact@v8 (najnowsze) uzywa wewnetrznie Buffer(); wyciszamy tylko DEP0005.
-          NODE_OPTIONS: --disable-warning=DEP0005
+      - uses: ./.github/actions/download-artifact
         with:
           name: huherko-fakesmtp-win-x64
           path: pkg
@@ -519,10 +520,7 @@ jobs:
         with:
           dotnet-version: '11.0.x'
 
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        env:
-          # download-artifact@v8 (najnowsze) uzywa wewnetrznie Buffer(); wyciszamy tylko DEP0005.
-          NODE_OPTIONS: --disable-warning=DEP0005
+      - uses: ./.github/actions/download-artifact
         with:
           name: app-win-x64
           path: out/app
@@ -533,9 +531,7 @@ jobs:
           dotnet test deploy/windows/msi/CustomActions.Tests -c Release --logger "console;verbosity=normal"
           if ($LASTEXITCODE -ne 0) { throw 'Testy akcji MSI' }
 
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        env:
-          NODE_OPTIONS: --disable-warning=DEP0005
+      - uses: ./.github/actions/download-artifact
         with:
           name: wix-feed
           path: out/wix-feed
@@ -594,6 +590,14 @@ jobs:
           path: out/previous-msi
           key: previous-msi-${{ env.PREVIOUS_COMMIT }}
 
+      # Only the local action of this commit; the sources of the old version go to the folder "previous".
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        if: steps.cache.outputs.cache-hit != 'true'
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/actions/download-artifact
+          sparse-checkout-cone-mode: false
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         if: steps.cache.outputs.cache-hit != 'true'
         with:
@@ -611,10 +615,8 @@ jobs:
         with:
           node-version: '26'
 
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+      - uses: ./.github/actions/download-artifact
         if: steps.cache.outputs.cache-hit != 'true'
-        env:
-          NODE_OPTIONS: --disable-warning=DEP0005
         with:
           name: wix-feed
           path: out/wix-feed
@@ -664,25 +666,17 @@ jobs:
           if (Test-Path (Join-Path $env:ProgramFiles 'dotnet')) { throw 'Katalog dotnet nadal istnieje' }
           if (Get-Command dotnet -ErrorAction SilentlyContinue) { Write-Warning "dotnet nadal w PATH: $((Get-Command dotnet).Source)" }
 
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        env:
-          # download-artifact@v8 (najnowsze) uzywa wewnetrznie Buffer(); wyciszamy tylko DEP0005.
-          NODE_OPTIONS: --disable-warning=DEP0005
+      - uses: ./.github/actions/download-artifact
         with:
           name: huherko-fakesmtp-msi
           path: msi
 
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        env:
-          # download-artifact@v8 (najnowsze) uzywa wewnetrznie Buffer(); wyciszamy tylko DEP0005.
-          NODE_OPTIONS: --disable-warning=DEP0005
+      - uses: ./.github/actions/download-artifact
         with:
           name: msi-upgrade-test
           path: msi-upgrade
 
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        env:
-          NODE_OPTIONS: --disable-warning=DEP0005
+      - uses: ./.github/actions/download-artifact
         with:
           name: previous-msi
           path: msi-released
@@ -734,19 +728,17 @@ jobs:
       cancel-in-progress: false
     permissions:
       contents: write
+      actions: read          # to download the artifacts of the run
     steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        env:
-          # download-artifact@v8 (najnowsze) uzywa wewnetrznie Buffer(); wyciszamy tylko DEP0005.
-          NODE_OPTIONS: --disable-warning=DEP0005
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/download-artifact
         with:
           name: huherko-fakesmtp-win-x64
           path: pkg
 
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        env:
-          # download-artifact@v8 (najnowsze) uzywa wewnetrznie Buffer(); wyciszamy tylko DEP0005.
-          NODE_OPTIONS: --disable-warning=DEP0005
+      - uses: ./.github/actions/download-artifact
         with:
           name: huherko-fakesmtp-msi
           path: pkg
