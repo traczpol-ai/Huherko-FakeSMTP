@@ -27,7 +27,6 @@
     <SetProperty Id="TLS_MODE_UI" Value="[TLS_MODE]" Before="CostFinalize" Sequence="ui" Condition="TLS_MODE=&quot;StartTls&quot; OR TLS_MODE=&quot;ImplicitTls&quot;" />
     <SetProperty Id="WIXUI_EXITDIALOGOPTIONALTEXT" Value="The HuherkoFakeSMTP service is running. Web panel: http://localhost:5000 (with a TLS certificate: https://localhost; only from this computer; to change it: WEB_URLS, WEB_HTTPS). Documentation: [INSTALLDIR]deploy\README.md." Before="CostFinalize" Sequence="ui" Condition="NOT Installed" />
 
-    <Property Id="CREATE_ADMIN" Value="1" />
     <Property Id="WIXUI_INSTALLDIR" Value="INSTALLDIR" />
     <Property Id="FAKESMTP_PRQ_OK" Value="0" />
     <Property Id="TLS_MODE_UI" Value="StartTls" />
@@ -273,27 +272,25 @@
         <Control Id="Title" Type="Text" X="15" Y="6" Width="290" Height="15" Transparent="yes" NoPrefix="yes" Text="{\WixUI_Font_Title}Administrator account" />
         <Control Id="Description" Type="Text" X="25" Y="23" Width="300" Height="15" Transparent="yes" NoPrefix="yes" Text="The first administrator of the Huherko FakeSMTP web panel." />
 
-        <Control Id="CreateAdmin" Type="CheckBox" X="20" Y="52" Width="330" Height="14" Property="CREATE_ADMIN" CheckBoxValue="1" Text="Create the administrator now (recommended)" />
+        <Control Id="Intro" Type="Text" X="20" Y="52" Width="330" Height="14" NoPrefix="yes" Text="Setup creates this account. Choose its password." />
 
         <Control Id="UserLabel" Type="Text" X="20" Y="74" Width="120" Height="12" NoPrefix="yes" Text="Login:" />
         <Control Id="User" Type="Text" X="140" Y="74" Width="150" Height="12" NoPrefix="yes" Text="admin (fixed, cannot be changed)" />
         <Control Id="PassLabel" Type="Text" X="20" Y="96" Width="120" Height="12" NoPrefix="yes" Text="Password:" />
-        <Control Id="Pass" Type="Edit" Password="yes" X="140" Y="94" Width="150" Height="16" Property="ADMIN_PASSWORD" Text="{256}" DisableCondition="NOT CREATE_ADMIN" EnableCondition="CREATE_ADMIN" />
+        <Control Id="Pass" Type="Edit" Password="yes" X="140" Y="94" Width="150" Height="16" Property="ADMIN_PASSWORD" Text="{256}" />
         <Control Id="ConfirmLabel" Type="Text" X="20" Y="118" Width="120" Height="12" NoPrefix="yes" Text="Repeat the password:" />
-        <Control Id="Confirm" Type="Edit" Password="yes" X="140" Y="116" Width="150" Height="16" Property="ADMIN_PASSWORD_CONFIRM" Text="{256}" DisableCondition="NOT CREATE_ADMIN" EnableCondition="CREATE_ADMIN" />
+        <Control Id="Confirm" Type="Edit" Password="yes" X="140" Y="116" Width="150" Height="16" Property="ADMIN_PASSWORD_CONFIRM" Text="{256}" />
 
         <Control Id="Policy" Type="Text" X="20" Y="142" Width="330" Height="40" NoPrefix="yes"
                  Text="Password: at least 12 characters, no space at the beginning or end; it cannot contain the login, be a simple sequence (such as 123456...) or be on the list of trivial passwords." />
         <Control Id="Note" Type="Text" X="20" Y="186" Width="330" Height="40" NoPrefix="yes"
-                 Text="The password is not written to the installer log or to disk; it reaches the program only through standard input. If you skip this, create the administrator later on the /setup page opened from this computer." />
+                 Text="The password is not written to the installer log or to disk; it reaches the program only through standard input. If the data of an earlier installation was kept and already has an administrator, that account and its password stay unchanged." />
 
         <Control Id="BottomLine" Type="Line" X="0" Y="234" Width="370" Height="0" />
         <Control Id="Back" Type="PushButton" X="180" Y="243" Width="56" Height="17" Text="!(loc.WixUIBack)">
           <Publish Event="NewDialog" Value="TlsDlg" />
         </Control>
         <Control Id="Next" Type="PushButton" X="236" Y="243" Width="56" Height="17" Default="yes" Text="!(loc.WixUINext)">
-          <Publish Property="ADMIN_PASSWORD" Value="{}" Order="2" Condition="NOT CREATE_ADMIN" />
-          <Publish Property="ADMIN_PASSWORD_CONFIRM" Value="{}" Order="3" Condition="NOT CREATE_ADMIN" />
           <Publish Property="FAKESMTP_UI_PAGE" Value="admin" Order="4" />
           <Publish Event="DoAction" Value="FakeSmtpValidateUi" Order="5" />
           <Publish Event="SpawnDialog" Value="FakeSmtpErrorDlg" Order="6" Condition="FAKESMTP_UI_VALID&lt;&gt;&quot;1&quot;" />
@@ -301,8 +298,6 @@
           <Publish Property="FAKESMTP_SUM_IMAP" Value="off" Order="8" Condition="NOT IMAP_CHECK" />
           <Publish Property="FAKESMTP_SUM_POP3" Value="on, port [POP3_PORT]" Order="9" Condition="POP3_CHECK" />
           <Publish Property="FAKESMTP_SUM_POP3" Value="off" Order="10" Condition="NOT POP3_CHECK" />
-          <Publish Property="FAKESMTP_SUM_ADMIN" Value="admin" Order="11" Condition="CREATE_ADMIN" />
-          <Publish Property="FAKESMTP_SUM_ADMIN" Value="not created now (later: /setup from this computer)" Order="12" Condition="NOT CREATE_ADMIN" />
           <Publish Property="FAKESMTP_SUM_WEB" Value="[WEB_URLS]" Order="13" Condition="WEB_URLS" />
           <Publish Property="FAKESMTP_SUM_WEB" Value="http://127.0.0.1:5000 (this computer only)" Order="14" Condition="NOT WEB_URLS" />
           <Publish Property="FAKESMTP_SUM_LISTEN" Value="[LISTEN_ADDRESS]" Order="15" Condition="LISTEN_ADDRESS" />
@@ -325,7 +320,7 @@
         <Control Id="Title" Type="Text" X="15" Y="6" Width="290" Height="15" Transparent="yes" NoPrefix="yes" Text="{\WixUI_Font_Title}Summary" />
         <Control Id="Description" Type="Text" X="25" Y="23" Width="300" Height="15" Transparent="yes" NoPrefix="yes" Text="Check the settings. Use Back to change them." />
         <Control Id="Values" Type="Text" X="20" Y="52" Width="330" Height="150" NoPrefix="yes"
-                 Text="Program directory: [INSTALLDIR]&#xD;&#xA;Windows service: HuherkoFakeSMTP (virtual account NT SERVICE\HuherkoFakeSMTP, automatic start)&#xD;&#xA;SMTP: port [SMTP_PORT]&#xD;&#xA;IMAP: [FAKESMTP_SUM_IMAP]&#xD;&#xA;POP3: [FAKESMTP_SUM_POP3]&#xD;&#xA;Listen address: [FAKESMTP_SUM_LISTEN]&#xD;&#xA;Web panel: [FAKESMTP_SUM_WEB]&#xD;&#xA;Firewall - allowed sources: [FIREWALL_REMOTE_ADDRESSES]&#xD;&#xA;TLS: [FAKESMTP_SUM_TLS]&#xD;&#xA;Administrator: [FAKESMTP_SUM_ADMIN]" />
+                 Text="Program directory: [INSTALLDIR]&#xD;&#xA;Windows service: HuherkoFakeSMTP (virtual account NT SERVICE\HuherkoFakeSMTP, automatic start)&#xD;&#xA;SMTP: port [SMTP_PORT]&#xD;&#xA;IMAP: [FAKESMTP_SUM_IMAP]&#xD;&#xA;POP3: [FAKESMTP_SUM_POP3]&#xD;&#xA;Listen address: [FAKESMTP_SUM_LISTEN]&#xD;&#xA;Web panel: [FAKESMTP_SUM_WEB]&#xD;&#xA;Firewall - allowed sources: [FIREWALL_REMOTE_ADDRESSES]&#xD;&#xA;TLS: [FAKESMTP_SUM_TLS]&#xD;&#xA;Administrator: admin" />
         <Control Id="DataNote" Type="Text" X="20" Y="204" Width="330" Height="26" NoPrefix="yes"
                  Text="The data (database, accounts, messages) goes to C:\ProgramData\HuherkoFakeSMTP. It is kept when you update; uninstalling deletes it unless you clear the delete data box in the removal window (silent: KEEP_DATA=1)." />
         <Control Id="BottomLine" Type="Line" X="0" Y="234" Width="370" Height="0" />

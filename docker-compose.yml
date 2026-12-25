@@ -42,6 +42,11 @@ services:
       #Specifies the URLs the web UI will use inside the container.
       - ServerOptions__Urls=http://*:8080
 
+      #The first start creates the account "admin" with a one-time password. Read it with:
+      #  docker compose exec fakesmtp cat /fakesmtp/HuherkoFakeSMTP/initial-admin-password.txt
+      #Uncomment to create the administrator on the page /setup with the one-time token instead.
+      #- ServerOptions__CreateInitialAdministrator=false
+
       #Specifies the server hostname. Used in auto-generated TLS certificate if enabled.
       - ServerOptions__HostName=Huherko FakeSMTP
 

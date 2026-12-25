@@ -35,7 +35,15 @@ Open `http://127.0.0.1:5000`. The data is in `~/.config/HuherkoFakeSMTP`; choose
 
 ## Run it as a service on Linux
 
-Create a unit file for systemd with your own paths and an account without special rights. This example is not part of the automated tests.
+Create the first administrator in the data directory of the service, as the account of the service. The program asks for the password twice; with `--generate-password` it creates a [one-time password](wiki:first-start#one-time-password) instead.
+
+```bash
+sudo install -d -o fakesmtp -g fakesmtp -m 700 /var/lib/huherko-fakesmtp
+cd /opt/huherko-fakesmtp
+sudo -u fakesmtp dotnet Huherko.FakeSmtp.dll --bootstrap-admin --admin-user admin --baseappdatapath=/var/lib/huherko-fakesmtp
+```
+
+Then create a unit file for systemd with your own paths and an account without special rights. This example is not part of the automated tests.
 
 ```ini
 [Unit]

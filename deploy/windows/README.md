@@ -51,7 +51,7 @@ What the installer does:
 | Settings | only those given explicitly: `-WebUrls`, `-SmtpPort`, `-BindAddress`; written to `<DataDir>\appsettings.json` (the same file the Settings panel changes) |
 | IMAP and POP3 | **off by default** (the first installation writes `ImapPort`/`Pop3Port` = `null`). Turn on deliberately: `-EnableImap` (143), `-EnablePop3` (110) or `-ImapPort`/`-Pop3Port <port>`; turn off: `-DisableImap`/`-DisablePop3`. Reinstalling without these parameters does not change their state (for example when turned on in the panel) |
 | TLS certificate | `-TlsCertificatePath <file.pfx>` imports the certificate into `LocalMachine\My` (non-exportable key, read access for the service account) and turns on STARTTLS for SMTP (IMAP and POP3 are encrypted in every installation, without this file with a self-signed certificate); the PFX password only interactively, through `-TlsCertificatePassword` (SecureString) or `-TlsCertificatePasswordFromStdin`, stored nowhere; `-TlsMode None/StartTls/ImplicitTls`. Reinstalling without these parameters keeps the certificate. Details: [MSI installer](../../docs/msi-installer.md#tls-certificate-from-a-pfx-file) |
-| Administrator | only when bootstrap is open (no administrator yet). Reinstalling does not change accounts |
+| Administrator | always `admin`, only when bootstrap is open (no administrator yet). Reinstalling does not change accounts |
 | Firewall | group `HuherkoFakeSMTP`: one rule per port, TCP only, only the Huherko FakeSMTP program, only `-FirewallRemoteAddress` (default `LocalSubnet`) and the `-FirewallProfile` profiles (default Domain, Private). Any, Internet, `0.0.0.0/0` are rejected. Listeners on loopback get no rule |
 | Check | service start and `verify-installation.ps1` |
 
@@ -65,6 +65,10 @@ $cred = Get-Credential admin          # or a PSCredential from SecretManagement
 
 From automation tools (the MSI installer does this) the password can be given as one line on standard input:
 `-AdminPasswordFromStdin`.
+
+With `-GenerateAdminPassword`, or when nobody can be asked (`pwsh -NonInteractive`), the program creates a random one-time password and
+saves it in `<DataDir>\initial-admin-password.txt` (SYSTEM, Administrators and the service account only). It has to be changed at the
+first sign-in, and the file is deleted then. `-SkipBootstrap` is obsolete and works the same: no installation ends without an administrator.
 
 `install-service.ps1` exit codes: `0` success, `10` invalid parameters (before
 any change), `11` the administrator was not created, `12` post-install verification found an error, others = unexpected
@@ -120,9 +124,8 @@ Exit code 1 on any FAIL; `-PassThru` returns objects.
 
 ## Recovering access
 
-Bootstrap closes for good after the first administrator is created (ADR-018). When the administrator was not
-created during installation (`-SkipBootstrap`), create one after the service starts, locally at `http://localhost:5000/setup`
-or with the token from `<DataDir>\bootstrap-token.txt` (only the service account, SYSTEM and Administrators can read the file).
+Bootstrap closes for good after the first administrator is created (ADR-018). When nobody
+can sign in any more, use `Huherko.FakeSmtp.exe --reset-admin-password --admin-user admin --baseappdatapath=<DataDir>` in an elevated console.
 
 ## Script tests
 

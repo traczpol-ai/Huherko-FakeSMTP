@@ -110,6 +110,13 @@ namespace Huherko.FakeSmtp.Server.Settings
         /// dostęp skryptów przez cookie i służy wyłącznie testom i migracji starych integracji.
         /// </summary>
         public bool RequireApiTokenForExternalClients { get; set; } = true;
+
+        /// <summary>
+        /// ADR-097: gdy przy starcie nie ma administratora, serwer sam tworzy konto <c>admin</c> z losowym hasłem w pliku
+        /// <c>initial-admin-password.txt</c> w katalogu danych (zmiana hasła wymagana przy pierwszym logowaniu).
+        /// Włączone w obrazach Dockera, gdzie nie ma osobnego kroku instalacji; poza nimi domyślnie wyłączone.
+        /// </summary>
+        public bool CreateInitialAdministrator { get; set; }
         
         /// <summary>
         /// DEPRECATED: Use mailbox configuration with AuthenticatedUsers property instead for better flexibility.

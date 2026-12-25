@@ -39,10 +39,20 @@ namespace Huherko.FakeSmtp.Server.Identity
         /// <summary>Tworzy administratora i trwale zamyka bootstrap. <c>via</c> ("cli"/"web") trafia do <see cref="SystemState"/>.</summary>
         Task<BootstrapResult> CreateFirstAdministratorAsync(string login, string password, string confirmPassword,
             string via, CancellationToken cancellationToken = default);
+
+        /// <summary>
+        /// ADR-097: creates the administrator with a random one-time password. The password is saved only in the file
+        /// <see cref="IInitialAdminPasswordFile"/> and has to be changed at the first sign-in.
+        /// </summary>
+        Task<BootstrapResult> CreateFirstAdministratorWithGeneratedPasswordAsync(string login, string via,
+            CancellationToken cancellationToken = default);
     }
 
     public class AdminBootstrapService : IAdminBootstrapService
     {
+        /// <summary>Login of an administrator that is created without asking (ADR-067, ADR-097).</summary>
+        public const string DefaultLogin = "admin";
+
         public const int MaxLoginLength = AdminLoginPolicy.MaxLoginLength;
 
         // Serializuje bootstrap w obrębie procesu; między procesami (CLI + działająca usługa)
@@ -54,10 +64,13 @@ namespace Huherko.FakeSmtp.Server.Identity
         private readonly IPasswordPolicy passwordPolicy;
         private readonly IBootstrapTokenStore tokenStore;
         private readonly IAuditLog audit;
+        private readonly IInitialAdminPasswordFile passwordFile;
 
         public AdminBootstrapService(FakeSmtpDbContext dbContext, IAppPasswordHasher passwordHasher,
-            IPasswordPolicy passwordPolicy, IBootstrapTokenStore tokenStore = null, IAuditLog audit = null)
+            IPasswordPolicy passwordPolicy, IBootstrapTokenStore tokenStore = null, IAuditLog audit = null,
+            IInitialAdminPasswordFile passwordFile = null)
         {
+            this.passwordFile = passwordFile;
             this.audit = audit ?? NullAuditLog.Instance;
             this.dbContext = dbContext;
             this.passwordHasher = passwordHasher;
@@ -81,8 +94,24 @@ namespace Huherko.FakeSmtp.Server.Identity
         /// <summary>Reguły loginu administratora; wspólne z instalatorem MSI (<see cref="AdminLoginPolicy"/>).</summary>
         public static IReadOnlyList<string> ValidateLogin(string login) => AdminLoginPolicy.Validate(login);
 
-        public async Task<BootstrapResult> CreateFirstAdministratorAsync(string login, string password,
-            string confirmPassword, string via, CancellationToken cancellationToken = default)
+        public Task<BootstrapResult> CreateFirstAdministratorAsync(string login, string password,
+            string confirmPassword, string via, CancellationToken cancellationToken = default) =>
+            CreateAsync(login, password, confirmPassword, via, generated: false, cancellationToken);
+
+        public Task<BootstrapResult> CreateFirstAdministratorWithGeneratedPasswordAsync(string login, string via,
+            CancellationToken cancellationToken = default)
+        {
+            if (passwordFile == null)
+            {
+                throw new InvalidOperationException("A generated password needs a file to save it in.");
+            }
+
+            string password = InitialAdminPasswordFile.GeneratePassword(passwordPolicy, login);
+            return CreateAsync(login, password, password, via, generated: true, cancellationToken);
+        }
+
+        private async Task<BootstrapResult> CreateAsync(string login, string password, string confirmPassword, string via,
+            bool generated, CancellationToken cancellationToken)
         {
             var errors = new List<string>(ValidateLogin(login));
             if (!string.Equals(password, confirmPassword, StringComparison.Ordinal))
@@ -123,6 +152,7 @@ namespace Huherko.FakeSmtp.Server.Identity
                     IsEnabled = true,
                     CanMarkMessagesRead = true,
                     CanDeleteMessages = true,
+                    MustChangePassword = generated,
                 };
                 passwordHasher.SetPassword(admin, password);
                 dbContext.AppUsers.Add(admin);
@@ -139,7 +169,22 @@ namespace Huherko.FakeSmtp.Server.Identity
                 state.BootstrapCompletedVia = via;
 
                 await dbContext.SaveChangesAsync(cancellationToken);
-                await transaction.CommitAsync(cancellationToken);
+                if (generated)
+                {
+                    // Before the commit: without the file nobody would know the password of the new account.
+                    passwordFile.Write(password);
+                }
+
+                try
+                {
+                    await transaction.CommitAsync(cancellationToken);
+                }
+                catch when (generated)
+                {
+                    passwordFile.Delete();
+                    throw;
+                }
+
                 created = admin;
             }
             finally
@@ -153,6 +198,7 @@ namespace Huherko.FakeSmtp.Server.Identity
                 .Source(string.Equals(via, "cli", StringComparison.OrdinalIgnoreCase) ? AuditChannels.Cli : null, null)
                 .Target(AuditTargets.User, created.Id, created.UserName)
                 .With("via", via)
+                .With("changeRequiredAtLogin", generated)
                 .With("role", Role.AdministratorName));
             return new BootstrapResult { Outcome = BootstrapOutcome.Created };
         }

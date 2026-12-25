@@ -34,6 +34,7 @@ All names belong to the section `ServerOptions`. **P** in the last column means 
 | `ApiRateLimitPerMinute` | `1200` | `--apiratelimit=` | requests of one account; `0` = no limit | |
 | `ApiAnonymousRateLimitPerMinute` | `600` | `--apianonratelimit=` | requests of one address without sign-in; `0` = no limit | |
 | `RequireApiTokenForExternalClients` | `true` | none | outside the panel only API tokens are accepted | |
+| `CreateInitialAdministrator` | `false` | none | creates `admin` with a [one-time password](wiki:first-start#one-time-password) at the start when there is no administrator; `true` in the Docker images | |
 | `WebAuthenticationRequired` | ignored | `--webauthenticationrequired` | sign-in is always required | |
 | `DisableMessageSanitisation` | `false` | `--disablemessagesanitisation` | shows the original HTML to administrators. **Dangerous** | P |
 | `DisableHtmlValidation` | `false` | none | no HTML validation in [Analysis](wiki:analyse-html) | P |

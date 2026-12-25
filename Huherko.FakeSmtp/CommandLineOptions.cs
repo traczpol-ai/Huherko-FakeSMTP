@@ -26,5 +26,7 @@ namespace Huherko.FakeSmtp
         public bool ResetAdminPassword { get; set; }
 
         public string AdminUser { get; set; }
+
+        public bool GeneratePassword { get; set; }
     }
 }

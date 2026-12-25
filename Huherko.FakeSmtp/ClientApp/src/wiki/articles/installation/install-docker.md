@@ -35,15 +35,19 @@ The process runs as the user `app` without root rights. The image has a `HEALTHC
 
 ## Create the first administrator
 
-Stop the container first, then create the account with the same volume. The password and its confirmation come from standard input:
+The first start creates the account `admin` with a [one-time password](wiki:first-start#one-time-password). Read it, sign in and choose your own password; the file is deleted then:
 
 ```bash
-docker stop fakesmtp
-printf '%s\n%s\n' "$PASSWORD" "$PASSWORD" | docker run -i --rm -v fakesmtp-data:/fakesmtp huherko-fakesmtp --bootstrap-admin --admin-user admin
-docker start fakesmtp
+docker exec fakesmtp cat /fakesmtp/HuherkoFakeSMTP/initial-admin-password.txt
 ```
 
-Or read the one-time token and use the [setup page](wiki:first-start#setup-page-from-another-computer):
+To choose the login and the password yourself, create the account before the first start. The password and its confirmation come from standard input:
+
+```bash
+printf '%s\n%s\n' "$PASSWORD" "$PASSWORD" | docker run -i --rm -v fakesmtp-data:/fakesmtp huherko-fakesmtp --bootstrap-admin --admin-user admin
+```
+
+With `-e ServerOptions__CreateInitialAdministrator=false` the container creates no account. Read the one-time token and use the [setup page](wiki:first-start#setup-page-from-another-computer):
 
 ```bash
 docker exec fakesmtp cat /fakesmtp/HuherkoFakeSMTP/bootstrap-token.txt

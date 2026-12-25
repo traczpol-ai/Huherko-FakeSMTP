@@ -20,14 +20,14 @@ namespace Huherko.FakeSmtp.MsiActions.Tests
         }
 
         [Fact]
-        public void Defaults_NoProperties_KeepEverythingAndSkipBootstrap()
+        public void Defaults_NoProperties_KeepEverythingAndGenerateAdminPassword()
         {
             var c = Parse(new(), out var errors);
             Assert.Empty(errors);
             string cmd = c.BuildInstallCommand();
             Assert.StartsWith(InstallerConfig.EncodingPrologue, cmd);
             Assert.Contains(@"& 'C:\Program Files\HuherkoFakeSMTP\deploy\install-service.ps1' -SourcePath 'C:\Program Files\HuherkoFakeSMTP\' -InstallDir 'C:\Program Files\HuherkoFakeSMTP\'", cmd);
-            Assert.Contains("-SkipBootstrap", cmd);
+            Assert.Contains("-GenerateAdminPassword", cmd);
             foreach (string p in new[] { "-SmtpPort", "-EnableImap", "-DisableImap", "-ImapPort", "-FirewallRemoteAddress", "-DataDir", "-ServiceAccount", "-NoStart" })
             {
                 Assert.DoesNotContain(p, cmd);
@@ -164,12 +164,12 @@ namespace Huherko.FakeSmtp.MsiActions.Tests
         }
 
         [Fact]
-        public void AdminUserWithoutPassword_CreatesNoAdmin_AndIsNotAnError()
+        public void AdminUserWithoutPassword_GeneratesPassword_AndIsNotAnError()
         {
             var c = Parse(new() { ["ADMIN_USER"] = "admin" }, out var errors);
             Assert.Empty(errors);
             Assert.Equal(string.Empty, c.AdminUser);
-            Assert.Contains("-SkipBootstrap", c.BuildInstallCommand());
+            Assert.Contains("-GenerateAdminPassword", c.BuildInstallCommand());
         }
 
         [Fact]

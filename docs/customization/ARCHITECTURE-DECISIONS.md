@@ -1199,6 +1199,23 @@ Decision:
 
 Consequences: an XSS in the panel can no longer send data out through an image or a style. The function "show the original message" works as before. A new `<style>` element or `style` attribute in HTML does not work in the panel; `tools/qa/tests/test_ui_csp.py` finds it.
 
+## ADR-097: Every installation ends with an administrator account
+
+**Context.** The owner wants the administrator account to be created during the installation (2026-12-24). The wizard let the user skip it, a silent MSI without `ADMIN_PASSWORD` and `-SkipBootstrap` left the server without an account, and a container had no step for it at all. The server then waited in setup mode with a warning in the log.
+
+**Decision.**
+- Where somebody can be asked, the installer asks: the wizard page is mandatory, `install-service.ps1` prompts. The login stays `admin` (ADR-067).
+- Where nobody can be asked, the program creates `admin` with a random password (24 characters) and `MustChangePassword`. The password is written only to `initial-admin-password.txt` in the data directory (`0600`; on Windows SYSTEM, Administrators and the service account). Logs and output name the file. Before the change of the password the account can do nothing in the panel, the API, IMAP, POP3 or SMTP.
+- The file is written before the transaction is committed, so an account whose password nobody knows cannot appear. It is deleted when its password no longer opens an administrator account: after the change of the password, after `--reset-admin-password`, and at every start.
+- The server does this at the start only with `ServerOptions:CreateInitialAdministrator`, which the Docker images set. A program started by hand keeps the setup mode with `/setup` and `--bootstrap-admin`.
+- No fixed default password. An existing administrator is never touched, also when a closed bootstrap has no administrator left.
+
+**Alternatives.** Refusing a silent installation without a password (breaks existing deployments, and the password then sits in the distribution tool); a fixed password with a forced change (known to everybody on the network until the first sign-in); the option on by default everywhere (closes `/setup` for people who start the program by hand or with a database in memory).
+
+**Limits.** Until the first sign-in the password is on disk in readable form, like the bootstrap token before. The MSI wizard cannot see whether kept data already has an administrator, so it asks for a password that is not used then, and says so on the page. There is no installer for Linux; the documentation creates the account as a step before the service starts.
+
+**Tests.** `InitialAdminPasswordTests`, `InstallerConfigTests`; Pester (`InstallFlow.Integration`, `FakeSmtpDeployment`); `tools/qa/docker/test_docker.py`; step 5a of the MSI test on Windows (file, permissions, forced change, deletion by the service account).
+
 ## ADR-098: The session keys are encrypted with a certificate outside Windows
 
 **Context.** ASP.NET Core (Data Protection) writes its keys to `~/.aspnet/DataProtection-Keys`. On Windows DPAPI encrypts them, elsewhere they are readable and the log warns about it at the start. The owner asked for encryption on Linux with a certificate that is created without any action of the administrator, and with an own PFX file as an option (2026-12-24).

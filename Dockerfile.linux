@@ -18,6 +18,9 @@ ENV SERVEROPTIONS__URLS=http://*:8080
 ENV SERVEROPTIONS__PORT=2525
 ENV SERVEROPTIONS__IMAPPORT=1143
 ENV SERVEROPTIONS__POP3PORT=1110
+# ADR-097: a container has no installation step, so the first start creates the account "admin" with a one-time password in
+# /fakesmtp/HuherkoFakeSMTP/initial-admin-password.txt (only when there is no administrator yet).
+ENV SERVEROPTIONS__CREATEINITIALADMINISTRATOR=true
 ENV DOTNET_USE_POLLING_FILE_WATCHER=true
 EXPOSE 8080
 EXPOSE 2525

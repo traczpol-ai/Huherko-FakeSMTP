@@ -365,6 +365,34 @@ foreach ($port in 2525, 143, 5000) {
 }
 Assert-True ($leftovers.Count -eq 0) "pozostałości po odinstalowaniu: $($leftovers -join '; ')"
 
+# =====================================================================================================
+Write-Step '5a. Cicha instalacja bez ADMIN_PASSWORD (ADR-097): konto z jednorazowym hasłem w pliku'
+$r = Invoke-Msi 'generated-password' @('/i', "`"$UpgradeMsiPath`"", 'SMTP_PORT=2525', 'FIREWALL_REMOTE_ADDRESSES=10.0.0.0/8')
+Assert-True ($r.ExitCode -eq 0) "instalacja bez hasła: kod $($r.ExitCode), log $($r.LogPath)"
+Wait-Port 5000
+$oneTimeFile = Join-Path $dataDir 'initial-admin-password.txt'
+Assert-True (Test-Path -LiteralPath $oneTimeFile) "brak pliku $oneTimeFile"
+$oneTime = (Get-Content -LiteralPath $oneTimeFile -Raw).Trim()
+if ($env:GITHUB_ACTIONS) { Write-Host "::add-mask::$oneTime" }
+Assert-True ($r.Log -match 'initial-admin-password\.txt') 'log MSI nie mówi, gdzie jest hasło'
+Assert-True (-not $r.Log.Contains($oneTime)) 'jednorazowe hasło trafiło do logu MSI'
+$readers = @((Get-Acl -LiteralPath $oneTimeFile).Access | ForEach-Object { $_.IdentityReference.Value })
+Assert-True (@($readers | Where-Object { $_ -notmatch 'SYSTEM$|\\Administrators$|HuherkoFakeSMTP$' }).Count -eq 0) "plik z hasłem mogą czytać: $($readers -join ', ')"
+$panel = 'http://127.0.0.1:5000/api/account'
+$null = Invoke-RestMethod -Uri "$panel/me" -SessionVariable web
+function Invoke-Panel([string] $Path, [hashtable] $Body) {
+    $xsrf = ($web.Cookies.GetCookies('http://127.0.0.1:5000') | Where-Object Name -eq 'XSRF-TOKEN').Value
+    Invoke-RestMethod -Method Post -Uri "$panel/$Path" -WebSession $web -ContentType 'application/json' -Body ($Body | ConvertTo-Json) `
+        -Headers @{ 'X-XSRF-TOKEN' = [uri]::UnescapeDataString($xsrf); 'Sec-Fetch-Site' = 'same-origin' }
+}
+$me = Invoke-Panel 'login' @{ userName = 'admin'; password = $oneTime }
+Assert-True ($me.isAuthenticated -and $me.mustChangePassword) 'jednorazowe hasło miało wpuścić tylko do zmiany hasła'
+$null = Invoke-Panel 'change-password' @{ currentPassword = $oneTime; newPassword = $password; confirmPassword = $password }
+Assert-True (-not (Test-Path -LiteralPath $oneTimeFile)) 'usługa nie usunęła pliku z jednorazowym hasłem po jego zmianie'
+$r = Invoke-Msi 'generated-uninstall' @('/x', "`"$UpgradeMsiPath`"")
+Assert-True ($r.ExitCode -eq 0) "odinstalowanie: kod $($r.ExitCode)"
+Assert-True (-not (Test-Path -LiteralPath $dataDir)) 'katalog danych został po odinstalowaniu'
+
 if ($ReleasedMsiPath) {
     # =================================================================================================
     Write-Step '6. Aktualizacja opublikowanego wydania z polskim instalatorem (1045) do obecnego (1033)'

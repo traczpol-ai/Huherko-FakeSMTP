@@ -55,8 +55,8 @@ app so that they install first.
    SMTP: STARTTLS (recommended) or TLS from the first byte. Next checks the file right away (password, private key,
    validity dates, server authentication purpose). Details: [TLS certificate from a PFX file](#tls-certificate-from-a-pfx-file).
 8. **Administrator**: the login is fixed and shown as read-only text (`admin`); you give the password (masked field, confirmation). The password is checked with the same rules as
-   in the program: at least 12 characters, no login in the password, no simple sequences or trivial passwords. You can
-   untick "Create the administrator now" and create one later at `/setup` from this computer.
+   in the program: at least 12 characters, no login in the password, no simple sequences or trivial passwords. The page
+   cannot be skipped (ADR-097). When kept data of an earlier installation already has an administrator, that account stays unchanged.
 9. **Summary** of all settings, then **Ready to install**, **progress** (the install script steps)
    and **finish** with the panel address.
 
@@ -95,7 +95,7 @@ before any change to the system; a wrong value ends the installation with code `
 | `FIREWALL_PROFILES` | `Domain`, `Private`, `Public`, comma-separated | `Domain,Private` | firewall rule profiles |
 | `SKIP_FIREWALL` | `1` | firewall managed | do not create firewall rules (for example a firewall centrally managed by GPO) |
 | `ADMIN_USER` | not used | `admin` (fixed) | the login of the first administrator is fixed and cannot be changed; a value given here is ignored and the MSI log says so |
-| `ADMIN_PASSWORD` | a password that meets the policy | none | the password of the first administrator `admin` (skipped when an administrator already exists); **hidden property**: replaced by asterisks in the MSI log, it reaches the program only through standard input and is not written to disk |
+| `ADMIN_PASSWORD` | a password that meets the policy | none (a one-time password is generated) | the password of the first administrator `admin` (skipped when an administrator already exists); **hidden property**: replaced by asterisks in the MSI log, it reaches the program only through standard input and is not written to disk |
 | `TLS_PFX_FILE` | full path to a `.pfx` / `.p12` file on this computer | none (no TLS) | TLS certificate with a private key; imported into the computer store `LocalMachine\My`, see [TLS certificate from a PFX file](#tls-certificate-from-a-pfx-file); on upgrade empty = certificate unchanged |
 | `TLS_PFX_PASSWORD` | PFX file password | empty (file without a password) | **hidden property** like `ADMIN_PASSWORD`: asterisks in the MSI log, to the script only through standard input, stored nowhere; without `TLS_PFX_FILE` it is an error |
 | `TLS_MODE` | `StartTls`, `ImplicitTls`, `None` | `StartTls` (when `TLS_PFX_FILE` is given) | TLS mode for SMTP; `None` turns TLS off for SMTP only (IMAP and POP3 stay encrypted, the certificate stays in the store); `StartTls`/`ImplicitTls` without a file need a certificate from a previous installation |
@@ -107,14 +107,15 @@ before any change to the system; a wrong value ends the installation with code `
 | `KEEP_DATA` | `1` | everything is removed | **on uninstall only**: keeps the data directory (database, settings, branding, panel certificate) and the TLS certificate the installer imported, so a reinstall picks them up. Ignored on upgrade (data always stays) |
 | `REMOVE_DATA` | `1` | - | deprecated, has no effect: removing data is now the default (ADR-072) |
 
-Without `ADMIN_PASSWORD` the installation creates the service without an administrator; you create one on the `/setup` page opened from this
-computer (or remotely with a one-time token from a file in the data directory). After installation you can also use
-`Huherko.FakeSmtp.exe --bootstrap-admin --admin-user <login>` (password from standard input).
+Without `ADMIN_PASSWORD` the first installation creates the account `admin` with a random one-time password (ADR-097). It is saved in
+`initial-admin-password.txt` in the data directory, readable only for SYSTEM, Administrators and the service account; the MSI log
+names the file, not the password. The password has to be changed at the first sign-in, and the file is deleted then. An
+administrator that exists already is not changed.
 
 ### Administrator password in silent installation
 
 Owner's decision: the password is **typed by the administrator** (in the wizard in a masked field, in silent installation in the
-`ADMIN_PASSWORD` property). The installer does not generate passwords. What protects the password:
+`ADMIN_PASSWORD` property). Only a silent installation without that property generates a one-time password. What protects the password:
 
 - `ADMIN_PASSWORD` is a hidden property (`MsiHiddenProperties`): the MSI log shows `**********`, and the actions that carry it
   have their data hidden (`HideTarget`);
@@ -126,7 +127,7 @@ What the installer does not control: the command line stored in the distribution
 of a Win32 app in the app configuration (visible to its administrators), and the Intune Management Extension agent may write it
 to its log on the device. Therefore:
 
-1. set a temporary password valid only for the first sign-in,
+1. leave `ADMIN_PASSWORD` out and read the one-time password on the computer, or set a temporary password valid only for the first sign-in,
 2. sign in right after installation and change the password in the panel (or tick "require a password change" in the panel),
 3. after the rollout remove the password from the app command in Intune (updates do not need `ADMIN_*`, because the administrator
    already exists).
@@ -218,7 +219,7 @@ The same mechanism in the script (zip package): `install-service.ps1 -TlsCertifi
 | `FAKESMTP-25006` | a `HuherkoFakeSMTP` service from another directory exists | uninstall it with `deploy\uninstall-service.ps1` (with `-KeepData` if the data should stay) or install into the same `INSTALLDIR` |
 | `FAKESMTP-25010` | wrong property value (name and reason in the description) | fix the command |
 | `FAKESMTP-25011` | administrator password does not meet the policy | fix `ADMIN_PASSWORD` |
-| `FAKESMTP-25012` | no longer produced since 1.0.6 (without `ADMIN_PASSWORD` no administrator is created) |  |
+| `FAKESMTP-25012` | no longer produced since 1.0.6 (without `ADMIN_PASSWORD` a one-time password is generated) |  |
 | `FAKESMTP-25013` | the PFX file cannot be used: no file, wrong password, no private key, expired or not yet valid certificate, no "Server Authentication" purpose | fix `TLS_PFX_FILE` / `TLS_PFX_PASSWORD` or export the certificate with its private key |
 | `FAKESMTP-25020` | `install-service.ps1` rejected the parameters (code 10) | description in the log (the `ERROR (10)` line) |
 | `FAKESMTP-25021` | the administrator was not created (code 11) | description in the log |
@@ -300,7 +301,7 @@ msiexec /i "\\server\share\HuherkoFakeSMTP-1.0.0-x64.msi" /qn /norestart /l*v "%
 ```
 
 Do not put the administrator password in an MST or in a script on a network share; install without `ADMIN_PASSWORD` and
-create the administrator at `/setup` from the server or with `--bootstrap-admin`.
+read the one-time password from `C:\ProgramData\HuherkoFakeSMTP\initial-admin-password.txt` on the server.
 
 ## Configuration Manager (SCCM / MECM)
 
