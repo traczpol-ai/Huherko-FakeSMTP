@@ -471,6 +471,32 @@ namespace Huherko.FakeSmtp.Tests.Acl
                 Arg.Is<ClaimsPrincipal>(p => AppAuth.GetUserId(p) == bob.Id), Arg.Any<AuthenticationProperties>());
         }
 
+        [Theory]
+        [InlineData("https", "mail.example", null, "https://mail.example/api/account/entra/callback")]
+        [InlineData("http", "localhost:5000", null, "http://localhost:5000/api/account/entra/callback")]
+        [InlineData("http", "mail.example", null, null)]
+        [InlineData("https", "other.example", "https://mail.example/api/account/entra/callback", "https://mail.example/api/account/entra/callback")]
+        public async Task NewTenant_WithoutRedirectUri_GetsTheAddressOfTheAdministrator(string scheme, string host, string given, string expected)
+        {
+            var controller = new AdminEntraController(Service(), oidc) { ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() } };
+            controller.Request.Scheme = scheme;
+            controller.Request.Host = new HostString(host);
+
+            var result = await controller.CreateTenant(new EntraTenantInput { Name = "Contoso", TenantId = Tenant, ClientId = Client, RedirectUri = given });
+
+            result.Should().BeOfType<OkObjectResult>().Which.Value.Should().BeOfType<EntraTenantView>().Which.RedirectUri.Should().Be(expected);
+        }
+
+        [Fact]
+        public void OidcClient_TakesTheSignInNameFromUsernameOrUpn_NeverFromEmail()
+        {
+            static Claim C(string type, string value) => new(type, value);
+
+            EntraOidcClient.SignInName([C("email", "mail@x.example"), C("upn", "upn@x.example"), C("preferred_username", "name@x.example")]).Should().Be("name@x.example");
+            EntraOidcClient.SignInName([C("email", "mail@x.example"), C("upn", "upn@x.example")]).Should().Be("upn@x.example");
+            EntraOidcClient.SignInName([C("email", "alice@contoso.example")]).Should().BeNull("a guest can carry any mail address");
+        }
+
         [Fact]
         public void OidcClient_UsesPerTenantSecrets_AndLegacySecretOnlyForTheOldestTenant()
         {

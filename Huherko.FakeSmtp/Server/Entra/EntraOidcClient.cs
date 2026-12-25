@@ -5,6 +5,7 @@ using System.IdentityModel.Tokens.Jwt;
 using System.IO;
 using System.Linq;
 using System.Net.Http;
+using System.Security.Claims;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
@@ -155,7 +156,7 @@ namespace Huherko.FakeSmtp.Server.Entra
                 {
                     TenantId = tid,
                     ObjectId = oid,
-                    Upn = Claim("preferred_username") ?? Claim("upn") ?? Claim("email"),
+                    Upn = SignInName(jwt.Claims),
                 };
             }
             catch (Exception e) when (e is SecurityTokenException || e is HttpRequestException || e is JsonException
@@ -164,6 +165,15 @@ namespace Huherko.FakeSmtp.Server.Entra
                 logger.LogWarning("Entra ID sign-in could not be completed ({Error})", e.GetType().Name);
                 return null;
             }
+        }
+
+        /// <summary>
+        /// The sign-in name that may complete a pending link. Never the "email" claim (R4-P01): a guest account can carry any mail address.
+        /// </summary>
+        public static string SignInName(IEnumerable<Claim> claims)
+        {
+            List<Claim> list = claims.ToList();
+            return list.FirstOrDefault(c => c.Type == "preferred_username")?.Value ?? list.FirstOrDefault(c => c.Type == "upn")?.Value;
         }
 
         public async Task<string> CheckDiscoveryAsync(EntraTenant settings, CancellationToken cancellationToken)

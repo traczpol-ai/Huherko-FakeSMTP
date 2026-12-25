@@ -27,7 +27,7 @@ function Invoke-AnalyzerWithRetry {
         }
         catch {
             if ($attempt -ge $maxAttempts) { throw }
-            Write-Warning ("Invoke-ScriptAnalyzer: proba {0}/{1} dla {2} nieudana ({3}), ponawiam." -f $attempt, $maxAttempts, $Path, $_.Exception.Message)
+            Write-Information ("Invoke-ScriptAnalyzer: attempt {0}/{1} for {2} failed inside the tool ({3}), trying again." -f $attempt, $maxAttempts, $Path, $_.Exception.Message) -InformationAction Continue
             Start-Sleep -Seconds (2 * $attempt)
         }
     }

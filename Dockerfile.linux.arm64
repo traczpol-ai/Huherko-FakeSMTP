@@ -1,5 +1,5 @@
 FROM --platform=linux/arm64 mcr.microsoft.com/dotnet/aspnet:11.0 AS runtime
-RUN apt-get update && apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/*
 COPY out /app
 RUN mkdir -p /fakesmtp /fakesmtp-keys && chown -R app:app /fakesmtp /fakesmtp-keys && chmod 700 /fakesmtp-keys
 # ADR-098: the certificate that encrypts the session keys has a volume of its own, so a copy of the data volume does not contain it.

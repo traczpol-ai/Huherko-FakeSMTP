@@ -131,7 +131,7 @@ def imap_problems(srv, timeout=20):
             for what in ("(BODYSTRUCTURE ENVELOPE FLAGS RFC822.SIZE)", "(BODY.PEEK[])"):
                 try:
                     typ, _ = im.fetch(i, what)
-                    if typ not in ("OK", "NO"):  # NO = the server answered that it cannot build the response for a malformed message (documented residual, S8-R1)
+                    if typ != "OK":  # S8-006: a malformed message has a structure too (RFC 2045 5.2)
                         out.append(("imap-fetch", i, typ))
                 except (TimeoutError, OSError, imaplib.IMAP4.error) as e:
                     out.append(("imap-hang", i, type(e).__name__))
@@ -165,7 +165,7 @@ def test_hostile_mime_corpus_every_read_path(fz):
     problems = read_all_paths(admin, s)
     assert not problems, problems[:5]
     assert sum(v is True for v in accepted.values()) >= len(accepted) // 2, accepted
-    # IMAP read path over every stored message: every FETCH must be answered (OK, or a tagged NO for a message the server cannot describe), and the
+    # IMAP read path over every stored message: every FETCH must be answered with OK, and the
     # response must stay well formed (imaplib raises "abort" on a broken response, which is how S8-003 showed up)
     ip = imap_problems(s)
     assert not ip, ip

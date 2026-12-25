@@ -49,8 +49,9 @@ namespace LumiSoft.Net.MIME
             }
 
             MIME_b_Text retVal = null;
-            if(owner.ContentType != null){
-                retVal = new MIME_b_Text(owner.ContentType.TypeWithSubtype);
+            MIME_h_ContentType contentType = GetContentTypeOrNull(owner);
+            if(contentType != null){
+                retVal = new MIME_b_Text(contentType.TypeWithSubtype);
             }
             else{
                 retVal = new MIME_b_Text(defaultContentType.TypeWithSubtype);
@@ -98,6 +99,23 @@ namespace LumiSoft.Net.MIME
         #endregion
 
 
+        #region method GetContentTypeOrNull
+
+        /// <summary>
+        /// Gets the content type of the entity, or null when there is none or it cannot be parsed (RFC 2045 5.2: the default type applies).
+        /// </summary>
+        private static MIME_h_ContentType GetContentTypeOrNull(MIME_Entity entity)
+        {
+            try{
+                return entity.ContentType;
+            }
+            catch(ParseException){
+                return null;
+            }
+        }
+
+        #endregion
+
         #region method GetCharset
 
         /// <summary>
@@ -109,20 +127,21 @@ namespace LumiSoft.Net.MIME
         {
             // RFC 2046 4.1.2. The default character set, US-ASCII.
             
-            if(this.Entity.ContentType == null || string.IsNullOrEmpty(this.Entity.ContentType.Param_Charset)){
+            MIME_h_ContentType contentType = GetContentTypeOrNull(this.Entity);
+            if(contentType == null || string.IsNullOrEmpty(contentType.Param_Charset)){
                 return Encoding.ASCII;
             }
             else{
                 // Handle custome/extended charsets, just remove "x-" from start.
-                if(this.Entity.ContentType.Param_Charset.ToLower().StartsWith("x-")){
-                    return Encoding.GetEncoding(this.Entity.ContentType.Param_Charset.Substring(2));
+                if(contentType.Param_Charset.ToLower().StartsWith("x-")){
+                    return Encoding.GetEncoding(contentType.Param_Charset.Substring(2));
                 }
                 // Cp1252 is not IANA reggistered, some mail clients send it, it equal to windows-1252.
-                else if(string.Equals(this.Entity.ContentType.Param_Charset,"cp1252",StringComparison.InvariantCultureIgnoreCase)){
+                else if(string.Equals(contentType.Param_Charset,"cp1252",StringComparison.InvariantCultureIgnoreCase)){
                     return Encoding.GetEncoding("windows-1252");
                 }
                 else{
-                    return Encoding.GetEncoding(this.Entity.ContentType.Param_Charset);
+                    return Encoding.GetEncoding(contentType.Param_Charset);
                 }
             }
         }
