@@ -221,7 +221,11 @@ def test_smtp_sessions_are_recorded_and_deletable(srv, admin):
             break
         time.sleep(0.3)
     assert log.status_code == 200 and "MAIL FROM" in log.text.upper(), f"session log after 15 s: {log.text[:200]!r}"
-    assert admin.delete(f"/api/Sessions/{sid}").status_code in (200, 204)
+    # the log is saved a moment before the session stops counting as open, and an open session answers 409 (S11-013): repeat only that answer
+    deadline = time.time() + 15
+    while (deleted := admin.delete(f"/api/Sessions/{sid}")).status_code == 409 and time.time() < deadline:
+        time.sleep(0.3)
+    assert deleted.status_code in (200, 204), deleted.text
     assert admin.get(f"/api/Sessions/{sid}").status_code == 404
     assert admin.delete("/api/Sessions/*").status_code in (200, 204)
     assert admin.get("/api/Sessions").json()["results"] == []
