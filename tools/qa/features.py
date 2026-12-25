@@ -121,6 +121,7 @@ FEATURES = [
     # forms: typed into the real panel, the result read back through the API (tests/test_ui_forms.py, xUnit E2E/WebUI)
     ("UI.user_groups_form", "Web panel forms", "User groups form: validation, create, edit permissions and members, disable, delete", "usergroups.vue", []),
     ("UI.entra_form", "Web panel forms", "Entra tenants form: GUID validation, save, no secret returned, password sign-in switch, delete (no real tenant)", "entrasettings.vue", []),
+    ("UI.entra_setup", "Web panel forms", "Integrate with Entra ID: setup by command saves the tenant, setup by code waits for Microsoft (simulated)", "entrasetup.vue", []),
     ("UI.compose_send", "Web panel forms", "Compose dialog sends through a relay rule; a sender outside the rules is refused with a visible error", "messagecompose.vue", []),
     ("UI.mail_folders", "Web panel forms", "User creates a folder in the Folders dialog", "mailfolders.vue", []),
     ("UI.mail_rules", "Web panel forms", "User creates a mail rule in the dialog; run on existing mail and filing on delivery", "mailrules.vue", []),

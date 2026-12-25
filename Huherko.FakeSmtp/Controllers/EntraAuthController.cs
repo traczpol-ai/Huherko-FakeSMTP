@@ -150,6 +150,12 @@ namespace Huherko.FakeSmtp.Controllers
         public async Task<IActionResult> Callback([FromQuery] string code, [FromQuery] string state, [FromQuery] string error)
         {
             Response.Headers.CacheControl = "no-store";
+            if (state == EntraSetupService.ConsentState && string.IsNullOrEmpty(code))
+            {
+                // Return from the approval page of the setup (ADR-100): nobody signs in, so nothing is checked or changed here.
+                return Redirect(string.IsNullOrEmpty(Request.PathBase) ? "/" : Request.PathBase.Value + "/");
+            }
+
             FlowState flow = ReadFlow();
             Response.Cookies.Delete(StateCookie, new CookieOptions { Path = CookiePath() });
 

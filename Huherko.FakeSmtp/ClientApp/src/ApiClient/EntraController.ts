@@ -42,6 +42,26 @@ export interface EntraTenantInput {
     isEnabled: boolean;
 }
 
+/** ADR-100: automatic setup of the application at Microsoft. */
+export interface EntraSetupInfo {
+    codeSignInAvailable: boolean;
+    redirectUri: string | null;
+}
+
+export interface EntraSetupStarted {
+    id: string;
+    userCode: string;
+    verificationUri: string;
+    expiresIn: number;
+    interval: number;
+}
+
+export interface EntraSetupProgress {
+    completed: boolean;
+    tenant: EntraTenant | null;
+    consentUrl: string | null;
+}
+
 export interface EntraLink {
     userId: string;
     userName: string;
@@ -87,6 +107,22 @@ export default class EntraController {
 
     public async test(id: string): Promise<{ succeeded: boolean; message: string }> {
         return (await axios.post(`api/admin/entra/tenants/${id}/test`)).data;
+    }
+
+    public async setupInfo(): Promise<EntraSetupInfo> {
+        return (await axios.get(`api/admin/entra/setup`)).data as EntraSetupInfo;
+    }
+
+    public async startSetup(name: string | null, redirectUri: string): Promise<EntraSetupStarted> {
+        return (await axios.post(`api/admin/entra/setup`, { name, redirectUri })).data as EntraSetupStarted;
+    }
+
+    public async setupProgress(id: string): Promise<EntraSetupProgress> {
+        return (await axios.post(`api/admin/entra/setup/${id}/progress`)).data as EntraSetupProgress;
+    }
+
+    public async cancelSetup(id: string): Promise<void> {
+        await axios.delete(`api/admin/entra/setup/${id}`);
     }
 
     public async links(): Promise<EntraLink[]> {

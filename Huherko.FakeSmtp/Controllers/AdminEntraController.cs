@@ -22,11 +22,13 @@ namespace Huherko.FakeSmtp.Controllers
     {
         private readonly IEntraSignInService entra;
         private readonly IEntraOidcClient oidc;
+        private readonly IEntraSetupService setup;
 
-        public AdminEntraController(IEntraSignInService entra, IEntraOidcClient oidc)
+        public AdminEntraController(IEntraSignInService entra, IEntraOidcClient oidc, IEntraSetupService setup)
         {
             this.entra = entra;
             this.oidc = oidc;
+            this.setup = setup;
         }
 
         public sealed class EntraTestResult
@@ -112,6 +114,44 @@ namespace Huherko.FakeSmtp.Controllers
             string error = await oidc.CheckDiscoveryAsync(tenant, HttpContext.RequestAborted);
             return Ok(new EntraTestResult { Succeeded = error == null, Message = error ?? "The OpenID Connect discovery document was retrieved." });
         }
+
+        /// <summary>What the setup dialog needs: the redirect URI and whether the sign-in with a code is available.</summary>
+        [HttpGet("setup")]
+        [SwaggerResponse(System.Net.HttpStatusCode.OK, typeof(EntraSetupInfo), Description = "")]
+        public EntraSetupInfo GetSetup() => new() { CodeSignInAvailable = setup.IsAvailable, RedirectUri = SuggestedRedirectUri(Request) };
+
+        /// <summary>Starts the automatic setup: returns the code that the administrator types at Microsoft.</summary>
+        [HttpPost("setup")]
+        [SwaggerResponse(System.Net.HttpStatusCode.OK, typeof(EntraSetupStarted), Description = "")]
+        public async Task<IActionResult> StartSetup([FromBody] EntraSetupInput input)
+        {
+            var result = await setup.StartAsync(ActorId, input, HttpContext.RequestAborted);
+            return result.Succeeded ? Ok(result.Value) : BadRequest(new { errors = result.Errors });
+        }
+
+        /// <summary>Progress of the setup. After the sign-in at Microsoft this call creates the application and the tenant.</summary>
+        [HttpPost("setup/{id}/progress")]
+        [SwaggerResponse(System.Net.HttpStatusCode.OK, typeof(EntraSetupProgress), Description = "")]
+        public async Task<IActionResult> SetupProgress(Guid id)
+        {
+            var result = await setup.PollAsync(ActorId, id, HttpContext.RequestAborted);
+            if (result.NotFound)
+            {
+                return NotFound();
+            }
+
+            return result.Succeeded ? Ok(result.Value) : BadRequest(new { errors = result.Errors });
+        }
+
+        /// <summary>Forgets a running setup.</summary>
+        [HttpDelete("setup/{id}")]
+        public IActionResult CancelSetup(Guid id)
+        {
+            setup.Cancel(ActorId, id);
+            return NoContent();
+        }
+
+        private Guid ActorId => AppAuth.GetUserId(User) ?? Guid.Empty;
 
         [HttpGet("links")]
         [SwaggerResponse(System.Net.HttpStatusCode.OK, typeof(IReadOnlyList<EntraLinkView>), Description = "")]

@@ -34,7 +34,8 @@
                     </template>
                 </el-table-column>
             </el-table>
-            <el-button id="entra-tenant-add" type="primary" class="entra-add" @click="openTenant(null)">Add tenant</el-button>
+            <el-button id="entra-setup-open" type="primary" class="entra-add" @click="setupDialog = true">Integrate with Entra ID</el-button>
+            <el-button id="entra-tenant-add" class="entra-add" @click="openTenant(null)">Add tenant manually</el-button>
             <p class="entra-hint-block">
                 Client secrets are never stored in the database. Set them in the server configuration as
                 <code>Entra__Tenants__0__TenantId</code> and <code>Entra__Tenants__0__ClientSecret</code> (index 0, 1, 2, ...;
@@ -68,6 +69,8 @@
             </el-form>
         </div>
 
+        <entra-setup v-model="setupDialog" @done="refresh" />
+
         <el-dialog v-model="tenantDialog" :title="editingId ? 'Edit tenant' : 'Add tenant'" width="560px" append-to-body destroy-on-close>
             <el-alert v-for="(e, i) in dialogErrors" :key="i" type="error" :closable="false" show-icon class="entra-alert" :title="e" />
             <el-form label-width="140px" @submit.prevent>
@@ -94,6 +97,7 @@
     import { ElMessageBox } from "element-plus";
     import EntraController, { EntraLink, EntraSettings, EntraTenant } from "@/ApiClient/EntraController";
     import { getErrorMessages } from "@/ApiClient/AccountController";
+    import EntraSetup from "@/components/entrasetup.vue";
     import axios from "axios";
 
     function emptyTenantForm() {
@@ -102,6 +106,7 @@
 
     export default defineComponent({
         name: "EntraSettings",
+        components: { EntraSetup },
         data() {
             return {
                 api: new EntraController(),
@@ -115,6 +120,7 @@
                 dialogErrors: [] as string[],
                 message: "",
                 tenantDialog: false,
+                setupDialog: false,
                 editingId: "" as string,
                 form: emptyTenantForm(),
                 linkUser: "",
@@ -247,7 +253,7 @@
     .entra-body { flex: none; min-width: 0; }
     .entra-form { max-width: 720px; margin: 8px 0 16px; }
     .entra-alert { margin-bottom: 8px; }
-    .entra-add { margin: 8px 0; }
+    .entra-add { margin: 8px 8px 8px 0; }
     .entra-hint { margin-left: 12px; color: var(--el-text-color-secondary); font-size: 0.85em; }
     .entra-hint-block { color: var(--el-text-color-secondary); font-size: 0.85em; max-width: 720px; }
 </style>

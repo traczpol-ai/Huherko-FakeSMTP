@@ -78,5 +78,6 @@ The tenants are set in the panel. Only the secrets are in the configuration, bes
 | `Entra:Tenants:0:TenantId` | tenant to which the secret belongs |
 | `Entra:Tenants:0:ClientSecret` | secret of the application |
 | `Entra:ClientSecret` | older form, for the first tenant |
+| `Entra:SetupClientId` | client ID of an own application through which the automatic setup signs in, instead of Microsoft Graph Command Line Tools; not a secret |
 
 See [Microsoft Entra ID](wiki:entra-id).

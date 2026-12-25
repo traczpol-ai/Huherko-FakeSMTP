@@ -29,6 +29,9 @@ namespace Huherko.FakeSmtp.Server.Entra
 
         Task<EntraOperationResult<EntraTenantView>> CreateTenantAsync(EntraTenantInput input, CancellationToken cancellationToken = default);
 
+        /// <summary>The errors that <see cref="CreateTenantAsync"/> would report; saves nothing.</summary>
+        Task<IReadOnlyList<string>> ValidateNewTenantAsync(EntraTenantInput input, CancellationToken cancellationToken = default);
+
         Task<EntraOperationResult<EntraTenantView>> UpdateTenantAsync(Guid id, EntraTenantInput input, CancellationToken cancellationToken = default);
 
         /// <summary>Usuwa dzierżawcę; odmowa, gdy są do niego powiązane konta (najpierw trzeba je odpiąć).</summary>
@@ -210,6 +213,9 @@ namespace Huherko.FakeSmtp.Server.Entra
 
             return errors;
         }
+
+        public async Task<IReadOnlyList<string>> ValidateNewTenantAsync(EntraTenantInput input, CancellationToken cancellationToken = default) =>
+            await ValidateTenantAsync(input, null, cancellationToken);
 
         private static string NormalizeScopes(string scopes) =>
             string.Join(' ', (string.IsNullOrWhiteSpace(scopes) ? "openid profile email" : scopes)
