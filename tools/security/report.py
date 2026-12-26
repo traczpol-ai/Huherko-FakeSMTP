@@ -180,6 +180,15 @@ def ingest_gitleaks(root, jobs):
             "A value matching a secret pattern was committed. Rotate it if it is real, then remove it from the tree.", cwe="CWE-798", owasp="A07:2021")
 
 
+def random_digits(instances, checked):
+    """True when zap_hook.py found the evidence of every instance of the PII alert inside a random trace id only. Anything unchecked stays a finding."""
+    found = {}
+    for c in checked or []:
+        key = (c["url"], c["evidence"])
+        found[key] = found.get(key, True) and c["onlyInTraceId"] is True
+    return bool(instances) and all(found.get((i.get("uri"), i.get("evidence")), False) for i in instances)
+
+
 def ingest_zap(root, jobs):
     for fname, label, note in (("zap.json", "OWASP ZAP baseline (DAST)", "passive baseline of the unauthenticated surface"),
                                ("zap-auth.json", "OWASP ZAP API scan (authenticated, active)", "active scan of the OpenAPI operations as a plain user with an API token")):
@@ -189,6 +198,7 @@ def ingest_zap(root, jobs):
             scanner(label, "DAST", False, "job result: %s; output %s" % (jobs.get("dast", "missing"), "unreadable" if p else "missing"))
             continue
         n = 0
+        pii = load_json(os.path.join(os.path.dirname(p), "zap-pii.json")) if fname == "zap-auth.json" else None
         for site in data.get("site", []):
             for al in site.get("alerts", []):
                 sev = {"3": "High", "2": "Medium", "1": "Low", "0": "Informational"}.get(str(al.get("riskcode")), "Low")
@@ -197,6 +207,10 @@ def ingest_zap(root, jobs):
                 add("zap:" + str(al.get("pluginid")), sev, al.get("name", "?"), (inst[0].get("uri") if inst else "") or "", (re.sub("<[^>]+>", "", al.get("desc", ""))[:200] + ((" Evidence: " + str(inst[0].get("evidence"))[:80]) if inst and inst[0].get("evidence") else "")), cwe,
                     classification="confirmed" if str(al.get("confidence")) in ("3", "2") and sev in ("High", "Medium") else "potential")
                 n += 1
+                if str(al.get("pluginid")) == "10062" and random_digits(inst, pii):
+                    findings[-1]["classification"] = "false-positive"
+                    findings[-1]["status"] = ("triaged: zap_hook.py read the answer of every place: the digits are part of the random traceId of an error "
+                                              "(they pass the Luhn check of card numbers by chance) and appear nowhere else in the answer.")
         scanner(label, "DAST", True, "%d alerts (%s)" % (n, note))
 
 

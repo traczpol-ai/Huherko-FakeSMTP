@@ -2,30 +2,6 @@
   "note": "Triage of scanner results. A rule hides a finding only with a written reason; the finding stays visible under False positives in the report.",
   "false_positives": [
     {
-      "source": "zap:10062",
-      "title": "PII Disclosure",
-      "location_contains": "/api/messages/",
-      "reason": "ZAP's PII rule matches any 16-digit run that passes the Luhn check. The scan runs as a plain user with no mailbox access, so the response holds no mail; the only digit-rich values are random identifiers in the error body (trace id) and the finding appears in one of two runs of the same commit and moves between endpoints (round 3: export, round 4: import; the same code passed in run 50018218566 and in the 208/208 run, and the failing responses are 400 error bodies). If it recurs, the report now prints ZAP's evidence string; a real hit would show message content."
-    },
-    {
-      "source": "zap:10062",
-      "title": "PII Disclosure",
-      "location_contains": "/api/exports/templates/",
-      "reason": "Same ZAP Luhn false positive as for /api/messages/. Verified on a local instance (stage 10): GET/POST answer 405 with an empty body, PUT/DELETE with the non-numeric id that ZAP sends answer 400 with a ProblemDetails body whose only digit runs are the random traceId; no user data is in the response. The same commit passed in other runs and the finding moves between endpoints."
-    },
-    {
-      "source": "zap:10062",
-      "title": "PII Disclosure",
-      "location_contains": "/api/mail/folders/id",
-      "reason": "Same ZAP Luhn false positive as for /api/messages/. ZAP sends the text 'id' where the route takes a GUID, so ASP.NET answers 400 with a ProblemDetails body before the controller runs; the only digit runs are in the random traceId (evidence in run 51346195461: 50291190896005, a 400 response). The same commit passed in a parallel run."
-    },
-    {
-      "source": "zap:10062",
-      "title": "PII Disclosure",
-      "location_contains": "/api/Messages/id/",
-      "reason": "Same case as /api/mail/folders/id: ZAP sends the text 'id' where the route takes a GUID, so ASP.NET answers 400 with a ProblemDetails body before the controller runs and no message is read; the only digit runs are in the random traceId (evidence in run 51859365297: 566360054809003, a 400 response). The first entry of this rule does not cover it, because the API scan writes the path with a capital M."
-    },
-    {
       "source": "codeql:cs/user-controlled-bypass",
       "location_contains": "Controllers/AccountController.cs",
       "reason": "The condition only refuses a request without a passkey answer (400). The sign-in itself is decided afterwards by PasskeyService.CompleteLoginAsync with a one-time ticket and a signature check."

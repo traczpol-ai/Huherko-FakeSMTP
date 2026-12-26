@@ -261,6 +261,7 @@ jobs:
             zap-api-scan.py -c rules.tsv -P 18091 -t openapi.json -f openapi -O http://127.0.0.1:5099 -J zap-auth.json -I -T 12 --hook=/zap/wrk/zap_hook.py || rc=$?
           echo "zap api scan exit code: $rc"
           rm -f out/zap/zap-token.txt out/zap/zap_hook.py
+          [ -s out/zap/zap-pii.json ] || { echo "::error::the ZAP hook did not check the PII alerts"; exit 1; }
           [ -s out/zap/zap-auth.json ] || { echo "::error::authenticated ZAP scan produced no result file"; exit 1; }
           # the instance must have survived the active scan
           curl -fsS -o /dev/null http://127.0.0.1:5099/api/account/me || { echo "::error::the instance did not survive the active scan"; exit 1; }
@@ -278,6 +279,7 @@ jobs:
             out/pentest.json
             out/zap/zap.json
             out/zap/zap-auth.json
+            out/zap/zap-pii.json
             out/server.log
           retention-days: 30
           if-no-files-found: warn
