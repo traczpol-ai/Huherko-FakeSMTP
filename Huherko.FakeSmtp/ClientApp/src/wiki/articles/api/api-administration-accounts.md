@@ -113,6 +113,10 @@ Example, make a user see mail sent to them:
 | `PUT /api/admin/entra/tenants/{id}` | admin, session only | `{ "name", "tenantId", "clientId", "scopes", "redirectUri", "isEnabled" }` |
 | `DELETE /api/admin/entra/tenants/{id}` | admin, session only | deletes a tenant (refused while accounts are linked to it) |
 | `POST /api/admin/entra/tenants/{id}/test` | admin, session only | tests discovery of the tenant's metadata |
+| `GET /api/admin/entra/setup` | admin, session only | `{ "codeSignInAvailable", "redirectUri" }`: what the automatic setup needs |
+| `POST /api/admin/entra/setup` | admin, session only | `{ "name", "redirectUri" }`; starts the automatic setup and returns `{ "id", "userCode", "verificationUri", "expiresIn", "interval" }` |
+| `POST /api/admin/entra/setup/{id}/progress` | admin, session only | asks for the progress every `interval` seconds; after the sign-in at Microsoft it creates the application and returns `{ "completed", "tenant", "consentUrl" }` |
+| `DELETE /api/admin/entra/setup/{id}` | admin, session only | cancels a running setup |
 | `GET /api/admin/entra/links` | admin, session only | links of accounts |
 | `PUT /api/admin/entra/links/{userId}` | admin, session only | `{ "tenantId", "expectedUpn", "objectId" }` (`tenantId` may be left out while one tenant exists; UPN or object ID at least) |
 | `DELETE /api/admin/entra/links/{userId}` | admin, session only | unlink |

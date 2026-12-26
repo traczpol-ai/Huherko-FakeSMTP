@@ -54,6 +54,18 @@ def test_entra_configuration_tenant_link_and_settings(adm):
     assert adm.delete(f"/api/admin/entra/tenants/{tid}").status_code == 204
 
 
+@pytest.mark.covers("GET /api/admin/entra/setup", "POST /api/admin/entra/setup", "POST /api/admin/entra/setup/{id}/progress",
+                    "DELETE /api/admin/entra/setup/{id}")
+def test_entra_setup_checks_its_input_before_it_contacts_microsoft(adm):
+    info = adm.get("/api/admin/entra/setup").json()
+    assert set(info) == {"codeSignInAvailable", "redirectUri"}
+    for uri in (None, "http://mail.example/api/account/entra/callback", "https://mail.example/other"):
+        assert adm.post("/api/admin/entra/setup", json={"redirectUri": uri}).status_code == 400
+    assert adm.post(f"/api/admin/entra/setup/{uuid.uuid4()}/progress").status_code == 404
+    assert adm.delete(f"/api/admin/entra/setup/{uuid.uuid4()}").status_code == 204
+    assert adm.get("/api/admin/entra/tenants").json() == []
+
+
 @pytest.mark.covers("GET /api/account/entra/login", "GET /api/account/entra/callback")
 def test_entra_sign_in_without_a_tenant_or_with_a_forged_state_signs_nobody_in(own):
     s = Api.bearer(own, "none").s

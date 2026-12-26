@@ -471,6 +471,18 @@ namespace Huherko.FakeSmtp.Tests.Acl
                 Arg.Is<ClaimsPrincipal>(p => AppAuth.GetUserId(p) == bob.Id), Arg.Any<AuthenticationProperties>());
         }
 
+        [Fact]
+        public async Task ReturnFromTheApprovalPage_OpensThePanel_AndSignsNobodyIn()
+        {
+            await AddTenant("Contoso", Tenant, Client);
+            var (callback, auth, _) = ControllerWorld();
+
+            ((RedirectResult)await callback.Callback(null, EntraSetupService.ConsentState, null)).Url.Should().Be("/");
+            ((RedirectResult)await callback.Callback("code", EntraSetupService.ConsentState, null)).Url.Should().Contain("entra=denied", "a code always needs the state of a sign-in");
+
+            await auth.DidNotReceiveWithAnyArgs().SignInAsync(default, default, default, default);
+        }
+
         [Theory]
         [InlineData("https", "mail.example", null, "https://mail.example/api/account/entra/callback")]
         [InlineData("http", "localhost:5000", null, "http://localhost:5000/api/account/entra/callback")]
@@ -478,7 +490,7 @@ namespace Huherko.FakeSmtp.Tests.Acl
         [InlineData("https", "other.example", "https://mail.example/api/account/entra/callback", "https://mail.example/api/account/entra/callback")]
         public async Task NewTenant_WithoutRedirectUri_GetsTheAddressOfTheAdministrator(string scheme, string host, string given, string expected)
         {
-            var controller = new AdminEntraController(Service(), oidc) { ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() } };
+            var controller = new AdminEntraController(Service(), oidc, Substitute.For<IEntraSetupService>()) { ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() } };
             controller.Request.Scheme = scheme;
             controller.Request.Host = new HostString(host);
 

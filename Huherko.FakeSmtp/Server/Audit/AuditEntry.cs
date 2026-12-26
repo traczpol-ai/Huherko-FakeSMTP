@@ -64,6 +64,8 @@ namespace Huherko.FakeSmtp.Server.Audit
         public const string EntraTenantCreated = "auth.entra.tenant_created";
         public const string EntraTenantUpdated = "auth.entra.tenant_updated";
         public const string EntraTenantDeleted = "auth.entra.tenant_deleted";
+        /// <summary>ADR-100: the program created its application in the tenant of the customer.</summary>
+        public const string EntraAppRegistered = "auth.entra.app_registered";
         public const string EntraLinkSet = "auth.entra.link_set";
         public const string EntraLinkRemoved = "auth.entra.link_removed";
         /// <summary>Próba logowania w czasie blokady konta (hasło nie było sprawdzane).</summary>

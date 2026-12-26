@@ -13,6 +13,7 @@ Requirements (unchanged since 1.0.8): Windows 10 1809 / Server 2019+, x64, Power
 - Docker: the first start creates the account `admin`, so the page `/setup` is closed in a new container. To use `/setup` with the one-time token as before, set `ServerOptions__CreateInitialAdministrator=false`.
 
 ### Added
+- **Integrate with Entra ID**: the panel shows the application that will be created, the administrator presses **Connect**, signs in at Microsoft with a code, and the application exists in the own tenant with the right redirect URI and permissions, without a client secret. The settings are filled in, and nothing has to be registered before. Where the sign-in with a code is blocked, the window offers a command for Azure Cloud Shell.
 - New IMAP and POP3 listeners start with STARTTLS, also in the API when `tlsMode` is missing; the mode None asks the administrator to accept the risk.
 - Every installation ends with an administrator account. The page in the MSI wizard can no longer be skipped. A silent installation without `ADMIN_PASSWORD`, `install-service.ps1` in a session without a console and the first start of a container create the account `admin` with a random one-time password in the file `initial-admin-password.txt` in the data directory. Only the service account and administrators can read the file, the password has to be changed at the first sign-in, and the file is deleted then. Existing accounts are never changed.
 - `--bootstrap-admin --generate-password` and `install-service.ps1 -GenerateAdminPassword` do the same on demand. `-SkipBootstrap` is obsolete and works like `-GenerateAdminPassword`.
@@ -22,6 +23,7 @@ Requirements (unchanged since 1.0.8): Windows 10 1809 / Server 2019+, x64, Power
 - Indirect libraries that their parent packages still kept at older versions are raised too: NSec.Cryptography 26.4.0 with libsodium 1.0.22 (passkeys), Microsoft.Bcl.Memory 11.0.1, FSharp.Core 11.0.102 and TextMateSharp 3.0.2 (terminal interface); in the desktop app also Microsoft.Extensions.Http, Microsoft.Win32.SystemEvents, System.Drawing.Common and System.Formats.Cbor 11.0.1. The panel is built with vite 8.4.6. An obsolete reference to a code generation tool from 2017 is removed.
 
 ### Fixed
+- Documentation of Entra ID: a redirect URI of the type **Web** always needs a client secret. Without a secret, use the type **Mobile and desktop applications**.
 - A broken TLS certificate no longer stops an SMTP listener that does not use TLS.
 - The warning about clear-text passwords also covers additional STARTTLS listeners when Require Secure Connection is off.
 - Installer: `TLS_MODE=None` (`-TlsMode None`) turns TLS off for SMTP only, not for IMAP and POP3 as well.

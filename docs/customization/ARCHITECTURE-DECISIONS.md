@@ -1254,3 +1254,22 @@ Consequences: an XSS in the panel can no longer send data out through an image o
 **Consequence (breaking).** A mail program set to "no encryption" cannot sign in after the update until it is set to STARTTLS, and it may show a warning about the self-signed certificate.
 
 **Tests.** `PlaintextMailListenerCheckTests`, `ImapDefaultListenerTlsTests`, `ListenerValidatorTests`, `SmtpListenerIntegrationTests`, `E2ETests_WebUI_Listeners`, `ClientApp/tests/mailencryption.test.ts`, `tools/qa/tests/test_imap_pop3.py`, Pester `Get-FakeSmtpTlsSetting`.
+
+## ADR-100: The program creates its own application in Entra ID
+
+**Context.** Until now the administrator registered the application at Microsoft by hand and copied the IDs. The owner asked for one click: the application appears by itself, with the right entries and permissions, for everybody who downloads the program, and without a registration by the owner (2026-12-25). Creating a registration needs a token for Microsoft Graph, and a token needs an application that already exists.
+
+**Decision.**
+- The administrator signs in with a device code through *Microsoft Graph Command Line Tools*, the application of Microsoft that Graph PowerShell uses and that works in every tenant. The dialog names it, because Microsoft shows that name and not ours. `Entra:SetupClientId` replaces it. A redirect is not possible there: every installation has its own address. The announced change of the browser sign-in for this application (February 2027) does not affect device codes.
+- The program never asks for a password of an administrator.
+- The only permission is `AppRegistration.Create`, the least privileged one for `POST /applications`. The token is used for that one request inside the call that receives it, and is never stored or logged. Running setups are in memory, belong to one administrator and expire with the code.
+- The new application is single tenant and has the redirect URI as `publicClient`, not `web`. Microsoft demands a secret for the type `web` (AADSTS7000218), and a secret would have to be stored and renewed. The sign-in uses PKCE. The older advice "Web plus Allow public client flows" was wrong: that switch counts only for flows without a redirect URI.
+- `AppRegistration.Create` cannot create the service principal or a consent. The dialog therefore links to the approval page of Microsoft, which does both for the whole organisation. It returns to the normal callback with `state=consent`; the callback then only opens the panel.
+- Microsoft recommends blocking the device code flow, so the dialog always offers a command for the Azure CLI as well. The panel builds it only from an address without characters that could leave the quotes.
+- The tenant is validated before anything is created. If saving still fails afterwards, the message contains both IDs.
+
+**Alternatives.** An own multi-tenant application of the owner with a page on GitHub Pages that signs in and creates the application (no code to paste, own name; the owner does not want to register anything); only the command (not one click); a client secret or certificate (expires, and the program would have to store it); asking for `Application.ReadWrite.All` (could change every application of the customer).
+
+**Limits.** Not verified against a real tenant, in particular that Microsoft grants `AppRegistration.Create` to its command line application; the documentation only says that any delegated permission can be requested. The program depends on an application that Microsoft can change. A token of it can carry permissions that the administrator approved for Graph PowerShell earlier; it is used for the one request only. Only the public Microsoft cloud.
+
+**Tests.** `EntraSetupTests` (simulated Microsoft), `EntraLoginTests`, `ClientApp/tests/entrasetup.test.ts` (runs the command in Bash with a stand-in for the CLI), `tools/qa/tests/test_admin_operations.py`.

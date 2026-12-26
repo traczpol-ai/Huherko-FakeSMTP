@@ -198,6 +198,77 @@ def test_entra_tenant_form_validates_saves_and_deletes(page, env):
     assert not page.errors, page.errors
 
 
+@pytest.mark.covers("UI.entra_setup", "POST /api/admin/entra/tenants")
+def test_entra_setup_by_command_saves_the_tenant(page, env):
+    s, admin, _ = env
+    tenant, client = "11111111-2222-3333-4444-555555555556", "66666666-7777-8888-9999-000000000001"
+    login(page)
+    page.route("**/api/admin/entra/setup", lambda r: r.fulfill(json={"codeSignInAvailable": False, "redirectUri": None}))
+    page.goto(s.base + "/#/entra")
+    page.click("#entra-setup-open")
+    expect(page.locator("#entra-setup-start")).to_have_count(0)
+    page.fill("#entra-setup-redirect", "http://mail.example/api/account/entra/callback")
+    expect(page.locator("#entra-setup-command")).to_have_value("")          # Microsoft accepts http only for localhost
+    page.fill("#entra-setup-redirect", "https://mail.example/api/account/entra/callback")
+    expect(page.locator("#entra-setup-command")).to_have_value(re.compile(r"^ID=\$\(az ad app create .*mail\.example"))
+    page.fill("#entra-setup-name", "Contoso setup")
+    page.fill("#entra-setup-result", "ERROR: Insufficient privileges")
+    expect(page.locator("#entra-setup-save")).to_be_disabled()
+    page.fill("#entra-setup-result", f"tenant={tenant} client={client}")
+    page.screenshot(path=str(SHOTS / "entra-setup-command.png"))
+    page.click("#entra-setup-save")
+    expect(page.locator("#entra-setup-consent")).to_have_attribute("href", re.compile(f"/{tenant}/adminconsent\\?client_id={client}&"))
+    saved = admin.get("/api/admin/entra/tenants").json()
+    assert [(t["tenantId"], t["clientId"], t["redirectUri"], t["isEnabled"]) for t in saved] == \
+        [(tenant, client, "https://mail.example/api/account/entra/callback", True)]
+    page.click("#entra-setup-close")
+    expect(page.locator("#entra-tenants")).to_contain_text("Contoso setup")
+    assert admin.delete(f"/api/admin/entra/tenants/{saved[0]['id']}").status_code == 204
+
+
+@pytest.mark.covers("UI.entra_setup")
+def test_entra_setup_by_code_waits_and_shows_the_result(page, env):
+    """The answers of the server are replaced: a real run needs a tenant. The server side is in the xUnit tests EntraSetupTests."""
+    s, _, _ = env
+    polls = []
+
+    def progress(route):
+        polls.append(route.request.url)
+        if len(polls) == 1:
+            route.fulfill(json={"completed": False, "tenant": None, "consentUrl": None})
+        elif len(polls) == 2:
+            route.fulfill(status=400, json={"errors": ["The code has expired. Start again."]})
+        else:
+            route.fulfill(json={"completed": True, "tenant": {"id": "x", "name": "contoso.example"}, "consentUrl": "https://login.microsoftonline.com/t/adminconsent"})
+
+    def setup(route):
+        if route.request.method == "GET":
+            route.fulfill(json={"codeSignInAvailable": True, "redirectUri": "https://mail.example/api/account/entra/callback"})
+        else:
+            route.fulfill(json={"id": "11111111-1111-1111-1111-111111111111", "userCode": "ABCD1234", "verificationUri": "https://microsoft.com/devicelogin",
+                                "expiresIn": 900, "interval": 1})
+
+    login(page)
+    page.route("**/api/admin/entra/setup", setup)
+    page.route("**/api/admin/entra/setup/*/progress", progress)
+    page.goto(s.base + "/#/entra")
+    page.click("#entra-setup-open")
+    expect(page.locator("#entra-setup-command")).to_have_count(0)
+    expect(page.locator("#entra-setup-description")).to_contain_text("Huherko FakeSMTP (mail.example)")
+    page.wait_for_timeout(500)
+    page.screenshot(path=str(SHOTS / "entra-setup-start.png"))
+    page.click("#entra-setup-start")
+    expect(page.locator("#entra-setup-code")).to_have_text("ABCD1234")
+    expect(page.locator("#entra-setup-page")).to_have_attribute("href", "https://microsoft.com/devicelogin")
+    page.screenshot(path=str(SHOTS / "entra-setup-code.png"))
+    expect(page.locator("#entra-setup")).to_contain_text("The code has expired")   # and the command is offered
+    expect(page.locator("#entra-setup-command")).to_be_visible()
+    page.click("#entra-setup-start")
+    expect(page.locator("#entra-setup-consent")).to_be_visible()
+    page.screenshot(path=str(SHOTS / "entra-setup-done.png"))
+    assert len(polls) == 3
+
+
 # ---- compose and send ------------------------------------------------------------------------------------------------
 @pytest.mark.covers("UI.compose_send", "POST /api/Messages/send")
 def test_compose_dialog_sends_through_a_relay_rule(page, env):

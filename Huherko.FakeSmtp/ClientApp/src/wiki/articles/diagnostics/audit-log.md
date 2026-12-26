@@ -41,7 +41,7 @@ Channels: Web, API, IMAP, POP3, SMTP, CLI, System.
 | --- | --- |
 | Sign-in | `auth.login.succeeded`, `auth.login.failed`, `auth.login.locked`, `auth.lockout`, `auth.logout`, `auth.password.changed`, `auth.password.change_failed`, `auth.bootstrap.admin_created` |
 | Passkeys | `passkey.registered`, `passkey.registration_failed`, `passkey.removed`, `passkey.reset`, `passkey.login.succeeded`, `passkey.login.failed`, `settings.passkeys.updated` |
-| Entra ID | `auth.entra.login_denied`, `auth.entra.link_set`, `auth.entra.link_removed`, `auth.entra.settings_updated`, `auth.entra.tenant_created`, `auth.entra.tenant_updated`, `auth.entra.tenant_deleted` |
+| Entra ID | `auth.entra.login_denied`, `auth.entra.link_set`, `auth.entra.link_removed`, `auth.entra.settings_updated`, `auth.entra.tenant_created`, `auth.entra.tenant_updated`, `auth.entra.tenant_deleted`, `auth.entra.app_registered` |
 | Users | `user.created`, `user.updated`, `user.password_reset`, `user.unlocked`, `user.deleted`, `user.admin_recovered`, `user.legacy_imported` |
 | Groups and rules | `user_group.created`, `user_group.updated`, `user_group.members_replaced`, `user_group.deleted`, `acl.rules.replaced`, `acl_object.created`, `acl_object.updated`, `acl_object.deleted` |
 | API tokens | `api_token.created`, `api_token.revoked`, `api_token.reset`, `api_token.denied`, `settings.api_tokens.updated` |
