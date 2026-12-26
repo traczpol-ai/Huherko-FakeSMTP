@@ -149,8 +149,12 @@ def test_form_errors_are_shown_without_leaking_internals(browser, ui):
     ctx, pg = new_page(browser)
     pg.goto(ui.base + "/#/login")
     for u, p in (("uia", "wrong"), ("' OR 1=1 --", "x"), ("<script>1</script>", "x"), ("a" * 5000, "b" * 5000)):
-        pg.fill("#login-username", u); pg.fill("#login-password", p); pg.click("#login-submit")
-        time.sleep(0.6)
+        pg.fill("#login-username", u); pg.fill("#login-password", p)
+        with pg.expect_response(lambda r: r.url.endswith("/api/account/login")):
+            pg.click("#login-submit")
+        # a refused sign-in clears the password, so the next one may be typed only after the page has shown the error and finished
+        expect(pg.locator(".login-error").first).to_be_visible()
+        expect(pg.locator("#login-submit.is-loading")).to_have_count(0)
         txt = pg.inner_text("body")
         assert not re.search(r"Exception|StackTrace|SQLite|   at |System\.", txt), txt[:300]
         assert pg.locator("#maintabs").count() == 0

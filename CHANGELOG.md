@@ -24,6 +24,7 @@ Requirements (unchanged since 1.0.8): Windows 10 1809 / Server 2019+, x64, Power
 
 ### Fixed
 - Documentation of Entra ID: a redirect URI of the type **Web** always needs a client secret. Without a secret, use the type **Mobile and desktop applications**.
+- Settings opened with an error and without the form until the page was reloaded when one request for the state of the server had failed, for example during a short network problem.
 - A broken TLS certificate no longer stops an SMTP listener that does not use TLS.
 - The warning about clear-text passwords also covers additional STARTTLS listeners when Require Secure Connection is off.
 - Installer: `TLS_MODE=None` (`-TlsMode None`) turns TLS off for SMTP only, not for IMAP and POP3 as well.
