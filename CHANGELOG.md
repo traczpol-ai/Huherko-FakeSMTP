@@ -6,7 +6,7 @@ This file is maintained with every release (see [docs/releasing.md](docs/releasi
 
 Requirements (unchanged since 1.0.8): Windows 10 1809 / Server 2019+, x64, PowerShell 7.4+. Since 1.0.5 the package and MSI are self-contained.
 
-## [Unreleased]
+## [1.2.0] - 2026-12-26
 
 ### Breaking changes
 - **IMAP and POP3 are encrypted by default (STARTTLS)**: `ImapTlsMode` and `Pop3TlsMode` are now `StartTls` instead of `None`, on the same ports. A password is accepted only over an encrypted connection. This also applies after an update, unless the settings contain an explicit `None`. Mail programs that use "no encryption" must be set to STARTTLS. Without your own certificate the server uses its self-signed one, which mail programs may warn about; install a certificate in Settings, TLS certificate. An administrator can turn the encryption off per protocol: the panel asks to accept the risk, the change is in the audit log, and the server log and Diagnostics keep warning.
@@ -42,7 +42,8 @@ Requirements (unchanged since 1.0.8): Windows 10 1809 / Server 2019+, x64, Power
 - Policy violations are reported with `report-to` instead of the deprecated `report-uri`, and they still arrive over plain HTTP. The report format of Safari is understood as well.
 
 ### Upgrade notes
-- Linux, macOS and Docker: everybody signs in once again, and Docker needs the second volume `/fakesmtp-keys` to keep sessions over a new container (see above). Nothing to do on Windows.
+- Mail programs that read over IMAP or POP3 without encryption must be set to STARTTLS (see Breaking changes). This applies on every system.
+- Linux, macOS and Docker: everybody signs in once again, and Docker needs the second volume `/fakesmtp-keys` to keep sessions over a new container (see above). On Windows the sessions stay.
 - One database migration, `AddMessageCountersIndex`, replaces an index automatically at the first start; on a very large database this can take a few seconds.
 
 ## [1.1.0] - 2026-12-24
