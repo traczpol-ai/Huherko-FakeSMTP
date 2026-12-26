@@ -97,7 +97,12 @@ export default class HubConnectionManager {
 
     async getServer() {
         if (!this.serverPromise) {
-            this.serverPromise = new ServerController().getServer();
+            const promise = new ServerController().getServer();
+            this.serverPromise = promise;
+            // A failed request must not be kept: the Settings dialog showed its error until the page was reloaded.
+            promise.catch(() => {
+                if (this.serverPromise === promise) this.serverPromise = null;
+            });
         }
 
         return this.serverPromise;

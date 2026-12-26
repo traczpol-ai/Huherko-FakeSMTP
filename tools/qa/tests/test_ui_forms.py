@@ -55,9 +55,13 @@ def page(browser, env, request):
     pg = ctx.new_page()
     pg.errors = []
     pg.on("pageerror", lambda e: pg.errors.append(str(e)))
+    failed = []
+    pg.on("requestfailed", lambda r: failed.append(f"{r.method} {r.url}: {r.failure}"))
     pg.base = s.base
     yield pg
     if getattr(request.node, "rep_call", None) is not None and request.node.rep_call.failed:
+        # in the log as well, so that a failure can be read without the screenshot
+        print("page errors:", pg.errors, "\nfailed requests:", failed, "\ndialogs:", pg.locator(".el-dialog:visible").all_inner_texts())
         pg.screenshot(path=str(SHOTS / (re.sub(r"\W+", "_", request.node.name) + ".png")), full_page=True)
     ctx.close()
 
@@ -555,6 +559,28 @@ def test_expression_editor_checks_the_syntax_under_the_content_security_policy(p
         dlg.get_by_role("button", name="Validate").click()
         expect(dlg.locator(".validation-result")).to_contain_text("syntax is valid" if valid else "Syntax error")
     assert not page.errors, page.errors
+
+
+def test_settings_open_after_the_server_state_could_not_be_loaded(page, env):
+    """The failed answer was kept: Settings showed "Network Error" without any form until the page was reloaded."""
+    state = {"offline": True, "refused": 0}
+
+    def server_state(route):
+        if state["offline"] and route.request.method == "GET":
+            state["refused"] += 1
+            return route.abort()
+        route.continue_()
+
+    page.route("**/api/Server", server_state)
+    login(page)
+    deadline = time.time() + 15
+    while state["refused"] < 2 and time.time() < deadline:  # when the page opens and again when the live connection is ready
+        page.wait_for_timeout(100)
+    assert state["refused"] >= 2
+    page.wait_for_timeout(300)
+    state["offline"] = False
+    page.get_by_role("button", name="Settings", exact=True).click()
+    expect(page.locator(".el-dialog:visible .settings-nav-item").first).to_be_visible()
 
 
 # ---- log files (ADR-093) -------------------------------------------------------------------------------------------------
