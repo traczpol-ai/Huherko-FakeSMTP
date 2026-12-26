@@ -11,7 +11,7 @@ The pictures in `Huherko.FakeSmtp/ClientApp/public/wiki` show the real applicati
 ## On your computer
 
 ```bash
-dotnet build Huherko.FakeSmtp.Tests -c Release -p:VersionPrefix=1.1.0 -p:IncludeSourceRevisionInInformationalVersion=false
+dotnet build Huherko.FakeSmtp.Tests -c Release -p:VersionPrefix=1.2.0 -p:IncludeSourceRevisionInInformationalVersion=false
 pwsh Huherko.FakeSmtp.Tests/bin/Release/net11.0/playwright.ps1 install chromium
 FAKESMTP_WIKI_SCREENSHOT_DIR=/tmp/wiki dotnet test Huherko.FakeSmtp.Tests -c Release --no-build --filter "FullyQualifiedName~E2ETests_WikiScreenshots"
 ```

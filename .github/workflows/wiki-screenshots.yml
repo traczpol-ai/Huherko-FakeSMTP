@@ -8,7 +8,7 @@ on:
     inputs:
       version:
         description: 'Version shown in the header of the pictures'
-        default: '1.1.0'
+        default: '1.2.0'
 
 # The write access is given to the job that needs it, not to the whole workflow.
 permissions: {}

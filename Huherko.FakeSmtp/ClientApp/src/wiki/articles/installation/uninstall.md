@@ -13,7 +13,7 @@ related: backup-and-restore, update, msi-reference
 | Way | Data deleted | Data kept |
 | --- | --- | --- |
 | Settings of Windows, wizard | leave the box for deleting the data ticked | untick it |
-| Command line | `msiexec /x HuherkoFakeSMTP-1.1.0-x64.msi /qn /norestart` | the same with `KEEP_DATA=1` |
+| Command line | `msiexec /x HuherkoFakeSMTP-1.2.0-x64.msi /qn /norestart` | the same with `KEEP_DATA=1` |
 
 An upgrade to a newer version never deletes data. The former property `REMOVE_DATA` has no effect any more.
 
