@@ -132,6 +132,7 @@ npm run typecheck
 ### Important Files
 - `Huherko.FakeSmtp/appsettings.json` - Main configuration with extensive documentation
 - `Huherko.FakeSmtp/ClientApp/package.json` - Frontend dependencies and scripts
+- `.github/workflows/ci.yml` - all tests of a pull request and of master in one run; it calls the other workflows (see `docs/testing.md`)
 - `.github/workflows/fork-windows-package.yml` - CI: Pester, PSScriptAnalyzer, Windows package and smoke test
 - `Huherko.FakeSmtp/ClientApp/vite.config.js` - Frontend build configuration
 - `docs/` - Documentation for users

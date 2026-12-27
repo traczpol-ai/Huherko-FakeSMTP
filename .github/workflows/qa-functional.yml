@@ -1,10 +1,10 @@
 # Stages 7 and 9: functional, integration, API, SMTP, UI, E2E and regression tests (tools/qa, black-box against the real
 # application process) plus the process-based xUnit E2E tests, code coverage and the merged report.
 #
-#   pull request : build, process-based xUnit integration, QA api / smtp / ui (Chromium) / regression-recovery
-#   push (main)  : the same plus Firefox and WebKit UI runs, client compatibility on three operating systems, unit tests
+#   ci.yml       : (pull requests and master) build, process-based xUnit integration, QA api / smtp / ui (Chromium) / regression-recovery
+#                  Firefox and WebKit UI runs, client compatibility on three operating systems, unit tests
 #                  with code coverage (backend and frontend)
-#   daily 02:30  : like push (the daily run also catches environment drift: new runner images, new browser builds)
+#   daily 02:30  : the same (it also catches environment drift: new runner images, new browser builds)
 #   manual       : `tier` input
 # Reliability (concurrency, integrity, backup, migration, volume) is in qa-reliability.yml (its own report; those features are
 # left out of this coverage matrix); load, stress, soak and the
@@ -14,12 +14,7 @@
 name: QA - functional tests
 
 on:
-  pull_request:
-  push:
-    branches:
-      - master
-      - feature/multi-user-access-control
-      - 'claude/**'
+  workflow_call:   # pull requests and pushes to master: ci.yml
   schedule:
     - cron: '30 2 * * *'
   workflow_dispatch:
@@ -198,7 +193,7 @@ jobs:
     # Compatibility: the same UI suite in Firefox and WebKit (Chromium runs in the `qa` matrix above).
     name: UI ${{ matrix.browser }}
     needs: build
-    if: github.event_name != 'pull_request' && github.event.inputs.tier != 'pr'
+    if: github.event.inputs.tier != 'pr'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
@@ -243,7 +238,7 @@ jobs:
     # Compatibility: SMTP clients (curl, smtplib HELO/EHLO/8BITMIME) against the same build on three operating systems.
     name: Compatibility ${{ matrix.os }}
     needs: build
-    if: github.event_name != 'pull_request' && github.event.inputs.tier != 'pr'
+    if: github.event.inputs.tier != 'pr'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     strategy:
@@ -279,7 +274,7 @@ jobs:
     # Backend (xUnit, coverlet) and frontend (node:test) unit tests with line coverage. The pull-request gate for unit tests
     # is the unit-tests job of fork-windows-package.yml; this job adds the coverage numbers for the report.
     name: Unit tests with code coverage
-    if: github.event_name != 'pull_request' && github.event.inputs.tier != 'pr'
+    if: github.event.inputs.tier != 'pr'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -334,12 +329,13 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/download-artifact
         with:
+          pattern: qa-results-* qa-xunit-* qa-unit-coverage
           path: results
       - name: Gate
         id: gate
         env:
           NEEDS: ${{ toJSON(needs) }}
-          FULL: ${{ (github.event_name != 'pull_request' && github.event.inputs.tier != 'pr') && 'true' || 'false' }}
+          FULL: ${{ github.event.inputs.tier != 'pr' }}
         run: |
           set -o pipefail
           python3 - <<'PY'

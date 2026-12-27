@@ -6,16 +6,7 @@
 name: QA - reliability tests
 
 on:
-  push:
-    branches:
-      - master
-  pull_request:
-    paths:
-      - 'tools/qa/**'
-      - '.github/workflows/qa-reliability.yml'
-      - 'Huherko.FakeSmtp/Data/**'
-      - 'Huherko.FakeSmtp/Migrations/**'
-      - 'smtpserver/**'
+  workflow_call:   # pull requests and pushes to master: ci.yml
   schedule:
     - cron: '45 3 * * *'   # daily
   workflow_dispatch:
@@ -107,6 +98,7 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/download-artifact
         with:
+          pattern: qa-reliability-*
           path: results
       - name: Gate and report
         env:

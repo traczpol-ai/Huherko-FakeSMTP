@@ -4,7 +4,7 @@ December 2026, based on `master` after `fork-v1.0.25`. The machine-readable find
 
 **Result: 34 groups of defects confirmed and fixed (11 medium, 21 low, 2 informational, none high or critical), each with a regression test.** S11-024 to S11-033 were open points of the first version of this report; S11-034 was found by a test written to close a gap in the matrix. The open points are listed below. The audit does not show that the application is free of vulnerabilities; it shows what was looked at and what was found.
 
-Where to find the results: the workflow `audit-stage11` waits for the other workflows of the same commit and writes one table with the real result and a link for every job. A job that is missing, skipped or unfinished is reported as NOT PROVEN and never as a pass.
+Where to find the results: the job `Audit reports` of the workflow `CI` runs after the other workflows of the same commit and writes one table with the real result and a link for every job. A job that is missing, skipped or unfinished is reported as NOT PROVEN and never as a pass.
 
 ## Scope
 
@@ -94,7 +94,7 @@ Where to find the results: the workflow `audit-stage11` waits for the other work
 | Dependency scanning (OSV-Scanner, npm, NuGet, Trivy) | `security`: dependencies; `security`: trivy |
 | Secret scanning (Gitleaks) | `security`: secrets |
 | Static code analysis (CodeQL, Semgrep) | `security`: codeql (csharp); `security`: codeql (javascript-typescript); `security`: semgrep; `audit-stage11`: policy |
-| Regression tests | `QA - functional tests`: QA regression-recovery; `QA - quality tests`: configuration-observability; `audit-stage6`: report |
+| Regression tests | `QA - functional tests`: QA regression-recovery; `QA - quality tests`: configuration-observability; `security`: dast |
 
 New in this stage: `audit-stage11.yml` (rules for workflows and tests, coverage matrix, sanitiser fuzzing in Chromium, desktop start, combined table) and, in the existing workflows, boundary values and an ordinary user against every API operation, the edges of the SMTP protocol, administrator operations, passkeys, and refused and boundary input in the panel.
 

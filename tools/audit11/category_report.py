@@ -1,22 +1,16 @@
 #!/usr/bin/env python3
 """Stage 11: the 12 test categories of the audit with the real results of the jobs that cover them.
 
-    category_report.py collect --repo owner/name --sha SHA --event pull_request --self RUN_ID --out runs.json [--wait-minutes 90]
-    category_report.py write --runs runs.json --matrix matrix.json --out out          (NEEDS = the `needs` context of the calling job)
+    category_report.py --runs runs.json --matrix matrix.json --out out          (runs.json is written by tools/ci/runs.py)
 
 A category is PASS only when every job listed for it exists, has finished and succeeded. A job that failed makes it FAIL; a job
 that is missing, skipped, cancelled or unfinished makes it NOT PROVEN. Both end the report job with an error.
 """
 import argparse
 import json
-import os
 import re
 import sys
-import time
 from pathlib import Path
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "qa"))
-from quality_gate import collect  # noqa: E402
 
 FUNCTIONAL, QUALITY, STAGE8, SECURITY = "QA - functional tests", "QA - quality tests", "security-stage8", "security"
 WINDOWS, STAGE6, STAGE11 = "fork - Windows package (win-x64)", "audit-stage6", "audit-stage11"
@@ -33,22 +27,8 @@ CATEGORIES = [
     ("Dependency scanning (OSV-Scanner, npm, NuGet, Trivy)", [(SECURITY, r"^dependencies$"), (SECURITY, r"^trivy$")]),
     ("Secret scanning (Gitleaks)", [(SECURITY, r"^secrets$")]),
     ("Static code analysis (CodeQL, Semgrep)", [(SECURITY, r"^codeql \(csharp\)$"), (SECURITY, r"^codeql \(javascript-typescript\)$"), (SECURITY, r"^semgrep$"), (STAGE11, r"^policy$")]),
-    ("Regression tests", [(FUNCTIONAL, r"^QA regression-recovery$"), (QUALITY, r"^configuration-observability$"), (STAGE6, r"^report$")]),
+    ("Regression tests", [(FUNCTIONAL, r"^QA regression-recovery$"), (QUALITY, r"^configuration-observability$"), (SECURITY, r"^dast")]),
 ]
-
-
-def wanted(runs):
-    """Jobs of the other workflows that are listed above and have not finished."""
-    waiting = []
-    for _, jobs in CATEGORIES:
-        for workflow, pattern in jobs:
-            if workflow == STAGE11:
-                continue
-            run = runs.get(workflow)
-            found = [j for j in run["jobs"] if re.search(pattern, j["name"])] if run else []
-            if run is None or run["status"] != "completed" and not found or any(j["status"] != "completed" for j in found):
-                waiting.append(f"{workflow} / {pattern}")
-    return sorted(set(waiting))
 
 
 def evaluate(runs):
@@ -72,29 +52,8 @@ def evaluate(runs):
     return rows
 
 
-def do_collect(a):
-    deadline = time.time() + a.wait_minutes * 60
-    runs, error = {}, None
-    while True:
-        try:
-            runs, error = collect(a.repo, a.sha, a.self_run), None
-        except Exception as ex:  # noqa: BLE001 (a short outage of the API must not end the wait)
-            error = str(ex)
-        waiting = wanted(runs)
-        print(time.strftime("%H:%M:%S"), f"waiting for {len(waiting)} jobs", error or "", flush=True)
-        if not waiting or time.time() > deadline:
-            break
-        time.sleep(60)
-    Path(a.out).parent.mkdir(parents=True, exist_ok=True)
-    Path(a.out).write_text(json.dumps({"sha": a.sha, "event": a.event, "error": error, "waiting": waiting, "runs": runs}, indent=1), encoding="utf-8")
-    return 0
-
-
-def do_write(a):
-    path = Path(a.runs)
-    data = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {"sha": None, "event": None, "runs": {}}
-    needs = json.loads(os.environ.get("NEEDS", "{}"))
-    data["runs"][STAGE11] = {"url": a.run_url, "status": "completed", "jobs": [{"name": n, "status": "completed", "conclusion": v["result"], "url": a.run_url} for n, v in needs.items()]}
+def write(a):
+    data = json.loads(Path(a.runs).read_text(encoding="utf-8"))
     rows = evaluate(data["runs"])
     lines = ["# Stage 11 audit: results of the workflows", "", f"Commit `{data['sha']}`, event `{data['event']}`.", "",
              "| Category | Result | Jobs |", "|---|---|---|"]
@@ -114,17 +73,9 @@ def do_write(a):
 
 def main():
     ap = argparse.ArgumentParser()
-    sub = ap.add_subparsers(dest="command", required=True)
-    c = sub.add_parser("collect")
-    for name in ("--repo", "--sha", "--event", "--out"):
-        c.add_argument(name, required=True)
-    c.add_argument("--self", dest="self_run", required=True)
-    c.add_argument("--wait-minutes", type=int, default=90)
-    w = sub.add_parser("write")
-    for name in ("--runs", "--matrix", "--run-url", "--out"):
-        w.add_argument(name, required=True)
-    a = ap.parse_args()
-    return do_collect(a) if a.command == "collect" else do_write(a)
+    for name in ("--runs", "--matrix", "--out"):
+        ap.add_argument(name, required=True)
+    return write(ap.parse_args())
 
 
 if __name__ == "__main__":

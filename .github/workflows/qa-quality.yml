@@ -2,20 +2,15 @@
 # build reproducibility and flaky-test detection (tools/qa). All run against throw-away application instances that a test starts
 # itself; nothing here is heavy, so everything runs on GitHub-hosted runners.
 #
-#   pull request : contract-conformance-idempotency, configuration-observability, log-files-wazuh, property-differential (25 examples, fixed seed)
-#   push (main)  : the same plus reproducible build and the gate self-tests
+#   ci.yml       : (pull requests and master) contract-conformance-idempotency, configuration-observability, log-files-wazuh, property-differential (25 examples, fixed seed)
+#                  reproducible build, self-tests of the gate and of the result reader
 #   daily 04:30  : property-differential with 300 random examples (new seed every day), a light load check, flaky detection
 #   manual       : `examples` input
 # The final job `Report and gate` fails when a required suite did not run, a test failed, or a layer executed fewer tests than its minimum.
 name: QA - quality tests
 
 on:
-  pull_request:
-  push:
-    branches:
-      - master
-      - feature/multi-user-access-control
-      - 'claude/**'
+  workflow_call:   # pull requests and pushes to master: ci.yml
   schedule:
     - cron: '30 4 * * *'
   workflow_dispatch:
@@ -126,10 +121,10 @@ jobs:
           persist-credentials: false
       - run: python3 -m pip install pytest pytest-timeout
       - run: python3 -m pytest tools/qa/selftest -q
+      - run: python3 -m pytest tools/ci/selftest -q
 
   reproducible-build:
     name: Reproducible build
-    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -201,6 +196,7 @@ jobs:
           persist-credentials: true
       - uses: ./.github/actions/download-artifact
         with:
+          pattern: qa-quality-results-* qa-light-load
           path: results
       - name: Gate
         env:
@@ -212,7 +208,7 @@ jobs:
           import json, os, sys
           needs = json.loads(os.environ["NEEDS"])
           event = os.environ["EVENT"]
-          optional = {"reproducible-build": event == "pull_request", "light-load": event not in ("schedule", "workflow_dispatch")}
+          optional = {"light-load": event not in ("schedule", "workflow_dispatch")}
           bad = []
           for name, n in needs.items():
               ok = n["result"] == "success" or (n["result"] == "skipped" and optional.get(name, False))

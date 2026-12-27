@@ -54,8 +54,8 @@
  {
   "id": "M05-smuggling-guard",
   "file": "smtpserver/Rnwood.SmtpServer/Verbs/DataVerb.cs",
-  "find": "&& !(previousLineBare.HasValue && previousLineBare.Value != thisLineBare);",
-  "replace": ";",
+  "find": "&& (previousLineBare ?? thisLineBare) == thisLineBare",
+  "replace": "",
   "why": "SMTP smuggling guard (RA-004) removed: mixed line endings end DATA",
   "suite": "stage8",
   "tests": [

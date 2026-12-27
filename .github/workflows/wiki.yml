@@ -8,10 +8,7 @@
 name: Wiki
 
 on:
-  pull_request:
-  push:
-    branches:
-      - master
+  workflow_call:   # pull requests and pushes to master: ci.yml
   workflow_dispatch:
 
 permissions: {}

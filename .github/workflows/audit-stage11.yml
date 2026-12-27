@@ -4,17 +4,18 @@
 #              no assertion that is always true; every feature has a positive, negative and boundary test or a written reason
 #   sanitizer  random HTML and CSS through the message sanitiser, the result opened in Chromium (scripts on and off)
 #   desktop    the Windows desktop application starts and shows the panel (its test project ran in no workflow before)
-#   siblings   waits for the other workflows of this commit and records their conclusions
-#   report     table of the 12 test categories of the audit; a category without a finished successful run is not a PASS
+#   report     table of the 12 test categories of the audit from the results of all workflows for this commit; a category without a
+#              finished successful run is not a PASS (for pull requests and master it is written in ci.yml)
 #
 # Active tests only use instances and pages that the job itself starts.
 name: audit-stage11
 
 on:
-  pull_request:
-  push:
-    branches:
-      - master
+  workflow_call:   # pull requests and pushes to master: ci.yml
+    inputs:
+      without_report:
+        description: 'The caller writes the report after all workflows'
+        type: boolean
   schedule:
     - cron: '15 5 * * 3'   # Wednesday, sanitiser with new random samples
   workflow_dispatch:
@@ -125,35 +126,10 @@ jobs:
       - name: Start the desktop application and read the panel
         run: dotnet test Huherko.FakeSmtp.Desktop.Tests/Huherko.FakeSmtp.Desktop.Tests.csproj --no-build --logger "console;verbosity=detailed"
 
-  siblings:
-    name: siblings
-    runs-on: ubuntu-latest
-    timeout-minutes: 100
-    permissions:
-      contents: read
-      actions: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - name: Wait for the other workflows of this commit and record their jobs
-        env:
-          GH_TOKEN: ${{ github.token }}
-          SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-          EVENT: ${{ github.event_name }}
-        run: python3 tools/audit11/category_report.py collect --repo "$GITHUB_REPOSITORY" --sha "$SHA" --event "$EVENT" --self "$GITHUB_RUN_ID" --wait-minutes 90 --out out/runs.json
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        if: always()
-        with:
-          name: audit11-runs
-          path: out/runs.json
-          retention-days: 90
-          if-no-files-found: warn
-
   report:
     name: report
-    needs: [policy, sanitizer, desktop, siblings]
-    if: always()
+    needs: [policy, sanitizer, desktop]
+    if: ${{ !cancelled() && !inputs.without_report }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -163,18 +139,12 @@ jobs:
       - uses: ./.github/actions/download-artifact
         continue-on-error: true
         with:
-          pattern: audit11-*
+          pattern: audit11-policy
           path: artifacts
       - name: Table of the categories
         env:
-          NEEDS: ${{ toJSON(needs) }}
-        shell: bash
-        run: |
-          rc=0
-          python3 tools/audit11/category_report.py write --runs artifacts/audit11-runs/runs.json --matrix artifacts/audit11-policy/matrix.json \
-            --run-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --out out || rc=$?
-          cat out/audit-stage11-results.md | tee -a "$GITHUB_STEP_SUMMARY"
-          exit $rc
+          GH_TOKEN: ${{ github.token }}
+        run: tools/ci/audit-reports.sh stage11
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
         with:

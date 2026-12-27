@@ -30,6 +30,8 @@ def build(out: Path) -> bool:
                        cwd=ROOT, capture_output=True, text=True)
     if r.returncode != 0:
         print(r.stdout[-1500:], r.stderr[-500:])
+    # The panel is left out of these builds, but the program does not start without the folder.
+    (out / "wwwroot").mkdir(parents=True, exist_ok=True)
     return r.returncode == 0
 
 

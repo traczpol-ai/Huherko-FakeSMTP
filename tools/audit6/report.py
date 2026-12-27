@@ -2,23 +2,30 @@
 """Builds audit-stage6.{md,html,json} from the artifacts of the audit-stage6 workflow. Python 3 standard library only.
 Verdict: FAIL = a failed test or an open Critical/High finding; INCOMPLETE = a test that did not run, a missing input or a job that did not finish
 (never reported as PASS); PASS WITH WARNINGS = open Medium/Low findings or another workflow that did not succeed; PASS otherwise."""
-import argparse, glob, html, json, os
+import argparse, glob, html, json, os, re, sys
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "ci"))
+from runs import siblings  # noqa: E402
+
+SIBLINGS = ("security", "security-audit-round-5", "fork - Windows package (win-x64)")
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--artifacts", required=True)
-ap.add_argument("--jobs", required=True)
+ap.add_argument("--runs", default="", help="runs.json of tools/ci/runs.py")
 ap.add_argument("--findings", required=True)
 ap.add_argument("--prior", default="")
 ap.add_argument("--from-json", default="", help="re-render md/html from an existing audit-stage6.json")
 ap.add_argument("--out", required=True)
-ap.add_argument("--meta", default="{}")
 a = ap.parse_args()
 if a.from_json:
     _r = json.load(open(a.from_json))
     a.artifacts = "/nonexistent"
-jobs = json.loads(a.jobs) if not a.from_json else _r["jobs"]
-if a.from_json:
-    a.meta = json.dumps(_r["meta"])
+    jobs, meta = _r["jobs"], _r["meta"]
+else:
+    runs = json.load(open(a.runs))
+    own = runs["runs"].get("audit-stage6", {"jobs": []})
+    jobs = {j["name"].partition(" (")[0]: j["conclusion"] for j in own["jobs"] if j["name"] != "report"}
+    meta = {"sha": runs["sha"], "event": runs["event"], "run": runs["run_id"]}
 
 
 def load(name):
@@ -26,7 +33,6 @@ def load(name):
     return json.load(open(hits[0])) if hits else None
 
 
-import re
 pen = load("pentest.json")
 pen_ids = {}
 for r in (pen or {}).get("results", []):
@@ -52,7 +58,7 @@ for label, fn in (("functional", "functional.json"), ("post-restart", "post-rest
         r["suite"] = label
         tests.append(r)
     metrics.update(d.get("metrics", {}))
-sib = load("siblings.json") or {"workflows": [], "error": "siblings.json missing"}
+sib = _r["siblings"] if a.from_json else siblings(runs, SIBLINGS)
 _ff = json.load(open(a.findings))
 findings = _ff["findings"]
 not_covered = _r.get("not_covered", []) if a.from_json else _ff.get("not_covered", [])
@@ -72,7 +78,7 @@ if pen is None and not a.from_json:
     missing.append("pentest.json (security workflow artifact)")
 if failed or reg_fail or sev_open["Critical"] or sev_open["High"]:
     verdict = "FAIL"
-elif errored or missing or inv is None or sib.get("error") or any(w["status"] not in ("completed", "not found") for w in sib["workflows"]) or any(v in ("cancelled", "skipped") for v in jobs.values()):
+elif errored or missing or inv is None or sib.get("error") or any(w["status"] not in ("completed", "not found") for w in sib["workflows"]) or not jobs or any(v in (None, "cancelled", "skipped") for v in jobs.values()):
     verdict = "INCOMPLETE"
 elif sev_open["Medium"] or sev_open["Low"] or sib_bad:
     verdict = "PASS WITH WARNINGS"
@@ -83,7 +89,7 @@ for t in tests:
     m = by_module.setdefault(t["module"], {"pass": 0, "fail": 0, "error": 0, "seconds": 0.0})
     m[{"PASS": "pass", "FAIL": "fail", "ERROR": "error"}[t["status"]]] += 1
     m["seconds"] = round(m["seconds"] + t.get("seconds", 0), 2)
-report = {"meta": json.loads(a.meta), "verdict": verdict, "jobs": jobs, "inventory": inv and {"summary": inv["summary"], "tests": inv["tests"], "frontend": inv["frontend"], "backend_modules": inv["backend_modules"]},
+report = {"meta": meta, "verdict": verdict, "jobs": jobs, "inventory": inv and {"summary": inv["summary"], "tests": inv["tests"], "frontend": inv["frontend"], "backend_modules": inv["backend_modules"]},
           "tests": tests, "regression": regression, "pentest_checks_total": _pen_total, "by_module": by_module, "metrics": metrics, "siblings": sib, "findings": findings, "open_findings": sev_open, "missing_inputs": missing, "not_covered": not_covered,
           "totals": {"tests": len(tests), "passed": sum(t["status"] == "PASS" for t in tests), "failed": len(failed), "errors": len(errored)}}
 os.makedirs(a.out, exist_ok=True)

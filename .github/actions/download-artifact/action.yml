@@ -7,7 +7,7 @@ inputs:
     description: Name of one artifact; its files go directly into path.
     default: ''
   pattern:
-    description: Pattern of names (*, ?); without name and pattern all artifacts. Each artifact gets its own folder in path.
+    description: Patterns of names (*, ?) separated by spaces; without name and pattern all artifacts. Each artifact gets its own folder in path.
     default: ''
   path:
     description: Target folder.

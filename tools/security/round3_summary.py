@@ -29,7 +29,9 @@ def main():
     lines, failed, incomplete = ["# Security audit round 3 - run summary", ""], [], []
 
     base = load(os.path.join(a.artifacts, "**", "security-report.json"))
-    if base is None:
+    if jobs.get("base") == "skipped":   # called by ci.yml, which runs and requires the workflow `security` itself
+        lines.append("- Base scanners and penetration tests: workflow `security` of the same run")
+    elif base is None:
         incomplete.append("base security report missing (job result: %s)" % jobs.get("base"))
         lines.append("- Base scanners and penetration tests: **INCOMPLETE** (security-report.json not found)")
     else:

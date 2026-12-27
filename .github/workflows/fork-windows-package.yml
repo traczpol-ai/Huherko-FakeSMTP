@@ -15,11 +15,8 @@ name: fork - Windows package (win-x64)
 
 on:
   workflow_dispatch:
+  workflow_call:   # pull requests and pushes to master: ci.yml
   push:
-    branches:
-      - master
-      - feature/multi-user-access-control
-      - 'claude/**'
     tags:
       - 'fork-v*'
   # A release published by hand in the GitHub UI for an existing fork-v* tag (for example after deleting and recreating it)
