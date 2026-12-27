@@ -25,11 +25,14 @@ namespace Huherko.FakeSmtp.Tests.E2E.WebUI
 
                 string searchSubject = Guid.NewGuid().ToString();
                 string otherSubject = Guid.NewGuid().ToString();
-                await HomePage.SendTestEmailAsync(smtpPortNumber, searchSubject);
+                // The newest message is first in the list, so with one row per page the other message is on page 2
+                // and the message to search for is on page 1: it can be found only when the search goes back to page 1.
                 await HomePage.SendTestEmailAsync(smtpPortNumber, otherSubject);
+                await HomePage.SendTestEmailAsync(smtpPortNumber, searchSubject);
 
-                var grid = messageList.GetGrid();
-                await WaitForAsync(async () => (await grid.GetRowsAsync()).FirstOrDefault());
+                var rows = page.Locator(".messagelist table.el-table__body tr");
+                await rows.Filter(new() { HasText = searchSubject }).WaitForAsync();
+                await rows.Filter(new() { HasText = otherSubject }).WaitForAsync();
 
                 var pageSizeInput = page.Locator(".messagelist input[placeholder='Page size']");
                 await pageSizeInput.FillAsync("1");

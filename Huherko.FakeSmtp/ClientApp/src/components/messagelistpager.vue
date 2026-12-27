@@ -76,10 +76,9 @@ class MessageListPager extends Vue {
     this.pageCount = pagedData.pageCount;
     this.totalItems = pagedData.rowCount;
 
-    // reset to last page if we're beyond the last page.
-    if (this.pageCount < pagedData.currentPage) {
-      this.page = this.pageCount;
-    }
+    // Follow the page that the list shows (a search goes back to page 1), but not beyond the last page.
+    // An empty list has 0 pages and must stay on page 1: with page 0 the first click on "next" did nothing.
+    this.page = Math.max(1, Math.min(pagedData.currentPage, this.pageCount));
   }
     }
     export default toNative(MessageListPager)
