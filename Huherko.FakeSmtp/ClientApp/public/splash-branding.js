@@ -1,4 +1,4 @@
-// Branding z poprzedniej wizyty (klucz jak w brandingRules.ts): własna nazwa/logo od pierwszej klatki, bez mignięcia nazwy domyślnej.
+// Branding of the previous visit (same key as in brandingRules.ts): own name and logo from the first frame, without a flash of the default name.
 (function () {
     var b = null;
     try { b = JSON.parse(window.localStorage.getItem("fakesmtp-branding")); } catch { /* storage unavailable or invalid JSON: keep defaults */ }

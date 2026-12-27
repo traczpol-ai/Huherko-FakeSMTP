@@ -53,7 +53,7 @@ if (-not $KeepData) {
     $dataDir = [System.IO.Path]::GetFullPath($dataDir)
     if (-not (Test-FakeSmtpSafeDataDirectory -Path $dataDir)) { throw "The data directory $dataDir looks like a system directory or the root of a drive; it is not deleted. Delete its content by hand." }
     if ($PSCmdlet.ShouldProcess($dataDir, 'Permanently delete the data directory (database, accounts, messages, settings, branding) and the TLS certificate imported by the installer')) {
-        # Certyfikat TLS zaimportowany przez instalator z pliku PFX znika razem z ustawieniami, które go wskazują.
+        # The TLS certificate that the installer imported from a PFX file goes together with the settings that point to it.
         $settingsFile = Join-Path $dataDir 'appsettings.json'
         $settingsJson = ''
         if (Test-Path -LiteralPath $settingsFile) { $settingsJson = Get-Content -LiteralPath $settingsFile -Raw }

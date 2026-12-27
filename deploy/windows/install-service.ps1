@@ -157,7 +157,7 @@ Import-Module (Join-Path $PSScriptRoot 'FakeSmtpDeployment.psm1') -Force
 
 function Write-Step([string] $Text) { Write-Host "==> $Text" -ForegroundColor Cyan }
 
-# Kody wyjścia (opisane w pomocy i w docs/msi-installer.md; instalator MSI zamienia je na komunikaty).
+# Exit codes (described in the help and in docs/msi-installer.md; the MSI installer turns them into messages).
 $script:ExitInvalidParameters = 10
 $script:ExitAdminNotCreated = 11
 $script:ExitVerifyFailed = 12
@@ -167,10 +167,10 @@ function Exit-Install([int] $Code, [string] $Message) {
     exit $Code
 }
 
-# --- Walidacja przed jakąkolwiek zmianą ---------------------------------------------------------------
+# --- Validation before any change ---------------------------------------------------------------------
 try {
     Assert-FakeSmtpWindows
-    # Program jest self-contained (ma własne środowisko .NET 11, ADR-066): .NET na maszynie nie jest wymagany.
+    # The program is self-contained (it has its own .NET 11 runtime, ADR-066): .NET is not required on the machine.
     $InstallDir = [System.IO.Path]::GetFullPath($InstallDir)
     $previous = Read-FakeSmtpInstallConfig -InstallDir $InstallDir
     $resolved = Resolve-FakeSmtpInstallParameter -Previous $previous -BoundParameter $PSBoundParameters
@@ -191,7 +191,7 @@ try {
         $parsed = $null
         if (-not [System.Net.IPAddress]::TryParse($BindAddress, [ref] $parsed)) { throw "-BindAddress must be an IP address ('$BindAddress')." }
     }
-    # Login pierwszego administratora jest stały (ADR-067).
+    # The login of the first administrator is fixed (ADR-067).
     $script:FixedAdminLogin = 'admin'
     if ($PSBoundParameters.ContainsKey('AdminUser')) {
         Write-Warning "-AdminUser is ignored: the login of the first administrator is fixed ('$script:FixedAdminLogin')."
@@ -213,7 +213,7 @@ try {
         $AdminCredential = Read-FakeSmtpPasswordFromStdin -UserName $script:FixedAdminLogin
     }
 
-    # Certyfikat TLS z pliku PFX: sprawdzenie przed jakąkolwiek zmianą. Hasło tylko w pamięci (SecureString).
+    # TLS certificate from a PFX file: checked before any change. The password is only in memory (SecureString).
     $pfx = $null
     $previousSettings = ''
     $previousSettingsFile = Join-Path ([System.IO.Path]::GetFullPath($DataDir)) 'appsettings.json'
@@ -232,8 +232,8 @@ try {
         foreach ($w in @($pfx.Warnings)) { Write-Warning $w }
     }
     $tlsSettings = Get-FakeSmtpTlsSetting -Thumbprint $(if ($pfx) { $pfx.Thumbprint } else { '' }) -TlsMode $TlsMode -PreviousThumbprint $previousThumbprint
-    # ADR-052: HTTPS panelu na tym samym certyfikacie. Bez przełączników nic się nie zmienia; wyjątek: pierwsza instalacja
-    # z certyfikatem PFX włącza https i przekierowanie, o ile nie podano -DisableWebHttps.
+    # ADR-052: HTTPS of the panel with the same certificate. Without switches nothing changes; exception: a first installation
+    # with a PFX certificate turns on https and the redirect, unless -DisableWebHttps is given.
     $webTlsThumbprint = $(if ($pfx) { $pfx.Thumbprint } else { $previousThumbprint })
     $webHttpsSettings = Get-FakeSmtpWebHttpsSetting -ExistingJson $previousSettings -WebUrls $WebUrls -TlsThumbprint $webTlsThumbprint `
         -Enable:$WebHttps -Disable:$DisableWebHttps -Redirect:$WebHttpsRedirect -DisableRedirect:$DisableWebHttpsRedirect `
@@ -241,7 +241,7 @@ try {
 
     $SourcePath = [System.IO.Path]::GetFullPath($SourcePath)
     $DataDir = [System.IO.Path]::GetFullPath($DataDir)
-    # Instalacja zmienia uprawnienia całego katalogu danych, a odinstalowanie go usuwa (S11-021).
+    # The installation changes the permissions of the whole data directory, and uninstalling deletes it (S11-021).
     if (-not (Test-FakeSmtpSafeDataDirectory -Path $DataDir)) { throw "The data directory $DataDir is a system directory or the root of a drive. Give a separate subdirectory (-DataDir)." }
     if (-not (Test-FakeSmtpSafeDataDirectory -Path $InstallDir)) { throw "The program directory $InstallDir is a system directory or the root of a drive. Give a separate subdirectory (-InstallDir)." }
     $sourceExe = Join-Path $SourcePath 'Huherko.FakeSmtp.exe'
@@ -261,7 +261,7 @@ $exePath = Join-Path $InstallDir 'Huherko.FakeSmtp.exe'
 $existing = Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
 if ($null -ne $existing -and $existing.Status -ne 'Stopped') {
     Write-Step "Stopping service $ServiceName (update)"
-    # Czeka także na koniec procesu, żeby kopiowanie nie trafiło na zablokowany Huherko.FakeSmtp.exe.
+    # Also waits for the process to end, so that copying does not run into a locked Huherko.FakeSmtp.exe.
     Stop-FakeSmtpService -Name $ServiceName -Confirm:$false
 }
 
@@ -280,31 +280,31 @@ if ($PSScriptRoot.TrimEnd('\') -ine $deployDir.TrimEnd('\')) {
     }
 }
 
-# --- 2. Usługa ------------------------------------------------------------------------------------------
+# --- 2. Service -----------------------------------------------------------------------------------------
 Write-Step "Service $ServiceName as $($account.StartName)"
 $binaryPath = Get-FakeSmtpServiceBinaryPath -ExePath $exePath -DataDir $DataDir
 Set-FakeSmtpService -Name $ServiceName -BinaryPath $binaryPath -Account $account -Credential $ServiceCredential
 Register-FakeSmtpEventSource
 
-# --- 3. Katalog danych ----------------------------------------------------------------------------------
+# --- 3. Data directory ----------------------------------------------------------------------------------
 Write-Step "Data directory $DataDir (ACL: SYSTEM, Administrators, $($account.StartName))"
 Set-FakeSmtpDataDirAcl -Path $DataDir -ServiceIdentity $account.AclIdentity
 
-# --- 3a. Certyfikat TLS ---------------------------------------------------------------------------------
+# --- 3a. TLS certificate --------------------------------------------------------------------------------
 $tlsThumbprint = $previousThumbprint
 if ($null -ne $pfx) {
     Write-Step "TLS certificate $($pfx.Subject) (thumbprint $($pfx.Thumbprint), valid until $($pfx.NotAfter.ToString('yyyy-MM-dd'))) to the LocalMachine\My store"
     $import = Import-FakeSmtpPfxCertificate -Path $TlsCertificatePath -Password $TlsCertificatePassword -ServiceIdentity $account.AclIdentity -Confirm:$false
     $TlsCertificatePassword = $null
     if ($previousThumbprint -and $previousThumbprint -ne $import.Thumbprint) {
-        # Poprzedni certyfikat usuwamy tylko, jeśli zaimportował go instalator (znacznik w magazynie).
+        # The previous certificate is deleted only if the installer imported it (marker in the store).
         if (Remove-FakeSmtpTlsCertificate -Thumbprint $previousThumbprint -Confirm:$false) { Write-Host "    deleted the previous certificate $previousThumbprint (imported by the installer)" }
     }
     $tlsThumbprint = $import.Thumbprint
     if ($pfx.ExpiresSoon) { Write-Host "    Note: the certificate expires on $($pfx.NotAfter.ToString('yyyy-MM-dd')); plan its replacement (install again with a new PFX file)." }
 }
 elseif ($tlsThumbprint) {
-    # Bez nowego pliku: konto usługi mogło się zmienić, więc odczyt klucza nadajemy ponownie.
+    # No new file: the service account may have changed, so the right to read the key is given again.
     $storeCert = Get-FakeSmtpStoreCertificate -Thumbprint $tlsThumbprint
     if ($null -eq $storeCert) { Write-Host "    Note: TLS certificate $tlsThumbprint is not in LocalMachine\My; the service will not start TLS. Give -TlsCertificatePath with a PFX file." }
     else {
@@ -313,14 +313,14 @@ elseif ($tlsThumbprint) {
     }
 }
 
-# --- 4. Ustawienia --------------------------------------------------------------------------------------
+# --- 4. Settings ----------------------------------------------------------------------------------------
 $settingsFile = Join-Path $DataDir 'appsettings.json'
 $current = ''
 if (Test-Path -LiteralPath $settingsFile) { $current = Get-Content -LiteralPath $settingsFile -Raw }
 $settings = @{}
 if ($PSBoundParameters.ContainsKey('WebUrls')) { $settings['Urls'] = $WebUrls }
 if ($PSBoundParameters.ContainsKey('SmtpPort')) { $settings['Port'] = $SmtpPort }
-# IMAP i POP3 domyślnie wyłączone (decyzja właściciela 2026-12-05); włączenie tylko jawnym parametrem.
+# IMAP and POP3 are off by default (owner's decision of 2026-12-05); only an explicit parameter turns them on.
 $imap = Get-FakeSmtpMailProtocolSetting -ExistingJson $current -Key ImapPort -DefaultPort 143 -Port $(if ($PSBoundParameters.ContainsKey('ImapPort')) { $ImapPort } else { 0 }) -Enable:$EnableImap -Disable:$DisableImap -KeepWhenMissing:($null -ne $existing)
 if ($imap.Change) { $settings['ImapPort'] = $imap.Value }
 $pop3 = Get-FakeSmtpMailProtocolSetting -ExistingJson $current -Key Pop3Port -DefaultPort 110 -Port $(if ($PSBoundParameters.ContainsKey('Pop3Port')) { $Pop3Port } else { 0 }) -Enable:$EnablePop3 -Disable:$DisablePop3 -KeepWhenMissing:($null -ne $existing)
@@ -342,7 +342,7 @@ foreach ($w in @($info.web)) {
 }
 if ($info.relayEnabled) { Write-Warning 'The external relay is on (RelayOptions:Enabled). By default it should be off.' }
 
-# --- 5. Pierwszy administrator --------------------------------------------------------------------------
+# --- 5. First administrator -----------------------------------------------------------------------------
 if ($info.bootstrapOpen) {
     Write-Step 'Creating the first administrator'
     $login = $script:FixedAdminLogin
@@ -355,7 +355,7 @@ if ($info.bootstrapOpen) {
         if ($GenerateAdminPassword) {
             $result = Invoke-FakeSmtpBootstrapAdmin -ExePath $exePath -DataDir $DataDir -AdminUser $login -GeneratePassword
             if ($result.ExitCode -notin 0, 2) { Exit-Install $script:ExitAdminNotCreated "The administrator bootstrap exited with code $($result.ExitCode): $($result.Message)" }
-            # Plik ma uprawnienia konta, które go utworzyło. Usługa musi móc go skasować po zmianie hasła, więc dostaje uprawnienia katalogu danych.
+            # The file has the permissions of the account that created it. The service must be able to delete it after the password change, so it gets the permissions of the data directory.
             Set-FakeSmtpDataDirAcl -Path $DataDir -ServiceIdentity $account.AclIdentity
             Write-Host $result.Message
             break
@@ -370,7 +370,7 @@ if ($info.bootstrapOpen) {
                 $confirm = Read-Host 'Confirm Password' -AsSecureString
             }
             catch [System.Management.Automation.PSInvalidOperationException] {
-                # pwsh -NonInteractive: nie ma kogo zapytać, a instalacja ma się skończyć z kontem administratora.
+                # pwsh -NonInteractive: there is nobody to ask, and the installation must end with an administrator account.
                 Write-Warning 'The administrator password cannot be asked for in this session; a one-time password is generated.'
                 $GenerateAdminPassword = $true
                 continue
@@ -390,7 +390,7 @@ if ($info.bootstrapOpen) {
     }
 }
 
-# --- 6. Zapora ------------------------------------------------------------------------------------------
+# --- 6. Firewall ----------------------------------------------------------------------------------------
 if (-not $SkipFirewall) {
     Write-Step "Firewall rules (group HuherkoFakeSMTP, from: $($remote -join ', '), profiles: $($FirewallProfile -join ','))"
     $plan = Get-FakeSmtpFirewallPlan -DeploymentInfo $info -ProgramPath $exePath -RemoteAddress $remote -FirewallProfile $FirewallProfile
@@ -414,10 +414,10 @@ Save-FakeSmtpInstallConfig -InstallDir $InstallDir -Config @{
     installedAt              = (Get-Date).ToUniversalTime().ToString('o')
 }
 
-# --- 7. Start i weryfikacja -----------------------------------------------------------------------------
+# --- 7. Start and verification --------------------------------------------------------------------------
 if (-not $NoStart) {
     Write-Step "Starting service $ServiceName"
-    # Start-FakeSmtpService zamiast Start-Service: bez ostrzeżeń "Waiting for service ... to start".
+    # Start-FakeSmtpService instead of Start-Service: no warnings "Waiting for service ... to start".
     Start-FakeSmtpService -Name $ServiceName -TimeoutSeconds 60 -Confirm:$false
     Start-Sleep -Seconds 3
     & (Join-Path $PSScriptRoot 'verify-installation.ps1') -InstallDir $InstallDir

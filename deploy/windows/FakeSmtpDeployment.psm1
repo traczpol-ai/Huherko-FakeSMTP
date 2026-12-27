@@ -1,24 +1,24 @@
 #Requires -Version 7.0
 <#
 .SYNOPSIS
-    Wspólne funkcje skryptów wdrożenia Huherko FakeSMTP na Windows (etap 12, ADR-032). Wymaga PowerShell 7+.
+    Shared functions of the Huherko FakeSMTP deployment scripts for Windows (stage 12, ADR-032). Requires PowerShell 7+.
 
 .DESCRIPTION
-    Funkcje "czyste" (bez efektów ubocznych, testowane Pesterem także na Linuksie):
+    "Pure" functions (no side effects, tested with Pester on Linux too):
       Assert-FakeSmtpFirewallRemoteAddress, Resolve-FakeSmtpServiceAccount, Get-FakeSmtpServiceBinaryPath,
       ConvertTo-FakeSmtpCommandLine, Get-FakeSmtpFirewallPlan, Compare-FakeSmtpFirewallRule,
       Merge-FakeSmtpSettingsJson, Get-FakeSmtpMailProtocolSetting, Get-FakeSmtpTlsSetting, Test-FakeSmtpPfxCertificate, Test-FakeSmtpDataDirAclRule, Get-FakeSmtpCheckSummary, ConvertTo-FakeSmtpCheck.
-    Funkcje uruchamiające Huherko FakeSMTP (działają na Windows i Linuksie):
+    Functions that start Huherko FakeSMTP (they work on Windows and Linux):
       Invoke-FakeSmtpCli, Get-FakeSmtpDeploymentInfo, Invoke-FakeSmtpBootstrapAdmin, Test-FakeSmtpSmtpBanner,
       Get-FakeSmtpHttpStatus.
-    Funkcje tylko dla Windows (SCM, zapora, ACL, magazyn certyfikatów):
+    Windows-only functions (SCM, firewall, ACL, certificate store):
       Import-FakeSmtpPfxCertificate, Grant-FakeSmtpPrivateKeyAccess, Remove-FakeSmtpTlsCertificate,
       Set-FakeSmtpService (+ Set-FakeSmtpServiceAccount, Invoke-FakeSmtpScExe), Start-/Stop-FakeSmtpService, Remove-FakeSmtpService,
       Register-/Unregister-FakeSmtpEventSource, Set-FakeSmtpDataDirAcl, Get-FakeSmtpDataDirAclRule,
       Sync-FakeSmtpFirewallRule, Remove-FakeSmtpFirewallRule.
 
-    Zasada bezpieczeństwa: hasło administratora nigdy nie trafia do argumentów procesu, zmiennych środowiskowych,
-    plików ani logów. Jest przekazywane wyłącznie przez stdin procesu Huherko FakeSMTP (--bootstrap-admin).
+    Security rule: the administrator password never gets into process arguments, environment variables,
+    files or logs. It is passed only on the stdin of the Huherko FakeSMTP process (--bootstrap-admin).
 #>
 
 Set-StrictMode -Version 3.0
@@ -28,7 +28,7 @@ $script:FirewallRulePrefix = 'fakesmtp'
 $script:ManagedMarker = 'fakesmtp-managed'
 $script:SupportedDeploymentInfoSchema = 1
 
-# SID-y zamiast nazw, bo nazwy grup są lokalizowane (np. "Administratorzy" w polskim Windows).
+# SIDs instead of names, because group names are localised (for example "Administratoren" in German Windows).
 $script:Sid = @{
     System                = 'S-1-5-18'
     LocalService          = 'S-1-5-19'
@@ -42,14 +42,14 @@ $script:Sid = @{
     AnonymousLogon        = 'S-1-5-7'
 }
 
-#region Czyste funkcje
+#region Pure functions
 
 function Assert-FakeSmtpFirewallRemoteAddress {
     <#
     .SYNOPSIS
-        Sprawdza listę adresów zdalnych dla reguł zapory i odrzuca zbyt szerokie wartości (Any/Any).
+        Checks the list of remote addresses for the firewall rules and rejects values that are too broad (Any/Any).
     .OUTPUTS
-        string[] - znormalizowana lista (słowa kluczowe w kanonicznej pisowni).
+        string[] - the normalised list (keywords in their canonical spelling).
     #>
     [CmdletBinding()]
     [OutputType([string[]], [object[]])]
@@ -139,11 +139,11 @@ function Assert-FakeSmtpFirewallRemoteAddress {
 function Resolve-FakeSmtpServiceAccount {
     <#
     .SYNOPSIS
-        Zamienia wybór konta usługi na nazwę dla SCM (StartName) i tożsamość do ACL katalogu danych.
+        Turns the chosen service account into the name for the SCM (StartName) and the identity for the ACL of the data directory.
     .DESCRIPTION
-        Virtual (domyślnie) = NT SERVICE\<usługa>: konto wirtualne bez hasła, z najmniejszymi uprawnieniami.
-        LocalService / NetworkService = wbudowane konta bez hasła. LocalSystem jest odrzucane (za szerokie uprawnienia).
-        Inna nazwa = konto domenowe lub lokalne; z '$' na końcu = gMSA (bez hasła), inaczej wymagane -ServiceCredential.
+        Virtual (default) = NT SERVICE\<service>: a virtual account without a password and with the fewest rights.
+        LocalService / NetworkService = built-in accounts without a password. LocalSystem is rejected (its rights are too broad).
+        Any other name = a domain or local account; with '$' at the end = gMSA (no password), otherwise -ServiceCredential is required.
     #>
     [CmdletBinding()]
     [OutputType([pscustomobject])]
@@ -185,8 +185,8 @@ function Resolve-FakeSmtpServiceAccount {
 function ConvertTo-FakeSmtpCommandLine {
     <#
     .SYNOPSIS
-        Składa argumenty w jeden wiersz poleceń według reguł CommandLineToArgvW (cytowanie i backslashe).
-        Potrzebne do wiersza poleceń usługi (ImagePath w SCM), który jest jednym tekstem.
+        Builds one command line from the arguments by the rules of CommandLineToArgvW (quoting and backslashes).
+        Needed for the command line of the service (ImagePath in the SCM), which is one text.
     #>
     [CmdletBinding()]
     [OutputType([string])]
@@ -228,7 +228,7 @@ function ConvertTo-FakeSmtpCommandLine {
 function Get-FakeSmtpDataDirArgument {
     <#
     .SYNOPSIS
-        Argument --baseappdatapath=<katalog> (bez końcowego backslasha, bez cudzysłowów).
+        The argument --baseappdatapath=<directory> (no backslash at the end, no quotation marks).
     #>
     [CmdletBinding()]
     [OutputType([string])]
@@ -236,7 +236,7 @@ function Get-FakeSmtpDataDirArgument {
 
     $dir = $DataDir.Trim()
     if ($dir.Contains('"')) { throw 'The data directory path cannot contain a quotation mark.' }
-    # Bez końcowego "\": w "--baseappdatapath=C:\dane\" backslash przed cudzysłowem zostałby źle zinterpretowany.
+    # No "\" at the end: in "--baseappdatapath=C:\data\" the backslash before the quotation mark would be misread.
     while ($dir.Length -gt 3 -and ($dir.EndsWith('\') -or $dir.EndsWith('/'))) { $dir = $dir.Substring(0, $dir.Length - 1) }
     return "--baseappdatapath=$dir"
 }
@@ -244,8 +244,8 @@ function Get-FakeSmtpDataDirArgument {
 function Get-FakeSmtpServiceBinaryPath {
     <#
     .SYNOPSIS
-        Wiersz poleceń usługi: "<exe>" --service "--baseappdatapath=<katalog danych>". Bez haseł i bez innych opcji:
-        konfiguracja jest w <katalog danych>\appsettings.json, żeby zmiany z panelu działały po restarcie.
+        Command line of the service: "<exe>" --service "--baseappdatapath=<data directory>". No passwords and no other options:
+        the configuration is in <data directory>\appsettings.json, so that changes made in the panel work after a restart.
     #>
     [CmdletBinding()]
     [OutputType([string])]
@@ -262,7 +262,7 @@ function Get-FakeSmtpServiceBinaryPath {
 function Get-FakeSmtpFirewallRuleName {
     <#
     .SYNOPSIS
-        Deterministyczna nazwa reguły zapory: fakesmtp-<rodzaj>-tcp<port>-<adres lokalny|any>.
+        Deterministic name of a firewall rule: fakesmtp-<kind>-tcp<port>-<local address|any>.
     #>
     [CmdletBinding()]
     [OutputType([string])]
@@ -279,13 +279,13 @@ function Get-FakeSmtpFirewallRuleName {
 function Get-FakeSmtpFirewallPlan {
     <#
     .SYNOPSIS
-        Wylicza reguły zapory dla listenerów i panelu WWW z wyniku --deployment-info.
+        Works out the firewall rules for the listeners and the web panel from the result of --deployment-info.
     .DESCRIPTION
-        Jedna reguła na port i adres lokalny: TCP, ruch przychodzący, tylko program Huherko FakeSMTP, tylko podane
-        adresy zdalne i profile. Pomijane: listenery wyłączone, nasłuch tylko na loopbacku, port 0 (dynamiczny).
-        Opis reguły zawiera sygnaturę parametrów: zmiana dowolnego parametru = reguła do wymiany.
+        One rule per port and local address: TCP, inbound, only the Huherko FakeSMTP program, only the given
+        remote addresses and profiles. Skipped: disabled listeners, loopback-only listeners, port 0 (dynamic).
+        The description of a rule holds a signature of its parameters: a change of any parameter = the rule is replaced.
     .OUTPUTS
-        Obiekt z polami Rules (reguły do utworzenia) i Skipped (pominięte, z powodem).
+        An object with the fields Rules (rules to create) and Skipped (skipped ones, with the reason).
     #>
     [CmdletBinding()]
     [OutputType([pscustomobject])]
@@ -354,7 +354,7 @@ function Get-FakeSmtpFirewallPlan {
         }
     }
 
-    # ToArray(): @() na List[object] w literale hashtable daje w PS 7 "Argument types do not match".
+    # ToArray(): @() on a List[object] in a hashtable literal gives "Argument types do not match" in PS 7.
     $ruleArray = [object[]] @($rules.Values | ForEach-Object { $_ })
     return [pscustomobject]@{ Rules = $ruleArray; Skipped = $skipped.ToArray() }
 }
@@ -362,7 +362,7 @@ function Get-FakeSmtpFirewallPlan {
 function Compare-FakeSmtpFirewallRule {
     <#
     .SYNOPSIS
-        Porównuje reguły planowane z istniejącymi w grupie HuherkoFakeSMTP (po nazwie i sygnaturze w opisie).
+        Compares the planned rules with the existing ones in the group HuherkoFakeSMTP (by name and by the signature in the description).
     #>
     [CmdletBinding()]
     [OutputType([pscustomobject])]
@@ -401,11 +401,11 @@ function Compare-FakeSmtpFirewallRule {
 function Merge-FakeSmtpSettingsJson {
     <#
     .SYNOPSIS
-        Wpisuje podane wartości do sekcji ServerOptions pliku ustawień użytkownika, zachowując pozostałe klucze.
+        Writes the given values into the ServerOptions section of the user settings file and keeps the other keys.
     .PARAMETER ExistingJson
-        Obecna zawartość <katalog danych>\appsettings.json albo pusty tekst.
+        Current content of <data directory>\appsettings.json, or an empty text.
     .PARAMETER ServerOptions
-        Hashtable: klucz ServerOptions -> wartość ($null = wyłączenie, np. ImapPort).
+        Hashtable: ServerOptions key -> value ($null = turned off, for example ImapPort).
     #>
     [CmdletBinding()]
     [OutputType([string])]
@@ -442,14 +442,14 @@ function Merge-FakeSmtpSettingsJson {
 function Get-FakeSmtpMailProtocolSetting {
     <#
     .SYNOPSIS
-        Ustala, co instalator zapisuje w ServerOptions dla IMAP albo POP3 (ImapPort / Pop3Port).
+        Decides what the installer writes to ServerOptions for IMAP or POP3 (ImapPort / Pop3Port).
     .DESCRIPTION
-        Decyzja właściciela 2026-12-05: IMAP i POP3 są domyślnie wyłączone; administrator włącza je świadomie.
-        Kolejność: jawny port (-ImapPort) > -Enable (port domyślny, chyba że w ustawieniach jest już port) >
-        -Disable (wyłączenie) > -KeepWhenMissing (aktualizacja bez klucza: bez zmian) > brak klucza w ustawieniach użytkownika (pierwsza instalacja: wyłączenie).
-        Gdy klucz już jest (np. administrator włączył protokół w panelu), ponowna instalacja bez parametrów go nie rusza.
+        Owner's decision of 2026-12-05: IMAP and POP3 are off by default; the administrator turns them on deliberately.
+        Order: an explicit port (-ImapPort) > -Enable (the default port, unless the settings already have a port) >
+        -Disable (turn off) > -KeepWhenMissing (update without the key: no change) > no key in the user settings (first installation: turn off).
+        When the key already exists (for example the administrator turned the protocol on in the panel), a new installation without parameters leaves it alone.
     .OUTPUTS
-        Obiekt z polami Change (czy zapisać) i Value (port albo $null = wyłączony).
+        An object with the fields Change (whether to write) and Value (the port, or $null = off).
     #>
     [CmdletBinding()]
     [OutputType([pscustomobject])]
@@ -480,8 +480,8 @@ function Get-FakeSmtpMailProtocolSetting {
         if ($hasKey -and $null -ne $current -and [int] $current -gt 0) { return [pscustomobject]@{ Change = $false; Value = [int] $current } }
         return [pscustomobject]@{ Change = $true; Value = $DefaultPort }
     }
-    # Aktualizacja istniejącej instalacji, w której ustawień nie ma w pliku: protokół działa z wartością domyślną
-    # aplikacji (IMAP 143, POP3 110). Bez tego wyjątku aktualizacja wyłączałaby listenery, które już działały.
+    # Update of an existing installation whose settings are not in the file: the protocol runs with the default value
+    # of the program (IMAP 143, POP3 110). Without this exception the update would turn off listeners that already worked.
     if ($KeepWhenMissing -and -not $Disable -and -not $hasKey) { return [pscustomobject]@{ Change = $false; Value = $null } }
     if ($Disable -or -not $hasKey) { return [pscustomobject]@{ Change = $true; Value = $null } }
     return [pscustomobject]@{ Change = $false; Value = $current }
@@ -490,11 +490,11 @@ function Get-FakeSmtpMailProtocolSetting {
 function Test-FakeSmtpDataDirAclRule {
     <#
     .SYNOPSIS
-        Ocena ACL katalogu danych (baza z hashami haseł, wiadomości, token bootstrapu).
+        Checks the ACL of the data directory (database with password hashes, messages, bootstrap token).
     .PARAMETER Rule
-        Obiekty z polami Sid (string), Rights (FileSystemRights jako tekst), Type (Allow/Deny).
+        Objects with the fields Sid (string), Rights (FileSystemRights as text), Type (Allow/Deny).
     .OUTPUTS
-        Lista problemów (pusta = OK).
+        List of problems (empty = OK).
     #>
     [CmdletBinding()]
     [OutputType([string[]], [object[]])]
@@ -536,7 +536,7 @@ function Test-FakeSmtpDataDirAclRule {
 function ConvertTo-FakeSmtpCheck {
     <#
     .SYNOPSIS
-        Jeden wynik sprawdzenia verify-installation (PASS/WARN/FAIL/SKIP).
+        One result of a check of verify-installation (PASS/WARN/FAIL/SKIP).
     #>
     [CmdletBinding()]
     [OutputType([pscustomobject])]
@@ -551,7 +551,7 @@ function ConvertTo-FakeSmtpCheck {
 function Get-FakeSmtpCheckSummary {
     <#
     .SYNOPSIS
-        Liczy PASS/WARN/FAIL; kod wyjścia 1, gdy jest choć jeden FAIL.
+        Counts PASS/WARN/FAIL; exit code 1 when there is at least one FAIL.
     #>
     [CmdletBinding()]
     [OutputType([pscustomobject])]
@@ -567,14 +567,14 @@ function Get-FakeSmtpCheckSummary {
 
 #endregion
 
-#region Uruchamianie Huherko FakeSMTP (Windows i Linux)
+#region Running Huherko FakeSMTP (Windows and Linux)
 
 function Invoke-FakeSmtpCli {
     <#
     .SYNOPSIS
-        Uruchamia Huherko FakeSMTP z argumentami i opcjonalnym stdin; zwraca kod wyjścia, stdout i stderr.
+        Starts Huherko FakeSMTP with arguments and an optional stdin; returns the exit code, stdout and stderr.
     .DESCRIPTION
-        Stdin służy do przekazania hasła (--bootstrap-admin); argumenty nigdy nie zawierają haseł.
+        Stdin is there to pass the password (--bootstrap-admin); the arguments never contain passwords.
     #>
     [CmdletBinding()]
     [OutputType([pscustomobject])]
@@ -631,7 +631,7 @@ function Invoke-FakeSmtpCli {
 function Get-FakeSmtpDeploymentInfo {
     <#
     .SYNOPSIS
-        Uruchamia "Huherko.FakeSmtp --deployment-info" dla katalogu danych i zwraca obiekt (listenery, URL panelu, bootstrap).
+        Runs "Huherko.FakeSmtp --deployment-info" for the data directory and returns an object (listeners, panel URL, bootstrap).
     #>
     [CmdletBinding()]
     [OutputType([pscustomobject])]
@@ -660,7 +660,7 @@ function Get-FakeSmtpDeploymentInfo {
 function ConvertFrom-FakeSmtpSecureString {
     <#
     .SYNOPSIS
-        Odczytuje SecureString tylko na chwilę zapisu do stdin procesu Huherko FakeSMTP.
+        Reads a SecureString only for the moment of writing it to the stdin of the Huherko FakeSMTP process.
     #>
     [CmdletBinding()]
     [OutputType([string])]
@@ -671,10 +671,10 @@ function ConvertFrom-FakeSmtpSecureString {
 function Invoke-FakeSmtpBootstrapAdmin {
     <#
     .SYNOPSIS
-        Tworzy pierwszego administratora: "Huherko.FakeSmtp --bootstrap-admin --admin-user <login>", hasło przez stdin.
-        Z -GeneratePassword program sam losuje jednorazowe hasło i zapisuje je w pliku w katalogu danych (ADR-097).
+        Creates the first administrator: "Huherko.FakeSmtp --bootstrap-admin --admin-user <login>", password on stdin.
+        With -GeneratePassword the program itself makes a random one-time password and writes it to a file in the data directory (ADR-097).
     .OUTPUTS
-        Obiekt z ExitCode (0 utworzono, 1 błędne dane, 2 bootstrap zamknięty, 64 błąd użycia) i Message (stderr CLI).
+        An object with ExitCode (0 created, 1 invalid data, 2 bootstrap closed, 64 usage error) and Message (stderr of the CLI).
     #>
     [CmdletBinding(SupportsShouldProcess, DefaultParameterSetName = 'Password')]
     [OutputType([pscustomobject])]
@@ -721,7 +721,7 @@ function Invoke-FakeSmtpBootstrapAdmin {
 function Test-FakeSmtpSmtpBanner {
     <#
     .SYNOPSIS
-        Łączy się z serwerem SMTP i sprawdza powitanie 220 (bez wysyłania poczty).
+        Connects to the SMTP server and checks the 220 greeting (no mail is sent).
     #>
     [CmdletBinding()]
     [OutputType([pscustomobject])]
@@ -756,7 +756,7 @@ function Test-FakeSmtpSmtpBanner {
 function Get-FakeSmtpHttpStatus {
     <#
     .SYNOPSIS
-        Zwraca kod HTTP dla żądania GET bez podążania za przekierowaniami (0 = brak połączenia).
+        Returns the HTTP code of a GET request without following redirects (0 = no connection).
     #>
     [CmdletBinding()]
     [OutputType([int])]
@@ -764,7 +764,7 @@ function Get-FakeSmtpHttpStatus {
 
     $handler = [System.Net.Http.HttpClientHandler]::new()
     $handler.AllowAutoRedirect = $false
-    # Lokalny test żyje: certyfikat serwera jest zwykle samopodpisany albo wystawiony na inną nazwę niż 127.0.0.1.
+    # Local liveness test: the server certificate is usually self-signed or issued for a name other than 127.0.0.1.
     if ($SkipCertificateCheck) { $handler.ServerCertificateCustomValidationCallback = [System.Net.Http.HttpClientHandler]::DangerousAcceptAnyServerCertificateValidator }
     $client = [System.Net.Http.HttpClient]::new($handler)
     $client.Timeout = [TimeSpan]::FromMilliseconds($TimeoutMilliseconds)
@@ -784,7 +784,7 @@ function Get-FakeSmtpHttpStatus {
 function Get-FakeSmtpLocalProbeAddress {
     <#
     .SYNOPSIS
-        Adres, pod którym lokalny test może osiągnąć listener (wildcard -> loopback tej samej rodziny).
+        The address at which a local test can reach the listener (wildcard -> loopback of the same family).
     #>
     [CmdletBinding()]
     [OutputType([string])]
@@ -798,12 +798,12 @@ function Get-FakeSmtpLocalProbeAddress {
 
 #endregion
 
-#region Tylko Windows
+#region Windows only
 
 function Assert-FakeSmtpWindows {
     <#
     .SYNOPSIS
-        Przerywa, gdy system nie jest Windows (SCM, zapora, ACL).
+        Stops when the system is not Windows (SCM, firewall, ACL).
     #>
     [CmdletBinding()]
     param()
@@ -815,8 +815,8 @@ function Assert-FakeSmtpWindows {
 function ConvertTo-FakeSmtpSidFromAccountName {
     <#
     .SYNOPSIS
-        Tłumaczenie nazwy konta na SID przez LSA (NTAccount.Translate). Osobna funkcja, żeby testy mogły
-        zasymulować nieznaną nazwę na każdej platformie.
+        Translates an account name to a SID through the LSA (NTAccount.Translate). A separate function, so that the tests can
+        simulate an unknown name on every platform.
     #>
     [CmdletBinding()]
     [OutputType([string])]
@@ -828,7 +828,7 @@ function ConvertTo-FakeSmtpSidFromAccountName {
 function Get-FakeSmtpSid {
     <#
     .SYNOPSIS
-        Zamienia nazwę konta na SID (nazwy grup są lokalizowane, SID-y nie).
+        Turns an account name into a SID (group names are localised, SIDs are not).
     #>
     [CmdletBinding()]
     [OutputType([string])]
@@ -838,7 +838,7 @@ function Get-FakeSmtpSid {
         return (ConvertTo-FakeSmtpSidFromAccountName -Identity $Identity)
     }
     catch {
-        # SID usługi (NT SERVICE\<nazwa>) jest wyliczany z nazwy; sc.exe showsid podaje go bez pytania LSA.
+        # The SID of a service (NT SERVICE\<name>) is calculated from its name; sc.exe showsid gives it without asking the LSA.
         if ($Identity -notmatch '^(?i)NT SERVICE\\(.+)$') { throw }
         $r = Invoke-FakeSmtpScExe -Argument @('showsid', $Matches[1])
         $m = [regex]::Match([string] $r.Output, 'S-1-5-80(-\d+){5}')
@@ -850,10 +850,10 @@ function Get-FakeSmtpSid {
 function Invoke-FakeSmtpScExe {
     <#
     .SYNOPSIS
-        Uruchamia sc.exe z argumentami i zwraca kod wyjścia (kod błędu Win32) oraz wyjście tekstowe.
+        Runs sc.exe with arguments and returns the exit code (a Win32 error code) and the text output.
     .DESCRIPTION
-        Osobna funkcja, żeby testy Pester mogły podstawić atrapę SCM zachowującą się jak prawdziwy sc.exe.
-        Argumenty nigdy nie zawierają hasła (konta z hasłem są konfigurowane przez WMI/CIM).
+        A separate function, so that the Pester tests can put in a fake SCM that behaves like the real sc.exe.
+        The arguments never contain a password (accounts with a password are configured through WMI/CIM).
     #>
     [CmdletBinding()]
     [OutputType([pscustomobject])]
@@ -869,8 +869,8 @@ function Invoke-FakeSmtpScExe {
 function Get-FakeSmtpServiceCim {
     <#
     .SYNOPSIS
-        Obiekt Win32_Service usługi albo $null. Osobna funkcja, żeby testy mogły ją podmienić na każdej platformie
-        (prawdziwy Invoke-CimMethod wymaga typu CimInstance, którego atrapa nie zapewni).
+        The Win32_Service object of the service, or $null. A separate function, so that the tests can replace it on every platform
+        (the real Invoke-CimMethod needs the type CimInstance, which a fake cannot provide).
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)] [string] $Name)
@@ -880,7 +880,7 @@ function Get-FakeSmtpServiceCim {
 function Invoke-FakeSmtpServiceCimMethod {
     <#
     .SYNOPSIS
-        Wywołuje metodę Win32_Service (Change, Delete) i zwraca obiekt z ReturnValue (15 = the service does not exist).
+        Calls a method of Win32_Service (Change, Delete) and returns an object with ReturnValue (15 = the service does not exist).
     #>
     [CmdletBinding()]
     param(
@@ -897,7 +897,7 @@ function Invoke-FakeSmtpServiceCimMethod {
 function Get-FakeSmtpServiceChangeError {
     <#
     .SYNOPSIS
-        Opis kodu zwrotnego Win32_Service.Change / Delete (WMI) po polsku.
+        Description of the return code of Win32_Service.Change / Delete (WMI).
     #>
     [CmdletBinding()]
     [OutputType([string])]
@@ -915,15 +915,15 @@ function Get-FakeSmtpServiceChangeError {
 function Set-FakeSmtpServiceAccount {
     <#
     .SYNOPSIS
-        Ustawia konto usługi w SCM zgodnie z rodzajem konta.
+        Sets the account of the service in the SCM according to the kind of the account.
     .DESCRIPTION
-        ChangeServiceConfig wymaga lpPassword = NULL dla konta wirtualnego (NT SERVICE\<usługa>) i gMSA.
-        Win32_Service.Change (WMI) przekazuje StartPassword jako pusty tekst, a nie NULL, i SCM odrzuca takie konto
-        (ERROR_INVALID_SERVICE_ACCOUNT, w WMI kod 22). Dlatego:
-          - Virtual i Gmsa: "sc.exe config <usługa> obj= <konto>" bez "password=" (sc.exe przekazuje wtedy NULL),
-          - LocalService / NetworkService: Win32_Service.Change z pustym hasłem (tak wymaga dokumentacja),
-          - konto z hasłem: Win32_Service.Change (hasło nie trafia do wiersza poleceń).
-        Na końcu odczytuje konto z SCM i porównuje z oczekiwanym.
+        ChangeServiceConfig needs lpPassword = NULL for a virtual account (NT SERVICE\<service>) and for a gMSA.
+        Win32_Service.Change (WMI) passes StartPassword as an empty text and not as NULL, and the SCM rejects such an account
+        (ERROR_INVALID_SERVICE_ACCOUNT, code 22 in WMI). Therefore:
+          - Virtual and Gmsa: "sc.exe config <service> obj= <account>" without "password=" (sc.exe then passes NULL),
+          - LocalService / NetworkService: Win32_Service.Change with an empty password (as the documentation requires),
+          - an account with a password: Win32_Service.Change (the password does not get into a command line).
+        At the end it reads the account from the SCM and compares it with the expected one.
     #>
     [CmdletBinding(SupportsShouldProcess)]
     param(
@@ -965,11 +965,11 @@ function Set-FakeSmtpServiceAccount {
 function Set-FakeSmtpService {
     <#
     .SYNOPSIS
-        Tworzy albo aktualizuje usługę (ścieżka, konto, opis, start automatyczny, restart po awarii).
+        Creates or updates the service (path, account, description, automatic start, restart after a failure).
     .DESCRIPTION
-        Kolejność ma znaczenie: najpierw usługa musi istnieć (wtedy istnieje jej SID NT SERVICE\<nazwa>),
-        potem "sc.exe sidtype unrestricted", dopiero potem przypisanie konta (Set-FakeSmtpServiceAccount).
-        Hasło konta (jeśli potrzebne) idzie przez WMI/CIM, nie przez wiersz poleceń sc.exe.
+        The order matters: first the service has to exist (then its SID NT SERVICE\<name> exists),
+        then "sc.exe sidtype unrestricted", and only then the account is assigned (Set-FakeSmtpServiceAccount).
+        The password of the account (if needed) goes through WMI/CIM, not through the command line of sc.exe.
     #>
     [CmdletBinding(SupportsShouldProcess)]
     param(
@@ -995,13 +995,13 @@ function Set-FakeSmtpService {
     }
 
     if ($PSCmdlet.ShouldProcess($Name, "Service account $($Account.StartName)")) {
-        # SID usługi (NT SERVICE\<nazwa>) w tokenie procesu: potrzebny do ACL katalogu danych.
+        # The SID of the service (NT SERVICE\<name>) in the process token: needed for the ACL of the data directory.
         $r = Invoke-FakeSmtpScExe -Argument @('sidtype', $Name, 'unrestricted')
         if ($r.ExitCode -ne 0) { throw "sc.exe sidtype $Name exited with code $($r.ExitCode): $($r.Output)" }
 
         Set-FakeSmtpServiceAccount -Name $Name -Account $Account -Credential $Credential -Confirm:$false
 
-        # Restart po awarii: 1 min, 1 min, 5 min; licznik zerowany po dobie.
+        # Restart after a failure: 1 min, 1 min, 5 min; the counter is reset after a day.
         $r = Invoke-FakeSmtpScExe -Argument @('failure', $Name, 'reset=', '86400', 'actions=', 'restart/60000/restart/60000/restart/300000')
         if ($r.ExitCode -ne 0) { Write-Warning "Restart after a failure was not set (sc.exe failure = $($r.ExitCode))." }
     }
@@ -1010,10 +1010,10 @@ function Set-FakeSmtpService {
 function Stop-FakeSmtpService {
     <#
     .SYNOPSIS
-        Zatrzymuje usługę i czeka, aż jej proces się zakończy (zwalnia pliki programu i bazy danych).
+        Stops the service and waits until its process has ended (this releases the program files and the database files).
     .DESCRIPTION
-        SCM zgłasza "Stopped", zanim proces usługi faktycznie się zakończy; kopiowanie programu albo usuwanie
-        katalogów zaraz po Stop-Service może wtedy trafić na zablokowane pliki.
+        The SCM reports "Stopped" before the process of the service has really ended; copying the program or deleting
+        directories right after Stop-Service can then run into locked files.
     #>
     [CmdletBinding(SupportsShouldProcess)]
     param([Parameter(Mandatory)] [string] $Name, [int] $TimeoutSeconds = 60)
@@ -1027,9 +1027,9 @@ function Stop-FakeSmtpService {
     $cim = Get-FakeSmtpServiceCim -Name $Name
     if ($null -ne $cim) { $servicePid = [int] $cim.ProcessId }
 
-    # Bez Stop-Service/Restart-Service: te polecenia co 2 s wypisują "WARNING: Waiting for service ... to stop"
-    # (sam postęp, ale właściciel nie chce żadnych ostrzeżeń). ServiceController.Stop() nic nie wypisuje,
-    # a na zatrzymanie czekamy niżej (WaitForStatus + Wait-Process).
+    # No Stop-Service/Restart-Service: every 2 s these commands print "WARNING: Waiting for service ... to stop"
+    # (only progress, but the installation must not show any warnings). ServiceController.Stop() prints nothing,
+    # and the wait for the stop is below (WaitForStatus + Wait-Process).
     if ($service.Status -ne 'StopPending') { $service.Stop() }
     $service.WaitForStatus('Stopped', [TimeSpan]::FromSeconds($TimeoutSeconds))
     if ($servicePid -gt 0) {
@@ -1043,9 +1043,9 @@ function Stop-FakeSmtpService {
 function Start-FakeSmtpService {
     <#
     .SYNOPSIS
-        Uruchamia usługę i czeka, aż SCM zgłosi "Running".
+        Starts the service and waits until the SCM reports "Running".
     .DESCRIPTION
-        Zamiast Start-Service, które przy dłuższym starcie wypisuje "WARNING: Waiting for service ... to start".
+        Used instead of Start-Service, which prints "WARNING: Waiting for service ... to start" when the start takes longer.
     #>
     [CmdletBinding(SupportsShouldProcess)]
     param([Parameter(Mandatory)] [string] $Name, [int] $TimeoutSeconds = 60)
@@ -1061,10 +1061,10 @@ function Start-FakeSmtpService {
 function Remove-FakeSmtpService {
     <#
     .SYNOPSIS
-        Zatrzymuje i usuwa usługę. Zwraca $true, gdy usługa istniała i została usunięta.
+        Stops and deletes the service. Returns $true when the service existed and was deleted.
     .DESCRIPTION
-        Czeka, aż proces usługi się zakończy i aż SCM faktycznie usunie wpis (usługa "oznaczona do usunięcia"
-        znika dopiero po zamknięciu wszystkich uchwytów).
+        Waits until the process of the service has ended and until the SCM has really removed the entry (a service "marked for deletion"
+        disappears only after all handles are closed).
     #>
     [CmdletBinding(SupportsShouldProcess)]
     param([Parameter(Mandatory)] [string] $Name, [int] $StopTimeoutSeconds = 60, [int] $DeleteTimeoutSeconds = 30)
@@ -1093,11 +1093,11 @@ function Remove-FakeSmtpService {
 function Register-FakeSmtpEventSource {
     <#
     .SYNOPSIS
-        Rejestruje źródło "HuherkoFakeSMTP" w dzienniku Application.
+        Registers the source "HuherkoFakeSMTP" in the Application log.
     .DESCRIPTION
-        Program uruchomiony z --service pisze do dziennika zdarzeń (źródło "HuherkoFakeSMTP"). Rejestracja źródła wymaga
-        administratora; konto wirtualne usługi nie może jej zrobić samo i bez niej wpisy po cichu znikają.
-        Błąd rejestracji nie przerywa instalacji (dziennik zdarzeń służy tylko diagnostyce).
+        The program started with --service writes to the event log (source "HuherkoFakeSMTP"). Registering the source needs
+        an administrator; the virtual account of the service cannot do it itself, and without it the entries silently disappear.
+        An error in the registration does not stop the installation (the event log is only for diagnostics).
     #>
     [CmdletBinding(SupportsShouldProcess)]
     param([string] $Source = 'HuherkoFakeSMTP', [string] $LogName = 'Application')
@@ -1116,7 +1116,7 @@ function Register-FakeSmtpEventSource {
 function Test-FakeSmtpSafeDataDirectory {
     <#
     .SYNOPSIS
-        Czy katalog można bezpiecznie usunąć jako katalog danych: nie jest głównym katalogiem dysku ani katalogiem systemowym.
+        Whether the directory can safely be deleted as a data directory: it is neither the root of a drive nor a system directory.
     #>
     [CmdletBinding()]
     [OutputType([bool])]
@@ -1134,7 +1134,7 @@ function Test-FakeSmtpSafeDataDirectory {
 function Remove-FakeSmtpDirectory {
     <#
     .SYNOPSIS
-        Usuwa katalog z zawartością z ponowieniami (krótko po zatrzymaniu usługi antywirus lub indeksator mogą jeszcze trzymać pliki).
+        Deletes a directory with its content, with retries (shortly after the service stops, an antivirus or an indexer may still hold files).
     #>
     [CmdletBinding(SupportsShouldProcess)]
     param([Parameter(Mandatory)] [string] $Path, [int] $Attempts = 10)
@@ -1152,7 +1152,7 @@ function Remove-FakeSmtpDirectory {
 function Unregister-FakeSmtpEventSource {
     <#
     .SYNOPSIS
-        Usuwa źródło "HuherkoFakeSMTP" z dziennika zdarzeń (przy deinstalacji). Wpisy w dzienniku zostają.
+        Removes the source "HuherkoFakeSMTP" from the event log (during uninstallation). The entries in the log stay.
     #>
     [CmdletBinding(SupportsShouldProcess)]
     param([string] $Source = 'HuherkoFakeSMTP')
@@ -1171,7 +1171,7 @@ function Unregister-FakeSmtpEventSource {
 function Set-FakeSmtpDataDirAcl {
     <#
     .SYNOPSIS
-        Katalog danych bez dziedziczenia: SYSTEM i Administrators - pełna kontrola, konto usługi - Modify.
+        Data directory without inheritance: SYSTEM and Administrators - full control, the service account - Modify.
     #>
     [CmdletBinding(SupportsShouldProcess)]
     param(
@@ -1199,9 +1199,9 @@ function Set-FakeSmtpDataDirAcl {
     $acl.SetOwner((New-Object System.Security.Principal.SecurityIdentifier($script:Sid.Administrators)))
     Set-Acl -LiteralPath $Path -AclObject $acl
 
-    # Pliki utworzone wcześniej (np. baza z poprzedniej instalacji) dostają uprawnienia z katalogu.
-    # Tylko sekcja DACL: Set-Acl zapisuje cały deskryptor razem z właścicielem, a plików utworzonych przez usługę
-    # (właściciel NT SERVICE\<usługa>, np. *.db-wal) administrator nie może zapisać z cudzym właścicielem
+    # Files created earlier (for example the database of a previous installation) get their permissions from the directory.
+    # Only the DACL section: Set-Acl writes the whole descriptor including the owner, and an administrator cannot write files
+    # created by the service (owner NT SERVICE\<service>, for example *.db-wal) with an owner that is somebody else
     # ("The security identifier is not allowed to be the owner of this object").
     $accessOnly = [System.Security.AccessControl.AccessControlSections]::Access
     Get-ChildItem -LiteralPath $Path -Recurse -Force | ForEach-Object {
@@ -1218,9 +1218,9 @@ function Set-FakeSmtpDataDirAcl {
 function Set-FakeSmtpInstallDirAcl {
     <#
     .SYNOPSIS
-        Katalog programu bez dziedziczenia: SYSTEM i Administrators - pełna kontrola, Users - odczyt i wykonanie.
-        Chroni przed podmianą pliku usługi, gdy katalog jest poza Program Files (np. C:\HuherkoFakeSMTP, gdzie
-        Authenticated Users mają domyślnie prawo zapisu).
+        Program directory without inheritance: SYSTEM and Administrators - full control, Users - read and execute.
+        Protects the service file from being replaced when the directory is outside Program Files (for example C:\HuherkoFakeSMTP, where
+        Authenticated Users have write access by default).
     #>
     [CmdletBinding(SupportsShouldProcess)]
     param([Parameter(Mandatory)] [string] $Path)
@@ -1246,7 +1246,7 @@ function Set-FakeSmtpInstallDirAcl {
 function Test-FakeSmtpInstallDirAclRule {
     <#
     .SYNOPSIS
-        Zwraca problemy, gdy ktoś poza SYSTEM, Administrators i TrustedInstaller może zapisywać w katalogu programu.
+        Returns problems when anyone except SYSTEM, Administrators and TrustedInstaller can write to the program directory.
     #>
     [CmdletBinding()]
     [OutputType([string[]], [object[]])]
@@ -1266,7 +1266,7 @@ function Test-FakeSmtpInstallDirAclRule {
 function Get-FakeSmtpDataDirAclRule {
     <#
     .SYNOPSIS
-        Odczytuje ACL katalogu (dane albo program) jako SID, prawa i typ.
+        Reads the ACL of a directory (data or program) as SID, rights and type.
     #>
     [CmdletBinding()]
     [OutputType([pscustomobject])]
@@ -1285,7 +1285,7 @@ function Get-FakeSmtpDataDirAclRule {
 function Get-FakeSmtpFirewallRule {
     <#
     .SYNOPSIS
-        Reguły zapory z grupy HuherkoFakeSMTP.
+        Firewall rules of the group HuherkoFakeSMTP.
     #>
     [CmdletBinding()]
     [OutputType([object[]])]
@@ -1297,14 +1297,14 @@ function Get-FakeSmtpFirewallRule {
 function Sync-FakeSmtpFirewallRule {
     <#
     .SYNOPSIS
-        Doprowadza reguły w grupie zapory "HuherkoFakeSMTP" do planu: dodaje brakujące, wymienia zmienione, usuwa zbędne.
+        Brings the rules in the firewall group "HuherkoFakeSMTP" in line with the plan: adds missing ones, replaces changed ones, removes the rest.
     #>
     [CmdletBinding(SupportsShouldProcess)]
     [OutputType([pscustomobject])]
     param([Parameter(Mandatory)] [AllowEmptyCollection()] [object[]] $Rule)
     Assert-FakeSmtpWindows
 
-    # @(): funkcja zwracająca pustą tablicę daje w potoku $null, a -Existing jest obowiązkowy.
+    # @(): a function that returns an empty array gives $null in a pipeline, and -Existing is mandatory.
     $diff = Compare-FakeSmtpFirewallRule -Desired @($Rule) -Existing @(Get-FakeSmtpFirewallRule)
     foreach ($r in $diff.ToRemove) {
         if ($PSCmdlet.ShouldProcess($r.Name, 'Remove-NetFirewallRule')) { Remove-NetFirewallRule -Name $r.Name }
@@ -1322,7 +1322,7 @@ function Sync-FakeSmtpFirewallRule {
 function Remove-FakeSmtpFirewallRule {
     <#
     .SYNOPSIS
-        Usuwa wszystkie reguły zapory z grupy HuherkoFakeSMTP.
+        Removes all firewall rules of the group HuherkoFakeSMTP.
     #>
     [CmdletBinding(SupportsShouldProcess)]
     param()
@@ -1335,16 +1335,16 @@ function Remove-FakeSmtpFirewallRule {
 function Resolve-FakeSmtpInstallParameter {
     <#
     .SYNOPSIS
-        Ustala katalog danych, konto usługi i zaporę dla install-service.ps1: parametr > poprzednia instalacja > domyślne.
+        Decides the data directory, the service account and the firewall for install-service.ps1: parameter > previous installation > default.
     .DESCRIPTION
-        Ponowne uruchomienie instalacji (także aktualizacja przez MSI) bez tych parametrów nie może po cichu przenieść
-        danych, zmienić konta usługi ani zresetować zakresu zapory do LocalSubnet. Dlatego wartości niepodane jawnie są
-        brane z deployment.json poprzedniej instalacji. -FirewallRemoteAddress podane jawnie włącza zarządzanie zaporą,
-        nawet jeśli poprzednia instalacja była z -SkipFirewall.
+        Running the installation again (also an update through the MSI) without these parameters must not silently move the data,
+        change the service account or reset the firewall scope to LocalSubnet. Values that are not given explicitly are therefore
+        taken from deployment.json of the previous installation. An explicit -FirewallRemoteAddress turns the firewall management on,
+        even if the previous installation used -SkipFirewall.
     .PARAMETER Previous
-        Wynik Read-FakeSmtpInstallConfig albo $null (pierwsza instalacja).
+        The result of Read-FakeSmtpInstallConfig, or $null (first installation).
     .PARAMETER BoundParameter
-        $PSBoundParameters skryptu install-service.ps1.
+        $PSBoundParameters of the script install-service.ps1.
     #>
     [CmdletBinding()]
     [OutputType([pscustomobject])]
@@ -1391,10 +1391,10 @@ function Resolve-FakeSmtpInstallParameter {
 function Read-FakeSmtpPasswordFromStdin {
     <#
     .SYNOPSIS
-        Czyta hasło administratora jako jedną linię ze stdin (wywołanie z instalatora MSI) i zwraca PSCredential.
+        Reads the administrator password as one line from stdin (call from the MSI installer) and returns a PSCredential.
     .DESCRIPTION
-        Hasło nie pojawia się w argumentach procesu, w zmiennych środowiskowych ani w logach. Pusta linia albo koniec
-        strumienia to błąd.
+        The password does not appear in process arguments, environment variables or logs. An empty line or the end
+        of the stream is an error.
     #>
     [CmdletBinding()]
     [OutputType([System.Management.Automation.PSCredential])]
@@ -1410,7 +1410,7 @@ function Read-FakeSmtpPasswordFromStdin {
 function Read-FakeSmtpInstallConfig {
     <#
     .SYNOPSIS
-        Czyta <InstallDir>\deployment.json albo zwraca $null.
+        Reads <InstallDir>\deployment.json, or returns $null.
     #>
     [CmdletBinding()]
     [OutputType([pscustomobject])]
@@ -1423,7 +1423,7 @@ function Read-FakeSmtpInstallConfig {
 function Save-FakeSmtpInstallConfig {
     <#
     .SYNOPSIS
-        Zapisuje parametry instalacji (bez sekretów) do <InstallDir>\deployment.json dla update/verify/uninstall.
+        Writes the installation parameters (without secrets) to <InstallDir>\deployment.json for update/verify/uninstall.
     #>
     [CmdletBinding(SupportsShouldProcess)]
     param([Parameter(Mandatory)] [string] $InstallDir, [Parameter(Mandatory)] [hashtable] $Config)
@@ -1436,23 +1436,23 @@ function Save-FakeSmtpInstallConfig {
 
 #endregion
 
-#region Certyfikat TLS z pliku PFX
+#region TLS certificate from a PFX file
 
 $script:ServerAuthenticationOid = '1.3.6.1.5.5.7.3.1'
-# Znacznik certyfikatów zaimportowanych przez instalator (przyjazna nazwa w magazynie). Tylko takie instalator usuwa
-# przy wymianie certyfikatu i przy odinstalowaniu (domyślnie; z -KeepData zostaje); certyfikatu, który już był w magazynie, nie rusza.
+# Marker of the certificates imported by the installer (friendly name in the store). The installer deletes only these
+# when the certificate is replaced and on uninstallation (by default; with -KeepData it stays); a certificate that was already in the store is left alone.
 $script:ImportedCertificateFriendlyName = 'Huherko FakeSMTP (imported by the installer)'
-# Wersje do 1.0.26 zapisywały znacznik po polsku; takie certyfikaty też trzeba umieć usunąć.
+# Versions up to 1.0.26 wrote the marker in Polish; such certificates must still be recognised and deleted.
 $script:ImportedCertificateFriendlyNames = @($script:ImportedCertificateFriendlyName, 'Huherko FakeSMTP (zaimportowany przez instalator)')
 
 function Read-FakeSmtpSecretFromStdin {
     <#
     .SYNOPSIS
-        Czyta jedną linię sekretu (hasło administratora, hasło pliku PFX) ze stdin i zwraca ją jako SecureString.
+        Reads one line with a secret (administrator password, password of the PFX file) from stdin and returns it as a SecureString.
     .DESCRIPTION
-        Instalator MSI podaje sekrety wyłącznie na stdin, każdy w osobnej linii (najpierw hasło administratora, potem
-        hasło pliku PFX). Sekret nie pojawia się w argumentach procesu, zmiennych środowiskowych ani logach.
-        Koniec strumienia to zawsze błąd; pusta linia tylko wtedy, gdy nie podano -AllowEmpty (plik PFX bywa bez hasła).
+        The MSI installer passes secrets only on stdin, each on its own line (first the administrator password, then
+        the password of the PFX file). A secret does not appear in process arguments, environment variables or logs.
+        The end of the stream is always an error; an empty line only when -AllowEmpty is not given (a PFX file can have no password).
     #>
     [CmdletBinding()]
     [OutputType([System.Security.SecureString])]
@@ -1474,13 +1474,13 @@ function Read-FakeSmtpSecretFromStdin {
 function Test-FakeSmtpPfxCertificate {
     <#
     .SYNOPSIS
-        Sprawdza plik PFX z certyfikatem TLS przed jakąkolwiek zmianą w systemie (działa też na Linuksie).
+        Checks a PFX file with a TLS certificate before anything in the system is changed (works on Linux too).
     .DESCRIPTION
-        Plik musi istnieć, dać się otworzyć podanym hasłem, zawierać klucz prywatny, być ważny teraz i nadawać się do
-        uwierzytelniania serwera (EKU Server Authentication albo brak ograniczenia EKU). Klucz jest ładowany tylko do
-        pamięci (EphemeralKeySet), nic nie trafia do magazynu certyfikatów. Komunikaty błędów nigdy nie zawierają hasła.
+        The file must exist, open with the given password, contain a private key, be valid now and be suitable for
+        server authentication (EKU Server Authentication, or no EKU restriction). The key is loaded only into
+        memory (EphemeralKeySet); nothing gets into the certificate store. Error messages never contain the password.
     .OUTPUTS
-        Obiekt z polami Thumbprint, Subject, NotAfter, DnsNames, ExpiresSoon (mniej niż 30 dni ważności).
+        An object with the fields Thumbprint, Subject, NotAfter, DnsNames, ExpiresSoon (valid for less than 30 days).
     #>
     [CmdletBinding()]
     [OutputType([pscustomobject])]
@@ -1546,7 +1546,7 @@ function Test-FakeSmtpPfxCertificate {
 function Test-FakeSmtpCertificateHostName {
     <#
     .SYNOPSIS
-        Czy nazwa serwera pasuje do SAN (DNS, także z wildcardem *.domena) albo, bez SAN, do CN certyfikatu.
+        Whether the server name matches the SAN (DNS, also with the wildcard *.domain) or, without a SAN, the CN of the certificate.
     #>
     [CmdletBinding()]
     [OutputType([bool])]
@@ -1568,10 +1568,10 @@ function Test-FakeSmtpCertificateHostName {
 function Test-FakeSmtpCertificateChain {
     <#
     .SYNOPSIS
-        Sprawdza łańcuch certyfikatu (bez sprawdzania odwołań); zwraca komunikat ostrzeżenia albo $null.
+        Checks the certificate chain (without a revocation check); returns the text of a warning, or $null.
     .DESCRIPTION
-        Certyfikaty pośrednie z pliku PFX są dodawane jako dodatkowe. Samopodpisany certyfikat liścia nie jest błędem
-        (testy), ale brak zaufanego korzenia albo brakujący certyfikat pośredni tak: klienci nie zaufają serwerowi.
+        Intermediate certificates from the PFX file are added as extra ones. A self-signed leaf certificate is not an error
+        (tests), but a missing trusted root or a missing intermediate certificate is: clients will not trust the server.
     #>
     [CmdletBinding()]
     [OutputType([string])]
@@ -1595,15 +1595,15 @@ function Test-FakeSmtpCertificateChain {
 function Get-FakeSmtpWebHttpsSetting {
     <#
     .SYNOPSIS
-        Ustala, co instalator zapisuje dla HTTPS panelu WWW: WebHttps, WebHttpsRedirect i ewentualnie Urls (ADR-052).
+        Decides what the installer writes for HTTPS of the web panel: WebHttps, WebHttpsRedirect and, if needed, Urls (ADR-052).
     .DESCRIPTION
-        Zgodność wsteczna: bez żadnego przełącznika instalacja (także aktualizacja) nie zmienia ustawień panelu, z jednym
-        wyjątkiem: pierwsza instalacja z nowym certyfikatem PFX (-AutoEnable) włącza https panelu i przekierowanie
-        http na https (adres https:// dopisany do Urls: ten sam host, standardowy port 443). Ustawienia są zmieniane wyłącznie
-        wtedy, gdy certyfikat TLS jest dostępny (-TlsThumbprint); bez niego rzucamy błąd, żeby nie zostawić błędnej
-        konfiguracji. -Disable wyłącza https i przekierowanie, ale nie usuwa adresu https z Urls.
+        Backward compatibility: without any switch the installation (also an update) does not change the panel settings, with one
+        exception: a first installation with a new PFX certificate (-AutoEnable) turns on https of the panel and the redirect from
+        http to https (an https:// address is added to Urls: the same host, the standard port 443). The settings are changed only
+        when a TLS certificate is available (-TlsThumbprint); without it an error is thrown, so that no broken configuration
+        is left behind. -Disable turns off https and the redirect, but does not remove the https address from Urls.
     .OUTPUTS
-        Hashtable kluczy ServerOptions do zapisania (pusty = bez zmian).
+        Hashtable of the ServerOptions keys to write (empty = no change).
     #>
     [CmdletBinding()]
     [OutputType([hashtable])]
@@ -1665,15 +1665,15 @@ function Get-FakeSmtpWebHttpsSetting {
 function Get-FakeSmtpTlsSetting {
     <#
     .SYNOPSIS
-        Ustala klucze ServerOptions dla TLS, które zapisuje install-service.ps1.
+        Decides the ServerOptions keys for TLS that install-service.ps1 writes.
     .DESCRIPTION
-        Nowy certyfikat (odcisk z magazynu LocalMachine\My): TlsCertificateStoreThumbprint, TlsMode (domyślnie StartTls)
-        i Pop3TlsMode=StartTls (STLS na zwykłym porcie POP3). Sam -TlsMode bez nowego pliku PFX zmienia tylko tryb
-        (StartTls/ImplicitTls wymagają certyfikatu z tej albo poprzedniej instalacji; None wyłącza TLS tylko dla SMTP).
-        IMAP i POP3 są domyślnie szyfrowane (ADR-099); wyłączyć to może tylko administrator w panelu albo w ustawieniach.
-        Brak parametrów = brak zmian. Hasło pliku PFX nigdy nie trafia do ustawień.
-        Nowy plik PFX czyści też TlsManagedCertificate (certyfikat wgrany w panelu administratora, ADR-047): wygrywa
-        ostatnia akcja. Sam -TlsMode albo aktualizacja bez parametrów TLS certyfikatu z panelu nie ruszają.
+        A new certificate (thumbprint from the store LocalMachine\My): TlsCertificateStoreThumbprint, TlsMode (StartTls by default)
+        and Pop3TlsMode=StartTls (STLS on the normal POP3 port). -TlsMode alone, without a new PFX file, changes only the mode
+        (StartTls/ImplicitTls need a certificate from this or a previous installation; None turns TLS off for SMTP only).
+        IMAP and POP3 are encrypted by default (ADR-099); only the administrator can turn that off, in the panel or in the settings.
+        No parameters = no changes. The password of the PFX file never gets into the settings.
+        A new PFX file also clears TlsManagedCertificate (a certificate uploaded in the administrator panel, ADR-047): the last
+        action wins. -TlsMode alone, or an update without TLS parameters, leaves the certificate from the panel alone.
     #>
     [CmdletBinding()]
     [OutputType([hashtable])]
@@ -1706,8 +1706,8 @@ function Get-FakeSmtpTlsSetting {
 function Get-FakeSmtpConfiguredTlsThumbprint {
     <#
     .SYNOPSIS
-        Odcisk certyfikatu TLS z poprzedniej instalacji: deployment.json, a gdy go nie ma (MSI usuwa go przy
-        odinstalowaniu), ServerOptions:TlsCertificateStoreThumbprint z zachowanego appsettings.json w katalogu danych.
+        Thumbprint of the TLS certificate of the previous installation: deployment.json, and when it is missing (the MSI deletes it on
+        uninstallation), ServerOptions:TlsCertificateStoreThumbprint from the kept appsettings.json in the data directory.
     #>
     [CmdletBinding()]
     [OutputType([string])]
@@ -1727,7 +1727,7 @@ function Get-FakeSmtpConfiguredTlsThumbprint {
 function Get-FakeSmtpPrivateKeyFile {
     <#
     .SYNOPSIS
-        Plik klucza prywatnego certyfikatu z magazynu komputera (CNG: Crypto\Keys, CSP: Crypto\RSA\MachineKeys).
+        Private key file of a certificate from the computer store (CNG: Crypto\Keys, CSP: Crypto\RSA\MachineKeys).
     #>
     [CmdletBinding()]
     [OutputType([string])]
@@ -1744,12 +1744,12 @@ function Get-FakeSmtpPrivateKeyFile {
     elseif ($key -is [System.Security.Cryptography.RSACryptoServiceProvider]) { $name = $key.CspKeyContainerInfo.UniqueKeyContainerName }
     if ([string]::IsNullOrEmpty($name)) { throw "Certificate $($Certificate.Thumbprint): cannot determine the name of the private key file." }
 
-    # Klucz CNG leży w Keys albo SystemKeys, klucz CSP (także starszy klucz z PFX, który .NET otwiera przez CNG) w
-    # RSA\MachineKeys, więc sprawdzamy wszystkie trzy miejsca niezależnie od typu obiektu klucza (błąd FAKESMTP-25023).
+    # A CNG key is in Keys or SystemKeys, a CSP key (also an older key from a PFX that .NET opens through CNG) in
+    # RSA\MachineKeys, so all three places are checked whatever the type of the key object is (error FAKESMTP-25023).
     $candidates = @((Join-Path $crypto "Keys\$name"), (Join-Path $crypto "SystemKeys\$name"), (Join-Path $crypto "RSA\MachineKeys\$name"))
     $file = $candidates | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
     if (-not $file) {
-        # Ostatnia deska ratunku: szukanie po nazwie w całym katalogu Crypto (np. inna lokalizacja magazynu kluczy).
+        # Last resort: search by name in the whole Crypto directory (for example another location of the key store).
         $found = Get-ChildItem -LiteralPath $crypto -Recurse -File -Filter $name -Force -ErrorAction SilentlyContinue | Select-Object -First 1
         if ($found) { $file = $found.FullName }
     }
@@ -1760,7 +1760,7 @@ function Get-FakeSmtpPrivateKeyFile {
 function Grant-FakeSmtpPrivateKeyAccess {
     <#
     .SYNOPSIS
-        Daje kontu usługi prawo odczytu klucza prywatnego certyfikatu (tylko DACL pliku klucza, bez zmiany właściciela).
+        Gives the service account the right to read the private key of the certificate (only the DACL of the key file, the owner stays).
     #>
     [CmdletBinding(SupportsShouldProcess)]
     param(
@@ -1782,7 +1782,7 @@ function Grant-FakeSmtpPrivateKeyAccess {
 function Test-FakeSmtpPrivateKeyAccess {
     <#
     .SYNOPSIS
-        Czy konto usługi może czytać klucz prywatny certyfikatu (reguła Allow z prawem Read dla jego SID).
+        Whether the service account can read the private key of the certificate (an Allow rule with the Read right for its SID).
     #>
     [CmdletBinding()]
     [OutputType([bool])]
@@ -1805,7 +1805,7 @@ function Test-FakeSmtpPrivateKeyAccess {
 function Get-FakeSmtpStoreCertificate {
     <#
     .SYNOPSIS
-        Certyfikat o podanym odcisku z magazynu LocalMachine\My albo $null.
+        The certificate with the given thumbprint from the store LocalMachine\My, or $null.
     #>
     [CmdletBinding()]
     [OutputType([System.Security.Cryptography.X509Certificates.X509Certificate2])]
@@ -1825,16 +1825,16 @@ function Get-FakeSmtpStoreCertificate {
 function Import-FakeSmtpPfxCertificate {
     <#
     .SYNOPSIS
-        Importuje certyfikat TLS z pliku PFX do magazynu komputera (LocalMachine\My) i daje kontu usługi odczyt klucza.
+        Imports a TLS certificate from a PFX file into the computer store (LocalMachine\My) and lets the service account read the key.
     .DESCRIPTION
-        Klucz prywatny jest zapisywany jako nieeksportowalny. Program używa certyfikatu po odcisku
-        (ServerOptions:TlsCertificateStoreThumbprint), więc hasło pliku PFX jest potrzebne tylko w trakcie instalacji
-        i nie jest nigdzie zapisywane. Certyfikaty pośrednie z pliku trafiają do LocalMachine\CA (jak przy imporcie
-        PFX w Windows), żeby serwer wysyłał klientom pełny łańcuch; certyfikaty główne (samopodpisane) są pomijane,
-        bo instalator nie zmienia zaufanych urzędów.
-        Certyfikat, którego wcześniej nie było w magazynie, dostaje przyjazną nazwę-znacznik instalatora.
+        The private key is stored as not exportable. The program uses the certificate by its thumbprint
+        (ServerOptions:TlsCertificateStoreThumbprint), so the password of the PFX file is needed only during the installation
+        and is not stored anywhere. Intermediate certificates from the file go to LocalMachine\CA (as with an import of a
+        PFX in Windows), so that the server sends the full chain to its clients; root certificates (self-signed) are skipped,
+        because the installer does not change the trusted authorities.
+        A certificate that was not in the store before gets the marker of the installer as its friendly name.
     .OUTPUTS
-        Obiekt z polami Thumbprint i Imported ($true, gdy certyfikatu wcześniej nie było w magazynie).
+        An object with the fields Thumbprint and Imported ($true when the certificate was not in the store before).
     #>
     [CmdletBinding(SupportsShouldProcess)]
     [OutputType([pscustomobject])]
@@ -1860,7 +1860,7 @@ function Import-FakeSmtpPfxCertificate {
     }
     finally { $store.Close() }
 
-    # Łańcuch (bez kluczy): tylko certyfikaty pośrednie.
+    # The chain (without keys): only intermediate certificates.
     $plain = $null
     try {
         $plain = ConvertFrom-FakeSmtpSecureString -SecureString $Password
@@ -1883,12 +1883,12 @@ function Import-FakeSmtpPfxCertificate {
 function Remove-FakeSmtpTlsCertificate {
     <#
     .SYNOPSIS
-        Usuwa z LocalMachine\My certyfikat zaimportowany przez instalator (razem z kluczem prywatnym).
+        Deletes from LocalMachine\My the certificate imported by the installer (together with its private key).
     .DESCRIPTION
-        Usuwa tylko certyfikat ze znacznikiem instalatora (przyjazna nazwa); certyfikat, który był w magazynie przed
-        instalacją albo który administrator przemianował, zostaje.
+        Deletes only a certificate with the marker of the installer (friendly name); a certificate that was in the store before the
+        installation, or that the administrator has renamed, stays.
     .OUTPUTS
-        $true, gdy certyfikat był w magazynie i został usunięty.
+        $true when the certificate was in the store and has been deleted.
     #>
     [CmdletBinding(SupportsShouldProcess)]
     [OutputType([bool])]

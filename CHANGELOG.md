@@ -6,6 +6,11 @@ This file is maintained with every release (see [docs/releasing.md](docs/releasi
 
 Requirements (unchanged since 1.0.8): Windows 10 1809 / Server 2019+, x64, PowerShell 7.4+. Since 1.0.5 the package and MSI are self-contained.
 
+## [Unreleased]
+
+### Fixed
+- Installer: the picture on the first and the last page of the MSI wizard still had a Polish caption; it now says "based on smtp4dev". The comments and the built-in help (`Get-Help`) of the deployment scripts and the comments in `appsettings.json`, which the installer copies to the disk, are in English too.
+
 ## [1.2.0] - 2026-12-26
 
 ### Breaking changes

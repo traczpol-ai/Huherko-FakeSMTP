@@ -19,7 +19,7 @@
 .PARAMETER PassThru
     Returns result objects instead of a table (for example for CI).
 #>
-[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingPositionalParameters', 'Add-Check', Justification = 'Lokalny pomocnik: nazwa, status, opis czytelniejsze pozycyjnie.')]
+[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingPositionalParameters', 'Add-Check', Justification = 'Local helper: name, status and description read better as positional arguments.')]
 [CmdletBinding()]
 param(
     [string] $InstallDir = (Join-Path $env:ProgramFiles 'HuherkoFakeSMTP'),
@@ -43,7 +43,7 @@ else {
     $exePath = Join-Path $config.installDir 'Huherko.FakeSmtp.exe'
     $dataDir = $config.dataDir
 
-    # --- Usługa --------------------------------------------------------------------------------------
+    # --- Service -------------------------------------------------------------------------------------
     $svc = Get-CimInstance -ClassName Win32_Service -Filter "Name='$serviceName'" -ErrorAction SilentlyContinue
     $servicePid = 0
     if ($null -eq $svc) {
@@ -69,7 +69,7 @@ else {
         Add-Check 'Program' 'FAIL' "$exePath is missing"
     }
 
-    # --- Dane ----------------------------------------------------------------------------------------
+    # --- Data ----------------------------------------------------------------------------------------
     if (Test-Path -LiteralPath $dataDir) {
         $acl = Get-FakeSmtpDataDirAclRule -Path $dataDir
         $problems = Test-FakeSmtpDataDirAclRule -Rule $acl.Rules -InheritanceProtected $acl.Protected -ServiceSid (Get-FakeSmtpSid -Identity $config.serviceAclIdentity)
@@ -79,7 +79,7 @@ else {
         Add-Check 'Data directory' 'FAIL' "$dataDir is missing"
     }
 
-    # --- Certyfikat TLS (import z pliku PFX przez instalator) -----------------------------------------
+    # --- TLS certificate (imported from a PFX file by the installer) ----------------------------------
     if ($null -ne $config.PSObject.Properties['tlsCertificateThumbprint'] -and $config.tlsCertificateThumbprint) {
         $tlsCert = Get-FakeSmtpStoreCertificate -Thumbprint $config.tlsCertificateThumbprint
         if ($null -eq $tlsCert) { Add-Check 'TLS certificate in the store' 'FAIL' "$($config.tlsCertificateThumbprint) is not in LocalMachine\My." }
@@ -107,10 +107,10 @@ else {
         if (-not $info.bootstrapOpen -and $info.bootstrapTokenFile -and (Test-Path -LiteralPath $info.bootstrapTokenFile)) { Add-Check 'No bootstrap token file' 'WARN' $info.bootstrapTokenFile }
         if ($info.relayEnabled) { Add-Check 'Relay off' 'WARN' 'RelayOptions:Enabled = true' } else { Add-Check 'Relay off' 'PASS' }
 
-        # --- Listenery -------------------------------------------------------------------------------
+        # --- Listeners -------------------------------------------------------------------------------
         $listening = @()
         if ($servicePid -gt 0) {
-            # Usługa zgłasza "Running", zanim program otworzy porty; czekamy na wszystkie włączone listenery.
+            # The service reports "Running" before the program has opened its ports; wait for all enabled listeners.
             $expectedPorts = @($info.listeners | Where-Object { $_.enabled -and $_.port -gt 0 } | ForEach-Object { [int] $_.port } | Select-Object -Unique)
             $deadline = [DateTime]::UtcNow.AddSeconds($StartupTimeoutSeconds)
             while ($true) {
@@ -135,7 +135,7 @@ else {
             }
         }
 
-        # --- Zapora ----------------------------------------------------------------------------------
+        # --- Firewall --------------------------------------------------------------------------------
         $existing = @(Get-FakeSmtpFirewallRule)
         if ($config.firewallManaged) {
             $plan = Get-FakeSmtpFirewallPlan -DeploymentInfo $info -ProgramPath $exePath -RemoteAddress @($config.firewallRemoteAddress) -FirewallProfile @($config.firewallProfile)
@@ -152,7 +152,7 @@ else {
             if (@($addr.RemoteAddress) -contains 'Any') { Add-Check "Rule $($r.Name) without Any" 'FAIL' 'RemoteAddress = Any' }
         }
 
-        # --- Panel WWW -------------------------------------------------------------------------------
+        # --- Web panel -------------------------------------------------------------------------------
         $web = @($info.web | Select-Object -First 1)
         if ($web.Count -gt 0 -and $servicePid -gt 0) {
             $hostPart = 'localhost'
@@ -166,7 +166,7 @@ else {
             if ($root -ge 200 -and $root -lt 400) { Add-Check 'Web panel answers' 'PASS' "$base/ -> $root" } else { Add-Check 'Web panel answers' 'FAIL' "$base/ -> $root" }
             $api = Get-FakeSmtpHttpStatus -Uri "$base/api/messages"
             if (@(301, 302, 307, 308) -contains $api -and $web[0].scheme -eq 'http') {
-                # ADR-052: przekierowanie http na https jest włączone; sprawdzamy adres https (certyfikat nie jest tu oceniany).
+                # ADR-052: the redirect from http to https is on; the https address is checked (the certificate is not judged here).
                 Add-Check 'Redirect from http to https' 'PASS' "$base/api/messages -> $api"
                 $secure = @($info.web | Where-Object { $_.scheme -eq 'https' } | Select-Object -First 1)
                 if ($secure.Count -gt 0) {
