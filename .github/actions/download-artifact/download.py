@@ -28,7 +28,7 @@ def choose(artifacts: list[dict], name: str, pattern: str) -> list[dict]:
     """The newest artifact of each wanted name (a job that was run again uploads the same name once more)."""
     chosen: dict[str, dict] = {}
     for artifact in sorted(artifacts, key=lambda a: a["id"], reverse=True):
-        wanted = artifact["name"] == name if name else fnmatch.fnmatchcase(artifact["name"], pattern or "*")
+        wanted = artifact["name"] == name if name else any(fnmatch.fnmatchcase(artifact["name"], p) for p in pattern.split() or ["*"])
         if wanted and not artifact.get("expired"):
             chosen.setdefault(artifact["name"], artifact)
     return [chosen[key] for key in sorted(chosen)]

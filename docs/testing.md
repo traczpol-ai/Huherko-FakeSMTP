@@ -48,12 +48,19 @@ resource budget and without other work: the load generators share the host with 
 
 ## Stage 9: automation in GitHub Actions
 
-Every change is checked by workflows; nothing needs to be started by hand.
+Every change is checked by workflows; nothing needs to be started by hand. All of it is one run of the workflow `CI`
+(`.github/workflows/ci.yml`):
+
+- Every suite runs once per change. The called workflows have no `pull_request` or `push` trigger of their own; the job
+  `policy` refuses one.
+- A branch without a pull request is not tested. Open a draft pull request, or start `CI` by hand on the branch.
+- `Audit reports` and `Quality Gate` need the results of the other workflows. They start when those have ended, so no
+  runner is held only to wait. **Re-run failed jobs** runs them again as well.
+- A new commit in the same pull request cancels the run of the previous one.
 
 | Trigger | Workflow and jobs |
 |---|---|
-| Pull request | `QA - functional tests`: build, process-based xUnit integration, QA api / smtp / ui (Chromium) / regression-recovery, then `Report and gate`. `fork - Windows package`: unit tests (xUnit and node:test), Pester, MSI. `security`: scanners (unchanged). |
-| Push to master (and `claude/**`, `feature/**`) | the same plus UI in Firefox and WebKit, client compatibility on ubuntu-22.04, ubuntu-latest and windows-latest, unit tests with code coverage. `QA - reliability tests` (master only). |
+| Pull request, push to master | `CI` calls the other workflows: `QA - functional tests` (process-based xUnit integration, api / smtp / ui / regression-recovery, UI in Firefox and WebKit, client compatibility on ubuntu-22.04, ubuntu-latest and windows-latest, code coverage), `QA - quality tests`, `QA - reliability tests`, `fork - Windows package` (unit tests, Pester, MSI), `security`, the audit workflows and `Wiki`. Then `Audit reports` and `Quality Gate`. |
 | Daily | `QA - functional tests` 02:30 UTC (full tier), `QA - reliability tests` 03:45 UTC |
 | Weekly / manual | `QA - mutation tests` (Stryker.NET), `QA - performance tests` on the dedicated `perf` runner: normal, peak, SMTP stress, spike, soak (60 min), recovery, volume (10,000 or 100,000 messages), heavy reliability (resource exhaustion) |
 
@@ -114,12 +121,12 @@ ones; `history.py` keeps results on the `qa-history` branch and compares perform
 
 | Workflow | Trigger | Content |
 |---|---|---|
-| `qa-functional` | PR, push, daily | build, unit, API, SMTP, UI, E2E, security-relevant suites |
-| `qa-quality` | PR, push, daily | contract, conformance, idempotency, configuration, property/differential, gate self-tests, reproducible build, light load (daily) |
-| `audit-stage11` | PR, push, weekly | rules for workflows and tests, coverage matrix with positive, negative and boundary tests, sanitiser fuzzing in Chromium, desktop start, one table of all test categories |
-| `quality-gate` | PR | single check "Quality Gate" built from `tools/qa/gate-policy.json` |
+| `ci` | PR, push to master, manual | calls the workflows marked with `ci`, then writes the audit reports and the check "Quality Gate" from `tools/qa/gate-policy.json` |
+| `qa-functional` | `ci`, daily | build, unit, API, SMTP, UI, E2E, security-relevant suites |
+| `qa-quality` | `ci`, daily | contract, conformance, idempotency, configuration, property/differential, gate self-tests, reproducible build, light load (daily) |
+| `audit-stage11` | `ci`, weekly | rules for workflows and tests, coverage matrix with positive, negative and boundary tests, sanitiser fuzzing in Chromium, desktop start, one table of all test categories |
 | `qa-docker` | PR (docker paths), push | fresh install, configuration, recovery in a container |
-| `qa-reliability` | push, daily | reliability, recovery, chaos |
+| `qa-reliability` | `ci`, daily | reliability, recovery, chaos |
 | `qa-weekly` | weekly, manual | flaky detection, long chaos, 1000-example property run |
 | `qa-mutation` | weekly, manual | mutation score (minimum 80) |
 | `qa-campaign` | manual | full campaign on the isolated `perf` runner (see [perf-runner.md](perf-runner.md)) |

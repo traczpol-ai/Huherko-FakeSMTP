@@ -8,16 +8,23 @@ import glob
 import html
 import json
 import os
+import sys
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "ci"))
+from runs import siblings  # noqa: E402
+
+SIBLINGS = ("security", "security-audit-round-5", "QA - functional tests", "audit-stage6", "fork - Windows package (win-x64)")
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--artifacts", required=True)
-ap.add_argument("--jobs", required=True)
+ap.add_argument("--runs", required=True, help="runs.json of tools/ci/runs.py")
 ap.add_argument("--findings", required=True)
 ap.add_argument("--out", required=True)
-ap.add_argument("--meta", default="{}")
 a = ap.parse_args()
-jobs = json.loads(a.jobs)
-meta = json.loads(a.meta)
+runs = json.load(open(a.runs))
+own = runs["runs"].get("security-stage8", {"jobs": []})
+jobs = {j["name"]: j["conclusion"] for j in own["jobs"] if j["name"] != "report" and not j["name"].startswith("Heavy fuzz")}
+meta = {"sha": runs["sha"], "event": runs["event"], "run": runs["run_id"]}
 SUITES = ["authz-session", "integrity-resilience", "mime-fuzz", "ui-security"]
 # module -> test name prefixes that exercise it (the coverage matrix)
 MODULES = {
@@ -57,7 +64,7 @@ for s in SUITES:
         metrics.update(d.get("metrics", {}))
 heavy = [d for _, d in load_all("heavy-*.json")]
 heavy_summary = [{"fuzz": d.get("metrics", {}).get("fuzz"), "failed": sum(r["status"] == "FAIL" for r in d["results"])} for d in heavy]
-sib = (load_all("siblings.json") or [(None, {"workflows": [], "error": "siblings.json missing"})])[0][1]
+sib = siblings(runs, SIBLINGS)
 ff = json.load(open(a.findings))
 findings, not_covered = ff["findings"], ff.get("not_covered", [])
 openf = [f for f in findings if f["status"] == "open"]
@@ -69,7 +76,7 @@ jobs_bad = {k: v for k, v in jobs.items() if v != "success"}
 sib_bad = [w for w in sib["workflows"] if w["conclusion"] != "success" and w["status"] != "not found"]   # a workflow that does not run for this event is not a failure
 if failed or sev["Critical"] or sev["High"]:
     verdict = "FAIL"
-elif missing or incomplete or sib.get("error") or any(w["status"] not in ("completed", "not found") for w in sib["workflows"]) or any(v in ("cancelled", "skipped") for v in jobs.values()):
+elif missing or incomplete or sib.get("error") or any(w["status"] not in ("completed", "not found") for w in sib["workflows"]) or not jobs or any(v in (None, "cancelled", "skipped") for v in jobs.values()):
     verdict = "INCOMPLETE"
 elif sev["Medium"] or sev["Low"] or sev["Informational"] or sib_bad or jobs_bad:
     verdict = "PASS WITH WARNINGS"

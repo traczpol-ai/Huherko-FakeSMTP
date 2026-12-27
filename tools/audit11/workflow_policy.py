@@ -6,7 +6,8 @@
 Workflows: actions pinned to a full commit SHA; top-level permissions without write access; no pull_request_target or
 workflow_run (they hand secrets to code from a fork); text from an event is never pasted into a script; checkout leaves the
 token on disk only in a job that says so and may write (it pushes); an action of this repository is used only after this
-repository was checked out in the same job; repository secrets are not used in a workflow that a pull request starts.
+repository was checked out in the same job; repository secrets are not used in a workflow that a pull request starts; a workflow
+that ci.yml calls has no pull_request or branch trigger of its own (every suite would run twice for each change).
 Tests: each test file and test project is started by at least one workflow; no assertion that is always true; no test switched off.
 """
 import argparse
@@ -68,7 +69,11 @@ def check_workflow(name, text):
         if not safe and any("| tee" in line and not line.rstrip().endswith("|| true") for line in script.splitlines()):
             problems.append(f"{job}: '| tee' without pipefail hides a failure (use shell: bash)")
         problems += [f"{job}: event text inside a script: {m.group(0)}" for m in UNTRUSTED.finditer(script)]
-    if "pull_request" in triggers:
+    if "workflow_call" in triggers:
+        pushed = triggers.get("push", {"tags": None}) or {}
+        if "pull_request" in triggers or "tags" not in pushed or "branches" in pushed:
+            problems.append("called by ci.yml and also started by pull requests or pushes, so it runs twice")
+    if {"pull_request", "workflow_call"} & set(triggers):
         problems += [f"secret {s} in a workflow that pull requests start" for s in sorted(set(re.findall(r"secrets\.(\w+)", text)) - {"GITHUB_TOKEN"})]
     return problems
 

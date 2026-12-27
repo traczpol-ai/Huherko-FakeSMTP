@@ -28,7 +28,7 @@ HERE = Path(__file__).resolve().parent
 
 
 def run(a):
-    out = Path(a.out); out.mkdir(parents=True, exist_ok=True)
+    out = Path(a.out).resolve(); out.mkdir(parents=True, exist_ok=True)      # the tests run in another folder
     plans = [(f"default-{i}", {}) for i in range(1, a.repeat + 1)] + [(f"seed-{s}", {"QA_SHUFFLE_SEED": s}) for s in a.seeds.split(",") if s]
     rc_all = 0
     for name, extra in plans:
