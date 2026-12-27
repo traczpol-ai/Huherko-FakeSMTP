@@ -27,15 +27,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE))
+sys.path[:0] = [str(HERE), str(HERE.parent / "ci")]
+from runs import collect  # noqa: E402
 from features import BUGS, FEATURES, OBSERVATIONS  # noqa: E402
-
-
-def gh(path):
-    r = subprocess.run(["gh", "api", path], capture_output=True, text=True)
-    if r.returncode:
-        raise RuntimeError(r.stderr.strip()[:200])
-    return json.loads(r.stdout)
 
 
 def gh_text(path):
@@ -51,27 +45,13 @@ def load(path):
 
 
 def ci_runs(repo, sha):
-    """workflow name -> {run_id, event, conclusion, url, jobs: [{id, name, conclusion, url}]} for the commit (latest run per workflow)."""
+    """workflow name -> {run_id, event, status, conclusion, url, jobs} for the commit (latest run per workflow)."""
     if not repo or not sha:
         return {}
     try:
-        runs = gh(f"repos/{repo}/actions/runs?head_sha={sha}&per_page=100").get("workflow_runs", [])
+        return collect(repo, sha)
     except RuntimeError:
         return {}
-    latest = {}
-    for r in runs:
-        if r["name"] not in latest or r["run_number"] > latest[r["name"]]["run_number"]:
-            latest[r["name"]] = r
-    out = {}
-    for name, r in latest.items():
-        jobs = []
-        try:
-            jobs = gh(f"repos/{repo}/actions/runs/{r['id']}/jobs?per_page=100")["jobs"]
-        except RuntimeError:
-            pass
-        out[name] = {"run_id": r["id"], "event": r["event"], "status": r["status"], "conclusion": r["conclusion"], "url": r["html_url"],
-                     "jobs": [{"id": j["id"], "name": j["name"], "status": j["status"], "conclusion": j["conclusion"], "url": j["html_url"]} for j in jobs]}
-    return out
 
 
 def suite_ci(suite, runs):
@@ -293,7 +273,7 @@ def main():
     M = [f"# Huherko FakeSMTP quality report (stage 10)", "", f"Generated {report['generated']} for commit `{a.sha}` ({a.repo}).", "",
          "Every result below has a source: a GitHub Actions run and job (id and link), a result file from a run in the sandbox that is named in the environment notes, or a committed report of an earlier stage. A suite without a source is listed as NOT RUN, never as PASS.", ""]
     if gate:
-        M += [f"## Quality Gate: {gate.get('verdict')}", "", f"Tier `{gate.get('tier')}`; {len([f for f in gate.get('findings', []) if f['result'] == 'PASS'])} required jobs passed, "
+        M += [f"## Quality Gate: {gate.get('verdict')}", "", f"{len([f for f in gate.get('findings', []) if f['result'] == 'PASS'])} required jobs passed, "
               f"{len([f for f in gate.get('findings', []) if f['result'] in ('BLOCK', 'MISSING')])} blocking.", ""]
     M += ["## 1. Environments", ""]
     for e in (notes.get("environments") or []):

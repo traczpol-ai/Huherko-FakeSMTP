@@ -7,15 +7,10 @@
 name: security
 
 on:
-  pull_request:
-  push:
-    branches:
-      - master
-      - 'claude/**'
   schedule:
     - cron: '17 3 * * *'
   workflow_dispatch:
-  workflow_call:
+  workflow_call:   # pull requests and pushes to master: ci.yml
 
 permissions:
   contents: read

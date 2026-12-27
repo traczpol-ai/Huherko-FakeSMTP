@@ -40,6 +40,9 @@ def test_a_correct_workflow_has_no_problems():
     ("echo ok", "echo ${{ github.head_ref }}", "event text"),
     ("echo ok", "echo ${{ secrets.DEPLOY_KEY }}", "secret DEPLOY_KEY"),
     ("echo ok", "python3 check.py | tee out.txt", "without pipefail"),
+    ("on: [pull_request]", "on: [pull_request, workflow_call]", "runs twice"),
+    ("on: [pull_request]", "on: [push, workflow_call]", "runs twice"),
+    ("on: [pull_request]", "on: {workflow_call: , push: {branches: [master]}}", "runs twice"),
 ])
 def test_each_rule_finds_its_violation(old, new, expected):
     assert old in GOOD
@@ -51,6 +54,12 @@ def test_each_rule_finds_its_violation(old, new, expected):
 def test_a_local_action_needs_a_checkout_of_this_repository(extra, found):
     text = GOOD.replace("persist-credentials: false\n", "persist-credentials: false\n" + extra).rstrip() + "\n      - uses: ./.github/actions/example\n"
     assert any("before this repository is checked out" in p for p in workflow_policy.check_workflow("x.yml", text)) == found
+
+
+def test_a_called_workflow_may_start_for_a_tag_and_must_not_use_secrets():
+    called = GOOD.replace("on: [pull_request]", "on: {workflow_call: , push: {tags: ['v*']}, schedule: [{cron: '0 1 * * *'}]}")
+    assert workflow_policy.check_workflow("x.yml", called) == []
+    assert any("secret DEPLOY_KEY" in p for p in workflow_policy.check_workflow("x.yml", called.replace("echo ok", "echo ${{ secrets.DEPLOY_KEY }}")))
 
 
 def test_a_test_file_that_no_workflow_starts_is_found():
@@ -89,7 +98,6 @@ def test_a_missing_job_or_workflow_is_never_a_pass():
     runs["security"]["jobs"] = [j for j in runs["security"]["jobs"] if j["name"] != "secrets"]
     assert verdicts(runs)["Secret scanning (Gitleaks)"] == "NOT PROVEN"
     assert set(verdicts({}).values()) == {"NOT PROVEN"}
-    assert report.wanted({})
 
 
 def test_the_matrix_reads_what_a_test_looks_at():

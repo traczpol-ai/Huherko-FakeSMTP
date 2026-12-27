@@ -1,0 +1,177 @@
+# All tests of a pull request and of master in one run. The other workflows are called from here, so
+#   - a job that needs the results of other workflows (reports, Quality Gate) starts after them and holds no runner while it waits;
+#   - every suite runs once per change: the called workflows have no pull_request or push trigger of their own (checked by
+#     tools/audit11/workflow_policy.py). They keep their schedule and the manual start.
+# The name of each job is the name of the called workflow: tools/ci/runs.py uses it to find the results.
+# A branch without a pull request is not tested; open a draft pull request or start this workflow by hand.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - master
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: true
+
+env:
+  # git prints a long hint in every checkout when it is not told the name of the first branch.
+  GIT_CONFIG_COUNT: '1'
+  GIT_CONFIG_KEY_0: init.defaultBranch
+  GIT_CONFIG_VALUE_0: master
+
+jobs:
+  functional:
+    name: QA - functional tests
+    uses: ./.github/workflows/qa-functional.yml
+    permissions:
+      contents: read
+      actions: read
+
+  quality:
+    name: QA - quality tests
+    uses: ./.github/workflows/qa-quality.yml
+    permissions:
+      contents: write   # history of the results on the branch qa-history, only from master
+      actions: read
+
+  reliability:
+    name: QA - reliability tests
+    uses: ./.github/workflows/qa-reliability.yml
+    permissions:
+      contents: read
+      actions: read
+
+  windows:
+    name: fork - Windows package (win-x64)
+    uses: ./.github/workflows/fork-windows-package.yml
+    permissions:
+      contents: write   # the release job, only for a tag fork-v*
+      actions: read
+
+  security:
+    name: security
+    uses: ./.github/workflows/security.yml
+    permissions:
+      contents: read
+      actions: read
+      security-events: write
+
+  round3:
+    name: security-audit-round-3
+    if: github.event_name != 'push'
+    uses: ./.github/workflows/security-audit-round-3.yml
+    with:
+      without_base: true
+    permissions:
+      contents: read
+      actions: read
+      security-events: write
+
+  round5:
+    name: security-audit-round-5
+    if: github.event_name != 'push'
+    uses: ./.github/workflows/security-audit-round-5.yml
+    with:
+      without_base: true
+    permissions:
+      contents: read
+      actions: read
+      security-events: write
+
+  stage6:
+    name: audit-stage6
+    uses: ./.github/workflows/audit-stage6.yml
+    with:
+      without_report: true
+    permissions:
+      contents: read
+      actions: read
+
+  stage8:
+    name: security-stage8
+    uses: ./.github/workflows/security-stage8.yml
+    with:
+      without_report: true
+    permissions:
+      contents: read
+      actions: read
+
+  stage11:
+    name: audit-stage11
+    uses: ./.github/workflows/audit-stage11.yml
+    with:
+      without_report: true
+    permissions:
+      contents: read
+      actions: read
+
+  wiki:
+    name: Wiki
+    uses: ./.github/workflows/wiki.yml
+    permissions:
+      contents: write   # the pages of the Wiki tab, only from master
+      actions: read
+
+  reports:
+    name: Audit reports
+    needs: [functional, quality, reliability, windows, security, round3, round5, stage6, stage8, stage11, wiki]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/download-artifact
+        with:
+          pattern: audit6-* stage8-results-* audit11-policy security-dast
+          path: artifacts
+      - name: Reports of the stages 6, 8 and 11
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: tools/ci/audit-reports.sh stage6 stage8 stage11
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: audit-reports
+          path: out
+          retention-days: 90
+
+  gate:
+    name: Quality Gate
+    needs: reports
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Evaluate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          rc=0
+          python3 tools/qa/quality_gate.py --repo "$GITHUB_REPOSITORY" --sha "$SHA" --run "$GITHUB_RUN_ID" --out out/gate || rc=$?
+          cat out/gate/quality-gate.md >> "$GITHUB_STEP_SUMMARY"
+          exit $rc
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: quality-gate
+          path: out/gate

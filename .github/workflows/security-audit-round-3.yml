@@ -16,10 +16,11 @@ on:
         description: 'Seed to replay a Schemathesis failure (printed at the end of its log)'
         required: false
         default: ''
-  pull_request:
-  push:
-    branches:
-      - 'claude/**'
+  workflow_call:   # pull requests: ci.yml
+    inputs:
+      without_base:
+        description: 'The caller runs the workflow `security` itself'
+        type: boolean
 
 permissions:
   contents: read
@@ -43,6 +44,7 @@ env:
 jobs:
   base:
     name: base scanners and penetration tests
+    if: ${{ !inputs.without_base }}
     uses: ./.github/workflows/security.yml
     permissions:
       contents: read
@@ -179,7 +181,7 @@ jobs:
       - uses: ./.github/actions/download-artifact
         continue-on-error: true
         with:
-          pattern: '*'
+          pattern: security-* round3-*
           path: artifacts
       - name: Round 3 summary and gate
         env:

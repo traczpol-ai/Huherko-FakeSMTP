@@ -2,8 +2,8 @@
 
 These rules are a proposal. They were not applied; changing them needs the repository owner.
 
-Ruleset for `master`: require a pull request; require status check **Quality Gate** (workflow `quality-gate`, which
-aggregates the required suites from `tools/qa/gate-policy.json`); require branches to be up to date; block force pushes
+Ruleset for `master`: require a pull request; require status check **Quality Gate** (last job of the workflow `CI`,
+which checks the required suites from `tools/qa/gate-policy.json`); require branches to be up to date; block force pushes
 and deletion.
 
 The gate fails when: a required functional test fails; a critical regression or data-integrity check fails; an accepted
