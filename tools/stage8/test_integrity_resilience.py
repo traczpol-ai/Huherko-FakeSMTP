@@ -248,6 +248,11 @@ def test_data_directory_unavailable_then_restored(own):
             codes.append(admin.get(path, timeout=30).status_code)
         for _ in range(3):
             admin.post("/api/exports", json={"format": "csv", "mode": "all"})  # needs the export temp directory
+        # Many requests at once need new database connections. They must not create an empty database in place of the missing one:
+        # SQLite deletes the write-ahead log next to an empty database, and that is the real log once the directory is back.
+        with ThreadPoolExecutor(24) as ex:
+            list(ex.map(lambda _: admin.get("/api/Messages", timeout=30).status_code, range(120)))
+        created = sorted(p.name for p in data.glob("qa.db*"))
         try:
             send(own, make_message(to=("fs@s8.test",), subject="FS-DURING"))
         except Exception:
@@ -258,6 +263,7 @@ def test_data_directory_unavailable_then_restored(own):
         os.rename(away, data)
     assert all(c < 500 or c == 503 for c in codes), codes
     assert own.proc.poll() is None, "process crashed while the data directory was missing"
+    assert not created, f"a new database was created while the data directory was missing: {created}"
     own.restart()
     adm = Api.login(own, "qaadmin", "QA-Admin-Pass-2026!")
     assert any(m["subject"] == "FS-1" for m in adm.messages(pageSize=100)["results"])

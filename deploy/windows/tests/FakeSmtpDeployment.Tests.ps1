@@ -1179,4 +1179,21 @@ Describe 'Instalator po angielsku: zgodność z wersjami do 1.0.26 (po polsku)' 
             @($tokens | Where-Object { $_.Kind -like 'String*' -and $_.Text -match $polish } | ForEach-Object { "${file}: $($_.Text)" }) | Should -BeNullOrEmpty
         }
     }
+    It 'pliki kopiowane na dysk użytkownika są po angielsku razem z komentarzami i pomocą (Get-Help)' {
+        # Instalator kopiuje te pliki do katalogu programu, więc każdy może je otworzyć. Jedyny wyjątek to znacznik
+        # certyfikatu z wersji do 1.0.26. Test nie widzi napisów na obrazkach (msi/resources/*.bmp).
+        $windows = Split-Path -Path $PSScriptRoot -Parent
+        $settings = Join-Path $windows '../../Huherko.FakeSmtp/appsettings.json'
+        $polish = '[ąćęłńóśźżĄĆĘŁŃÓŚŹŻ]|\b(usuwanie|usuwania|usuwa|aktualizacja|instalacja|instalator|konfiguracja|katalog|katalogu|konto|konta|plik|pliku|hasło|zapora|serwer|serwera|baza|danych|jest|nie|brak|oraz|przez|tylko|albo|lub|bez|dla|gdy)\b'
+        $files = @(Get-ChildItem -Path $windows -File | Where-Object { $_.Extension -in '.ps1', '.psm1', '.md' }) + (Get-Item -LiteralPath $settings)
+        $files.Count | Should -BeGreaterOrEqual 7
+        $found = foreach ($file in $files) {
+            $number = 0
+            foreach ($line in [System.IO.File]::ReadAllLines($file.FullName)) {
+                $number++
+                if ($line.Replace('(zaimportowany przez instalator)', '') -match $polish) { "$($file.Name):${number}: $line" }
+            }
+        }
+        $found | Should -BeNullOrEmpty
+    }
 }

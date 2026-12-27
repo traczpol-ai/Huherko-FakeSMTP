@@ -224,6 +224,14 @@ namespace Huherko.FakeSmtp
                         // ADR-090: dawny globalny serwer relay -> reguły relay bez własnego serwera.
                         Server.Relay.LegacyRelayServerMigration.Run(context, Configuration.GetSection("RelayOptions").Get<RelayOptions>());
 
+                        // The database exists now, so from here on it is only opened, never created. When the data directory disappears for a
+                        // moment (disconnected disk or share), a new empty file would take its place, and SQLite deletes the write-ahead log
+                        // next to an empty database: after the directory came back, that was the log of the real one with the latest data.
+                        if (!string.IsNullOrEmpty(serverOptions.Database))
+                        {
+                            opt.UseSqlite($"Data Source={Path.GetFullPath(serverOptions.Database)};Mode=ReadWrite");
+                        }
+
 
                     }, ServiceLifetime.Scoped, ServiceLifetime.Singleton);
 
