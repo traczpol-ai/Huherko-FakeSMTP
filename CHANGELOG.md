@@ -8,6 +8,10 @@ Requirements (unchanged since 1.0.8): Windows 10 1809 / Server 2019+, x64, Power
 
 ## [Unreleased]
 
+## [1.2.1] - 2026-12-28
+
+Three fixes. No breaking changes and no database migration.
+
 ### Fixed
 - Installer: the picture on the first and the last page of the MSI wizard still had a Polish caption; it now says "based on smtp4dev". The comments and the built-in help (`Get-Help`) of the deployment scripts and the comments in `appsettings.json`, which the installer copies to the disk, are in English too.
 - Message list and SMTP sessions: when the list was empty at first, the first click on "next page" stayed on page 1. The page number under the list now always shows the page that is displayed, also after a search.
