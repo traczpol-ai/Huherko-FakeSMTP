@@ -2,9 +2,9 @@
  "schema": 1,
  "runs": [
   {
-   "run_id": "52746668378",
+   "run_id": "52965911830",
    "sha": "cb34c4336fc0fa8cc443832550b9a91122c58e67",
-   "ts": "2026-12-30T12:12:17+00:00",
+   "ts": "2026-12-31T12:42:08+00:00",
    "runner": "github-hosted ubuntu-latest (light load, not comparable with the dedicated runner)",
    "environment": {
     "cpus": 4,
@@ -16,37 +16,37 @@
     "A_normal_5vu_think1s": {
      "rps": 6.0,
      "ms": {
-      "p50": 5.2,
-      "p90": 38.0,
-      "p95": 102.0,
-      "p99": 327.8,
-      "max": 650.6
+      "p50": 5.6,
+      "p90": 46.8,
+      "p95": 66.0,
+      "p99": 174.5,
+      "max": 464.9
      },
      "http_failed_pct": 0,
      "resources": {
-      "cpu_avg_pct": 21.9,
-      "cpu_max_pct": 91.2,
-      "rss_max_mb": 385.7,
-      "rss_end_mb": 385.7
+      "cpu_avg_pct": 22.3,
+      "cpu_max_pct": 82.8,
+      "rss_max_mb": 390.4,
+      "rss_end_mb": 390.4
      }
     },
     "C_smtp_10conn": {
-     "throughput_msg_per_s": 186.0,
+     "throughput_msg_per_s": 181.1,
      "latency_ms": {
-      "p50": 50.6,
-      "p95": 71.5,
-      "p99": 75.1,
-      "max": 76.1
+      "p50": 51.5,
+      "p95": 76.1,
+      "p99": 86.5,
+      "max": 91.6
      },
      "acked": 600,
      "stored": 600,
      "lost": 0,
      "duplicates": 0,
      "resources": {
-      "cpu_avg_pct": 69.2,
-      "cpu_max_pct": 69.2,
-      "rss_max_mb": 388.4,
-      "rss_end_mb": 388.4
+      "cpu_avg_pct": 79.3,
+      "cpu_max_pct": 96.0,
+      "rss_max_mb": 388.2,
+      "rss_end_mb": 388.2
      }
     }
    }
